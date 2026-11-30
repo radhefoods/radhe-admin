@@ -32,13 +32,13 @@ Everything here is internal. No customer endpoint answers any of it, and the adm
 }
 ```
 
-| Field                | Meaning                                                             | Limits                |
-| -------------------- | ------------------------------------------------------------------- | --------------------- |
-| `deliveryCost`       | What it costs the shop to deliver one order. Cents without VAT.     | whole, 0 to 1,000,000 |
-| `packagingCost`      | Box, filling and tape of one order. Cents without VAT.              | whole, 0 to 1,000,000 |
-| `otherCost`          | Anything else that one order costs. Cents without VAT.              | whole, 0 to 1,000,000 |
-| `paymentFee.percent` | The estimate of the payment fee: percent of what the customer pays. | 0 to 100, 2 decimals  |
-| `paymentFee.fixed`   | The estimate of the payment fee: cents per payment.                 | whole, 0 to 10,000    |
+| Field                | Meaning                                                                                                                                                                                                             | Limits                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `deliveryCost`       | What it costs the shop to deliver one order. Cents without VAT. For an order placed while delivery is priced by the box (`BOX_BASED_SHIPPING.md`), this and `packagingCost` are recorded once per box of the order. | whole, 0 to 1,000,000 |
+| `packagingCost`      | Box, filling and tape of one order. Cents without VAT.                                                                                                                                                              | whole, 0 to 1,000,000 |
+| `otherCost`          | Anything else that one order costs. Cents without VAT.                                                                                                                                                              | whole, 0 to 1,000,000 |
+| `paymentFee.percent` | The estimate of the payment fee: percent of what the customer pays.                                                                                                                                                 | 0 to 100, 2 decimals  |
+| `paymentFee.fixed`   | The estimate of the payment fee: cents per payment.                                                                                                                                                                 | whole, 0 to 10,000    |
 
 Until the admin saves something, the three costs are 0 and the payment fee is 1.5 % + 0.25 €: Stripe's price in Germany for a standard card from the European Economic Area (stripe.com/de/pricing, November 2026). Premium cards cost 2.8 % + 0.25 €, cards from the United Kingdom 2.5 % + 0.25 €, cards from elsewhere 3.15 % + 0.25 €; PayPal has its own rates. The estimate is only used until the real fee of a payment is known.
 

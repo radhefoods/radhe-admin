@@ -1,0 +1,357 @@
+# Components
+
+The shared components of the panel, by folder. Each entry names the file, what the component is for and its main props. Every component also takes `className` unless said otherwise. How they are combined into pages is in [Patterns](patterns.md); the tokens they use are in [Tokens and themes](tokens-and-themes.md).
+
+| Folder | Holds |
+| ------ | ----- |
+| `src/components/ui/` | Primitives without knowledge of the shop. |
+| `src/components/data/` | Tables, filters, pagination, charts. |
+| `src/components/form/` | Fields bound to `react-hook-form`, the form helpers. |
+| `src/components/domain/` | Parts that know the API: statuses, permissions, money, dates, customers. |
+| `src/components/shell/` | The frame of the panel; see [Navigation](navigation.md). |
+
+## Buttons and controls
+
+### Button
+
+`src/components/ui/button.tsx`. Exports `Button`, `buttonVariants`, `ButtonProps`. A native `<button type="button">` unless `type` is given.
+
+| Prop | Values | Notes |
+| ---- | ------ | ----- |
+| `variant` | `primary`, `secondary` (default), `ghost`, `soft`, `danger`, `danger-outline`, `link` | Every button is a pill (`rounded-ctl`). `primary` is the one primary action of a screen (the leaf gradient with its glow; a little brighter on hover). `danger` is the destructive confirm. `danger-outline` opens something destructive. `link` looks like a link. |
+| `size` | `sm` (28 px), `md` (36 px, default), `lg` (44 px), `xl` (48 px), `icon` (36 px round), `icon-sm` (28 px round) | `xl` is meant for the jobs done on a phone with a thumb; today only the styleguide renders it (the order page sizes its buttons with `max-sm:h-12`). Dialog footers use `lg`. |
+| `loading` | boolean | Shows a `Spinner` in place of the icon, disables the button, sets `aria-busy`. |
+| `icon` | node | Placed before the label. An icon passed as a child works too. |
+| `asChild` | boolean | Renders the child (a `Link`, an `<a>`) with the look of a button (Radix `Slot`). |
+
+An icon-only button needs an `aria-label`.
+
+### Input, Textarea, Select
+
+`src/components/ui/input.tsx`. All share `controlClass` (border, focus glow, disabled and read-only fill, red border under `aria-invalid`).
+
+| Component | Is | Notes |
+| --------- | -- | ----- |
+| `Input` | `<input>`, 36 px high, a pill, `type="text"` by default | Takes every input prop. The frame is `controlClass`: frosted white (`bg-field`) with a line of light on top. |
+| `PasswordInput` | An input with a show/hide button | The button has `aria-label` "Show the password" / "Hide the password" and `aria-pressed`. |
+| `InputGroup` | An input with something inside the frame | Props `before`, `after`, `inputClassName`. |
+| `Textarea` | `<textarea>`, at least 80 px high | Several lines do not fit a pill: `rounded-lg`. |
+| `Select` | The browser's own `<select>` with a drawn chevron | Chosen on purpose: quick with a keyboard, right on a phone. Options are plain `<option>` children. |
+
+In a form use the bound fields below, not these directly.
+
+### Checkbox, Switch, RadioGroup, Tabs
+
+`src/components/ui/controls.tsx`, built on Radix.
+
+| Component | Props of note | Notes |
+| --------- | ------------- | ----- |
+| `Checkbox` | `checked` (`true`, `false`, `"indeterminate"`), `onCheckedChange`, `disabled` | Shows a minus when indeterminate. Needs a label (`<label htmlFor>` or `aria-label`). |
+| `Switch` | `checked`, `onCheckedChange`, `disabled` | The leaf gradient when on; the thumb is white in both themes. |
+| `RadioGroup`, `RadioItem` | `value`, `onValueChange`; each item a `value` and an `id` for its label | A vertical group by default. |
+| `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` | Radix Tabs props (`value`, `onValueChange`) | A strip of pills on a pane of its own (`tabListClass`): as wide as its tabs, it scrolls sideways without a scrollbar when they do not fit. The tab in use is filled with the leaf gradient. |
+| `tabClass`, `tabListClass` | class strings | The look of a tab and of the strip, for links or buttons that act as tabs: `tabClass` also reacts to `aria-current="page"`. Used by the settings tabs and the views of Payments; the strip goes inside an element with the page's `gutter`. |
+
+## Surfaces and notices
+
+`src/components/ui/surface.tsx`.
+
+| Component | Props | Notes |
+| --------- | ----- | ----- |
+| `Card` | props of `<section>` | `glass-card rounded-xl` (22 px corners). |
+| `CardHeader` | `title`, `description?`, `actions?` | An `<h2>` in `font-display`, 15 px, with a hairline below. |
+| `CardBody` | props of `<div>` | The padding of a card. |
+| `Alert` | `tone`: `info` (default), `success`, `time`, `warning`, `danger`; `title?`, `actions?`, children | An inline notice with an icon per tone (`rounded-lg`). `info` is blue (the `moving` tokens). `danger` has `role="alert"`, the others `role="status"`. `time` and `warning` are gold. Links inside are styled. |
+| `EmptyState` | `title`, `icon?`, `action?`, children | Says what belongs here and what to do next. The icon sits in a quiet round chip. |
+| `Fact` | `label`, children | A `<dt>`/`<dd>` pair; put several in a `<dl>` grid. |
+| `FactRows` | `rows: { label, value, strong? }[]` | Rows with hairlines in a `glass-inset` frame; `strong` prints the value larger. Used by `ConfirmDialog`. |
+| `Skeleton` | `className` for width and height | A shimmering bar, `aria-hidden`. |
+| `Separator` | | A hairline `<hr>`. |
+| `Kbd` | props of `<kbd>` | A key cap (`/`, `Esc`). |
+
+### Badge and CountBadge
+
+`src/components/ui/badge.tsx`.
+
+| Component | Props | Notes |
+| --------- | ----- | ----- |
+| `Badge` | `tone` (default `neutral`), `dot` (default `true`), `live` (default `false`) | A pill 24 px high with a dot and a word. `dot={false}` for labels that are not a status ("You", "System", "Guest"). `live` pulses the dot. |
+| `CountBadge` | `count`, `tone` | A round count; renders nothing for 0, "99+" above 99. Used next to navigation entries. |
+| `toneClass` | `Record<Tone, { badge, dot }>` | The classes of each tone, for a component that needs the dot alone (`Timeline`). |
+
+For the status of a record use `StatusBadge`, not `Badge`.
+
+### Spinner and LoadingBlock
+
+`src/components/ui/spinner.tsx`. `Spinner` is a turning ring, decorative (`aria-hidden`); the element that waits carries `aria-busy`. `LoadingBlock` (`label`, default "Loading") is a centred spinner with `role="status"` for a region that loads.
+
+### ScrollX
+
+`src/components/ui/scroll-x.tsx`. Wraps a plain `<table>` that can be wider than a phone. Prop `label` (required): what is inside, for a screen reader. While the content overflows, the frame becomes a focusable `role="region"` with that label; while everything fits, it is not a tab stop.
+
+## Overlays
+
+### Dialog and Sheet
+
+`src/components/ui/dialog.tsx`, on Radix Dialog.
+
+| Part | Props | Notes |
+| ---- | ----- | ----- |
+| `Dialog`, `DialogTrigger`, `DialogClose` | Radix (`open`, `onOpenChange`) | |
+| `DialogContent` | `size`: `sm` (max-w-md), `md` (max-w-lg, default), `lg` (max-w-2xl), `xl` (max-w-4xl); `hideClose` | Centred from `sm` on; on a phone it rises from the bottom edge. `glass-float edge-brand`, 28 px corners. A close button labelled "Close" unless `hideClose`. |
+| `DialogHeader` | `title`, `description?` | Renders the Radix title and description. Without a description a hidden one is added, so the dialog is always described. |
+| `DialogBody` | props of `<div>` | The part that scrolls. |
+| `DialogFooter` | props of `<div>` | Buttons; stacked in reverse on a phone, right-aligned from `sm` on. |
+| `Sheet`, `SheetContent`, `SheetTitle`, `SheetDescription`, `SheetTrigger`, `SheetClose` | `side`: `right` (default) or `left` | A panel from an edge, at most 32 rem wide. The navigation drawer is the one use (`side="left"`). |
+
+### ConfirmDialog
+
+`src/components/ui/confirm-dialog.tsx`, on Radix AlertDialog (`role="alertdialog"`). The confirmation of anything destructive or money-moving.
+
+| Prop | Type | Notes |
+| ---- | ---- | ----- |
+| `open`, `onOpenChange` | | Controlled. Cannot be closed while the action runs. |
+| `title` | node | A question. |
+| `description` | node | What will happen. Default "Check before you go on." |
+| `facts` | `{ label, value, strong? }[]` | The real numbers, shown with `FactRows`. |
+| children | node | Extra inputs between facts and buttons (a `ReasonField`, a select). |
+| `confirmLabel` | string | Says what it does. |
+| `cancelLabel` | string | Default "Not now". |
+| `tone` | `primary` (default) or `danger` | The variant of the confirm button. |
+| `requireText` | string | The admin must type this text (case ignored) to enable the button. |
+| `canConfirm` | boolean | `false` while the extra inputs are not valid. |
+| `onConfirm` | `() => Promise<unknown> \| unknown` | The dialog waits, closes when it resolves, stays open with the error when it rejects. |
+| `errorHelp` | `(error) => node` | Added under the error (a link to where it is fixed). |
+
+The focus starts on cancel (Radix AlertDialog), so Enter does not confirm by accident. The error is shown with `describeError`, including the request id of an unexpected error. A session error is not shown: the sign-in takes over.
+
+### Menus, Popover, Tooltip
+
+`src/components/ui/menu.tsx`, on Radix.
+
+| Part | Props of note | Notes |
+| ---- | ------------- | ----- |
+| `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent` | `align` (default `end`), `sideOffset` (default 6) | `glass-float rounded-lg`. The entry under the pointer or the keyboard takes a quiet fill (`bg-ink/6`). |
+| `DropdownMenuItem` | `danger`, `disabled`, `onSelect`, `asChild` | `danger` colours a destructive entry. An icon as first child is sized and coloured by the item. |
+| `DropdownMenuCheckboxItem`, `DropdownMenuLabel`, `DropdownMenuSeparator`, `DropdownMenuGroup` | | |
+| `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`, `PopoverClose` | `align` (default `start`) | A floating panel 18 rem wide for a picker (`src/features/fulfilment/brand-filter.tsx`). |
+| `Tooltip` | `content`, `side` (default `top`), `align` | Wraps one element; shows on hover and keyboard focus. Renders only the child when `content` is empty. A disabled button is wrapped in a focusable element by the caller (see `ActionButton`). |
+| `TooltipProvider` | | Mounted once in `src/components/providers.tsx` (`delayDuration={250}`). |
+
+### Toasts
+
+`src/components/ui/toast.tsx`. `Toaster` is mounted once in `providers.tsx` (bottom right, at most four, close button, live region labelled "Notifications"). Pages call `notify`:
+
+| Call | Shows |
+| ---- | ----- |
+| `notify.success(title, description?)` | A result: "Role "Packer" saved". |
+| `notify.info(title, description?)` | Something to know that is not an error. |
+| `notify.error(error, title?)` | The panel's sentence for the error (`describeError`); for an unexpected error also the API's message and the request id, and it stays 12 s instead of 7 s. A session error shows nothing. |
+
+A mutation without `meta.silent` reports its failure through `notify.error` by itself (`createQueryClient` in `src/lib/query/client.ts`).
+
+## Data
+
+### DataTable
+
+`src/components/data/data-table.tsx`. The table of every list. It shows the rows it is given: paging, sorting and filtering are the API's.
+
+| Prop | Type | Notes |
+| ---- | ---- | ----- |
+| `caption` | string | What the table lists, for screen readers. |
+| `columns` | `Column<T>[]` | TanStack column definitions. |
+| `data` | `T[] \| undefined` | `undefined` while the first page loads: eight skeleton rows. |
+| `getRowId` | `(row) => string` | |
+| `refreshing` | boolean | Other rows are on their way: the shown rows are dimmed. |
+| `error`, `onRetry` | | With no data, an `Alert` "This list could not be loaded" with "Try again". |
+| `empty` | node | Shown in a card instead of the table when there are no rows. |
+| `rowHref` | `(row) => Route` | The row leads to its record on click (Ctrl/⌘ click opens a tab; a click on a link, button or checkbox inside is left alone; selected text is not a click). Asks `heldByUnsavedChanges` first. |
+| `selection` | `TableSelection<T>` | `selected` (a set of ids), `onChange`, `canSelect?`, `label(row)` for the checkbox, `inverse?` (every row starts ticked and unticking leaves one out). Adds a "Select all rows" checkbox. |
+| `card` | `(row) => node` | Below `sm`, a card per row in a labelled list instead of the table. |
+| `footer` | node | `Pagination` or `LoadMore`. |
+
+`ColumnMeta` (`meta` of a column):
+
+| Key | Values | Effect |
+| --- | ------ | ------ |
+| `align` | `left`, `right`, `center` | `right` also sets `tabular`. |
+| `from` | `sm`, `md`, `lg`, `xl` | The column appears from this width on. |
+| `className` | | Classes for the cells. |
+| `skeleton` | a width class | The width of the loading placeholder (default `w-24`). |
+| `sort` | `ascending`, `descending`, `none` | Sets `aria-sort` on the header when the API sorts by this column. |
+
+The table is "lined": a hairline under the head and under every row, no stripes, 13 px cells. The head is `bg-head` (the colour of the pane, but opaque) and, from `lg` on, sticks under the top bar at `4.25rem`. A row that leads somewhere takes a quiet fill under the pointer; a selected row is `bg-accent-soft`.
+
+### FilterBar, FilterSelect, SortSelect, SearchField
+
+`src/components/data/filter-bar.tsx`.
+
+| Component | Props | Notes |
+| --------- | ----- | ----- |
+| `FilterBar` | children, `active`, `onClear`, `clearLabel` (default "Clear all") | A `role="search"` row. The clear button shows when `active` and `onClear` are set. |
+| `FilterSelect<T>` | `label`, `value`, `options: { value, label }[]`, `onChange(value \| undefined)` | One filter as a pill with a menu. Not set, it is frosted white like a field; set, it is filled with the leaf gradient, shows the choice and gets a button "Remove the filter …". |
+| `SortSelect<S>` | `value`, `options`, `onChange` | A `FilterSelect` labelled "Sort". Nothing chosen means the API's default order. |
+| `SearchField` | `value`, `onChange`, `label`, `placeholder`, `minLength` (default 0), `hint` | Writes its value 300 ms after typing stops. A text shorter than `minLength` is not sent and `hint` appears under the field. `label` is for screen readers. A clear button appears when there is text. |
+
+`statusOptions(table)` from `src/lib/status/index.ts` turns a status table into filter options.
+
+A page that builds a chip of its own (a filter that arrived through a link, a picker with a popover) takes its look from the same file, so every chip of the panel is one shape: `chipClass(set, className?)` for the frame, `chipTriggerClass(set)` for what opens the choices, `chipRemoveClass` for the button that takes a set chip away, `searchInputClass` for a small search field. Used by the category chip of Products, the brand chip and the product chip of Fulfilment & Returns, `FilterChip` of Notifications, and the chips of Orders and Invoices.
+
+### Pagination and LoadMore
+
+`src/components/data/pagination.tsx`.
+
+| Component | Props | For |
+| --------- | ----- | --- |
+| `Pagination` | `page`, `limit`, `total`, `totalPages`, `onPage`, `noun` | Lists the API counts: "25 to 48 of 57 products" and, with more than one page, a bar of pills: "Previous", the page numbers (`aria-label="Page 3"`, the one in use with `aria-current="page"` and the leaf gradient), "Next". `pageWindow` chooses the numbers: all of them up to seven pages, otherwise the first, the last, the current one and its neighbours; the pages between are behind "…" ("Pages 5 to 19"), which opens "Jump to page": a grid of numbers for up to 50 pages, a number to type for more. Renders nothing when `total` is 0. |
+| `LoadMore` | `shown`, `total?`, `noun`, `hasMore`, `loading`, `onLoadMore`, `error?` | Cursor lists: "Showing 50 of 213 orders" (or without the total while it is unknown), "Load more"; at the end "213 orders, that is all". With `error` it says that the next rows could not be loaded and the button reads "Try again". |
+
+Both announce their text politely (`aria-live="polite"`).
+
+### Charts
+
+`src/components/data/charts.tsx`. SVG drawn with the tokens; used by the Analytics tab of the start page (`src/features/analytics`). Every chart takes `caption` (for screen readers).
+
+| Component | Props | Shows |
+| --------- | ----- | ----- |
+| `LineChart` | `labels`, `series: Series[]`, `format`, `formatTick?`, `height` (240) | Lines over time; the `primary` series with a soft area, `previous` dashed. A hover tooltip; the numbers again as a hidden table. |
+| `BarChart` | same, `height` (160) | Bars over time, one series. |
+| `Donut` | `slices: Slice[]`, `format`, `centre?: { value, label }` | A ring with a legend. |
+| `ShareBars` | `rows: { key, label, share, value }[]` | Horizontal bars by share. |
+| `Funnel` | `steps: { key, label, value, tone? }[]` | Each step as a bar against the first. |
+
+`Series` is `{ key, label, values, variant, pointLabels? }`. `SeriesVariant` decides the colour: `primary` (`--accent`), `previous` (`--ink-subtle`), `danger` (`--danger-dot`), `secondary` (`--success-dot`). `CATEGORICAL` is the order of colours for slices.
+
+## Forms
+
+### Form helpers
+
+`src/components/form/form.tsx`.
+
+| Export | Is |
+| ------ | -- |
+| `useZodForm(schema, options?)` | `useForm` with the zod resolver and `mode: "onTouched"`: a field is checked when it is left, then on every change once it was wrong. |
+| `useSubmit(form, action, { aliases? })` | Returns `{ onSubmit, state, reset, pending }`. Runs the action; field errors of the API (`details[].field`) go to their fields, the rest into `state` for `FormError`. `aliases` maps an API field name to a form field name. |
+| `FormError` | Prop `state`. An `Alert` with what the API refused and no field could show, with unplaced field problems and the request id. |
+| `applyFieldErrors(form, error, aliases?)` | What `useSubmit` uses; returns the problems that belong to no field. |
+| `useFollowRecord(form, record, defaults)` | Keeps an open form in line with its record: untouched fields take new values, typed ones stay. |
+| `Field` | A label, its control, a hint and an error. Props: `label`, `hint?`, `error?`, `required?`, `optional?`, `aside?`, `htmlFor?`. The error and hint are tied to the control with `aria-describedby`. |
+| `useControlProps()` | `{ id, aria-describedby, aria-invalid }` for a custom control inside a `Field`. |
+| `fieldMessage(form, name)` | The error text of a field. |
+
+Bound fields take `form`, `name`, `label`, `hint?`, `required?`, `optional?`, `aside?`, `fieldClassName?` plus the props of their control:
+
+| Component | Control |
+| --------- | ------- |
+| `TextField` | `Input`; `PasswordInput` when `type="password"`. |
+| `TextareaField` | `Textarea`. |
+| `SelectField` | `Select` with `<option>` children. |
+
+### Specialised fields
+
+`src/components/form/fields.tsx`. Same bound props (without `aside`).
+
+| Component | Extra props | Notes |
+| --------- | ----------- | ----- |
+| `MoneyField` | | A euro amount with a `€` inside the frame, `inputMode="decimal"`. The form holds the typed text; the schema (`zEuros` in `src/lib/validation.ts`) makes whole cents of it. |
+| `UnitField` | `unit?`, `decimal?` | A number with a unit after it (`%`, `days`, `kg`). |
+| `BerlinDateTimeField` | | `datetime-local`, read as German time (Europe/Berlin) whatever the device is set to; default hint "German time." Schema: `zBerlinDateTime`. |
+| `DayField` | | `type="date"`. |
+| `SwitchField` | `form`, `name`, `label`, `hint?`, `disabled?` | A `Switch` with its label and explanation beside it. |
+| `CheckboxField` | same | A `Checkbox` with its label. |
+| `BilingualField` | `requiredEn?`, `multiline?`, `rows?`, `maxLength?`, `mono?`, `placeholder?: { en?, de? }` | `name` is the object with `en` and `de`. Two controls side by side with `EN` / `DE` tags and `lang` set. A language still empty while the other is filled gets a badge "German is missing". Schema: `zTranslated`. |
+| `UnsavedGuard` | `when` | While `when` is true: closing the tab asks, and so does a link inside the panel, the search and a table row. See [Patterns](patterns.md#unsaved-changes). |
+
+### ReasonField
+
+`src/components/form/reason-field.tsx`. A labelled textarea with its limit in view ("12 / 500"), for the extra inputs of a `ConfirmDialog`, which holds them as plain state. Props: `label`, `value`, `onChange`, `maxLength`, `required?`, `hint?`, `error?`, `rows?` (3), `placeholder?`.
+
+### Rows of a table inside a form
+
+`src/components/form/rows.ts`. `followRows({ typed, previous, next, idOf })` returns the rows a form shows after its record changed underneath, matching rows by id. Used by the product forms.
+
+## Status and permission
+
+### StatusBadge
+
+`src/components/domain/status-badge.tsx`. Props `kind`, `value`. Looks the status up with `statusMeta(kind, value)` and renders a `Badge` in its tone with its label. A status the panel does not know is grey with the API's name made readable.
+
+`kind` is a key of `STATUS_TABLES` in `src/lib/status/index.ts`:
+
+| `kind` | Statuses and tones |
+| ------ | ------------------ |
+| `order` | `pending_payment` neutral, `confirmed` attention, `processing` moving, `dispatched` moving, `delivered` success, `cancelled` neutral, `returned` neutral |
+| `payment` | `pending` neutral, `authorized` moving, `paid` success, `failed` danger, `refunded` neutral |
+| `return` | `requested` attention, `approved` planned, `rejected` danger, `completed` success, `cancelled` neutral |
+| `refund` | `pending` attention, `processing` moving, `completed` success, `failed` danger, `cancelled` neutral |
+| `notification` | `queued` planned, `sending` moving, `sent` success, `failed` danger, `skipped` neutral, `cancelled` neutral |
+| `product` | `draft` neutral, `active` success, `archived` neutral |
+| `customer` | `active` success, `blocked` danger, `deleted` neutral ("Deleted account") |
+| `admin` | `active` success, `disabled` neutral |
+| `legal` | `draft` neutral, `published` success |
+| `invoiceType` | `invoice` planned, `credit_note` moving |
+| `banner` | `live` success, `scheduled` planned, `expired` neutral, `inactive` neutral |
+| `blogPost` | `draft` neutral, `scheduled` planned, `published` success |
+| `quotation` | `new` attention, `draft` moving, `sent` planned, `accepted` success, `declined` neutral, `cancelled` neutral |
+| `discount` | `active` success, `scheduled` planned, `expired` neutral, `exhausted` neutral, `inactive` neutral |
+| `discountUse` | `reserved` attention ("Waiting for payment"), `used` success ("Paid"), `released` neutral ("Given up unpaid") |
+| `issue` | `open` attention, `in_review` moving, `resolved` success, `rejected` neutral, `cancelled` neutral |
+| `review` | `pending` attention, `published` success, `rejected` neutral |
+| `referral` | `registered` planned, `qualified` success, `void` neutral |
+| `rewardTransaction` | `done` success, `reserved` attention ("Waiting for payment"), `spent` success, `released` neutral ("Given back") |
+| `rewardUse` | `reserved` attention ("Waiting for payment"), `used` success ("Spent"), `released` neutral ("Given back unpaid") |
+
+A label is the API's name made readable by `humanize` unless the table gives another (in brackets above). A new status kind is added to `STATUS_TABLES` and to `STATUS_TITLES` of the styleguide.
+
+### RequirePermission, ActionButton, Can
+
+`src/components/domain/permission.tsx`. The permission model is in [permissions](../security/permissions.md).
+
+| Component | Props | Does |
+| --------- | ----- | ---- |
+| `RequirePermission` | `permission`, children | Renders the children with the permission. Without it an `EmptyState` "Your role does not open this page" that names the permission and the admin's role. |
+| `ActionButton` | `permission`, `blocked?`, all `Button` props | A button that changes data. Without the permission it stays visible and disabled, with a tooltip "Your role does not include …". `blocked` disables it with another reason although the role allows it (the status of the record). The disabled button sits in a focusable `role="group"` that carries the hint. |
+| `Can` | `permission`, children, `fallback?` | Renders a whole section only with the permission. |
+
+For a condition in code use `useCan()` from `src/lib/auth/auth-provider.tsx`.
+
+## Values
+
+`src/components/domain/values.tsx`.
+
+| Component | Props | Does |
+| --------- | ----- | ---- |
+| `Money` | `cents`, `muted?` | Whole cents printed with `formatMoney`, tabular, never wrapped. A dash for `null`. `muted` shows a zero quietly. |
+| `DateTime` | `value`, `short?` | A `<time>` in German time. `short` gives "Today, 10:05" for lists. The tooltip holds the full date and how long ago. A dash for no value. Renews every 15 s through `useNow`. |
+| `AdminName` | `id`, `admin?` | Who did something: the name the API gave, or looked up in the team list (needs `admin_users.read`), or "Admin …a1b2c3". `useAdminNames()` is the same as a function. |
+| `CopyButton` | `value`, `label` | Copies and shows a check for 1.8 s; the label becomes "Copied". |
+| `Thumb` | `src`, `alt?`, `size?` (40) | A square picture frame with lazy loading; empty and `bg-sunken` without a picture. |
+| `TwoLine` | `primary`, `secondary?` | Two truncated lines in a table cell. |
+
+## Other domain parts
+
+| Component | File | Props | Does |
+| --------- | ---- | ----- | ---- |
+| `Timeline` | `src/components/domain/timeline.tsx` | `entries: TimelineEntry[]` (`key`, `at`, `title`, `by?`, `note?`, `tone?`) | The history of a record as an ordered list with a toned dot per entry, the time, who did it and a quoted note. "Nothing has happened yet." when empty. The caller passes the entries newest first. |
+| `PdfDialog`, `usePdfFile` | `src/components/domain/pdf-viewer.tsx` | `usePdfFile(document, load)` returns `{ url, open, close, loading, download }`; `PdfDialog` takes `pdf`, `title`, `description?` | A PDF of the API (invoice, quotation) fetched with the session, shown in an `<iframe>` inside an `xl` dialog, with "Open in a new tab" and "Download". The local file is released when the viewer closes. |
+| `PictureDialog` | `src/components/domain/picture-dialog.tsx` | `picture: { sizes, title, alt? } \| null`, `onOpenChange` | A picture at the API's large size in an `xl` dialog with "Open in a new tab". |
+| `Stars` | `src/components/domain/stars.tsx` | `value`, `label?` ("Rating"), `size?` (`sm`, `md`) | Five stars, the filled ones gold; `role="img"` with "Rating: 4 of 5 stars". |
+| `KindBadge` | `src/components/domain/customer.tsx` | `kind` (`registered`, `guest`) | Whether a customer has an account. |
+| `GuestBadge` | same | `isGuest` | "Guest" on an order made without an account; nothing otherwise. |
+| `CustomerName` | same | `customer` | The name as a link to the customer page for an admin with `customers.read`; plain text otherwise. A closed account reads "Deleted account". |
+| `CustomerCell` | same | `customer`, `secondary?` | A `TwoLine` with the name over the email. |
+| `customerOf(id, ref)` | same | | Builds the customer object from an id and the reference the API put next to it. |
+
+## Icons
+
+Every icon is from `lucide-react`, imported by name (`import { Pencil } from "lucide-react"`).
+
+| Rule | How the code does it |
+| ---- | -------------------- |
+| Size comes from the container | `Button` sizes its SVG children (`[&_svg]:size-4`, `size-3.5` for `sm`, `size-5` for `xl`); menu items and `EmptyState` do the same. Elsewhere set `className="size-4"`. |
+| Colour is the text colour | Icons use `currentColor`; set `text-ink-subtle`, `text-accent-text`, a tone `-fg`. |
+| Decorative icons are hidden | `aria-hidden="true"` on an icon next to text. |
+| An icon alone needs a name | The button around it has `aria-label` ("Actions for Nisha Patel", "Open the navigation"). |
+| One icon per meaning | The navigation entry's icon (`src/components/shell/nav.ts`) is reused for that area in the search and in empty states. |
+
+The logo is not an icon: `Logo` and `FeatherMark` in `src/components/shell/logo.tsx` serve ready-made images from `public/brand/`. In the dark theme `Logo` shows the feather with "Radhe" set in `font-display`, because the wordmark is navy.

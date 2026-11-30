@@ -1,0 +1,133 @@
+# Discount codes
+
+**Status:** Implemented
+**API reference:** section 26 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/discount-codes.md`](../reference/backend/discount-codes.md)
+
+Promotional codes of the retail shop. A customer enters a code on the checkout page; the order reserves a use and the payment counts it. A code takes a whole percentage or a fixed amount off the goods, or makes the delivery free. An admin creates codes here, switches them, changes their limits and sees the orders made with each. The wholesale site is not involved.
+
+## Pages
+
+| Address | Page file | View | What it shows |
+| ------- | --------- | ---- | ------------- |
+| `/catalogue/discounts` | `src/app/(panel)/catalogue/discounts/page.tsx` | `DiscountsView` (`src/features/discounts/discounts-view.tsx`) | The list with search, state filter and the on/off switch. |
+| `/catalogue/discounts/new` | `src/app/(panel)/catalogue/discounts/new/page.tsx` | `DiscountNewView` (`src/features/discounts/discount-view.tsx`) | The form alone. |
+| `/catalogue/discounts/{id}` | `src/app/(panel)/catalogue/discounts/[id]/page.tsx` | `DiscountView` (`src/features/discounts/discount-view.tsx`) | The form, "Uses and state" and the uses table. |
+
+Addresses are `routes.discounts`, `routes.discountNew` and `routes.discount(id)` in `src/lib/routes.ts`. The navigation entry is "Discount codes" in the group "Catalogue". Why there, and why a page per code: [`DECISIONS.md`](../../DECISIONS.md), "Discount codes".
+
+## Permissions
+
+| Permission | Allows |
+| ---------- | ------ |
+| `discounts.read` | The list, the page of a code and its uses; the navigation entry; the link from an order to the code. |
+| `discounts.manage` | New code, save, the switch, switch off, delete. |
+
+The list is only asked of the API with `discounts.read`. Without `discounts.manage`: the form is a disabled `fieldset`, the switch is disabled, and "New code", "Save changes", "Switch off" and "Delete" are `ActionButton`s with a hint. `/catalogue/discounts/new` needs `discounts.manage` as a page. These are permissions of their own, not part of `catalog.*`. See [`security/permissions.md`](../security/permissions.md).
+
+## What an admin can do
+
+### Find a code
+
+The list state lives in the address: `q` (searches the code and the note), `status` (the API's state: active, inactive, scheduled, expired, exhausted) and `page`; 24 codes per page (`DISCOUNT_RULES.pageLimit`). Columns: Code (with a copy button) and note, Discount (`valueText`: "10 %", "€5.00" or "Free delivery") with its kind, State, Uses (`usesText`: "12 of 100 · 1 pending", "12 · unlimited"), Period (German time), Once per customer, and the switch.
+
+### Switch a code
+
+The switch of the list sends `PATCH /discounts/{id}` with `isActive` alone. The toast is written from the state the API answers (`switchedText`): taken now, taken from a date, switched on but expired, switched on but used up, or switched off.
+
+### Create a code
+
+`DiscountForm` without a code.
+
+| Field | Notes |
+| ----- | ----- |
+| Code | Typed, or "Generate": then no `code` is sent and the API makes one of 8 characters. |
+| Note | Optional, for the team only. |
+| Kind | "Percentage of the goods" (`percent`), "Fixed amount" (`fixed`) or "Free delivery" (`free_delivery`). |
+| Percentage or Amount | A whole percent, or euros sent as whole cents. Not shown for free delivery. |
+| Applies to products on sale | Off: lines sold at a reduced price get no discount. Not shown and not sent for free delivery. |
+| Minimum goods value | Optional, euros; the goods before the discount, delivery not counted. |
+| Maximum uses | Optional, a whole number; empty means no limit. |
+| Start, End | Optional, typed as German time, sent as ISO instants. |
+| Once per customer | Default off. |
+| Switched on / off | Default on. |
+
+`toDiscountInput` leaves empty optional values out. After the creation the admin lands on the page of the code.
+
+### Free delivery
+
+A code of the kind `free_delivery` takes nothing off the goods. The form shows no value field and sends `value: 0`; a note says that, while delivery is priced by the box, such a code makes every box of the order free, and suggests a minimum or a maximum number of uses. In lists its discount reads "Free delivery" with "Nothing off the goods" beneath. Its uses table has no "Taken off" column, since the amount of every use is 0. How the delivery is priced: [`shipping.md`](shipping.md).
+
+### Change a code
+
+The same form on the page of the code. "Save changes" sends `PATCH /discounts/{id}` with only what changed (`toDiscountPatch`); an emptied minimum, start, end or maximum is sent as `null`; kind and value always travel together. No difference says "Nothing to save". When the code changes underneath (the switch, another admin), untouched fields follow (`useFollowRecord`), so that an older value is not sent back as a change.
+
+Once orders were made with a code (`usedCount + reservedCount > 0`, `inUse`), its text is locked: the field is disabled and says how many orders.
+
+Beside the form: "Uses and state" (state, discount, period, paid orders, orders waiting for payment, remaining uses, who created it and when) and "Uses", every order made with the code, newest first, 25 per page: order number as a link, customer email, amount taken off, state of the use (reserved, used, released), when ordered, when settled.
+
+### Switch off or delete
+
+The page offers one of two actions. A code no order used has "Delete", which asks and sends `DELETE /discounts/{id}`. A code in use has "Switch off" instead (blocked with a hint when it is off already); its confirmation names the paid orders and the orders waiting for payment, which keep their discount. If a delete is still refused with `DISCOUNT_IN_USE` (an order came in meanwhile), the dialog offers "Switch it off instead".
+
+### The code on an order
+
+- **Order lists** (`DiscountBadge` in `src/features/orders/order-columns.tsx`): the code as a badge next to the order number, from `discountCode` of the summary.
+- **Order page** (`DiscountBlock` in `src/features/orders/order-items.tsx`): the code, linked to the discount list searched by it when the admin has `discounts.read` (plain text otherwise); "10 % off the goods · €1.80 taken off", or for a free-delivery code "Free delivery" and, when the order's shipping record says `freeByCode`, the regular fee that was saved; the state of the use with a sentence (counts once paid, counted and not given back by a cancellation or refund, or given back because the order was given up unpaid).
+- **Lines and totals**: each line shows its share (`item.discountAmount`), and a "Discount" row appears in the totals when `totals.discount` is above 0.
+
+The order page as a whole: [`orders.md`](orders.md).
+
+## Rules and calculations
+
+Limits are `DISCOUNT_RULES` in `src/lib/api/types/discounts.ts`; the schema is `discountSchema` in `discount-schema.ts`.
+
+| Field | Rule |
+| ----- | ---- |
+| Code | 4 to 20 characters; letters, digits and hyphens, starting and ending with a letter or digit; typed text is made upper-case. |
+| Note | Up to 200 characters. |
+| Percentage | A whole number from 1 to 100. |
+| Fixed amount | 1 cent to 1,000,000 cents (€10,000). |
+| Minimum goods value | 1 cent to 10,000,000 cents, or empty. |
+| Maximum uses | 1 to 1,000,000, or empty. |
+| Period | The end must come after the start. |
+
+The state of a code and the state of a use come from the API and are never worked out in the panel. What a code takes off an order, how it is split over lines and VAT rates, and what happens on returns is the API's arithmetic: `discount-codes.md`, section 3, and [`business-logic/discounts-and-rewards.md`](../business-logic/discounts-and-rewards.md). Money: [`business-logic/money-vat-and-units.md`](../business-logic/money-vat-and-units.md).
+
+## API calls
+
+All in `discountsApi` (`src/lib/api/endpoints/discounts.ts`), reached as `api.discounts`.
+
+| Call | Used for | Endpoint function |
+| ---- | -------- | ----------------- |
+| `GET /discounts` | The list | `list` |
+| `GET /discounts/{id}` | The page of a code | `get` |
+| `POST /discounts` | Create | `create` |
+| `PATCH /discounts/{id}` | Save, the switch, switch off | `update` |
+| `DELETE /discounts/{id}` | Delete | `remove` |
+| `GET /discounts/{id}/uses` | The uses table | `uses` |
+
+Query keys: `discounts.list(query)`, `discounts.detail(id)`, `discounts.uses(id, query)`. A write puts the answered code into the detail and into every cached list page (`keepDiscount`) and invalidates `invalidation.discount` (`discounts.all`). Orders are not invalidated: they keep what they were made with.
+
+Errors placed at a field (`discountErrorField`): `DISCOUNT_CODE_TAKEN` and `DISCOUNT_IN_USE` at Code, `DISCOUNT_VALUE_INVALID` at the value (the API's own message is shown, since two rules answer with this code), `DISCOUNT_SCHEDULE_INVALID` at End. `DISCOUNT_NOT_FOUND` on the page shows "This code does not exist". See [`api/README.md`](../api/README.md).
+
+## Source files
+
+| File | Role |
+| ---- | ---- |
+| `src/features/discounts/discounts-view.tsx` | The list and its switch. |
+| `src/features/discounts/discount-view.tsx` | The form, the facts, the uses, the two pages, delete and switch off. |
+| `src/features/discounts/discount-schema.ts` | Schema, `toDiscountInput`, `toDiscountPatch`, error placement. |
+| `src/features/discounts/rules.ts` | Labels and texts: `valueText`, `usesText`, `periodText`, `inUse`. |
+| `src/features/discounts/queries.ts` | Queries and mutations. |
+| `src/features/orders/order-columns.tsx`, `src/features/orders/order-items.tsx` | The code on an order. |
+| `src/features/discounts/discount-flows.test.tsx`, `discount-schema.test.ts` | Tests. |
+| `e2e/discounts.spec.ts` | Switch off from the list, create with a typed text, a read-only role. |
+| `mocks/modules/discounts.ts` | The mock API. |
+
+## Not built, limits and known gaps
+
+- A code cannot be limited to products, categories or customers; the API has no such rule.
+- No export of the uses and no totals over all codes.
+- An order cannot be given a code, or lose one, in the panel; only the customer applies a code at checkout.
+- The link from an order leads to the code list searched by the code, not straight to the page of the code: the order carries the text of the code, not its id.
+- An emptied note is sent as `""` on a change. Whether the API clears the note with that is an open question in `DECISIONS.md`, "Open items".

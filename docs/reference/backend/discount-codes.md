@@ -42,7 +42,7 @@ POST /v1/store/checkout ─────────────► the order is 
 
 | Rule | Field | Meaning |
 |---|---|---|
-| Kind and size | `type`, `value` | `percent` with a whole percent (1–100), or `fixed` with cents (up to 1,000,000 = 10,000 €). A fixed amount never exceeds the value of the goods it applies to. |
+| Kind and size | `type`, `value` | `percent` with a whole percent (1–100), or `fixed` with cents (up to 1,000,000 = 10,000 €). A fixed amount never exceeds the value of the goods it applies to. Since 2026-11-20 also `free_delivery` with the value 0: nothing off the goods, and the order is delivered free (`BOX_BASED_SHIPPING.md`, section 6). |
 | Products on sale | `appliesToSaleItems` | `true` (default): every product gets the discount, on its sale price where there is one. `false`: lines whose unit price is a reduced one are left out. |
 | Minimum | `minOrderValue` | Cents the goods in the cart must be worth **before** the discount (all lines that can be ordered, delivery not counted). |
 | Period | `startsAt`, `expiresAt` | Optional instants. Before `startsAt` the code is `scheduled`; from `expiresAt` on it is `expired`. |
@@ -86,7 +86,7 @@ One bag of atta returned: refund 3.99 − 0.40 = **3.59**; the credit note shows
 |---|---|---|
 | `code` | string | upper case, unique |
 | `note` | string? | internal, ≤ 200 |
-| `type` | `percent` \| `fixed` | |
+| `type` | `percent` \| `fixed` \| `free_delivery` | `free_delivery`: `value` and `amount` are 0; the delivery fee of the bill is 0 |
 | `value` | int | whole percent, or cents |
 | `appliesToSaleItems` | boolean | default true |
 | `minOrderValue` | int? | cents, goods before the discount |
@@ -187,7 +187,7 @@ Orders (`GET /v1/admin/orders`, `…/{id}`) carry `discountCode` in the summary 
 | Rule | Error |
 |---|---|
 | `code` 4–20 characters of `A–Z 0–9 -`, starting and ending with a letter or digit | `400 VALIDATION_FAILED` |
-| `value` 1–1,000,000; a `percent` value at most 100 | `400 VALIDATION_FAILED` / `400 DISCOUNT_VALUE_INVALID` |
+| `value` 1–1,000,000 for `percent` and `fixed` (0 is refused with `400 DISCOUNT_VALUE_INVALID`); a `percent` value at most 100; `free_delivery` is stored with 0 whatever is sent | `400 VALIDATION_FAILED` / `400 DISCOUNT_VALUE_INVALID` |
 | `expiresAt` after `startsAt` | `400 DISCOUNT_SCHEDULE_INVALID` |
 | the code text exists | `409 DISCOUNT_CODE_TAKEN` |
 | the text of a used code, or deleting a used code | `409 DISCOUNT_IN_USE` (details `usedCount`, `reservedCount`) |
@@ -197,6 +197,10 @@ Orders (`GET /v1/admin/orders`, `…/{id}`) carry `discountCode` in the summary 
 ## 8. Permissions
 
 `discounts.read` to see codes and their uses, `discounts.manage` to create, change, switch and delete. Super admins have everything. Grant them to the roles that run promotions.
+
+## 8.1 Guests
+
+Since 2026-11-01 a visitor can order without an account (`doc/CUSTOMER_ACCOUNTS.md`, section 2). `POST /v1/store/cart/preview` takes `discountCode` and answers the bill with `discount`, and `POST /v1/store/guest/checkout` takes `discountCode` too; the use is reserved for the guest record of the email, so "once per customer" counts per email address. Nothing else changes.
 
 ## 9. Workflows for the admin panel and the shop
 

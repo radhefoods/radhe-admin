@@ -1,0 +1,121 @@
+# Order costs and the profit of an order
+
+**Status:** Implemented
+**API reference:** section 32 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/order-profit.md`](../reference/backend/order-profit.md)
+
+The API works out what every order earned: what the customer paid without VAT, less what the goods cost, less what the order itself cost. An admin sets the costs of one order (delivery, packaging, other, and an estimate of the payment fee) on a settings page, and reads the result of each order in a card "Cost & profit" on the order page. Everything here is internal and has permissions of its own, because buying prices and profit are not for everyone who works on orders.
+
+## Pages
+
+| Address | Page file | View | What it shows |
+| ------- | --------- | ---- | ------------- |
+| `/settings/order-costs` | `src/app/(panel)/settings/(shop)/order-costs/page.tsx` | `OrderCostsSection` (`src/features/settings/order-costs-section.tsx`) | The form "Order costs": three costs and the estimated payment fee. |
+| `/orders/{id}` (card "Cost & profit") | `src/app/(panel)/orders/[id]/page.tsx` | `OrderProfitCard` (`src/features/orders/order-profit.tsx`) | The breakdown of one order, under the card "Payment". |
+
+"Order costs" is a tab of the shop settings (`SETTINGS_SECTIONS` in `src/features/settings/settings-frame.tsx`). The frame of the settings is described in [`shop-settings.md`](shop-settings.md).
+
+## Permissions
+
+| Permission | Allows |
+| ---------- | ------ |
+| `finance.read` | Seeing the tab "Order costs" and the card "Cost & profit". |
+| `finance.manage` | Saving the order costs. |
+
+- Without `finance.read` the card is not rendered at all and `GET /finance/orders/{id}/profit` is not asked (`useOrderProfit` is disabled). The tab is hidden; opening its address shows "Your role does not open this page".
+- A role with `finance.read` only sees the form locked, with a disabled save button that names the missing permission.
+- The settings area opens for a role that holds only `finance.read`: it sees this one tab, and `GET /settings` is not asked for it. "Shop settings" in the sidebar is shown with `settings.read`, `catalog.read` or `finance.read` (`src/components/shell/nav.ts`).
+- The link to "Pricing & supplier" under the form is a link only with `catalog.read`.
+
+See [`security/permissions.md`](../security/permissions.md).
+
+## The two calculations, and where the panel shows each
+
+The backend specification names two calculations ([`reference/backend/order-profit.md`](../reference/backend/order-profit.md), first paragraph).
+
+| Name in the specification | What it is | Where the panel shows it |
+| ------------------------- | ---------- | ------------------------ |
+| **Model A**, the price of a product | Buying price, plus the fulfilment cost on it, plus other expenses, plus the markup on all of that, plus VAT. It sets the selling price in the catalogue. | (1) Settings → Pricing & supplier, as a live example. (2) The block "Pricing" on a product page, per pack size. (3) Inside "Cost & profit": the row of a product opens to "How the price of one pack comes about", with the rule as it was when the order was placed. Screens 1 and 2 belong to [`pricing-and-supplier.md`](pricing-and-supplier.md). |
+| **Model B**, the profit of an order | Revenue without VAT, less the costs of the goods (Model A, per pack and quantity), less delivery, packaging, the payment fee and other costs, and with what refunds changed. | The card "Cost & profit" on the order page, and nowhere else. Its inputs are the page "Order costs". |
+
+There is no screen that shows Model B for more than one order: no profit report, no list column, no figure on the start page. The API offers the breakdown per order only. How the two models work is explained in [`business-logic/pricing-and-profit.md`](../business-logic/pricing-and-profit.md).
+
+## What an admin can do
+
+### Set the order costs
+
+The form holds the whole document of `GET /finance/settings`.
+
+| Field | Typed as | Sent as | Limit |
+| ----- | -------- | ------- | ----- |
+| Delivery cost | euros | `deliveryCost`, whole cents | €0 to €10,000.00 |
+| Packaging cost | euros | `packagingCost`, whole cents | €0 to €10,000.00 |
+| Other costs per order | euros | `otherCost`, whole cents | €0 to €10,000.00 |
+| Estimated payment fee: percentage | percent, two decimals | `paymentFee.percent` | 0 to 100 |
+| Estimated payment fee: amount per payment | euros | `paymentFee.fixed`, whole cents | €0 to €100.00 |
+
+The limits are `ORDER_COST_LIMITS` in `src/lib/api/types/finance.ts`; the schema is `orderCostsSchema` in `src/features/finance/order-costs.ts`. Delivery and packaging carry the hint "Per order, or per box while box-based shipping is on": under the box rules the API records them once per box of the order (see [`business-logic/delivery-and-shipping.md`](../business-logic/delivery-and-shipping.md)).
+
+Under the fee fields a sentence follows what is typed: "An order of €50.00 would cost €0.75 + €0.25 = €1.00 in payment fees." It is an illustration (`feeExample`), not a figure of an order.
+
+Saving sends the whole document with `PUT /finance/settings`, puts the answer into the cache and says "They count for orders placed from now on." There is no confirmation: earlier orders keep the costs they were placed with, so nothing else the panel shows changes. The page warns before leaving with unsaved changes.
+
+### Read the cost and profit of an order
+
+The card loads `GET /finance/orders/{id}/profit` when the order page opens. It has five parts.
+
+1. **Notes** before the figures:
+
+   | Condition in the answer | Text |
+   | ----------------------- | ---- |
+   | `complete: false` | A warning: "The buying price of N products is not known: the profit shown is too high." |
+   | `state: "not_paid"` | "Not paid yet: these figures are what is expected." |
+   | `state: "cancelled"` | "Cancelled: only what the order still cost is shown." |
+   | `costs: null` | "Placed before order costs were recorded." |
+   | `paymentFee.source: "estimate"` | "The payment fee is an estimate until Stripe reports it." |
+
+2. **The products**, one row per pack size: quantity ("2", or "2 ordered, 1 kept"), buying price and selling price of one pack, discount, revenue, buying cost, fulfilment, profit and margin. The figures are those of `final`; where the `ordered` figure prints differently it stands crossed out under it. A line without a buying price says "buying price not known" and shows dashes.
+3. **The calculation of one pack**, opened from a row that has `unit.calculation`: supplier buying price, fulfilment cost with its percentage, other expenses (only when not 0), cost after fulfilment, markup with its percentage, selling price before VAT, VAT, final customer selling price. When the price charged differs from the calculated one, a row "Charged" follows with the reason ("price set by hand", "reduced").
+4. **Order summary** from `summary`: product revenue, buying costs, fulfilment costs, other product costs (only when not 0), delivery revenue, delivery cost, packaging cost, Stripe processing fee with a badge "actual" or "estimate", other operational costs, profit as ordered, refund adjustments (only when not 0), final net profit, actual profit margin. Costs print as negative amounts; the net profit is green or red by its sign.
+5. **Refunds** (only when `refunds.profit` is not 0): revenue given back, costs recovered, goodwill. **What the customer paid** (VAT included): agreed, paid, refunded, kept, of which VAT, and "Still to refund" when `customer.pendingRefund` is above 0.
+
+The breakdown is loaded again with the order: after a correction, a return, a cancellation, a refund or a status change.
+
+## Rules and calculations
+
+- **The panel adds no figures up.** Every total is the API's, because adding rounded figures gives other totals. The one exception is the row "Cost after fulfilment" of the one-pack calculation: it is `cost + fulfilment + extra` from the unrounded steps, as the specification defines the row and the API does not name it. Reason: [`DECISIONS.md`](../../DECISIONS.md) ("Cost & profit of an order").
+- **Units.** Amounts are cents. Buying prices and what follows from them may have up to four decimals of a cent (`FineCents`); what the customer pays is whole cents. Everything is without VAT unless a row says otherwise.
+- **Printing** (`src/features/finance/profit-format.ts`): two decimals in the tables (`formatFine`), a cost as a negative amount (`formatCost`), up to four decimals of a euro in the calculation of one pack (`formatExact`: 13.8 cents is `€0.138`), a percentage without needless zeros (`formatPercent`), and a dash for a figure that is not known.
+- The percentage of the fee is read with the VAT reader (0 to 100, two decimals) and sent as a plain percentage (`1.5`).
+- A change of the settings counts for orders placed afterwards. Each order keeps a copy of the costs, buying prices and price rules it was placed with; this is the API's rule.
+
+## API calls
+
+| Call | Used for | Endpoint function (`src/lib/api/endpoints/finance.ts`) |
+| ---- | -------- | ------------------------------------------------------ |
+| `GET /v1/admin/finance/settings` | The form | `api.finance.getSettings` |
+| `PUT /v1/admin/finance/settings` | Saving the whole document | `api.finance.putSettings` |
+| `GET /v1/admin/finance/orders/{id}/profit` | The card of an order | `api.finance.orderProfit` |
+
+Query keys: `finance.settings` and `orders.profit(id)`. The second is a key of the orders on purpose: whatever invalidates `orders.all` loads the breakdown again. A save writes the answer into `finance.settings` and invalidates nothing else. Field errors of the `PUT` land on their fields through `useSubmit`; a failed load shows a notice with "Try again".
+
+## Source files
+
+| File | Role |
+| ---- | ---- |
+| `src/features/settings/order-costs-section.tsx` | `OrderCostsSection`, the form. |
+| `src/features/finance/order-costs.ts` | Schema, defaults, `feeExample`, `feeExampleText`. |
+| `src/features/finance/queries.ts` | `useOrderCostSettings`, `useSaveOrderCostSettings`, `useOrderProfit`. |
+| `src/features/finance/profit-format.ts` | How the figures are printed. |
+| `src/features/orders/order-profit.tsx` | `OrderProfitCard` and its parts. |
+| `src/lib/api/types/finance.ts` | `OrderCostSettings`, `OrderProfit` and their parts. |
+| `src/features/finance/order-costs.test.ts`, `profit-format.test.ts` | The conversions, the limits, the example, the printing. |
+| `src/features/orders/order-profit.test.tsx` | The card: figures, notes, the opened calculation, permissions, reload after a correction. |
+| `src/features/settings/settings-flows.test.tsx` ("the order costs") | The form and its permissions. |
+| `mocks/modules/finance.ts` | The mock, a port of the API's `order-profit.ts`. |
+
+## Not built, limits and known gaps
+
+- **No profit beyond one order.** No report, export or list of orders by profit; the API has none.
+- **Not shown although the answer has it:** `paymentFee.estimate`, `actual`, `percent`, `fixed` and `reportedAt` (only `source` and the amount in the summary are shown), `customer.bill`, the `markupPercent` of a line, `costUnits` and `handledUnits`, `quantity.delivered`, `returned` and `restocked`, and the snapshot `costs` of the order (only whether it is `null`).
+- **Boxes, not parcels.** Under the box rules the delivery cost counts the calculated boxes. If the order leaves in another number of parcels the profit is not corrected (limit 3 of [`reference/backend/box-based-shipping.md`](../reference/backend/box-based-shipping.md)).
+- The mock derives buying prices, rules and fees for the demo orders from their numbers; a real order carries them from the day it was placed ([`DECISIONS.md`](../../DECISIONS.md)).

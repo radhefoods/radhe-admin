@@ -1,0 +1,50 @@
+# The mock API
+
+`mocks/` is a stand-in for `radhe-api`: it answers the admin endpoints in the shapes and with the error codes of the [API reference](../api/admin-api-reference.md), from demo data kept in memory. It is used in three ways: as a development server (`npm run dev:mock`, port 3000), inside component tests (`src/test/api.ts`), and by the browser tests.
+
+It is not the backend. Where the two disagree, the backend is right and the mock is fixed. A feature that has only met the mock says so in its document.
+
+## Structure
+
+| File                        | Role                                                                                         |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| `server.ts`                 | The Node http server around the mock (run directly with Node 24, no build step).             |
+| `app.ts`                    | `createMockApi`: routing, CORS, the control endpoints, `reset`.                              |
+| `router.ts`, `http.ts`      | Route matching, request parsing, the error format.                                           |
+| `auth.ts`                   | Sign-in, authenticator codes, cookies, sessions, lockout, the permission check.              |
+| `db.ts`, `seed.ts`          | The data in memory and the demo data it starts with (admins, roles, products, orders in every status, and so on). |
+| `domain.ts`, `order-ops.ts`, `time.ts`, `media.ts`, `pdf.ts` | Shared rules: totals, order steps, the clock, pictures, a small PDF. |
+| `pricing.ts`, `shipping.ts` | Ports of the backend's price rule and box-based delivery calculation.                        |
+| `modules/*.ts`              | One file per area of the API (24 files: `orders`, `payments`, `catalog`, `shipping`, and so on). |
+
+## Switches (environment)
+
+| Variable        | Default | Meaning                                                      |
+| --------------- | ------- | ------------------------------------------------------------ |
+| `MOCK_API_PORT` | 3000    | The port.                                                    |
+| `MOCK_DELAY_MS` | 150     | How long every answer waits, to see loading states.          |
+| `MOCK_STRIPE`   | off     | `on`: Stripe counts as connected, refunds can go through it. |
+| `MOCK_WHATSAPP` | off     | `on`: WhatsApp counts as configured.                         |
+| `MOCK_TRUSTPILOT` | off   | `on`: the Trustpilot account counts as set on the server, tested and switched on, with invitations and figures. Off: the page shows what has to be prepared. |
+
+## Demo admins
+
+The sign-ins are listed in the root [`README.md`](../../README.md) (`mocks/seed.ts`, `DEMO_ADMINS`): an owner with everything, an order manager, a viewer who reads everything and changes nothing, a newcomer for the first-time setup, and a disabled account. Every one accepts the code `000000`; a real authenticator code works too.
+
+## Control endpoints (for tests)
+
+| Call                           | Effect                                                                 |
+| ------------------------------ | ---------------------------------------------------------------------- |
+| `POST /__mock/reset`           | The demo data is put back; optional overrides for Stripe, WhatsApp and Trustpilot (`trustpilot: true` puts the account "on the server" and seeds invitations and figures). |
+| `POST /__mock/config`          | Changes the Stripe and WhatsApp switches while running; `trustpilot` puts the account on or off the server without touching the data; `trustpilotError` (a text, or `null`) makes the stand-in for Trustpilot refuse every call with that answer. |
+| `POST /__mock/expire-access`   | Every access token is over: the next call must refresh.                |
+| `POST /__mock/expire-sessions` | Every session is over, as after a long time without use.               |
+| `POST /__mock/revoke-sessions` | Signed out everywhere.                                                 |
+| `GET /health`, `/health/live`  | For the test runner to wait on.                                        |
+
+## Adding an endpoint
+
+1. It must be in the API reference first.
+2. Add the route to the module of its area in `mocks/modules/`, with the permission check and the documented error codes.
+3. Extend `db.ts` and `seed.ts` if it needs data.
+4. Write the component test that uses it.

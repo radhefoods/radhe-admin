@@ -1,6 +1,6 @@
 # Radhe Foods – Admin API Documentation
 
-For the Next.js Admin Panel. Generated from the implemented NestJS backend (`radhe-api`); every route, field, status and error below exists in the code as of 2026-10-16. Customer-facing APIs are documented separately in `CUSTOMER_WEB_API_DOCUMENTATION.md`.
+For the Next.js Admin Panel. Generated from the implemented NestJS backend (`radhe-api`); every route, field, status and error below exists in the code as of 2026-10-16. Customer-facing APIs are documented separately in [store-api.md](store-api.md).
 
 **What the admin panel manages:** the catalogue (categories, products with their pack sizes, prices and stock per pack size, images), orders and their way to the customer (processing, dispatch with tracking, delivery, corrections, cancellations), returns, payments (invoices and credit notes, refunds), customers, notifications to customers, announcements, settings, legal texts, admin users and roles.
 
@@ -26,8 +26,8 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 15. Attention overview (start page)
 16. Jobs endpoint and Stripe webhook (server-side, not for the panel UI)
 17. Reference: enums, state machines, permission matrix, error codes
-18. Prepared but not yet active
-19. Answers to the requests of the panel (2026-10-14)
+18. What depends on the server configuration
+19. Notes for the panel
 20. Homepage banners (hero carousel)
 21. Analytics (the second tab of the start page)
 22. FAQ
@@ -42,8 +42,11 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 31. Supplier file: import, stock and calculated prices
 32. Costs and profit of an order
 33. Fulfilment & Returns tracker
+34. Box-based shipping (rules, shipping weights, calculator)
+35. Back-in-stock emails (rules, demand, requests, "notify now")
+36. Trustpilot (connection, settings, figures, review invitations)
 
-Added on 2026-11-01 (`doc/CUSTOMER_ACCOUNTS.md` has the long version): guest orders and deleted accounts (sections 4 and 9), referrals (27), reviews (28), problem reports (29), the attention overview with reports and reviews (15), `issueWindowDays` in the return policy (5), the permissions `reviews.read` and `reviews.manage`.
+Added on 2026-11-01 ([customer-accounts.md](../features/customer-accounts.md) has the long version): guest orders and deleted accounts (sections 4 and 9), referrals (27), reviews (28), problem reports (29), the attention overview with reports and reviews (15), `issueWindowDays` in the return policy (5), the permissions `reviews.read` and `reviews.manage`.
 
 ---
 
@@ -57,7 +60,7 @@ Added on 2026-11-01 (`doc/CUSTOMER_ACCOUNTS.md` has the long version): guest ord
 ### 0.2 Requests and responses
 
 - JSON bodies (`Content-Type: application/json`), except image uploads (`multipart/form-data`).
-- Validation is strict: **unknown fields are rejected** (`400 VALIDATION_FAILED`, "property X should not exist"). Strings are trimmed; an empty optional string counts as not provided. `null` is only accepted where documented (it clears the field: `description` of a role, `note` of a legal text, `parentId` of a category, `salePrice`, `discountPercent`, `lowStockThreshold` and `gtin` of a pack size, `brand` and `maxOrderQuantity` of a product, `trackingNumber` of an order).
+- Validation is strict: **unknown fields are rejected** (`400 VALIDATION_FAILED`, "property X should not exist"). Strings are trimmed; an empty optional string counts as not provided. `null` is only accepted where documented (it clears the field: `description` of a role, `note` of a legal text, `parentId` of a category, `salePrice`, `discountPercent`, `lowStockThreshold`, `shippingWeight` and `gtin` of a pack size, `brand` and `maxOrderQuantity` of a product, `trackingNumber` of an order).
 - No response envelope: each endpoint returns the documented object (`{ product }`, `{ items, page, … }`, …). `204` = empty body.
 - Optional header `X-Request-Id` (8–64 chars `[A-Za-z0-9_-]`); every response carries `x-request-id`. Show it on unexpected errors.
 - `POST` answers `201` when something was created, `200` otherwise (documented per endpoint).
@@ -537,6 +540,7 @@ The business rules the admin can change. `GET` returns all of them; each `PUT` r
 ```json
 {
   "deliveryFee": { "tiers": [ { "minOrderValue": 0, "fee": 499 }, { "minOrderValue": 5000, "fee": 0 } ] },
+  "shipping": { "enabled": false, "freeThresholdPerBox": 3900, "maxBoxWeight": 25000, "boxTareWeight": 0, "feeTiers": [ { "upTo": 2000, "fee": 699 }, { "upTo": null, "fee": 499 } ], "countries": ["DE"], "estimate": { "packagingPercent": 5, "defaultWeight": 500 }, "overweight": "own_parcel" },
   "orderPolicy": { "customerCancellation": "until_dispatched" },
   "delivery": { "defaultMethod": "radhe_delivery", "estimate": { "en": "2 to 4 working days", "de": "2 bis 4 Werktage" } },
   "returnPolicy": { "windowDays": 14 },
@@ -560,6 +564,7 @@ The business rules the admin can change. `GET` returns all of them; each `PUT` r
 - `company`: optional keys (`phone`, `website`, `vatId`, `taxNumber`, `registration`, `logoUrl`, `invoiceFooter`) are **absent** when unset. `missingForInvoices` lists what still blocks invoicing (`name`, `addressLines`, `email`, `vatId or taxNumber`); show a warning while it is not empty.
 - Defaults on a fresh installation: fee `[{0, 0}]` (free), `until_dispatched`, `radhe_delivery` with the estimate "2 to 4 working days" / "2 bis 4 Werktage", `14` days, company `{ name: "Radhe Foods", addressLines: [], email: "" }`, `checkoutMinutes` 60.
 - The shop reads the tiers, `freeFrom`, `delivery.estimate` and `returns.windowDays` from `GET /v1/store/settings` (customer API).
+- `shipping` is delivery by the box (`PUT /v1/admin/settings/shipping`, section 34). Its default is the example above: the owner's first rules, switched off. While `shipping.enabled` is `false`, `deliveryFee` is what customers are charged.
 
 ### `PUT /v1/admin/settings/delivery-fee`
 
@@ -570,6 +575,35 @@ The business rules the admin can change. `GET` returns all of them; each `PUT` r
 **Request Body:** `{ "tiers": [ { "minOrderValue": 0, "fee": 499 }, { "minOrderValue": 5000, "fee": 0 } ] }` — 1–10 tiers, `minOrderValue` 0–10 000 000, `fee` 0–10 000 000; one tier must start at 0; no two tiers at the same value.
 
 **Success Response (200):** `{ "deliveryFee": { "tiers": [ …sorted ascending… ] } }`
+
+### `PUT /v1/admin/settings/shipping`
+
+**Purpose:** The rules of delivery by the box (section 34, [shipping](../features/shipping/README.md)). While `enabled` is `true`, the delivery fee of a new order follows the boxes it needs: every time the goods (after a discount code and coins, VAT included) reach `freeThresholdPerBox` again, one more box is delivered free, and every other box costs the fee of the tier the value of the goods falls in. While it is `false`, the flat tiers of `delivery-fee` are charged. Placed orders keep the fee, the boxes and the rules they were placed with.
+
+**Permission:** `settings.manage`.
+
+**Request Body:** the whole document. Amounts in cents with VAT included, weights in grams.
+
+```json
+{ "enabled": true, "freeThresholdPerBox": 3900, "maxBoxWeight": 25000, "boxTareWeight": 0, "feeTiers": [ { "upTo": 2000, "fee": 699 }, { "upTo": null, "fee": 499 } ], "countries": ["DE"], "estimate": { "packagingPercent": 5, "defaultWeight": 500 }, "overweight": "own_parcel" }
+```
+
+| Field | Type | Required | Validation |
+| --- | --- | --- | --- |
+| `enabled` | boolean | yes | |
+| `freeThresholdPerBox` | int or `null` | yes | 1–10 000 000 cents of goods per free box; `null`: no box is free by value |
+| `maxBoxWeight` | int | yes | 100–1 000 000 grams one box may weigh |
+| `feeTiers` | array | yes | 1–10 tiers `{ upTo, fee }`: the fee of one paid box for goods up to `upTo` cents, that value included; exactly one tier has `upTo: null` (every value above the others); no two tiers end at the same value; `fee` 0–10 000 000 |
+| `boxTareWeight` | int | no | 0–1 000 000 grams of the empty box, below `maxBoxWeight`; a box holds `maxBoxWeight − boxTareWeight` of goods |
+| `countries` | string[] | no | at least one of `DE` |
+| `estimate` | object | no | for pack sizes without a shipping weight: `packagingPercent` (0–100, two decimals) added to the stated pack size, `defaultWeight` (1–1 000 000 grams) for a pack sold by the piece |
+| `overweight` | string | no | a pack heavier than a box may be: `own_parcel` (sent as a parcel of its own, counts as one box) or `not_orderable` |
+
+What is optional and left out keeps its value.
+
+**Success Response (200):** `{ "shipping": { …the rules, tiers in rising order… } }`
+
+**Errors:** `400 VALIDATION_FAILED` (a field out of range; tiers that leave a gap or overlap; an empty box as heavy as a full one; a country the shop cannot deliver to).
 
 ### `PUT /v1/admin/settings/order-policy`
 
@@ -620,7 +654,7 @@ The business rules the admin can change. `GET` returns all of them; each `PUT` r
 
 ## 6. Legal texts
 
-The six legal pages of the shop, each in versions. Extended on 2026-11-11 from the two there were (`terms`, `privacy`): their versions and their history are untouched. `doc/LEGAL_PAGES.md` has the long version, with the workflows and the public endpoints.
+The six legal pages of the shop, each in versions. Extended on 2026-11-11 from the two there were (`terms`, `privacy`): their versions and their history are untouched. [legal-pages.md](../features/legal-pages.md) has the long version, with the workflows and the public endpoints.
 
 | `type` | Page |
 | ------ | ---- |
@@ -805,7 +839,7 @@ A tree of at most three levels. Products belong to one category; store listings 
 
 `productCount` counts every product (all statuses; a product with several pack sizes counts once) in the category and below. `tagline`, `description`, `seo`, `image` are `null` when unset.
 
-`listingView` is how the shop lists the products of the category (and of its sub-categories) on its page: `product` (one card per product, with a size chooser), `variants_by_product` (one card per pack size, the sizes of a product together, smallest first) or `variants_by_size` (one card per pack size in rounds: the smallest size of every product first, then the second size of every product that has one). Default `variants_by_size`. The home page always shows rounds and the search always groups by product, whatever this setting. `doc/PRODUCT_DISPLAY_ORDER.md` has examples.
+`listingView` is how the shop lists the products of the category (and of its sub-categories) on its page: `product` (one card per product, with a size chooser), `variants_by_product` (one card per pack size, the sizes of a product together, smallest first) or `variants_by_size` (one card per pack size in rounds: the smallest size of every product first, then the second size of every product that has one). Default `variants_by_size`. The home page always shows rounds and the search always groups by product, whatever this setting. [product-display-order.md](../features/product-display-order.md) has examples.
 
 ### `GET /v1/admin/categories`
 
@@ -962,12 +996,14 @@ Images are stored as WebP in three sizes (320 / 800 / 1600 px longest side, neve
   "isEnabled": true,
   "isDefault": true,
   "stock": { "quantity": 40, "lowStockThreshold": null, "isLow": false },
+  "shippingWeight": 1050,
+  "shipsSeparately": false,
   "images": [ { "…admin image…": "", "isPrimary": true } ],
   "createdAt": "2026-09-01T08:00:00.000Z"
 }
 ```
 
-`slug` is the URL of this pack size in each language; `displayName` the name customers see for it. `images` are the pictures of this pack size, in the admin's order, at most 8; a pack size without any is shown in the shop with the placeholder, never with the picture of another pack size (see `doc/VARIANT_IMAGES.md`). `isDefault` marks the pack size that stands for the product. `stock.isLow` is true when a threshold is set and the quantity is at or below it; `lowStockThreshold` is `null` when none is set, and a pack size without a threshold is never low.
+`slug` is the URL of this pack size in each language; `displayName` the name customers see for it. `images` are the pictures of this pack size, in the admin's order, at most 8; a pack size without any is shown in the shop with the placeholder, never with the picture of another pack size (see [product-images.md](../features/product-images.md)). `isDefault` marks the pack size that stands for the product. `stock.isLow` is true when a threshold is set and the quantity is at or below it; `lowStockThreshold` is `null` when none is set, and a pack size without a threshold is never low. `shippingWeight` is what one pack weighs as it is shipped, in grams with its own packaging, or `null` when none is on record (the weight is then estimated from the pack size); `shipsSeparately` says that every pack travels as a parcel of its own. Both matter for delivery by the box (section 34).
 
 **Product summary** (list entries):
 
@@ -1127,6 +1163,8 @@ A pack size (an entry of `variants`; the same fields for `POST …/{id}/variants
 | `isEnabled` | boolean | no | default `true`; `false` takes the pack size out of the shop |
 | `stockQuantity` | int 0–1 000 000 | no | the opening stock (default 0); recorded as a `restock` movement. **Only when the pack size is created**: `PATCH …/variants/{variantId}` rejects it (`400 VALIDATION_FAILED`); later changes go through `POST …/variants/{variantId}/stock` |
 | `lowStockThreshold` | int 0–1 000 000 or `null` | no | the admin is warned at or below this count; `null` removes it |
+| `shippingWeight` | int 1–1 000 000 or `null` | no | whole grams of one pack as it is shipped, its own packaging included (5100 for a 5 kg bag); `null` removes it and the weight is estimated from the pack size. 0, a negative number or decimals are refused |
+| `shipsSeparately` | boolean | no | `true`: every pack travels as a parcel of its own and shares no box with other goods; default `false` |
 
 **Success Response (201):** `{ "product": { …detail… } }`
 
@@ -1166,7 +1204,7 @@ A pack size (an entry of `variants`; the same fields for `POST …/{id}/variants
 
 **Permission:** `catalog.manage`.
 
-**Request Body:** one pack size as in create: `{ "sku"?, "gtin"?, "packSize": { "value", "unit" }, "regularPrice", "salePrice"? | "discountPercent"?, "isEnabled"?, "stockQuantity"?, "lowStockThreshold"? }`. Also `cost`, `priceMode` and `priceRule` (buying price, price mode and the price rule of the pack size itself: section 31).
+**Request Body:** one pack size as in create: `{ "sku"?, "gtin"?, "packSize": { "value", "unit" }, "regularPrice", "salePrice"? | "discountPercent"?, "isEnabled"?, "stockQuantity"?, "lowStockThreshold"?, "shippingWeight"?, "shipsSeparately"? }`. Also `cost`, `priceMode` and `priceRule` (buying price, price mode and the price rule of the pack size itself: section 31).
 
 **Success Response (201):** `{ "product": { …detail with the new pack size… } }`
 
@@ -1178,7 +1216,7 @@ A pack size (an entry of `variants`; the same fields for `POST …/{id}/variants
 
 **Permission:** `catalog.manage`.
 
-**Request Body:** `{ "sku"?: string, "gtin"?: string | null, "packSize"?: { "value", "unit" }, "regularPrice"?: int, "salePrice"?: int | null, "discountPercent"?: int | null, "isEnabled"?: boolean, "lowStockThreshold"?: int | null }`. Also `cost`, `priceMode` and `priceRule` (buying price, price mode and the price rule of the pack size itself: section 31).
+**Request Body:** `{ "sku"?: string, "gtin"?: string | null, "packSize"?: { "value", "unit" }, "regularPrice"?: int, "salePrice"?: int | null, "discountPercent"?: int | null, "isEnabled"?: boolean, "lowStockThreshold"?: int | null, "shippingWeight"?: int | null, "shipsSeparately"?: boolean }`. Also `cost`, `priceMode` and `priceRule` (buying price, price mode and the price rule of the pack size itself: section 31).
 
 **Success Response (200):** `{ "product": { …detail… } }`
 
@@ -1239,7 +1277,7 @@ A pack size (an entry of `variants`; the same fields for `POST …/{id}/variants
 
 ### Images of a pack size
 
-Images belong to **one pack size**; the product itself has none. The 5 kg bag and the 10 kg bag of a product each have their own gallery of at most 8 images with one main image. Images are optional: a product can be activated without any, and a pack size without images is shown in the shop with the placeholder, never with the image of another pack size. `doc/VARIANT_IMAGES.md` has the rules, the changes to the shop API and what the panel and the website have to build. The endpoints `…/products/{id}/images…` of before 2026-11-11 are gone and answer `404`.
+Images belong to **one pack size**; the product itself has none. The 5 kg bag and the 10 kg bag of a product each have their own gallery of at most 8 images with one main image. Images are optional: a product can be activated without any, and a pack size without images is shown in the shop with the placeholder, never with the image of another pack size. [product-images.md](../features/product-images.md) has the rules, the changes to the shop API and what the panel and the website have to build. The endpoints `…/products/{id}/images…` of before 2026-11-11 are gone and answer `404`.
 
 All of these need `catalog.manage` and answer `{ "product": { … } }`, the whole admin product.
 
@@ -1281,11 +1319,13 @@ All of these need `catalog.manage` and answer `{ "product": { … } }`, the whol
 
 ### 8.2 Import and export of the catalogue (CSV, Excel)
 
-The panel reads a spreadsheet and sends its rows; the API checks them, previews what would happen, and writes them once the admin confirms. The export gives the same columns back, so a file can be edited and imported again. The columns, the rules and the flow for the panel are in `doc/CSV_IMPORT_EXPORT.md`; `doc/examples/categories-example.csv` and `doc/examples/products-example.csv` hold every column with sample rows.
+The panel reads a spreadsheet and sends its rows; the API checks them, previews what would happen, and writes them once the admin confirms. The export gives the same columns back, so a file can be edited and imported again. The columns, the rules and the flow for the panel are in [catalogue-import-export.md](../features/catalogue-import-export.md); [categories-example.csv](../examples/categories-example.csv) and [products-example.csv](../examples/products-example.csv) hold every column with sample rows.
 
-The product sheet has **one row per pack size**. Rows with the same `slug_en` (or, without a slug, the same `name_en`) belong to one product; the columns of the product (name, slug, texts, brand, category, VAT rate, status, switches, sort order, order quantities, storage type, food information, tags, keywords, SEO) are read from its first row in the file, and the later rows contribute only the columns of their pack size: `sku`, `gtin`, `pack_value`, `pack_unit`, `variant_enabled` (yes/no, default yes), `regular_price`, `sale_price`, `discount_percent`, `stock_quantity`, `low_stock_threshold`. The first row of a new product creates it with that pack size; the other rows add theirs (a further pack size needs an article number). A row whose article number exists updates that pack size, and the product columns too when it is the first row of its product in the file. A row without an article number on a product that exists names its pack size by the pack (or the only pack size there is). A sheet of single-size products imports unchanged.
+The product sheet has **one row per pack size**. Rows with the same `slug_en` (or, without a slug, the same `name_en`) belong to one product; the columns of the product (name, slug, texts, brand, category, VAT rate, status, switches, sort order, order quantities, storage type, food information, tags, keywords, SEO) are read from its first row in the file, and the later rows contribute only the columns of their pack size: `sku`, `gtin`, `pack_value`, `pack_unit`, `variant_enabled` (yes/no, default yes), `regular_price`, `sale_price`, `discount_percent`, `stock_quantity`, `low_stock_threshold`, `shipping_weight_kg`, `ships_separately`. The first row of a new product creates it with that pack size; the other rows add theirs (a further pack size needs an article number). A row whose article number exists updates that pack size, and the product columns too when it is the first row of its product in the file. A row without an article number on a product that exists names its pack size by the pack (or the only pack size there is). A sheet of single-size products imports unchanged.
 
 The stock columns: `stock_quantity` (the exact count of the pack size) and `low_stock_threshold` (empty or `0` removes the threshold). A changed count is recorded as an `import` movement with the note "CSV import"; a new pack size with a count starts its history with a `restock` movement.
+
+The shipping columns: `shipping_weight_kg` (what one pack weighs as it is shipped, in kilograms with up to three decimals, point or comma: `5.1`; `0` removes the weight, which is then estimated from the pack size) and `ships_separately` (`yes` / `no`: every pack travels as a parcel of its own). Changes are reported as `shippingWeight` and `shipsSeparately`.
 
 ### `POST /v1/admin/catalog/import/preview`
 
@@ -1824,6 +1864,7 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
 | `payment_failed` | Stripe reported a failed attempt on a pending order; the customer can pay again | – |
 | `refund_completed` | refund complete | – |
 | `announcement` | admin news (section 14) | yes (marketing consent) |
+| `back_in_stock_confirm` / `back_in_stock` | back-in-stock emails (section 35): a visitor confirms the address; the pack size can be ordered again. `productId` is set; `customerId` is `null` for a visitor | – |
 | `quotation_received` / `quotation_request_admin` / `quotation_sent` | wholesale quotations (section 24): the confirmation to the requester, the heads-up to the company email, the quotation with the PDF. To addresses outside the customer base; `customerId` is `null`, `quotationId` is set | – |
 
 `channel` ∈ `email`, `whatsapp`. `status` ∈ `queued` (waiting or due for a retry), `sending`, `sent`, `failed` (given up: 4xx from the provider, or 6 attempts), `skipped` (not sent on purpose, e.g. WhatsApp not configured), `cancelled`. Retries after a retryable failure: 1 min, 5 min, 30 min, 2 h, 12 h.
@@ -2048,7 +2089,7 @@ Documented so the whole surface is known.
 
 ### `POST /v1/jobs/run`
 
-**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the checkout cleanup, then the notification queue, the expiry of coins and the deletion of picture files that were replaced or removed a day ago. The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every minute, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
+**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the checkout cleanup, then the back-in-stock emails (section 35), the notification queue, the expiry of coins, the deletion of picture files that were replaced or removed a day ago, and Trustpilot (section 36). The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every minute, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
 
 The checkout cleanup gives up orders whose payment page expired and whose grace time passed (`cancelled`, reason `payment_not_completed`, no email; an open Stripe page is expired) and finishes orders whose payment was approved but never settled (a crash in between): they are settled late or, when sold out meanwhile, cancelled with `sold_out`.
 
@@ -2057,7 +2098,7 @@ The files of a picture that was replaced or removed stay in the storage for 24 h
 **Success Response (200):**
 
 ```json
-{ "startedAt": "…", "finishedAt": "…", "checkout": { "expired": 1, "settled": 0 }, "notifications": { "sent": 5, "retried": 0, "failed": 0, "skipped": 0, "recovered": 0 }, "rewards": { "expired": 0 }, "storage": { "deleted": 3 } }
+{ "startedAt": "…", "finishedAt": "…", "checkout": { "expired": 1, "settled": 0 }, "notifications": { "sent": 5, "retried": 0, "failed": 0, "skipped": 0, "recovered": 0 }, "rewards": { "expired": 0 }, "storage": { "deleted": 3 }, "stockAlerts": { "checked": 4, "back": 1, "queued": 12, "expired": 0, "removed": 0 }, "trustpilot": { "sent": 2, "retried": 0, "failed": 0, "cancelled": 0, "refreshed": false } }
 ```
 
 **Possible Errors:** `403 JOBS_TOKEN_INVALID`.
@@ -2086,13 +2127,13 @@ Stripe's webhook (header `stripe-signature`, verified with the webhook secret; t
 | Settings | `settings.read` | `settings.manage` |
 | Legal texts | `legal.read` | `legal.manage` |
 | Payment of an order, refunds, invoices | `payments.read` | `payments.manage` |
-| Notifications, announcements | `notifications.read` | `notifications.manage` |
+| Notifications, announcements, back-in-stock emails (section 35) | `notifications.read` | `notifications.manage` |
 | Analytics (dashboard tab) | `analytics.read` | – |
 | FAQ, blog | `content.read` | `content.manage` |
 | Wholesale quotations | `quotations.read` | `quotations.manage` |
 | Wholesale catalogue (categories, products, SKUs, stock, import/export) | `wholesale.read` | `wholesale.manage` |
 | Discount codes of the retail shop | `discounts.read` | `discounts.manage` |
-| Order reviews | `reviews.read` | `reviews.manage` |
+| Order reviews; Trustpilot (section 36) | `reviews.read` | `reviews.manage` |
 | Problem reports | `orders.read` | `orders.manage` |
 | Referrals | `customers.read` | |
 | Costs and profit of orders (section 32) | `finance.read` | `finance.manage` |
@@ -2132,58 +2173,44 @@ Auth endpoints (`me`, `change-password`, `logout-all`) need any signed-in admin.
 - **401**: `UNAUTHENTICATED` (generic), `AUTH_TOKEN_INVALID`, `AUTH_REFRESH_INVALID`, `AUTH_SESSION_REVOKED`, `ADMIN_CREDENTIALS_INVALID`, `ADMIN_MFA_TOKEN_INVALID`, `ADMIN_MFA_CODE_INVALID`, `CUSTOMER_CREDENTIALS_INVALID` (store).
 - **403**: `FORBIDDEN` (generic), `ADMIN_PERMISSION_DENIED`, `ADMIN_PASSWORD_CHANGE_REQUIRED`, `ADMIN_ACCOUNT_DISABLED`, `ADMIN_SELF_MODIFICATION`, `ROLE_IS_SYSTEM`, `ORIGIN_NOT_ALLOWED`, `CUSTOMER_BLOCKED`, `JOBS_TOKEN_INVALID`.
 - **404**: `NOT_FOUND`, `ADMIN_NOT_FOUND`, `ROLE_NOT_FOUND`, `CUSTOMER_NOT_FOUND`, `ADDRESS_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `PRODUCT_VARIANT_NOT_FOUND`, `IMAGE_NOT_FOUND`, `BANNER_NOT_FOUND`, `CART_PRODUCT_NOT_FOUND`, `ORDER_NOT_FOUND`, `ORDER_ITEM_NOT_FOUND` (orders), `RETURN_NOT_FOUND`, `INVOICE_NOT_FOUND`, `REFUND_NOT_FOUND`, `LEGAL_DOCUMENT_NOT_FOUND`, `NOTIFICATION_NOT_FOUND`, `ANNOUNCEMENT_NOT_FOUND`, `FAQ_NOT_FOUND`, `FAQ_GROUP_NOT_FOUND`, `BLOG_POST_NOT_FOUND`, `BLOG_CATEGORY_NOT_FOUND`, `QUOTATION_NOT_FOUND`, `QUOTATION_ITEM_NOT_FOUND`, `WHOLESALE_CATEGORY_NOT_FOUND`, `WHOLESALE_PRODUCT_NOT_FOUND`, `WHOLESALE_SKU_NOT_FOUND`, `DISCOUNT_NOT_FOUND`.
-- **409**: `CONFLICT`, `FULFILMENT_ADJUSTMENT_INVALID`, `ADMIN_EMAIL_TAKEN`, `ADMIN_SELF_MODIFICATION` (last super admin), `ROLE_KEY_TAKEN`, `ROLE_IN_USE`, `LEGAL_SLUG_TAKEN`, `CATEGORY_SLUG_TAKEN`, `CATEGORY_HAS_CHILDREN`, `CATEGORY_HAS_PRODUCTS`, `PRODUCT_SKU_TAKEN`, `PRODUCT_SLUG_TAKEN`, `PRODUCT_IS_ACTIVE`, `PRODUCT_IN_USE`, `PRODUCT_VARIANT_LAST`, `PRODUCT_VARIANT_IN_USE`, `STOCK_INSUFFICIENT`, `IMAGE_ORDER_INVALID` (changed meanwhile), `CART_EMPTY`, `ORDER_ITEMS_NOT_ORDERABLE`, `ORDER_TOTAL_CHANGED`, `ORDER_NOT_PAYABLE`, `ORDER_CANNOT_BE_CANCELLED`, `ORDER_TRANSITION_NOT_ALLOWED`, `ORDER_CANNOT_BE_CHANGED`, `ORDER_CHANGED_MEANWHILE`, `RETURN_NOT_POSSIBLE`, `RETURN_WINDOW_CLOSED`, `RETURN_QUANTITY_INVALID` (request/complete), `RETURN_TRANSITION_NOT_ALLOWED`, `LEGAL_DOCUMENT_PUBLISHED`, `LEGAL_DOCUMENTS_MISSING`, `LEGAL_VERSION_CHANGED`, `COMPANY_DETAILS_MISSING`, `REFUND_AMOUNT_INVALID` (nothing paid), `REFUND_TRANSITION_NOT_ALLOWED`, `NOTIFICATION_TRANSITION_NOT_ALLOWED`, `ANNOUNCEMENT_NO_RECIPIENTS`, `FAQ_GROUP_HAS_FAQS`, `BLOG_POST_SLUG_TAKEN`, `BLOG_CATEGORY_SLUG_TAKEN`, `BLOG_CATEGORY_HAS_POSTS`, `QUOTATION_STATUS_INVALID`, `WHOLESALE_CATEGORY_SLUG_TAKEN`, `WHOLESALE_PRODUCT_SLUG_TAKEN`, `WHOLESALE_SKU_TAKEN`, `WHOLESALE_CATEGORY_HAS_PRODUCTS`, `WHOLESALE_SKU_LAST`, `DISCOUNT_CODE_TAKEN`, `DISCOUNT_IN_USE`, `DISCOUNT_NOT_APPLICABLE` (store, at checkout).
+- **409**: `CONFLICT`, `FULFILMENT_ADJUSTMENT_INVALID`, `ADMIN_EMAIL_TAKEN`, `ADMIN_SELF_MODIFICATION` (last super admin), `ROLE_KEY_TAKEN`, `ROLE_IN_USE`, `LEGAL_SLUG_TAKEN`, `CATEGORY_SLUG_TAKEN`, `CATEGORY_HAS_CHILDREN`, `CATEGORY_HAS_PRODUCTS`, `PRODUCT_SKU_TAKEN`, `PRODUCT_SLUG_TAKEN`, `PRODUCT_IS_ACTIVE`, `PRODUCT_IN_USE`, `PRODUCT_VARIANT_LAST`, `PRODUCT_VARIANT_IN_USE`, `STOCK_INSUFFICIENT`, `IMAGE_ORDER_INVALID` (changed meanwhile), `CART_EMPTY`, `ORDER_ITEMS_NOT_ORDERABLE`, `ORDER_TOTAL_CHANGED`, `DELIVERY_COUNTRY_NOT_SERVED` (store, at checkout), `ORDER_NOT_PAYABLE`, `ORDER_CANNOT_BE_CANCELLED`, `ORDER_TRANSITION_NOT_ALLOWED`, `ORDER_CANNOT_BE_CHANGED`, `ORDER_CHANGED_MEANWHILE`, `RETURN_NOT_POSSIBLE`, `RETURN_WINDOW_CLOSED`, `RETURN_QUANTITY_INVALID` (request/complete), `RETURN_TRANSITION_NOT_ALLOWED`, `LEGAL_DOCUMENT_PUBLISHED`, `LEGAL_DOCUMENTS_MISSING`, `LEGAL_VERSION_CHANGED`, `COMPANY_DETAILS_MISSING`, `REFUND_AMOUNT_INVALID` (nothing paid), `REFUND_TRANSITION_NOT_ALLOWED`, `NOTIFICATION_TRANSITION_NOT_ALLOWED`, `ANNOUNCEMENT_NO_RECIPIENTS`, `FAQ_GROUP_HAS_FAQS`, `BLOG_POST_SLUG_TAKEN`, `BLOG_CATEGORY_SLUG_TAKEN`, `BLOG_CATEGORY_HAS_POSTS`, `QUOTATION_STATUS_INVALID`, `WHOLESALE_CATEGORY_SLUG_TAKEN`, `WHOLESALE_PRODUCT_SLUG_TAKEN`, `WHOLESALE_SKU_TAKEN`, `WHOLESALE_CATEGORY_HAS_PRODUCTS`, `WHOLESALE_SKU_LAST`, `DISCOUNT_CODE_TAKEN`, `DISCOUNT_IN_USE`, `DISCOUNT_NOT_APPLICABLE` (store, at checkout).
 - **413**: `FILE_TOO_LARGE`. **429**: `RATE_LIMITED`, `ADMIN_ACCOUNT_LOCKED`. **502**: `PAYMENT_PROVIDER_ERROR`. **503**: `SERVICE_UNAVAILABLE`, `PAYMENTS_NOT_CONFIGURED`, `STORAGE_UNAVAILABLE`. **500**: `INTERNAL_ERROR`.
 
 ---
 
-## 18. Prepared but not yet active
+## 18. What depends on the server configuration
 
-| Feature | State | What the panel should show |
-| ------- | ----- | -------------------------- |
-| Stripe (online payment, Stripe refunds, webhook) | Built; works as soon as `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set on the server. Until then `integrations.stripeConnected` is `false`, checkout answers `503 PAYMENTS_NOT_CONFIGURED` (the shop cannot sell), Stripe refunds and `sync` answer `503 PAYMENTS_NOT_CONFIGURED`. Manual refunds work. | Warn on the settings page and the start page while `stripeConnected` is false; hide "refund through Stripe" when `refundable.stripePossible` is false. |
-| Amazon SES (email delivery) | Built; the AWS account is not set up. In development emails go to the API log. | Failed emails appear as `failed` notifications with the provider's answer in `lastError`. |
-| WhatsApp (Cloud API of Meta) | Built behind an interface; off until credentials are configured. `whatsappEnabled: false` in the notification summary and the announcement preview. WhatsApp records for opted-in customers are stored as `skipped` ("WhatsApp is not configured.") and can be retried once it is on. | Show the `whatsappEnabled` flag; explain `skipped` WhatsApp records; disable the WhatsApp channel choice in announcements while it is off (the API accepts it and skips). |
-| Image storage on S3/CloudFront | Built; in development images are served by the API from a local folder (`/media/...` URLs). | Nothing: always use the URLs the API returns. |
-| Reports, account deletion/export, housekeeping | Not built (proposed for the next phase). | – |
+Everything in this reference is built. These parts are switched on by the configuration of the server ([configuration](../architecture/configuration.md)), and the panel can see whether they are on.
+
+| Part | Depends on | How the panel sees it |
+| ---- | ---------- | --------------------- |
+| Online payment, Stripe refunds, the webhook | `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` ([setup/stripe.md](../setup/stripe.md)). Without them the checkout answers `503 PAYMENTS_NOT_CONFIGURED` (the shop cannot sell), and Stripe refunds and `sync` answer the same. Manual refunds work. | `integrations.stripeConnected` in `GET /settings`. Warn while it is false; hide "refund through Stripe" when `refundable.stripePossible` is false. |
+| Email delivery | `MAIL_PROVIDER`: `ses` or `smtp` in production; `console` (emails go to the log of the API) in development only ([setup/aws-ses.md](../setup/aws-ses.md)). | A message that could not be sent is a `failed` notification with the provider's answer in `lastError`. |
+| WhatsApp | `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID`, and approved templates ([setup/whatsapp.md](../setup/whatsapp.md)). Without them, WhatsApp messages for customers who opted in are stored as `skipped` ("WhatsApp is not configured.") and can be retried once it is on. | `whatsappEnabled` in the notification summary and the announcement preview. Explain `skipped` records; disable the WhatsApp channel in announcements while it is off (the API accepts it and skips). |
+| Image storage | `STORAGE_PROVIDER`: `s3` with a CDN in production ([setup/aws-s3.md](../setup/aws-s3.md)); `local`, a folder served by the API (`/media/...`), in development only. | Nothing: always use the URLs the API returns. |
+| Links in emails | `SHOP_URL` and `ADMIN_URL`. | The invitation of a new admin and the heads-up about a quotation request link to the panel. |
+
+Not built: reports and exports of orders, and an audit log of what admins did beyond the histories the records keep (orders, returns, refunds, problem reports, stock, prices).
 
 ---
 
-## 19. Answers to the requests of the panel (2026-10-14)
+## 19. Notes for the panel
 
-What the panel asked the backend for, and where it landed. Every item is implemented and tested unless marked otherwise.
+- **Cursors are opaque strings.** The panel must not parse them.
+- **Sorting and counting.** `sort=<field>:<asc|desc>` on the cursor lists, with the fields listed per endpoint; `GET …/count` with the same filters answers the total (section 0.8). A page carries no `total`.
+- **Names on records.** `admin` and `customer` objects stand next to every id (section 0.9).
+- **A change of a role** applies on the next request of its admins; nobody is signed out (section 3).
+- **The order of categories** is set within one parent; a category is moved to another parent with `PATCH /categories/{id}` first (section 7).
+- **Two-factor of a sole super admin** is removed on the server with `npm run reset:mfa -- <email>` (section 2). There are no recovery codes.
+- **Search words of old records.** Orders and customers created before the search words existed are found by `q` once `npm run db:indexes` has run on the server (it fills the search words in, once).
 
-| # | Request | Answer |
-| --- | --- | --- |
-| 1 | MFA recovery for a sole super admin | `npm run reset:mfa -- <email>` on the server (section 2). No recovery codes. |
-| 2 | Free-text search over orders and customers | `q` on `GET /orders` and `GET /customers` (sections 9, 4). |
-| 3 | Sorting and totals on cursor lists | `sort=<field>:<asc|desc>` on orders, customers, returns, refunds, notifications, fields listed per endpoint; `GET …/count` with the same filters (section 0.8). No `total` in the page. |
-| 4 | Find an invoice or credit note by number | `number` (exact) and `q` (prefix) on `GET /invoices` (section 12). |
-| 5 | Names on records | `admin` / `customer` objects next to every id (section 0.9). Item 14 is therefore not needed. |
-| 6 | Bulk actions on a free selection | `POST /orders/bulk/status` and `/orders/bulk/delivery-method` with `orderIds[]`, per-order results (section 9). |
-| 7 | Announcement progress in the list | `progress` in every item of `GET /announcements` (section 14). |
-| 9 | Clearing optional texts | `description: null` on `PATCH /roles/{id}`, `note: null` on `PATCH /legal-documents/{id}` (sections 3, 6). |
-| 10 | Whether Stripe is connected | `integrations.stripeConnected` and `integrations.whatsappConfigured` in `GET /settings`, plus `payments.stripeConnected` (section 5). |
-| 11 | Whether a product can be deleted | `deletable` and `notDeletableReason` on `GET /products/{id}` (section 8). |
-| 12 | All refused files of an upload | `details.files[]` on the image errors (section 8). |
-| 13 | Stored discount percent | Existed already: `discountPercent` is stored and returned (section 8). |
-| 15 | `isAvailable` and `isFeatured` | Section 8, field table. |
-| 16 | Limit of an announcement's button label | 160 characters per language (section 14). |
-| 17 | Role permission changes and sessions | Apply on the next request, nobody is signed out (section 3). |
-| 18 | Category order across parents | Within one parent only, by design; move with `PATCH /categories/{id}` first (section 7). |
-| 22 | Invitation email for a new admin | `sendInvitation` and `invitationSent` on `POST /admin-users`; needs `ADMIN_URL` on the server for the link (section 2). |
-| 19, 20 | Reports; audit log | Not built. After launch. |
-| — | CSV import and Excel export of categories and products (asked on 2026-10-14) | Section 8.2 and `doc/CSV_IMPORT_EXPORT.md`. |
-
-**Cursors are opaque strings** (still the ObjectId for the default sort). The panel must not parse it.
-
-**Search words of old records.** Orders and customers created before the search words existed are found by `q` once `npm run db:indexes` has run on the server (it fills the search words in, once).
+The table of what the panel asked for in October 2026, with the answer to each request, is kept in [the archive](../archive/2026-10-admin-panel-requests.md).
 
 ---
 
 ## 20. Homepage banners (hero carousel)
 
-One finished picture per slide, an optional link, a switch, an order and an optional period. The API adds no text to the picture. `doc/BANNERS.md` has the full description, the upload rules and the panel workflow. **Permissions:** `catalog.read` to see, `catalog.manage` to change.
+One finished picture per slide, an optional link, a switch, an order and an optional period. The API adds no text to the picture. [banners.md](../features/banners.md) has the full description, the upload rules and the panel workflow. **Permissions:** `catalog.read` to see, `catalog.manage` to change.
 
 ### 20.1 The banner object
 
@@ -2251,7 +2278,7 @@ The shop reads `GET /v1/store/banners` (section 17 of the customer documentation
 
 ## 21. Analytics (the second tab of the start page)
 
-The start page has two tabs: **Decisions** (section 15, unchanged) and **Analytics**: the figures of the shop over a period, compared with the period before. `doc/ANALYTICS.md` has the definitions, the full answers and the panel workflow. **Permission:** `analytics.read` (a permission of its own; the super admin has it through the wildcard).
+The start page has two tabs: **Decisions** (section 15, unchanged) and **Analytics**: the figures of the shop over a period, compared with the period before. [dashboard.md](../features/dashboard.md) has the definitions, the full answers and the panel workflow. **Permission:** `analytics.read` (a permission of its own; the super admin has it through the wildcard).
 
 Every endpoint is a `GET` under `/v1/admin/analytics` with the same query: `range` = `today` | `yesterday` | `last_7_days` | `this_month` (default: the first of the month up to today) | `last_month` | `custom` with `from` and `to` (`YYYY-MM-DD`, both included, at most 731 days); `granularity` = `day` | `week` | `month` (default by the length of the range). Days are calendar days in `Europe/Berlin`. Every answer repeats the resolved `range` with its `previous` period; every compared figure is `{ value, previous, change }` (`change` in percent, `null` when `previous` is 0). Amounts are cents, VAT included.
 
@@ -2270,7 +2297,7 @@ What counts when: an order on the day its money was captured, a cancellation on 
 
 ## 22. FAQ
 
-Questions and answers in both languages under optional headings (groups), in the admin's order; the shop shows the published ones. `doc/FAQ.md` has the objects, the rules and the panel workflow. **Permissions:** `content.read` to see, `content.manage` to change (shared with the blog).
+Questions and answers in both languages under optional headings (groups), in the admin's order; the shop shows the published ones. [faq.md](../features/faq.md) has the objects, the rules and the panel workflow. **Permissions:** `content.read` to see, `content.manage` to change (shared with the blog).
 
 | Endpoint | Body | Answer |
 | --- | --- | --- |
@@ -2291,7 +2318,7 @@ The FAQ object: `id`, `question { en, de }`, `answer { en, de }` (Markdown), `gr
 
 ## 23. Blog
 
-Articles in both languages with a featured picture, pictures in the text, a category, tags, a date and SEO fields; drafts, scheduled and published. `doc/BLOG.md` has the objects, the rules and the panel workflow. **Permissions:** `content.read` to see, `content.manage` to change.
+Articles in both languages with a featured picture, pictures in the text, a category, tags, a date and SEO fields; drafts, scheduled and published. [blog.md](../features/blog.md) has the objects, the rules and the panel workflow. **Permissions:** `content.read` to see, `content.manage` to change.
 
 | Endpoint | Body / query | Answer |
 | --- | --- | --- |
@@ -2317,7 +2344,7 @@ The post object (admin): `id`, `title`, `slug { en, de }`, `summary`, `status` (
 
 ## 24. Wholesale quotations (B2B)
 
-Business customers ask for prices by the carton on the wholesale site (`radhefoods.de`), from the wholesale catalogue (section 25); the admin prices the request here and sends the quotation by email with a PDF. `doc/QUOTATIONS.md` has the workflow, the full objects, the emails and the rules. **Permissions:** `quotations.read` to see and download, `quotations.manage` to price, send and close.
+Business customers ask for prices by the carton on the wholesale site (`radhefoods.de`), from the wholesale catalogue (section 25); the admin prices the request here and sends the quotation by email with a PDF. [quotations.md](../features/quotations.md) has the workflow, the full objects, the emails and the rules. **Permissions:** `quotations.read` to see and download, `quotations.manage` to price, send and close.
 
 | Endpoint | Body | Answer |
 |---|---|---|
@@ -2332,13 +2359,13 @@ Business customers ask for prices by the carton on the wholesale site (`radhefoo
 
 The summary: `id`, `number` (`RFQ-2026-1051`: per year from 1051; older records keep `Q-2026-0001`), `status`, `contact { name, company, email, phone, city }`, `itemCount`, `cartons`, `pricedLines`, `totals` (`null` until priced; else `{ cartons, net, vat: [{ vatRate, net, vat, gross }], vatTotal, gross }`), `revision`, `sentAt`, `firstSentAt`, `sentCount`, `pricedAt`, `closedAt`, `updatedBy`, `sentBy`, `closedBy`, `createdAt`, `updatedAt`. The summary also carries `stock`: `null` until accepted, then `{ deductedAt, short, missing }`. The detail adds `message`, `consent { acceptedAt, ip, userAgent }`, `locale`, `items[]` (`id`, `productId` and `skuId` of the wholesale catalogue, `sku`, `name`, `brand`, `packSize`, `carton { units, label, content }`, `cartons`, `vatRate`, `unitPrice`, `lineTotal`, `stock { quantity, short }` of the SKU right now or `null`), `stock` with its `lines[]` (`skuId`, `sku`, `cartons`, `applied`, `quantityBefore`, `quantityAfter`) and `notifications[]` (section 13.2, with `quotationId`). The start page (section 15) counts requests in `new` under `quotations`. **Errors:** `404 QUOTATION_NOT_FOUND`, `404 QUOTATION_ITEM_NOT_FOUND`, `400 QUOTATION_NOT_PRICED` (`details.unpriced`), `409 QUOTATION_STATUS_INVALID` (`details.status`, `details.allowed`).
 
-The products and SKUs a request can name come from the wholesale catalogue (section 25, `doc/WHOLESALE_CATALOG.md`), not from the retail products.
+The products and SKUs a request can name come from the wholesale catalogue (section 25, [wholesale-catalogue.md](../features/wholesale-catalogue.md)), not from the retail products.
 
 ---
 
 ## 25. Wholesale catalogue (B2B)
 
-The products the wholesale site (`radhefoods.de`) shows, apart from the retail catalogue: **wholesale categories** (a flat ordered list) and **wholesale products with SKUs**, each SKU a pack size with its carton (1 kg × 20) and its stock in cartons with a ledger. `doc/WHOLESALE_CATALOG.md` has the data model, every endpoint with examples, the validation rules and the CSV columns. **Permissions:** `wholesale.read` to see and export, `wholesale.manage` to change and import.
+The products the wholesale site (`radhefoods.de`) shows, apart from the retail catalogue: **wholesale categories** (a flat ordered list) and **wholesale products with SKUs**, each SKU a pack size with its carton (1 kg × 20) and its stock in cartons with a ledger. [wholesale-catalogue.md](../features/wholesale-catalogue.md) has the data model, every endpoint with examples, the validation rules and the CSV columns. **Permissions:** `wholesale.read` to see and export, `wholesale.manage` to change and import.
 
 | Endpoint | Meaning |
 |---|---|
@@ -2361,14 +2388,14 @@ The products the wholesale site (`radhefoods.de`) shows, apart from the retail c
 
 ## 26. Discount codes (retail shop)
 
-Promotional codes for the retail shop: percentage or fixed-amount, with an optional minimum, period, usage limit and once-per-customer rule; the customer applies one on the checkout page, the order reserves a use and the payment counts it. `doc/DISCOUNT_CODES.md` has the rules, the arithmetic and the full objects. The wholesale site is not involved.
+Promotional codes for the retail shop: percentage, fixed-amount or free delivery, with an optional minimum, period, usage limit and once-per-customer rule; the customer applies one on the checkout page, the order reserves a use and the payment counts it. [discount-codes.md](../features/discount-codes.md) has the rules, the arithmetic and the full objects. The wholesale site is not involved.
 
 | Endpoint | Body / query | Answer |
 |---|---|---|
 | `GET /v1/admin/discounts?q=&status=&page=&limit=` | `q` searches code and note; `status` one of `active` \| `inactive` \| `scheduled` \| `expired` \| `exhausted` | page of codes, newest first |
-| `POST /v1/admin/discounts` | `{ code?, note?, type: "percent" \| "fixed", value, appliesToSaleItems?, minOrderValue?, startsAt?, expiresAt?, maxUses?, oncePerCustomer?, isActive? }`; without `code` one of 8 characters is generated | `201 { discount }` |
+| `POST /v1/admin/discounts` | `{ code?, note?, type: "percent" \| "fixed" \| "free_delivery", value, appliesToSaleItems?, minOrderValue?, startsAt?, expiresAt?, maxUses?, oncePerCustomer?, isActive? }`; without `code` one of 8 characters is generated | `201 { discount }` |
 | `GET /v1/admin/discounts/{id}` | | `{ discount }` |
-| `PATCH /v1/admin/discounts/{id}` | any field; `null` removes `minOrderValue`, `startsAt`, `expiresAt`, `maxUses`; `isActive` switches the code | `{ discount }` |
+| `PATCH /v1/admin/discounts/{id}` | any field; a field that is left out stays as it is; `null` removes `note`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (an empty `note` removes it too); `isActive` switches the code | `{ discount }` |
 | `DELETE /v1/admin/discounts/{id}` | | `204`; `409 DISCOUNT_IN_USE` once an order used or reserved it |
 | `GET /v1/admin/discounts/{id}/uses?page=&limit=` | | page of `{ id, orderId, orderNumber, customer { id, email }, amount, state: "reserved" \| "used" \| "released", at, settledAt }` |
 
@@ -2395,7 +2422,7 @@ Customers invite others with a code (8 characters, made on first use, `referralC
 
 ## 28. Order reviews
 
-Changed on 2026-11-02. A customer reviews a delivered order as a whole, once (rating 1 to 5 and a text, both required); it waits (`pending`) until the admin publishes it (`published`, shown in the shop among what customers say) or rejects it with a note to the customer (`rejected`). The admin may answer in public and may delete. Reviews are not about products, and no product carries a rating. `doc/ORDER_REVIEWS.md` has the long version.
+Changed on 2026-11-02. A customer reviews a delivered order as a whole, once (rating 1 to 5 and a text, both required); it waits (`pending`) until the admin publishes it (`published`, shown in the shop among what customers say) or rejects it with a note to the customer (`rejected`). The admin may answer in public and may delete. Reviews are not about products, and no product carries a rating. [order-reviews.md](../features/order-reviews.md) has the long version.
 
 | Endpoint | Body / query | Answer |
 |---|---|---|
@@ -2431,7 +2458,7 @@ The report: `id`, `issueNumber`, `orderId`, `orderNumber`, `customerId`, `custom
 
 ## 30. Points and rewards (loyalty coins)
 
-Added on 2026-11-02 (`doc/REWARDS.md` has the long version). Customers collect **coins** for delivered orders (coins per euro of goods paid, at delivery), the verified sign-up, referrals that qualify and published reviews, and redeem them on the checkout page: each coin takes a percentage of the goods off (`percentPerCoin`, 0.01 = 100 coins are 1 %). The admin sets every rule; the program is off until switched on. Every movement is a ledger row with a key, written once; the balance is the sum.
+Added on 2026-11-02 ([rewards.md](../features/rewards.md) has the long version). Customers collect **coins** for delivered orders (coins per euro of goods paid, at delivery), the verified sign-up, referrals that qualify and published reviews, and redeem them on the checkout page: each coin takes a percentage of the goods off (`percentPerCoin`, 0.01 = 100 coins are 1 %). The admin sets every rule; the program is off until switched on. Every movement is a ledger row with a key, written once; the balance is the sum.
 
 | Endpoint | Body / query | Answer |
 |---|---|---|
@@ -2454,7 +2481,7 @@ Added on 2026-11-02 (`doc/REWARDS.md` has the long version). Customers collect *
 
 ## 31. Supplier file: import, stock and calculated prices
 
-Added on 2026-11-10 (`doc/SUPPLIER_IMPORT.md` has the long version, with the bodies and answers of every endpoint and the screens the panel needs). The buying centre's daily CSV (`Cost`, `Name`, `Quantity On Hand`, `Sales Taxes`, `Unit of Measure`) is the source of the retail catalogue. A line is recognised by its name. An upload sets stock (quantity rounded down, never below 0, less the safety buffer) and buying price of the pack sizes the shop has, creates complete new lines as **draft** products in the hidden category `unsorted`, keeps incomplete lines in a review list, and sets pack sizes whose line is gone to stock 0. It never publishes a product and never changes names, texts, images, categories or URLs.
+Added on 2026-11-10 ([supplier-import-and-pricing.md](../features/supplier-import-and-pricing.md) has the long version, with the bodies and answers of every endpoint and the screens the panel needs). The buying centre's daily CSV (`Cost`, `Name`, `Quantity On Hand`, `Sales Taxes`, `Unit of Measure`) is the source of the retail catalogue. A line is recognised by its name. An upload sets stock (quantity rounded down, never below 0, less the safety buffer) and buying price of the pack sizes the shop has, creates complete new lines as **draft** products in the hidden category `unsorted`, keeps incomplete lines in a review list, and sets pack sizes whose line is gone to stock 0. It never publishes a product and never changes names, texts, images, categories or URLs.
 
 | Endpoint | Body / query | Answer |
 |---|---|---|
@@ -2488,7 +2515,7 @@ Added on 2026-11-10 (`doc/SUPPLIER_IMPORT.md` has the long version, with the bod
 
 ## 32. Costs and profit of an order
 
-Added on 2026-11-11 (`doc/ORDER_PROFIT.md` has the long version, with every field, the rules and the screens of the panel). What an order earned: the price of each product as it came about from its buying price (the price rule of section 31), and the costs of the order itself. Internal; a permission of its own, because buying prices and profit are not for everyone who works on orders.
+Added on 2026-11-11 ([order-profit.md](../features/order-profit.md) has the long version, with every field, the rules and the screens of the panel). What an order earned: the price of each product as it came about from its buying price (the price rule of section 31), and the costs of the order itself. Internal; a permission of its own, because buying prices and profit are not for everyone who works on orders.
 
 | Endpoint | Body | Answers |
 | -------- | ---- | ------- |
@@ -2496,7 +2523,7 @@ Added on 2026-11-11 (`doc/ORDER_PROFIT.md` has the long version, with every fiel
 | `PUT /v1/admin/finance/settings` | the same document, whole | `{ settings }`; `400 VALIDATION_FAILED` |
 | `GET /v1/admin/finance/orders/{id}/profit` | | the breakdown of the order; `404 ORDER_NOT_FOUND` |
 
-**Settings.** Cents without VAT per order: `deliveryCost`, `packagingCost`, `otherCost` (whole, 0 to 1,000,000). `paymentFee` is the estimate of what the payment provider takes: `percent` of what the customer pays (0 to 100, two decimals) plus `fixed` cents per payment (0 to 10,000); the default is Stripe's price for a standard European card in Germany, 1.5 % + 25 cents. A change counts for orders placed from then on: every order keeps the costs that were valid when it was placed.
+**Settings.** Cents without VAT per order: `deliveryCost`, `packagingCost`, `otherCost` (whole, 0 to 1,000,000). For an order placed while delivery is priced by the box (section 34), `deliveryCost` and `packagingCost` count once per box of the order: two boxes are two parcels to send and two cartons to fill. `otherCost` stays per order. `paymentFee` is the estimate of what the payment provider takes: `percent` of what the customer pays (0 to 100, two decimals) plus `fixed` cents per payment (0 to 10,000); the default is Stripe's price for a standard European card in Germany, 1.5 % + 25 cents. A change counts for orders placed from then on: every order keeps the costs that were valid when it was placed.
 
 **The breakdown.** Cents; everything without VAT unless a field says otherwise; buying prices and what follows from them with up to four decimals.
 
@@ -2517,7 +2544,7 @@ Added on 2026-11-11 (`doc/ORDER_PROFIT.md` has the long version, with every fiel
 
 ## 33. Fulfilment & Returns tracker
 
-Added on 2026-11-17 (`doc/FULFILMENT_RETURNS.md` has the long version, with an example of every answer and the screens of the panel). Per pack size: the units that were dispatched, that were returned, and that stay sold. Computed from the orders and the returns when asked; only adjustments by hand are stored.
+Added on 2026-11-17 ([fulfilment-tracker.md](../features/fulfilment-tracker.md) has the long version, with an example of every answer and the screens of the panel). Per pack size: the units that were dispatched, that were returned, and that stay sold. Computed from the orders and the returns when asked; only adjustments by hand are stored.
 
 | Endpoint | Query or body | Answers |
 | -------- | ------------- | ------- |
@@ -2541,3 +2568,103 @@ Added on 2026-11-17 (`doc/FULFILMENT_RETURNS.md` has the long version, with an e
 **Adjustments.** `dispatched` and `returned` are whole units to add; negative takes units off. `reason` is required (5 to 500 characters); `date` is the day the adjustment counts for, today or earlier, default today. `net` cannot be set. Refused with `409 FULFILMENT_ADJUSTMENT_INVALID` (`details.current { dispatched, returned, net }`, over all dates) when both numbers are 0, a figure would fall below 0, or more units would be returned than dispatched. An adjustment answers `id`, `productId`, `variantId`, `sku`, `name`, `packSize`, `date`, `dispatched`, `returned`, `net`, `reason`, `before` and `after` (the figures over all dates), `admin { id, name }`, `createdAt`. It changes the report only, never an order, a return or the stock, and is never changed or deleted: a second adjustment takes a wrong one back.
 
 **Permissions:** `orders.read` to read, `orders.manage` to adjust.
+
+---
+
+## 34. Box-based shipping
+
+Delivery priced by the boxes an order needs: every time the goods reach a threshold again, the delivery of one more box is free; every other box costs a fee. [shipping](../features/shipping/README.md) has the rule, the formulas and the limits; [shipping/admin-panel.md](../features/shipping/admin-panel.md) every call with a full answer and a suggested page structure. Off until the admin sets `shipping.enabled`. Amounts are cents with VAT included, weights whole grams.
+
+| Call | Body / query | Answers |
+| --- | --- | --- |
+| `GET /v1/admin/settings` | | `shipping`: the rules (section 5) |
+| `PUT /v1/admin/settings/shipping` | the rules (section 5) | `{ shipping }` |
+| `GET /v1/admin/shipping/weights` | `state?`, `status?`, `q?`, `brand?`, `sort?`, `page?`, `limit?` | `{ items, page, limit, total, totalPages, summary, box, estimate }` |
+| `PUT /v1/admin/shipping/weights` | `{ items: [{ variantId, shippingWeight?, shipsSeparately? }] }` | `{ updated }`; `404 PRODUCT_VARIANT_NOT_FOUND`, `400 VALIDATION_FAILED` |
+| `POST /v1/admin/shipping/preview` | `{ orderValue, packs: [{ weight, quantity, separate? }], freeByCode?, rules? }` | `{ rules, shipping }` |
+
+**Permissions:** `settings.read` / `settings.manage` for the rules, `settings.read` for the calculator, `catalog.read` to list the weights, `catalog.manage` to set them. No new permission.
+
+**The calculation.** `orderValue` is what is paid for the goods after a discount code and redeemed coins. `requiredBoxes`: the packs are put into boxes of `maxBoxWeight − boxTareWeight` grams, heaviest first, never divided; a pack marked `shipsSeparately`, or heavier than a box holds, is a parcel of its own and counts as one box. `unlockedFreeBoxes = floor(orderValue / freeThresholdPerBox)`, `freeBoxes = min(requiredBoxes, unlockedFreeBoxes)`, `paidBoxes = requiredBoxes − freeBoxes`, `fee = paidBoxes × feePerPaidBox`, where `feePerPaidBox` is the fee of the first tier with `orderValue <= upTo`.
+
+**The weights.** A row of `GET …/weights`: `productId`, `variantId`, `sku`, `name { en, de? }`, `brand`, `status` (of the product), `isEnabled`, `packSize { value, unit }`, `shippingWeight` (on record, or `null`), `estimatedWeight` (what the pack size suggests under the rules), `weight` (the one the delivery is calculated with), `source` (`recorded` or `estimated`), `shipsSeparately`, `overweight` (heavier than a box may be). `state`: `all`, `missing` (estimated), `recorded`, `overweight`, `separate`. `sort`: `name` (default: product name, then pack size), `sku`, `weight_desc`, `weight_asc`. `summary { total, recorded, estimated, overweight, separate }` counts the pack sizes under `status`, `q` and `brand`, whatever `state` says. `box { maxWeight, tareWeight, capacity }` and `estimate` are the rules the figures were worked out with.
+
+**Setting weights.** 1 to 500 entries, each pack size once; an entry needs `shippingWeight` (whole grams 1 to 1,000,000, or `null` to remove it) or `shipsSeparately`, or both. All are written or none: `404 PRODUCT_VARIANT_NOT_FOUND` names unknown ids in `details.variantIds`. The `updatedAt` of the products does not move. Single pack sizes are also set through the product calls (section 8) and the catalogue spreadsheet (section 8.2).
+
+**The calculator.** `orderValue` in cents; `packs`: 1 to 100 entries with `weight` (grams of one pack) and `quantity` (1 to 10,000); `rules`: the document of `PUT /v1/admin/settings/shipping`, to try rules that are not saved. `shipping` in the answer is what a cart gets: `orderValue`, `weight { goods, packaging, total, estimated }`, `box { maxWeight, tareWeight, capacity }`, `boxes[] { number, weight, remaining, utilization, separate, overweight, free, fee }` (the first 50), `requiredBoxes`, `unlockedFreeBoxes`, `freeBoxes`, `paidBoxes`, `freeThresholdPerBox`, `missingForNextFreeBox`, `missingForFreeDelivery`, `feePerPaidBox`, `regularFee`, `fee`, `freeByCode`, `currentBox`.
+
+**Orders.** The detail of an order placed under the box rules has `shipping`: `orderValue`, `weight { goods, packaging, total, estimated }`, `requiredBoxes`, `unlockedFreeBoxes`, `freeBoxes`, `paidBoxes`, `feePerPaidBox`, `regularFee`, `fee`, `freeByCode`, `boxes[] { number, weight, separate, overweight, free, fee }` and `rules` (the rules it was placed with); its lines have `unitWeight` and `weightEstimated`. `shipping` is `null` and `unitWeight` is `null` on every other order. Nothing of it changes when the rules or a weight change later.
+
+**Free-delivery codes.** The discount type `free_delivery` (section 26) takes nothing off the goods (`value` 0, `amount` 0) and makes the delivery of the order free: every box under the box rules (`freeByCode: true`, `regularFee` says what it saved), the flat fee otherwise. `percent` and `fixed` need a value of at least 1 (`400 DISCOUNT_VALUE_INVALID`).
+
+**Costs.** For an order placed under the box rules, `deliveryCost` and `packagingCost` of the cost settings (section 32) are recorded once per box.
+
+---
+
+## 35. Back-in-stock emails
+
+Added on 2026-11-25 ([stock-alerts.md](../features/stock-alerts.md) has the long version, with the rules and the screens of the panel). A customer who finds a pack size sold out asks to be told when it can be ordered again and gets one email when it can; a visitor confirms the address first. Off until the admin sets `enabled`.
+
+| Call | Body / query | Answers |
+| --- | --- | --- |
+| `GET /v1/admin/stock-alerts/settings` | | `{ settings }` |
+| `PUT /v1/admin/stock-alerts/settings` | `{ enabled, automatic, guestConfirmation, minStock, perUnit, expireAfterDays }`, all six | `{ settings }`; `400 VALIDATION_FAILED` |
+| `GET /v1/admin/stock-alerts/summary` | | `{ enabled, automatic, waiting, alerts, emails, confirmations }` |
+| `GET /v1/admin/stock-alerts/demand` | `productId?`, `waitingOnly?` (default `true`), `page?`, `limit?` | `{ items, page, limit, total, totalPages }` |
+| `GET /v1/admin/stock-alerts` | `status?`, `variantId?`, `productId?`, `customerId?`, `source?`, `q?`, `limit?`, `cursor?`, `sort?` | `{ items, nextCursor }` |
+| `GET /v1/admin/stock-alerts/count` | the same filters | `{ total }` |
+| `GET /v1/admin/stock-alerts/{id}` | | `{ alert }`; `404 STOCK_ALERT_NOT_FOUND` |
+| `POST /v1/admin/stock-alerts/{id}/cancel` | `{ reason? }` (up to 200 characters) | `{ alert }` |
+| `POST /v1/admin/stock-alerts/run` | | `{ run: { checked, back, queued, expired, removed } }` |
+| `POST /v1/admin/stock-alerts/variants/{variantId}/notify` | | `{ waiting, queued }`; `409 STOCK_ALERT_NOT_IN_STOCK`, `404 PRODUCT_VARIANT_NOT_FOUND` |
+
+**Permissions:** `notifications.read` to look, `notifications.manage` for the rules, the run, "notify now" and cancelling. No new permission.
+
+**The rules.** `enabled`: whether customers can ask and anything is sent. `automatic`: whether the emails go out by themselves (every five minutes) or only by "notify now". `guestConfirmation`: whether a visitor confirms the address by a link first. `minStock` (1 to 10,000): units a pack size must have before anybody is told. `perUnit` (0 to 1000): emails per unit in stock and run, 0 for everybody at once. `expireAfterDays` (0 to 3650): days until a waiting request lapses, 0 for never.
+
+**The summary.** `alerts { unconfirmed, active, notified, cancelled, expired }`: the requests by status; `waiting` repeats `alerts.active`. `emails` and `confirmations`: `{ queued, sending, sent, failed, skipped, cancelled }` for the two kinds of email.
+
+**A row of the demand:** `productId`, `variantId`, `sku`, `name { en, de? }`, `displayName`, `packSize { value, unit, label }`, `brand`, `inCatalogue`, `waiting`, `unconfirmed`, `notified`, `total`, `firstRequestedAt`, `lastRequestedAt`, `stock`, `productStatus`, `isAvailable`, `isEnabled`, `canOrder`, `isBack`. The most wanted first. `waitingOnly=false` adds the pack sizes nobody waits for any more.
+
+**A request:** `id`, `status` (`unconfirmed`, `active`, `notified`, `cancelled`, `expired`), `email`, `source` (`account`, `guest`), `customerId`, `customer`, `locale`, `product` (the first eight fields of a demand row), `requestedAt`, `requests`, `consent { at, confirmedAt, ip }`, `notifiedAt`, `trigger` (`automatic`, `manual`), `notifiedBy`, `notification { id, status, sentAt, attempts, lastError } | null`, `closedAt`, `closedBy` (`customer`, `admin`, `system`), `closedByAdmin`, `closeReason`, `expiresAt`, `createdAt`. List filters: `q` is the beginning of the address or of the SKU (2 to 100 characters); `sort` is `createdAt`, `requestedAt` or `status`.
+
+**"Notify now"** tells the customers who wait for one pack size at once, also while `automatic` is off; one unit that can be ordered is enough. `waiting` is how many waited, `queued` how many emails this call queued: calling it twice queues nothing the second time.
+
+**The emails** are notifications (section 13) of the types `back_in_stock` and `back_in_stock_confirm`; the list there also takes `productId`. A failed one is retried there.
+
+---
+
+## 36. Trustpilot
+
+Added on 2026-11-25 ([trustpilot.md](../features/trustpilot.md) has the long version; [setup/trustpilot.md](../setup/trustpilot.md) the account). Review invitations through Trustpilot a few days after a delivery, and the figures of the Trustpilot profile for the shop. Separate from the order reviews (section 28) and from the coins. Off until the account is on the server, the connection was tested and the admin switches it on.
+
+| Call | Body / query | Answers |
+| --- | --- | --- |
+| `GET /v1/admin/trustpilot/settings` | | `{ settings }` |
+| `PUT /v1/admin/trustpilot/settings` | the whole setting (below) | `{ settings }`; `503 TRUSTPILOT_NOT_CONFIGURED`, `400` / `409 TRUSTPILOT_SETTINGS_INVALID`, `400 VALIDATION_FAILED` |
+| `GET /v1/admin/trustpilot/status` | | `{ enabled, invitationsEnabled, configured, missing, check, figures, invitations }` |
+| `POST /v1/admin/trustpilot/check` | | `{ check }`; `503 TRUSTPILOT_NOT_CONFIGURED` |
+| `POST /v1/admin/trustpilot/lookup` | `{ domain }` | `{ businessUnit }` or `{ businessUnit: null }`; `502 TRUSTPILOT_ERROR` |
+| `GET /v1/admin/trustpilot/templates` | | `{ items: [{ id, name, isDefaultTemplate, locale, language, type }] }`; `503`, `502` |
+| `GET /v1/admin/trustpilot/statistics` | | the figures (below) |
+| `POST /v1/admin/trustpilot/refresh` | | the figures, read now; `502 TRUSTPILOT_ERROR` |
+| `GET /v1/admin/trustpilot/invitations` | `status?`, `orderNumber?`, `customerId?`, `q?`, `limit?`, `cursor?`, `sort?` | `{ items, nextCursor }` |
+| `GET /v1/admin/trustpilot/invitations/count` | the same filters | `{ total }` |
+| `GET /v1/admin/trustpilot/invitations/{id}` | | `{ invitation }`; `404 TRUSTPILOT_INVITATION_NOT_FOUND` |
+| `POST /v1/admin/trustpilot/invitations/test` | `{ email, name?, locale }` | `{ sent: true, templateId, locale, referenceNumber }`; `503`, `502` |
+| `POST /v1/admin/trustpilot/invitations/{id}/retry` | | `{ invitation }`; `409 TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED` unless `failed` |
+| `POST /v1/admin/trustpilot/invitations/{id}/cancel` | | `{ invitation }`; `409` unless `scheduled` |
+
+**Permissions:** `reviews.read` to look, `reviews.manage` for the settings, the test, the refresh and the invitations. No new permission.
+
+**The setting:** `{ enabled, invitations { enabled, delayDays (0 to 90), repeatAfterDays (0 to 365), templates { en, de }, senderName, replyTo }, display { reviews, reviewCount (1 to 20), cacheMinutes (15 to 1440) } }`. `templates.en`, `templates.de`, `senderName` (up to 80 characters) and `replyTo` (an email address) may be `null`; an empty string is read as `null`. `enabled: true` needs the key and the business unit on the server; `invitations.enabled: true` needs `enabled`, all four variables, and a test whose `invitations` part passed.
+
+**The status.** `configured { apiKey, apiSecret, businessUnitId, businessUserId }`: booleans, never a value. `missing { display[], invitations[] }`: the names of the variables that part still needs. `check`: the last test, or `null`: `{ at, publicData { ok, error }, authentication { ok, error }, invitations { ok, error }, templates }`. `figures { fetchedAt, error, errorAt }`. `invitations`: the count per status.
+
+**The figures:** `enabled`, `available`, `trustScore`, `stars`, `reviewCount`, `distribution { "1" … "5" }`, `profileUrl`, `reviewUrl`, `reviews[] { id, stars, title, text, language, createdAt, consumerName, isVerified, reply { text, createdAt } | null }` (up to 20), `fetchedAt`, and for the admin `businessUnit`, `links { en, de } { profileUrl, evaluateUrl }`, `error`, `errorAt`. `available: false` with empty figures until Trustpilot was read once.
+
+**An invitation:** `id`, `orderId`, `orderNumber`, `customerId`, `customer`, `isGuest`, `email`, `name`, `locale`, `status` (`scheduled`, `sending`, `sent`, `failed`, `skipped`, `cancelled`), `reason` (`recently_invited`, `no_address`, `not_paid`, `order_cancelled`, `order_not_delivered`, `order_gone`, `too_late`, `account_closed`, `by_admin`, or `null`), `deliveredAt`, `sendAt`, `nextAttemptAt`, `sentAt`, `attempts`, `templateId`, `lastError`, `changedBy`, `history[] { at, ok, status, error }`, `createdAt`. List filters: `q` is the beginning of the address; `sort` is `createdAt`, `sendAt` or `status`.
+
+**The test invitation** is a real invitation of Trustpilot to the address given. It works while the integration is switched off, belongs to no order and is not kept.
+
+**Errors.** `503 TRUSTPILOT_NOT_CONFIGURED` (`details.missing[]`), `502 TRUSTPILOT_ERROR` (the message is what Trustpilot said; `details.status` its HTTP status or `null`), `TRUSTPILOT_SETTINGS_INVALID` (`400` invitations without the integration, `409` invitations before a passed test, with `details.check`).

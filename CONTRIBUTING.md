@@ -4,7 +4,7 @@ The conventions every page of the Radhe Foods admin panel follows. Read this bef
 
 ## The authority
 
-`doc/ADMIN_API_DOCUMENTATION.md` is the authority for every endpoint, field, status, transition, permission and error. Do not invent any of them. Where something is missing in the API, say so in `DECISIONS.md` ("What the API cannot do") and work around it.
+`docs/api/admin-api-reference.md` is the authority for every endpoint, field, status, transition, permission and error. Do not invent any of them. Where something is missing in the API, say so in `DECISIONS.md` ("What the API cannot do") and work around it.
 
 ## Where things live
 
@@ -18,7 +18,7 @@ src/components/form/        form.tsx (Field, useZodForm, useSubmit, FormError, T
 src/components/domain/      status-badge, permission (RequirePermission, ActionButton, Can), values (Money, DateTime, AdminName …), timeline, pdf-viewer (a PDF of the API in a dialog)
 src/components/shell/       sidebar, topbar, global search, page header, crash (what a failed page shows)
 src/lib/api/                the typed client: types/, endpoints/, errors, error-text, query-keys, session
-src/lib/format/             money, dates (German time), names
+src/lib/format/             money (cents), weight (grams), dates (German time), names
 src/lib/status/             status → label and tone; the documented transitions
 src/lib/auth/               who is signed in, permissions
 src/lib/routes.ts           every address of the panel
@@ -45,15 +45,17 @@ A component two areas share takes what differs as a parameter rather than a copy
 
 **Tables.** `<DataTable>` with `Column<T>[]`. Numbers and money right (`meta.align: "right"`), the first cell holds the real link, `rowHref` makes the row lead there too. Use `meta.from` to drop columns on narrow screens; give lists used on a phone a `card`. A plain `<table>` that can be wider than a phone sits in `<ScrollX label="…">` (`components/ui/scroll-x.tsx`): it scrolls inside its frame, the page never scrolls sideways, and the keyboard can reach it.
 
-**Forms.** `useZodForm(schema)` with a zod schema that mirrors the API's validation, fields from `components/form`, submit through `useSubmit` (it puts the API's `details[].field` errors at the fields) and `<FormError>` for the rest. Money is typed in euros and sent as integer cents (`MoneyField` with `zEuros`); never a float in a payload. Times are typed and shown as German time (`BerlinDateTimeField`, `zBerlinDateTime`, `formatDateTime`). Content in two languages uses `BilingualField`. A long form gets `<UnsavedGuard when={form.formState.isDirty} />`.
+**Forms.** `useZodForm(schema)` with a zod schema that mirrors the API's validation, fields from `components/form`, submit through `useSubmit` (it puts the API's `details[].field` errors at the fields) and `<FormError>` for the rest. Money is typed in euros and sent as integer cents (`MoneyField` with `zEuros`); never a float in a payload. A weight is typed in kilograms and sent as whole grams (`parseKilograms`, `gramsToInput`, `formatWeight` in `src/lib/format/weight.ts`). Times are typed and shown as German time (`BerlinDateTimeField`, `zBerlinDateTime`, `formatDateTime`). Content in two languages uses `BilingualField`. A long form gets `<UnsavedGuard when={form.formState.isDirty} />`.
 
 **Confirmations.** Anything destructive or money-moving goes through `<ConfirmDialog>`: a title that asks, a description of what will happen, `facts` with the real numbers from the API, a confirm label that says what it does ("Activate and notify 10 customers"). `tone="danger"` for what cannot be undone; `requireText` for the few actions that would be costly by accident. The dialog shows the error of its own action; `errorHelp` adds what helps with it (a link to where it is fixed).
 
 **Errors.** `errorMessage(error)` / `describeError(error)` from `@/lib/api/error-text`. A documented code gets the panel's sentence; an unexpected error also shows the API's message and the request id. Every documented code has a sentence there (a test checks it).
 
-**Colours and type.** Only the tokens of `src/app/globals.css` (`bg-surface`, `text-ink-muted`, `border-line`, `bg-accent`, the tone colours …). The default Tailwind palette is switched off. Both themes must work: never a literal colour. Blue (`accent`) is for the one primary action of a screen; gold is time and deadlines. Page titles use `font-display`; numbers in columns use `tabular`.
+**Colours and type.** Only the tokens of `src/app/globals.css` (`bg-surface`, `text-ink-muted`, `border-line`, `bg-accent`, the tone colours …). The default Tailwind palette is switched off. Both themes must work: never a literal colour. Leaf green (`accent`) is for the one primary action of a screen and for what is switched on or chosen; gold is time and deadlines. Page titles use `font-display`; numbers in columns use `tabular`.
 
-**Glass.** A page is panes of glass on the lit canvas, and the pane is chosen by what it is, never drawn by hand: `<Card>` and `<DataTable>` are `glass-card`; a frame inside a card or a dialog is `rounded-lg glass-inset`; a card of a list on a phone is `rounded-xl glass-card glass-lift`; a key figure adds `glow-tile`. Dialogs, menus and toasts are `glass-float` through their components. Do not add `backdrop-blur` to a card: blur belongs to the bars and to what floats (`DECISIONS.md`, Design). A fill that must hide what is under it (the sticky header of a table) stays `bg-sunken` or `bg-surface`. The gradient of the accent (`bg-grad-accent`) is for the primary action only, which `<Button variant="primary">` already has.
+**Glass.** A page is panes of glass on the lit canvas, and the pane is chosen by what it is, never drawn by hand: `<Card>` and `<DataTable>` are `glass-card`; a frame inside a card or a dialog is `rounded-lg glass-inset`; a card of a list on a phone is `rounded-xl glass-card glass-lift`; a key figure adds `glow-tile`. Dialogs, menus and toasts are `glass-float` through their components. Do not add `backdrop-blur` to a card: blur belongs to the bars and to what floats (`DECISIONS.md`, Design). A fill that must hide what is under it stays opaque: `bg-head` for the sticky head of a table, `bg-sunken`, `bg-surface`. The gradient of the accent (`bg-grad-accent`) is for the primary action, which `<Button variant="primary">` already has, and for what is chosen, which the shared parts already draw (tabs, a set filter chip, the page number in use).
+
+**Pills.** A control is a pill, through its component: `<Button>`, `<Input>`, `<Select>`, `<TabsList>`, `<FilterSelect>`, `<Pagination>`. Never give a control a radius by hand. A chip a page builds itself takes `chipClass`, `chipTriggerClass` and `chipRemoveClass` from `@/components/data/filter-bar`; a row of links that works like tabs takes `tabListClass` and `tabClass` from `@/components/ui/controls`. Small labels are plain: no `uppercase`. A new size, radius or gradient utility in `globals.css` also needs its line in `src/lib/cn.ts`, or `cn()` drops or keeps it wrongly.
 
 **Copy.** English, plain, written from the admin's side. Buttons say what happens. No em dashes. The exact status names of the API, made readable.
 
@@ -77,3 +79,13 @@ A component test starts with `// @vitest-environment jsdom`, installs the mock A
 ## The mock API
 
 `npm run dev:mock` starts it on port 3000 with demo data (products with their stock, orders in every status, returns, refunds, messages). Sign in with `owner@radhefoods.de` / `radhe-owner-2026` and the code `000000`. More sign-ins (a read-only role, an order manager, a newcomer who must set up the authenticator and change the password) are in `mocks/seed.ts`. The mock keeps everything in memory: a restart brings the demo data back.
+
+## Branches and releases
+
+`main` is the only branch work is committed to, and it is what Hostinger deploys: a push to `main` is live a few minutes later, whether the checks on GitHub pass or not. Run `npm run check` first.
+
+`production/vercel` and `production/oracle` are what Vercel and the Oracle Cloud server deploy. They never get a commit of their own; they are moved forward to `main` (`git push origin main:production/vercel`). What a platform needs lives in files on `main` that only that platform reads (`vercel.json`, `deploy/oracle/`, `.github/workflows/`), or behind an environment variable. The whole picture is in `docs/architecture/configuration-and-deployment.md`.
+
+## Documentation
+
+The documentation lives in `docs/`, with its index in `docs/README.md`. A change of behaviour changes its document in the same pull request: the feature document, the routes table, the permissions table and the list of endpoints where they apply. How documents are written, where a new one goes and the template of a feature document are in `docs/development/documentation-standard.md`. A bug found on the way that is not fixed goes into `docs/development/known-issues.md`. The copies from the backend (`docs/api/admin-api-reference.md`, `docs/reference/backend/`) are replaced from `radhe-api`, never edited here.

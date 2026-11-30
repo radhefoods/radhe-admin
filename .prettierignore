@@ -1,7 +1,7 @@
 .next
 node_modules
 package-lock.json
-doc
+docs
 logo
 public
 test-results

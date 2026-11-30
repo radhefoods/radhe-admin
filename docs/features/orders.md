@@ -1,0 +1,161 @@
+# Orders
+
+**Status:** Implemented
+**API reference:** sections 9, 11.1 and 0.8 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/customer-accounts.md`](../reference/backend/customer-accounts.md) (guests, unpaid orders), [`reference/backend/box-based-shipping.md`](../reference/backend/box-based-shipping.md) (the boxes of an order)
+
+The list of every order of the retail shop and the page of one order. An admin finds orders, moves them through processing, dispatch and delivery, sets the delivery method and the tracking number, corrects what was really delivered, cancels an order, and decides refunds. The payment confirms an order; the panel never does. The rules behind the steps are in [`business-logic/order-lifecycle.md`](../business-logic/order-lifecycle.md).
+
+## Pages
+
+| Address        | Page file                               | View         | What it shows                                                        |
+| -------------- | --------------------------------------- | ------------ | -------------------------------------------------------------------- |
+| `/orders`      | `src/app/(panel)/orders/page.tsx`       | `OrdersView` | The list (`OrdersList`) with filters, search, sort, count, bulk bar. |
+| `/orders/{id}` | `src/app/(panel)/orders/[id]/page.tsx`  | `OrderView`  | One order: items, payment, cost and profit, related records, customer, delivery, history, consent. |
+
+Navigation: "Orders" in the group "Orders" (`src/components/shell/nav.ts`), with the count `attention.orders.toProcess`. `OrdersList` is also used by other pages with a fixed filter (`fixed`, `hide`), for example the payments page with `needsRefund` (see [`payments-refunds-invoices.md`](payments-refunds-invoices.md)).
+
+## Permissions
+
+| Permission            | Allows                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------- |
+| `orders.read`         | Both pages (`RequirePermission`), the related returns and problem reports.                   |
+| `orders.manage`       | Status steps, cancellation, delivery method and tracking, quantity corrections, bulk actions. |
+| `payments.read`       | `GET /orders/{id}/payment`: documents, refunds, what can be refunded.                        |
+| `payments.manage`     | The "Refund" and "Decide the refund" buttons.                                               |
+| `finance.read`        | The "Cost & profit" card.                                                                   |
+| `reviews.read`        | The "Review" card and the "Trustpilot invitation" line.                                     |
+| `notifications.read`  | The "Messages to the customer" card.                                                        |
+| `customers.read`      | The customer's name as a link to the customer page.                                         |
+| `discounts.read`      | The discount code as a link to the discount codes list.                                     |
+| `legal.read`          | The accepted legal texts as links.                                                          |
+
+Without `orders.manage` the action buttons stay visible and disabled with a hint (`ActionButton`); the "More actions" menu, the tick boxes of the list and the bulk bar are not rendered. Without `payments.read`, `finance.read`, `reviews.read` or `notifications.read` the request is not sent at all; the payment card then says "Documents and refunds need the permission Payments: read". See [`security/permissions.md`](../security/permissions.md).
+
+## What an admin can do
+
+### Find orders (`orders-list.tsx`)
+
+- **Search** ("Find orders"): sent as `q` (up to 100 characters): words of the order number, the customer's name, email or phone.
+- **Filters:** Status, Payment, Delivery (method). Chips appear for filters that only a link sets: "Waiting for a refund" (`needsRefund`) and "One customer" (`customerId`). A link may also name `orderNumber`; typing in the search replaces it.
+- **Sort:** newest or oldest first, highest or lowest bill, by status, by payment status (`ORDER_SORTS`).
+- All of this lives in the address (`useUrlState`), so a view can be bookmarked.
+- **Count:** "Load more" shows how many rows are loaded and the total of `GET /orders/count` under the same filters. Pages of 25, by cursor.
+- Columns (`order-columns.tsx`): number with a guest badge and the discount code, placed date, customer with postal code and city, status, payment status, delivery method with tracking number, units, final bill (the agreed bill crossed out when it differs). On phones a card per order (`OrderCard`).
+
+### Act on several orders (`orders-bulk.tsx`)
+
+With `orders.manage`, rows can be ticked. Only orders on the page count as chosen: a tick does not survive a change of the filters. The bar offers "Mark processing", "Mark dispatched", "Mark delivered" and "Delivery method". Each opens a confirmation that names the chosen order numbers (the first six, then "and N more") and takes an optional note for the history (500 characters). More than 500 chosen orders disables the buttons.
+
+The API answers every order. When all changed, a toast says so and the choice is cleared. When any was left as it is, a dialog lists every order with "Changed" or the API's reason.
+
+### Move an order (`order-view.tsx`, `order-dialogs.tsx`)
+
+The header buttons are `order.allowedStatuses`, sorted by `sortTransitions`: the next step is the primary button, further forward steps are secondary buttons, steps back and "Cancel the order" (when `order.canCancel`) are in the "More actions" menu. A pending order has no button and the line "Waiting for the payment: it confirms the order."
+
+`OrderStatusDialog` restates customer, destination, delivery method and the paid amount, says whether the customer is told (dispatched and delivered: yes; processing and every step back: no), and takes an optional note. When the target is `dispatched` and the method is a carrier (not `radhe_delivery`), it asks for an optional tracking number, prefilled with the current one.
+
+### Delivery method and tracking
+
+"Change" on the "Delivery" card (`OrderDeliveryDialog`), offered while the order is `confirmed`, `processing`, `dispatched` or `delivered` (`ORDER_CHANGEABLE_IN`). Methods: `radhe_delivery`, `dhl`, `hermes`. Choosing another method empties the tracking field, because the API removes the number with the method. The tracking field is hidden for `radhe_delivery`. "Save delivery" is enabled only when something changes; an emptied number is sent as `null`. The card also shows the address, the phone, a "Track" link (`trackingUrl`), the dispatch and delivery times and the customer's note.
+
+### The boxes of an order (`order-shipping.tsx`)
+
+When the order was priced by the box (`order.shipping`), the "Delivery" card ends with `OrderBoxes`: the summary (boxes, weight, free and paid), the fee and the order value it was worked out for, "Free delivery by code" with the regular fee, "Weight partly estimated", each box with its weight and fee ("travels alone", "Heavier than a box"), and the rules as they were when the order was placed. Every figure is the API's record; nothing is calculated again. An order that paid the flat fee shows none of this. See [`shipping.md`](shipping.md) and [`business-logic/delivery-and-shipping.md`](../business-logic/delivery-and-shipping.md).
+
+### Correct what was delivered (`order-items.tsx`, `OrderItemDialog`)
+
+"Correct" on a line of the "Items" card, in the same four statuses. The dialog takes the units delivered (between the units already returned and the units ordered), a reason (`missing`, `damaged`, `wrong_item`, `customer_complaint`, `other`) and an internal note (1000 characters). It shows the final bill before and after, worked out by `billAfterCorrection`, and the confirm button says by how much the bill falls. After saving, the card lists the correction under "Corrections" with admin and time, and the payment card shows the money waiting for a refund.
+
+### Cancel (`OrderCancelDialog`)
+
+From the menu, when `order.canCancel`. A reason is required (`customer_request`, `product_unavailable`, `duplicate_order`, `suspected_misuse`, `other`), details are optional (1000 characters). The dialog restates the status, the order value and the paid amount, and says what follows: for a paid order the units go back to the stock and the money waits for a refund; for an unpaid one the payment page is closed. Afterwards the page shows an alert with reason, actor and time.
+
+### Discount and coins (`order-items.tsx`)
+
+- **Discount code** (`DiscountBlock`): the code (a link to the list with `discounts.read`), what it took off or "Free delivery" with what it saved, and the state of the use (`reserved`, `used`, `released`). See [`discount-codes.md`](discount-codes.md).
+- **Coins redeemed** (`RewardsBlock`): coins, cents taken off, percent per coin, and the state. See [`rewards.md`](rewards.md).
+- The totals show "Agreed at checkout" next to "Final bill" when the two differ, with Discount and Coins rows and the VAT per rate.
+
+### Payment and refund (`order-payment.tsx`)
+
+The card reads the payment block of the order and, with `payments.read`, documents, refunds and `refundable`. It offers the refund dialog. Described in [`payments-refunds-invoices.md`](payments-refunds-invoices.md).
+
+### Cost & profit
+
+`OrderProfitCard` (`order-profit.tsx`), only with `finance.read`. Described in [`order-costs-and-profit.md`](order-costs-and-profit.md).
+
+### Related records, history, consent
+
+- **Returns:** the returns of the order with number, status and date, linking to [`returns.md`](returns.md). Hidden when there are none.
+- **Review:** stars, status, text and author, with "Open the review" ([`reviews.md`](reviews.md)). Hidden without a review.
+- **Trustpilot invitation:** one line with the status of the invitation of the order, the reason when it was skipped or withdrawn, and "Open the invitation" ([`trustpilot.md`](trustpilot.md)). Hidden without an invitation; not asked without `reviews.read`.
+- **Problem reports:** number, status, problems, date, and "All" (the reports list filtered to the order). See [`problem-reports.md`](problem-reports.md).
+- **Messages to the customer:** the last 8 notifications of the order with type, channel and status ([`notifications.md`](notifications.md)).
+- **Customer:** name, email, phone, language; a note for a guest order and for a closed account ([`customers.md`](customers.md)).
+- **History:** `orderTimeline` turns `statusHistory` into a timeline, newest first: order statuses, payment events (approved, captured, failed, credit note, refund) and delivery method changes, each with the actor (admin name, "The customer", "The system") and the note.
+- **What the customer accepted:** time, the legal texts with their versions, IP address and user agent.
+
+## Rules and calculations
+
+- Tracking number: `^[A-Za-z0-9-]{4,60}$`, checked before sending.
+- Notes: 500 characters for status, delivery and bulk actions; 1000 for cancellation details and correction notes.
+- Delivered units: whole number, `returnedQuantity ≤ value ≤ quantity`.
+- Bulk: at most 500 orders per action (`BULK_MAX_ORDERS`).
+- The final bill after a correction: `src/features/orders/bill.ts`, explained in [`business-logic/order-lifecycle.md`](../business-logic/order-lifecycle.md). Money is whole cents ([`business-logic/money-vat-and-units.md`](../business-logic/money-vat-and-units.md)).
+- What is allowed is always the API's answer (`allowedStatuses`, `canCancel`); see `DECISIONS.md`, "Status transitions come from the API".
+
+## API calls
+
+| Call                                        | Used for                            | Endpoint function               |
+| ------------------------------------------- | ----------------------------------- | ------------------------------- |
+| `GET /v1/admin/orders`                      | The list, by cursor                 | `api.orders.list`               |
+| `GET /v1/admin/orders/count`                | The total under the filters         | `api.orders.count`              |
+| `POST /v1/admin/orders/bulk/status`         | Bulk status step                    | `api.orders.bulkStatus`         |
+| `POST /v1/admin/orders/bulk/delivery-method` | Bulk delivery method               | `api.orders.bulkDeliveryMethod` |
+| `GET /v1/admin/orders/{id}`                 | The order page                      | `api.orders.get`                |
+| `POST /v1/admin/orders/{id}/status`         | A status step                       | `api.orders.setStatus`          |
+| `PATCH /v1/admin/orders/{id}/delivery`      | Method and tracking                 | `api.orders.setDelivery`        |
+| `PATCH /v1/admin/orders/{id}/items/{variantId}` | Quantity correction             | `api.orders.adjustItem`         |
+| `POST /v1/admin/orders/{id}/cancel`         | Cancellation                        | `api.orders.cancel`             |
+| `GET /v1/admin/orders/{id}/payment`         | Documents, refunds, `refundable`    | `api.orders.payment`            |
+| `POST /v1/admin/orders/{id}/payment/refunds` | Deciding a refund                  | `api.orders.createRefund`       |
+| `GET /v1/admin/returns?orderNumber=`        | Related returns                     | `api.returns.list`              |
+| `GET /v1/admin/issues?orderNumber=`         | Related problem reports             | `api.issues.list`               |
+| `GET /v1/admin/notifications?orderId=`      | Related messages                    | `api.notifications.list`        |
+
+Query keys: `queryKeys.orders.list` (with `"pages"` appended for the cursor list), `.count`, `.detail`, `.payment`, `.profit`. Status, delivery and bulk writes invalidate `invalidation.order` (orders, products, attention, notifications, rewards, referrals); corrections, cancellations and refunds invalidate `invalidation.payment` (the same plus invoices and refunds).
+
+Errors are shown inside the confirmation dialog (`ConfirmDialog`, sentences from `src/lib/api/error-text.ts`). On `ORDER_TRANSITION_NOT_ALLOWED`, `ORDER_CHANGED_MEANWHILE`, `ORDER_CANNOT_BE_CANCELLED`, `ORDER_CANNOT_BE_CHANGED`, `ORDER_QUANTITY_INVALID` and `REFUND_AMOUNT_INVALID` every orders query is read again, so the buttons are the true ones. `ORDER_NOT_FOUND` or a malformed id shows "This order does not exist".
+
+## Source files
+
+| File                                         | Role                                                              |
+| -------------------------------------------- | ----------------------------------------------------------------- |
+| `src/features/orders/orders-view.tsx`        | The list page.                                                    |
+| `src/features/orders/orders-list.tsx`        | Filters, search, sort, count, table; reused with fixed filters.   |
+| `src/features/orders/order-columns.tsx`      | Columns, `OrderCard`, `DiscountBadge`.                            |
+| `src/features/orders/orders-bulk.tsx`        | The bulk bar and its dialogs.                                     |
+| `src/features/orders/order-view.tsx`         | The order page, actions, delivery card, related cards, timeline.  |
+| `src/features/orders/order-dialogs.tsx`      | Status, delivery, cancel and correction dialogs, `billAfterCorrection`. |
+| `src/features/orders/order-items.tsx`        | Items, discount and coins blocks, totals, corrections.            |
+| `src/features/orders/order-payment.tsx`      | Payment card and refund dialog.                                   |
+| `src/features/orders/order-shipping.tsx`     | The boxes of an order.                                            |
+| `src/features/orders/order-profit.tsx`       | The "Cost & profit" card.                                         |
+| `src/features/orders/bill.ts`                | `keptLineTotal`, `creditForUnits`.                                |
+| `src/features/orders/queries.ts`             | `useOrders`, `useOrderCount`, `useOrder`, `useOrderPayment`, `useOrderActions`. |
+| `src/lib/status/transitions.ts`, `src/lib/status/index.ts` | Order of the steps, labels and tones.               |
+| `src/lib/api/endpoints/orders.ts`, `src/lib/api/types/orders.ts` | Endpoint functions and types.                 |
+| `src/features/orders/order-flows.test.tsx`   | Status steps, cancellation, refund, correction, permissions, search, bulk. |
+| `src/features/orders/order-accounts.test.tsx`, `order-discount.test.tsx`, `order-shipping.test.tsx`, `order-profit.test.tsx` | Guests and related cards, discount, boxes, profit. |
+| `src/lib/status/transitions.test.ts`         | The transition tables against the documentation.                  |
+| `e2e/orders-and-refunds.spec.ts`             | An order from confirmed to delivered, a cancellation with a manual refund, a read-only role. |
+| `mocks/modules/orders.ts`, `mocks/order-ops.ts`, `mocks/modules/payments.ts` | The mock API.                      |
+
+## Not built, limits and known gaps
+
+- The API's `email` filter of the list is not offered; the search (`q`) covers the email.
+- There is no bulk cancellation and no bulk tracking number; the API has neither.
+- The refund request sends no `Idempotency-Key` header, which section 11 of the API reference recommends.
+- `409 ORDER_CHANGED_MEANWHILE` with `details.settling` (the payment is being captured this moment) gets the general sentence "The order changed in the meantime", not a hint to try again in a few seconds.
+- A tracking number is entered by hand only; no carrier label is created.
+- An order cannot be created or edited (address, lines) in the panel; the API offers neither.

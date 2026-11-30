@@ -1,0 +1,116 @@
+# Notifications
+
+**Status:** Implemented
+**API reference:** section 13 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: none of its own; WhatsApp readiness is section 18
+
+The log of every message the shop sends: emails, and WhatsApp messages when WhatsApp is configured. The API queues, sends and retries the messages by itself. An admin reads what was sent, to whom and how it went, sends a failed message again and withdraws a queued one. The panel composes no message here; news written by hand are [announcements](announcements.md).
+
+## Pages
+
+| Address | Page file | View | What it shows |
+| ------- | --------- | ---- | ------------- |
+| `/communication/notifications` | `src/app/(panel)/communication/notifications/page.tsx` | `NotificationsView` | Counts per status, the state of WhatsApp, the log |
+| `/communication/notifications/[id]` | `src/app/(panel)/communication/notifications/[id]/page.tsx` | `NotificationView` | One message |
+
+Navigation: "Notifications" in the Communication group, with the number of failed messages as a red badge (`attention.notifications.failed`).
+
+## Permissions
+
+| Permission | Allows |
+| ---------- | ------ |
+| `notifications.read` | Both pages, the summary |
+| `notifications.manage` | "Run the queue now", "Send again", "Cancel the message" |
+| `customers.read`, `orders.read`, `catalog.read` | The name of a customer, an order or a product next to its id in a filter chip or the "About" card (`useRecordName`); without it the short id is shown |
+
+Without `notifications.read` both pages show the permission notice. Without `notifications.manage` the three actions stay visible and disabled with a hint (`ActionButton`). See [`security/permissions.md`](../security/permissions.md).
+
+## What an admin can do
+
+### The log
+
+1. **Counts per status** (`StatusCounts`, from `GET …/summary`): Queued, Sending, Sent, Failed, Skipped, Cancelled. A count is a button that filters the log to that status; pressing it again removes the filter.
+2. **The state of WhatsApp** (`WhatsappState`, from `whatsappEnabled` of the summary): "WhatsApp is on" or "WhatsApp is not set up", with a link "Show the skipped WhatsApp messages" while it is off.
+3. **Filters**, all in the address: Status, Type, Channel, a sort (Newest first, Oldest first, By status, By type, By channel), and chips for `customerId`, `orderId`, `orderNumber`, `announcementId` and `quotationId` that arrive through links from other pages.
+4. **The table**: Message (type; the last error in red for a failed one, else the subject), Channel, Recipient, About (the order, or the announcement), Status, Attempts ("1 of 6"), Created. 50 messages per request, "Load more", with the total from `GET …/count`.
+5. **"Run the queue now"** works the queue at once and shows what the run did ("3 sent, 1 retried, 0 failed, 0 skipped, 0 recovered"). The queue also runs by itself every minute.
+
+### One message
+
+- **Outcome** first: why a failed message was given up (the provider's last answer), why a skipped or cancelled one was not sent (`reason`), when a queued one is tried next.
+- **Message**: recipient, subject, type, channel, language, status, attempts, next attempt, the dates, the provider's message id, the last error, the reason.
+- **Rendered from**: the values of `data` the message was built from, one row each (`dataRows`). The body of the email itself is not shown.
+- **Attachments**: an invoice PDF links to the invoice.
+- **About**: links to the customer, order, quotation, return, refund, announcement and product the message belongs to, and "All messages to this customer".
+- **Attempts**: the history, newest first.
+
+| Action | Offered when | Confirmation | Request |
+| ------ | ------------ | ------------ | ------- |
+| Send again | Status failed, skipped or cancelled (`canRetry`) | Recipient, message and status are restated | `POST …/{id}/retry` |
+| Cancel the message | Status queued (`canCancel`) | Optional reason, at most 500 characters | `POST …/{id}/cancel` |
+
+"Send again" is blocked before any request for a WhatsApp message whose type has no WhatsApp template, or while WhatsApp is not configured (`retryBlocked`). When the API answers `NOTIFICATION_TRANSITION_NOT_ALLOWED`, the dialog stays open, explains it (`refusalText`) and the message is read again.
+
+## What triggers a message
+
+The panel sends no message itself. It knows these types (`NOTIFICATION_TYPES` in `src/lib/api/types/notifications.ts`); when each is sent is the API's rule, section 13.1.
+
+| Type | About | WhatsApp too |
+| ---- | ----- | ------------ |
+| `order_confirmed`, `order_cancelled`, `order_delivered` | An order | No |
+| `order_dispatched` | An order, with the tracking | Yes |
+| `payment_failed` | A payment attempt on a pending order | No |
+| `return_requested`, `return_approved`, `return_rejected`, `return_completed` | A return | No |
+| `refund_completed` | A refund | No |
+| `announcement` | News written by an admin | Yes |
+| `quotation_received`, `quotation_request_admin`, `quotation_sent` | A wholesale quotation | No |
+| `back_in_stock`, `back_in_stock_confirm` | A pack size a customer waits for: the email itself, and the one that asks a visitor to confirm the address ([back in stock](back-in-stock.md)) | No |
+
+The list also accepts `?productId=` (the back-in-stock emails of a product), shown as a chip with the product's name; nothing in the panel links with it yet.
+
+Actions elsewhere in the panel cause messages through the API: a status change of an order, a decided return, a completed refund, a sent quotation, an announcement. Their mutations invalidate `queryKeys.notifications.all`, so the log follows.
+
+**Back-in-stock notifications do not exist.** There is no such message type, no subscription list, no setting and no screen in the panel, the mock API or the copied API reference. A message record has a `productId`, shown as a link, but nothing in the panel creates a message for a product coming back into stock.
+
+## Rules and calculations
+
+- Statuses and their meaning (`STATUS_MEANING` in `labels.ts`): queued (waiting, or due for another attempt), sending, sent (accepted by the provider), failed (given up: refused, or six attempts failed), skipped (not sent on purpose, for example while WhatsApp is not configured), cancelled (withdrawn by an admin).
+- Retry delays stated on the page: 1 min, 5 min, 30 min, 2 h, 12 h. They are text; the API schedules.
+- In "Rendered from", a whole number under a key that names an amount (`amount`, `total`, `price`, `fee`, `due`, `paid`, `refunded`) is printed as money in whole cents; an ISO moment as a date and time in German time; an address as a link.
+- `orderNumber` in the address is made upper-case before it is sent.
+
+## API calls
+
+| Call | Used for | Endpoint function |
+| ---- | -------- | ----------------- |
+| `GET /v1/admin/notifications` | The log, by cursor | `api.notifications.list` |
+| `GET /v1/admin/notifications/count` | The total under the filters | `api.notifications.count` |
+| `GET /v1/admin/notifications/summary` | Counts per status, `whatsappEnabled` | `api.notifications.summary` |
+| `GET /v1/admin/notifications/{id}` | One message with `data` | `api.notifications.get` |
+| `POST …/{id}/retry` | Send again | `api.notifications.retry` |
+| `POST …/{id}/cancel` | Withdraw | `api.notifications.cancel` |
+| `POST /v1/admin/notifications/run` | Work the queue now | `api.notifications.run` |
+
+Query keys: `queryKeys.notifications.list(query)`, `.count(query)`, `.summary()`, `.detail(id)`. Retry, cancel and run invalidate `invalidation.notification`: notifications, announcements, the attention overview and quotations (whose pages show their emails). `NOTIFICATION_NOT_FOUND` shows "This message does not exist".
+
+## Source files
+
+| File | Role |
+| ---- | ---- |
+| `src/features/notifications/notifications-view.tsx` | The log, the counts, the filters |
+| `src/features/notifications/notification-view.tsx` | The page of one message |
+| `src/features/notifications/notification-actions.tsx` | "Send again" and "Cancel the message" with their dialogs |
+| `src/features/notifications/labels.ts` | Type and channel names, status meanings, `canRetry`, `canCancel`, `retryBlocked`, `dataRows`, `runResultText` |
+| `src/features/notifications/whatsapp-state.tsx`, `filter-chip.tsx` | The WhatsApp notice; the removable chip of a filter from the address |
+| `src/features/notifications/queries.ts` | Queries, mutations, `useWhatsappEnabled`, `useRecordName` |
+| `src/lib/api/endpoints/communication.ts`, `src/lib/api/types/notifications.ts` | Endpoint functions and types |
+| `src/features/notifications/notification-flows.test.tsx`, `labels.test.ts` | Component and unit tests |
+| `e2e/accessibility.spec.ts`, `e2e/phone.spec.ts` | The page is part of the accessibility and phone runs; it has no browser test of its own |
+| `mocks/modules/communication.ts` | The mock API |
+
+## Not built, limits and known gaps
+
+- Back-in-stock notifications: not built, and not offered by the API (see above).
+- No template editor, no preview of a sent email, no resend to another address, no bulk retry or bulk cancel.
+- No text search in the log; the filters above are all there is.
+- The "About" column of the list names an order or an announcement only; the message of a quotation, or of a return or refund without an order number, shows a dash there (its page has the links). The quotation chip shows a short id, not the quotation number.
+- The messages are for customers and wholesale requesters; there is no notification centre for admins. What needs an admin is on the [start page](dashboard.md).
