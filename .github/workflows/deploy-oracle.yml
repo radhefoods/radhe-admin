@@ -1,0 +1,167 @@
+# Deploys the panel to the self-hosted server on Oracle Cloud.
+#
+# Trigger: a push to `production/oracle`, which is only ever fast-forwarded
+# from `main` (`git push origin main:production/oracle`), or a run by hand.
+# Nothing here touches Hostinger (which builds `main`) or Vercel (which builds
+# `production/vercel`).
+#
+# Three jobs, each with only what it needs:
+#   checks  the same checks as on `main`
+#   build   builds on GitHub's machine, not on the server; holds no secret
+#   deploy  uploads the build and lets the server switch to it; holds the
+#           SSH key and runs no code of the project
+#
+# What must be set in GitHub before the first run (Settings of the repository):
+#   Variables (repository level): NEXT_PUBLIC_API_URL, NEXT_PUBLIC_SHOP_URL
+#   Environment `oracle`, variable: ORACLE_ADMIN_URL (https://… of the panel there)
+#   Environment `oracle`, secrets:  ORACLE_HOST, ORACLE_USER, ORACLE_SSH_KEY,
+#                                   ORACLE_KNOWN_HOSTS, and ORACLE_SSH_PORT if not 22
+#
+# The server is prepared once with deploy/oracle/setup-server.sh.
+# docs/architecture/configuration-and-deployment.md explains every step.
+
+name: Deploy to Oracle Cloud
+
+on:
+  push:
+    branches: ["production/oracle"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a second one waits instead of cutting in.
+concurrency:
+  group: deploy-oracle
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build the release
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Public addresses, fixed into the build like on every other platform.
+      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+      NEXT_PUBLIC_SHOP_URL: ${{ vars.NEXT_PUBLIC_SHOP_URL }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: The public addresses are set
+        run: |
+          missing=0
+          for name in NEXT_PUBLIC_API_URL NEXT_PUBLIC_SHOP_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repository variable $name is not set (Settings > Secrets and variables > Actions > Variables)."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Node.js from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build (standalone)
+        env:
+          BUILD_OUTPUT: standalone
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+      - name: Assemble the release
+        run: |
+          set -euo pipefail
+          test -f .next/standalone/server.js
+          mkdir -p release/.next
+          cp -a .next/standalone/. release/
+          # The standalone server serves these two only when they sit next to it.
+          cp -a public release/public
+          cp -a .next/static release/.next/static
+          printf '%s\n' "$GITHUB_SHA" > release/REVISION
+          tar -C release -czf radhe-admin.tar.gz .
+          ls -lh radhe-admin.tar.gz
+
+      - name: Keep the release for the deploy job
+        uses: actions/upload-artifact@v7
+        with:
+          name: radhe-admin-release
+          path: radhe-admin.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy:
+    name: Ship and switch
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: oracle
+      url: ${{ vars.ORACLE_ADMIN_URL }}
+    steps:
+      - name: Fetch the release
+        uses: actions/download-artifact@v8
+        with:
+          name: radhe-admin-release
+
+      - name: Prepare SSH
+        env:
+          SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "::error::The secrets ORACLE_SSH_KEY and ORACLE_KNOWN_HOSTS of the environment 'oracle' are not set."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # The key of the server is pinned: an unknown host is refused.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload and switch
+        env:
+          HOST: ${{ secrets.ORACLE_HOST }}
+          SSH_USER: ${{ secrets.ORACLE_USER }}
+          SSH_PORT: ${{ secrets.ORACLE_SSH_PORT }}
+        run: |
+          set -euo pipefail
+          port="${SSH_PORT:-22}"
+          release="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+          options=(-i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20)
+          scp "${options[@]}" -P "$port" radhe-admin.tar.gz \
+            "$SSH_USER@$HOST:/opt/radhe-admin/incoming/$release.tar.gz"
+          # The server tests the new release next to the live one, switches,
+          # and goes back by itself when the new one does not answer.
+          ssh "${options[@]}" -p "$port" "$SSH_USER@$HOST" \
+            "/opt/radhe-admin/bin/release activate $release"
+
+      - name: The panel answers from outside
+        env:
+          ADMIN_URL: ${{ vars.ORACLE_ADMIN_URL }}
+        run: |
+          if [ -z "$ADMIN_URL" ]; then
+            echo "::warning::The variable ORACLE_ADMIN_URL of the environment 'oracle' is not set: the check from outside was skipped."
+            exit 0
+          fi
+          curl --fail --silent --show-error --location --max-time 20 \
+            --retry 5 --retry-delay 3 --retry-all-errors \
+            --output /dev/null "${ADMIN_URL%/}/sign-in"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

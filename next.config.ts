@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The self-hosted server (Oracle Cloud) runs a build that carries its own
+  // dependencies: `.next/standalone` with a small `server.js`. Only the
+  // workflow that deploys there sets this; Hostinger and Vercel build
+  // without it, exactly as before (docs/architecture/configuration-and-deployment.md).
+  output: process.env.BUILD_OUTPUT === "standalone" ? "standalone" : undefined,
   reactStrictMode: true,
   poweredByHeader: false,
   // Links are checked against the routes that exist (see src/lib/routes.ts).

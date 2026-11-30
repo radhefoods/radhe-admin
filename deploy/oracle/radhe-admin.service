@@ -1,0 +1,68 @@
+# The panel as a service of the server (Oracle Cloud). Installed by
+# setup-server.sh as /etc/systemd/system/radhe-admin.service.
+#
+# systemd starts it at boot, starts it again when it stops for any reason,
+# and keeps its output in the journal:  journalctl -u radhe-admin -f
+#
+# It listens on the loopback only; Nginx in front of it holds the certificate.
+# The panel has no secrets: nothing confidential is in this file or in its
+# environment.
+
+[Unit]
+Description=Radhe Foods admin panel (Next.js)
+After=network-online.target
+Wants=network-online.target
+# Ten failed starts within five minutes: stop trying and show as failed.
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=radhe
+Group=radhe
+# A link to the live release; a restart follows it to the new one.
+WorkingDirectory=/opt/radhe-admin/current
+Environment=NODE_ENV=production
+Environment=PORT=3002
+Environment=HOSTNAME=127.0.0.1
+Environment=NEXT_TELEMETRY_DISABLED=1
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+# Time for open requests to finish before the process is ended.
+TimeoutStopSec=20
+KillSignal=SIGTERM
+SyslogIdentifier=radhe-admin
+
+# What the panel may use of the machine. It renders page shells only; all
+# data loads in the browser. Raise these when the journal shows them reached.
+MemoryHigh=384M
+MemoryMax=512M
+TasksMax=128
+LimitNOFILE=8192
+
+# Less to lose if the process is ever taken over. `NoNewPrivileges` also
+# keeps it from using sudo, which the deploying account may for one command.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

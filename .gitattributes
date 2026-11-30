@@ -1,0 +1,6 @@
+# The server reads these files as they are. They keep Unix line ends on
+# every checkout, also on Windows: a shell script or a unit file with
+# Windows line ends does not run.
+*.sh text eol=lf
+deploy/** text eol=lf
+.github/workflows/*.yml text eol=lf

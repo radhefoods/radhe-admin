@@ -1,0 +1,55 @@
+# The checks of the panel: types, lint, format and the Vitest suite.
+#
+# Runs for every push to `main` and every pull request, and is called by the
+# Oracle deployment before anything is built. It deploys nothing and needs no
+# secret. Hostinger builds `main` by itself and does not wait for this run:
+# a red run here is the signal to fix `main`, not a gate in front of Hostinger.
+#
+# docs/architecture/configuration-and-deployment.md has the whole picture.
+
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Types, lint, format, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Node.js from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Types
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Tests
+        run: npm test
