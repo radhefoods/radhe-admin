@@ -13,6 +13,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { DataTable, type Column } from "@/components/data/data-table";
 import {
+  chipClass,
+  chipRemoveClass,
   FilterBar,
   FilterSelect,
   SearchField,
@@ -524,10 +526,10 @@ function Report() {
               onChange={(brand) => setState({ brand })}
             />
             {state.productId ? (
-              <div className="flex h-8 items-center rounded-md border border-accent/25 bg-accent-soft text-13 font-medium text-accent-text shadow-glow-sm">
-                <span className="flex items-center gap-1.5 pr-1.5 pl-2.5">
-                  <span>Product</span>
-                  <span className="max-w-48 truncate font-semibold">
+              <div className={chipClass(true)}>
+                <span className="flex min-w-0 items-center gap-1.5 pr-1.5 pl-3">
+                  <span className="font-medium opacity-85">Product</span>
+                  <span className="max-w-48 truncate">
                     {productName ?? "one product"}
                   </span>
                 </span>
@@ -535,7 +537,7 @@ function Report() {
                   type="button"
                   onClick={() => setState({ productId: undefined })}
                   aria-label="Remove the filter Product"
-                  className="mr-1 flex size-5 items-center justify-center rounded-sm hover:bg-planned-bg"
+                  className={chipRemoveClass}
                 >
                   <X aria-hidden="true" className="size-3.5" />
                 </button>

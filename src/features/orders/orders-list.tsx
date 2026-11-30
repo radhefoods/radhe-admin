@@ -4,6 +4,8 @@ import { ShoppingBag, X } from "lucide-react";
 import { useState } from "react";
 import { DataTable } from "@/components/data/data-table";
 import {
+  chipClass,
+  chipRemoveClass,
   FilterBar,
   FilterSelect,
   SearchField,
@@ -233,13 +235,13 @@ export function OrdersList({
 
 function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <span className="flex h-8 items-center gap-1 rounded-md bg-accent-soft pr-1 pl-2.5 text-13 font-semibold text-accent-text">
+    <span className={chipClass(true, "gap-1 pl-3")}>
       {label}
       <button
         type="button"
         onClick={onRemove}
         aria-label={`Remove the filter: ${label}`}
-        className="flex size-5 items-center justify-center rounded-sm hover:bg-planned-bg"
+        className={chipRemoveClass}
       >
         <X aria-hidden="true" className="size-3.5" />
       </button>

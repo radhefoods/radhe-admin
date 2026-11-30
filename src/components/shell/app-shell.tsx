@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import {
   DialogContent,
   DialogHeader,
   Sheet,
+  SheetClose,
   SheetContent,
   SheetDescription,
   SheetTitle,
@@ -20,11 +22,13 @@ import { SignInFlow } from "@/features/auth/sign-in-flow";
 import { errorMessage } from "@/lib/api/error-text";
 import type { SessionEndReason } from "@/lib/api/session";
 import { useAuth } from "@/lib/auth/auth-provider";
+import { cn } from "@/lib/cn";
 import { useHotkey } from "@/lib/hooks/use-hotkey";
 import { routes, withQuery } from "@/lib/routes";
 import { CommandPalette } from "./command-palette";
 import { FeatherMark, Logo } from "./logo";
 import { Sidebar, SidebarNav } from "./sidebar";
+import { useSidebarState } from "./sidebar-state";
 import { Topbar } from "./topbar";
 
 /**
@@ -98,7 +102,7 @@ function Splash({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
       <FeatherMark
         size={56}
-        className="animate-rise-in drop-shadow-[0_10px_24px_rgb(var(--glow-accent)/0.35)]"
+        className="animate-rise-in drop-shadow-[0_10px_24px_rgb(var(--glow-accent)/0.3)]"
       />
       {children}
     </div>
@@ -170,12 +174,14 @@ function dialogOpen(): boolean {
 /**
  * The frame of every page of the panel: navigation, top bar, work area.
  * From `lg` on they are three panes of glass on the lit canvas, 0.75rem
- * apart; on a phone the bar and the work area fill the screen.
+ * apart, and the sidebar can be a rail of icons; on a phone the bar and
+ * the work area fill the screen and the navigation is a drawer.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const pathname = usePathname();
+  const { collapsed } = useSidebarState();
 
   // A dialog that is open must be answered first (a confirmation, the
   // sign-in over the page): the search does not open over it and lead away.
@@ -201,7 +207,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-md focus:bg-accent focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-fg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-ctl focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-fg"
       >
         Skip to the content
       </a>
@@ -209,21 +215,31 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Sidebar />
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="w-72">
-          <div className="flex h-16 shrink-0 items-center px-4">
-            <Logo height={32} />
+        <SheetContent side="left" className="w-72 max-w-[calc(100%-1rem)]">
+          <div className="flex h-16 shrink-0 items-center justify-between gap-2 pr-2.5 pl-4">
+            <Logo height={30} />
+            <SheetClose
+              aria-label="Close the navigation"
+              className="flex size-8 shrink-0 items-center justify-center rounded-ctl text-ink-subtle transition-colors hover:bg-nav-hover hover:text-ink"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </SheetClose>
           </div>
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SheetDescription className="sr-only">
             The pages of the panel
           </SheetDescription>
-          <div className="flex-1 overflow-y-auto px-3 pt-2 pb-safe">
-            <SidebarNav onNavigate={() => setMenuOpen(false)} />
-          </div>
+          <SidebarNav onNavigate={() => setMenuOpen(false)} />
         </SheetContent>
       </Sheet>
 
-      <div className="flex min-h-dvh flex-col lg:pl-[16.5rem]">
+      <div
+        className={cn(
+          "flex min-h-dvh flex-col transition-[padding] duration-200",
+          // The width of the sidebar and the 0.75rem on either side of it.
+          collapsed ? "lg:pl-[5.75rem]" : "lg:pl-[16.5rem]",
+        )}
+      >
         <Topbar
           onOpenMenu={() => setMenuOpen(true)}
           onOpenSearch={() => setSearchOpen(true)}

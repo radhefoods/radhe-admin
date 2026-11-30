@@ -235,7 +235,7 @@ export function CommandPalette({
               <Command.Group
                 key={group.heading}
                 heading={group.heading}
-                className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-subtle [&_[cmdk-group-heading]]:uppercase"
+                className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-ink-subtle"
               >
                 {group.results.map((result) => {
                   const Icon = result.icon;
@@ -244,7 +244,7 @@ export function CommandPalette({
                       key={result.key}
                       value={result.key}
                       onSelect={() => go(result.href)}
-                      className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-1.5 text-sm transition-colors duration-100 data-[selected=true]:bg-accent-soft"
+                      className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-2.5 py-1.5 text-sm transition-colors duration-100 data-[selected=true]:bg-ink/6"
                     >
                       <Icon
                         aria-hidden="true"

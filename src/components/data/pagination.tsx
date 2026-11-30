@@ -1,15 +1,65 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
 import { errorMessage } from "@/lib/api/error-text";
 import { isSessionError } from "@/lib/api/errors";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format/names";
 
+/** A run of pages that is not shown: the first and the last page of it. */
+export interface PageGap {
+  from: number;
+  to: number;
+}
+
 /**
- * Pages of a list the API counts (products):
- * "25 to 48 of 57", previous, next.
+ * The pages a pager shows as pills: the first, the last, the current one
+ * and its neighbours. Everything between is a gap. Up to seven pages are
+ * all shown; a gap of one page is shown as that page.
+ */
+export function pageWindow(
+  page: number,
+  totalPages: number,
+): (number | PageGap)[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+  const shown = new Set([1, totalPages, page - 1, page, page + 1]);
+  // At either end the window keeps its width, so the bar does not jump.
+  if (page <= 3) for (const n of [2, 3, 4]) shown.add(n);
+  if (page >= totalPages - 2) {
+    for (const n of [totalPages - 1, totalPages - 2, totalPages - 3]) {
+      shown.add(n);
+    }
+  }
+  const pages = [...shown]
+    .filter((n) => n >= 1 && n <= totalPages)
+    .sort((x, y) => x - y);
+  const entries: (number | PageGap)[] = [];
+  pages.forEach((n, index) => {
+    const before = pages[index - 1];
+    if (before !== undefined && n - before === 2) entries.push(before + 1);
+    else if (before !== undefined && n - before > 2) {
+      entries.push({ from: before + 1, to: n - 1 });
+    }
+    entries.push(n);
+  });
+  return entries;
+}
+
+const pillClass =
+  "flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-13 font-semibold tabular transition-[background-color,color,box-shadow] duration-150 sm:h-9 sm:min-w-9";
+
+const quietPillClass =
+  "text-ink-muted hover:bg-ink/6 hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-muted";
+
+/**
+ * Pages of a list the API counts (products): "25 to 48 of 57 products" and
+ * a bar of numbered pills, with the pages between behind "…".
  */
 export function Pagination({
   page,
@@ -46,29 +96,126 @@ export function Pagination({
           : `${first.toLocaleString("en")} to ${last.toLocaleString("en")} of ${plural(total, noun)}`}
       </p>
       {totalPages > 1 ? (
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
+        <div className="glass-card flex items-center gap-0.5 rounded-full p-1">
+          <button
+            type="button"
+            aria-label="Previous"
             disabled={page <= 1}
             onClick={() => onPage(page - 1)}
-            icon={<ChevronLeft />}
+            className={cn(pillClass, quietPillClass)}
           >
-            Previous
-          </Button>
-          <span className="px-1 tabular">
-            Page {page} of {totalPages}
-          </span>
-          <Button
-            size="sm"
+            <ChevronLeft aria-hidden="true" className="size-4" />
+          </button>
+          {pageWindow(page, totalPages).map((entry) =>
+            typeof entry === "number" ? (
+              <button
+                key={entry}
+                type="button"
+                aria-label={`Page ${entry}`}
+                aria-current={entry === page ? "page" : undefined}
+                onClick={() => onPage(entry)}
+                className={cn(
+                  pillClass,
+                  entry === page
+                    ? "bg-accent bg-grad-accent text-accent-fg shadow-glow"
+                    : quietPillClass,
+                )}
+              >
+                {entry}
+              </button>
+            ) : (
+              <GapPages key={entry.from} gap={entry} onPage={onPage} />
+            ),
+          )}
+          <button
+            type="button"
+            aria-label="Next"
             disabled={page >= totalPages}
             onClick={() => onPage(page + 1)}
+            className={cn(pillClass, quietPillClass)}
           >
-            Next
-            <ChevronRight />
-          </Button>
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </button>
         </div>
       ) : null}
     </nav>
+  );
+}
+
+/** The pages between, behind "…": a few as a grid, many as a number to type. */
+function GapPages({
+  gap,
+  onPage,
+}: {
+  gap: PageGap;
+  onPage: (page: number) => void;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const count = gap.to - gap.from + 1;
+  const go = (page: number) => {
+    setOpen(false);
+    setText("");
+    onPage(page);
+  };
+  const typed = Number(text);
+  const valid =
+    text !== "" &&
+    Number.isInteger(typed) &&
+    typed >= gap.from &&
+    typed <= gap.to;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (valid) go(typed);
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        aria-label={`Pages ${gap.from} to ${gap.to}`}
+        className={cn(pillClass, quietPillClass, "min-w-7 px-0 sm:min-w-8")}
+      >
+        …
+      </PopoverTrigger>
+      <PopoverContent align="center" side="top" className="w-60 p-2.5">
+        <p className="px-1 pb-1.5 text-xs font-semibold text-ink-subtle">
+          Jump to page
+        </p>
+        {count <= 50 ? (
+          <div className="grid max-h-56 scroll-thin grid-cols-5 gap-1 overflow-y-auto">
+            {Array.from({ length: count }, (_, index) => gap.from + index).map(
+              (n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => go(n)}
+                  className="h-8 rounded-md text-13 font-semibold text-ink-muted tabular transition-colors hover:bg-accent-soft hover:text-accent-text"
+                >
+                  {n}
+                </button>
+              ),
+            )}
+          </div>
+        ) : (
+          <form onSubmit={submit} className="flex items-center gap-2">
+            <label htmlFor={id} className="sr-only">
+              A page from {gap.from} to {gap.to}
+            </label>
+            <Input
+              id={id}
+              inputMode="numeric"
+              value={text}
+              onChange={(event) => setText(event.target.value.trim())}
+              placeholder={`${gap.from} to ${gap.to}`}
+              className="h-8 tabular"
+            />
+            <Button type="submit" size="sm" variant="primary" disabled={!valid}>
+              Go
+            </Button>
+          </form>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }
 

@@ -55,7 +55,7 @@ export function DialogContent({
         {hideClose ? null : (
           <DialogPrimitive.Close
             aria-label="Close"
-            className="absolute top-3.5 right-3.5 z-10 flex size-8 items-center justify-center rounded-md text-ink-subtle transition-[background-color,color,scale] hover:bg-ink/6 hover:text-ink active:scale-90"
+            className="absolute top-3.5 right-3.5 z-10 flex size-8 items-center justify-center rounded-full text-ink-subtle transition-[background-color,color] hover:bg-ink/6 hover:text-ink"
           >
             <X className="size-4" />
           </DialogPrimitive.Close>
@@ -138,10 +138,12 @@ export function SheetContent({
       <DialogPrimitive.Overlay className={overlayClass} />
       <DialogPrimitive.Content
         className={cn(
-          "glass-float fixed inset-y-0 z-50 flex w-full max-w-[min(100vw,32rem)] flex-col outline-none",
+          // A pane of its own that floats 0.5rem inside the window, like
+          // the panes of the shell.
+          "glass-float fixed inset-y-2 z-50 flex w-[calc(100%-1rem)] max-w-[32rem] flex-col overflow-hidden rounded-2xl outline-none",
           side === "right"
-            ? "right-0 data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in"
-            : "left-0 data-[state=closed]:animate-drawer-out data-[state=open]:animate-drawer-in",
+            ? "right-2 data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in"
+            : "left-2 data-[state=closed]:animate-drawer-out data-[state=open]:animate-drawer-in",
           className,
         )}
         {...props}

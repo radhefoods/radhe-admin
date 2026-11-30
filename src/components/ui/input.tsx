@@ -4,8 +4,9 @@ import { Eye, EyeOff } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
+/** The frame of a field: a pill of frosted white with a line of light on top. */
 export const controlClass = cn(
-  "w-full rounded-md border border-line-strong bg-surface/80 text-ink shadow-card",
+  "w-full rounded-ctl border border-line-strong bg-field text-ink shadow-card",
   "placeholder:text-ink-subtle",
   "transition-[border-color,box-shadow,background-color] duration-150",
   "hover:border-ink-subtle",
@@ -20,7 +21,7 @@ export function Input({ className, type, ...props }: ComponentProps<"input">) {
   return (
     <input
       type={type ?? "text"}
-      className={cn(controlClass, "h-[34px] px-3 text-sm", className)}
+      className={cn(controlClass, "h-9 px-3.5 text-sm", className)}
       {...props}
     />
   );
@@ -41,16 +42,16 @@ export function InputGroup({
   return (
     <div className={cn("relative flex items-center", className)}>
       {before ? (
-        <span className="pointer-events-none absolute left-3 flex items-center text-ink-subtle [&_svg]:size-4">
+        <span className="pointer-events-none absolute left-3.5 flex items-center text-ink-subtle [&_svg]:size-4">
           {before}
         </span>
       ) : null}
       <Input
-        className={cn(before && "pl-8", after && "pr-9", inputClassName)}
+        className={cn(before && "pl-9", after && "pr-10", inputClassName)}
         {...props}
       />
       {after ? (
-        <span className="absolute right-2 flex items-center text-ink-subtle [&_svg]:size-4">
+        <span className="absolute right-3 flex items-center text-ink-subtle [&_svg]:size-4">
           {after}
         </span>
       ) : null}
@@ -76,7 +77,7 @@ export function PasswordInput({
         onClick={() => setVisible((value) => !value)}
         aria-label={visible ? "Hide the password" : "Show the password"}
         aria-pressed={visible}
-        className="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-sm text-ink-subtle transition-colors hover:bg-sunken hover:text-ink"
+        className="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-sunken hover:text-ink"
       >
         {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
       </button>
@@ -89,7 +90,8 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
     <textarea
       className={cn(
         controlClass,
-        "min-h-20 px-3 py-2 text-sm leading-relaxed",
+        // Several lines do not fit a pill: the corner of a frame.
+        "min-h-20 rounded-lg px-3.5 py-2 text-sm leading-relaxed",
         className,
       )}
       {...props}
@@ -108,7 +110,7 @@ export function Select({
       <select
         className={cn(
           controlClass,
-          "h-[34px] appearance-none py-0 pr-8 pl-3 text-sm",
+          "h-9 appearance-none py-0 pr-9 pl-3.5 text-sm",
           className,
         )}
         {...props}
@@ -118,7 +120,7 @@ export function Select({
       <svg
         viewBox="0 0 16 16"
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink-subtle"
+        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-subtle"
       >
         <path
           d="M4 6l4 4 4-4"

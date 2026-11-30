@@ -396,7 +396,7 @@ function DraftEditor({
               optional
               rows={1}
               maxLength={NOTE_MAX}
-              className="min-h-[34px]"
+              className="min-h-9"
             />
           </div>
 

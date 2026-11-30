@@ -55,11 +55,11 @@ export default function GlobalError({
               height: 40,
               padding: "0 16px",
               border: 0,
-              borderRadius: 6,
+              borderRadius: 999,
               font: "inherit",
               fontWeight: 600,
               color: "#ffffff",
-              background: "#1a45cc",
+              background: "#157a4b",
               cursor: "pointer",
             }}
           >

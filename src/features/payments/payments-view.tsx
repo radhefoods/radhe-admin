@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { RequirePermission } from "@/components/domain/permission";
-import { PageBody, PageHeader } from "@/components/shell/page";
+import { PageBody, PageHeader, gutter } from "@/components/shell/page";
 import { useAttention } from "@/components/shell/sidebar";
 import { CountBadge } from "@/components/ui/badge";
-import { tabClass } from "@/components/ui/controls";
+import { tabClass, tabListClass } from "@/components/ui/controls";
 import { Alert } from "@/components/ui/surface";
 import {
   OrdersList,
@@ -85,25 +85,24 @@ export function PaymentsView() {
         description="Customers pay at checkout on a Stripe page, by card or PayPal; the payment confirms the order and issues the invoice. Nothing is recorded by hand. What you decide are refunds."
         className="pb-3"
       />
-      <nav
-        aria-label="Payments by status"
-        className="relative no-scrollbar flex gap-5 overflow-x-auto border-b border-line px-4 sm:px-6 lg:px-8"
-      >
-        {VIEWS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-current={state.view === key ? "page" : undefined}
-            onClick={() => setState({ view: key })}
-            className={tabClass}
-          >
-            {VIEW[key].label}
-            {key === "needs_refund" && attention ? (
-              <CountBadge count={attention.refunds.needed} tone="attention" />
-            ) : null}
-          </button>
-        ))}
-      </nav>
+      <div className={gutter}>
+        <nav aria-label="Payments by status" className={tabListClass}>
+          {VIEWS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-current={state.view === key ? "page" : undefined}
+              onClick={() => setState({ view: key })}
+              className={tabClass}
+            >
+              {VIEW[key].label}
+              {key === "needs_refund" && attention ? (
+                <CountBadge count={attention.refunds.needed} tone="attention" />
+              ) : null}
+            </button>
+          ))}
+        </nav>
+      </div>
       <PageBody className="pt-5">
         <p className="max-w-3xl text-13 text-ink-muted">{view.about}</p>
         {can("orders.read") ? (

@@ -39,7 +39,7 @@ export function PageHeader({
         {back ? (
           <Link
             href={back.href}
-            className="group -ml-1 inline-flex items-center gap-0.5 self-start rounded-sm text-13 font-medium text-ink-muted transition-colors hover:text-accent-text"
+            className="group -ml-1 inline-flex items-center gap-0.5 self-start rounded-ctl text-13 font-medium text-ink-muted transition-colors hover:text-accent-text"
           >
             <ChevronLeft
               aria-hidden="true"
@@ -49,7 +49,7 @@ export function PageHeader({
           </Link>
         ) : null}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <h1 className="text-gradient font-display text-2xl leading-tight text-ink sm:text-[1.75rem]">
+          <h1 className="font-display text-[1.375rem] leading-tight text-ink sm:text-[1.625rem]">
             {title}
           </h1>
           {badges}
@@ -101,9 +101,7 @@ export function SectionTitle({
       )}
     >
       <div className="min-w-0">
-        <h2 className="text-base font-semibold tracking-[-0.01em] text-ink">
-          {children}
-        </h2>
+        <h2 className="font-display text-base text-ink">{children}</h2>
         {description ? (
           <p className="mt-0.5 text-13 text-ink-muted">{description}</p>
         ) : null}

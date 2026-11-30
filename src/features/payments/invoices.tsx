@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { DataTable, type Column } from "@/components/data/data-table";
 import {
+  chipClass,
+  chipRemoveClass,
   FilterBar,
   FilterSelect,
   SearchField,
@@ -206,13 +208,13 @@ export function InvoicesView() {
               onChange={(type) => setState({ type })}
             />
             {state.customerId ? (
-              <span className="flex h-8 items-center gap-1 rounded-md bg-accent-soft pr-1 pl-2.5 text-13 font-semibold text-accent-text">
+              <span className={chipClass(true, "gap-1 pl-3")}>
                 One customer
                 <button
                   type="button"
                   onClick={() => setState({ customerId: undefined })}
                   aria-label="Remove the filter: one customer"
-                  className="flex size-5 items-center justify-center rounded-sm hover:bg-planned-bg"
+                  className={chipRemoveClass}
                 >
                   <X aria-hidden="true" className="size-3.5" />
                 </button>

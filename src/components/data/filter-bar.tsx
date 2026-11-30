@@ -11,6 +11,37 @@ import {
 import { cn } from "@/lib/cn";
 import { useDebounced } from "@/lib/hooks/use-debounced";
 
+/**
+ * The frame of a filter chip: a pill. Not set, it is frosted white like a
+ * field; set, it is filled with the leaf gradient, so what narrows the
+ * list is seen at a glance.
+ */
+export function chipClass(set: boolean, className?: string): string {
+  return cn(
+    "flex h-8 max-w-full items-center rounded-ctl border text-13 font-semibold transition-[border-color,background-color,box-shadow,color] duration-150",
+    set
+      ? "border-transparent bg-accent bg-grad-accent text-accent-fg shadow-glow"
+      : "border-line-strong bg-field text-ink-muted shadow-card hover:border-ink-subtle hover:bg-surface hover:text-ink",
+    className,
+  );
+}
+
+/** What opens the choices, inside a chip. */
+export function chipTriggerClass(set: boolean): string {
+  return cn(
+    "flex h-full min-w-0 items-center gap-1.5 rounded-ctl pl-3",
+    set ? "pr-1.5" : "pr-2.5",
+  );
+}
+
+/** The button that takes a set chip away. */
+export const chipRemoveClass =
+  "mr-1 flex size-6 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-ink/15";
+
+/** A small search field: above a list, or inside a popover. */
+export const searchInputClass =
+  "h-8 w-full rounded-ctl border border-line-strong bg-field text-13 text-ink shadow-card transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-ink-subtle hover:border-ink-subtle focus-visible:border-accent focus-visible:bg-surface focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-offset-0 [&::-webkit-search-cancel-button]:hidden";
+
 /** The row above a list: search first, then the filters the API offers. */
 export function FilterBar({
   children,
@@ -37,7 +68,7 @@ export function FilterBar({
         <button
           type="button"
           onClick={onClear}
-          className="h-8 rounded-md px-2 text-13 font-medium text-ink-muted transition-colors hover:bg-ink/6 hover:text-ink"
+          className="h-8 rounded-ctl px-3 text-13 font-semibold text-ink-muted transition-colors hover:bg-ink/6 hover:text-ink"
         >
           {clearLabel}
         </button>
@@ -70,25 +101,16 @@ export function FilterSelect<T extends string>({
 }) {
   const current = options.find((option) => option.value === value);
   return (
-    <div
-      className={cn(
-        "flex h-8 items-center rounded-md border text-13 font-medium transition-[border-color,background-color,box-shadow,color] duration-150",
-        current
-          ? "border-accent/25 bg-accent-soft text-accent-text shadow-glow-sm"
-          : "border-line-strong bg-surface/70 text-ink-muted shadow-card hover:border-ink-subtle hover:bg-surface hover:text-ink",
-        className,
-      )}
-    >
+    <div className={chipClass(current !== undefined, className)}>
       <DropdownMenu>
         <DropdownMenuTrigger
-          className={cn(
-            "flex h-full items-center gap-1.5 rounded-md pl-2.5",
-            current ? "pr-1.5" : "pr-2",
-          )}
+          className={chipTriggerClass(current !== undefined)}
         >
-          <span>{label}</span>
+          <span className={cn(current && "font-medium opacity-85")}>
+            {label}
+          </span>
           {current ? (
-            <span className="font-semibold">{current.label}</span>
+            <span className="truncate">{current.label}</span>
           ) : (
             <ChevronDown aria-hidden="true" className="size-3.5" />
           )}
@@ -112,7 +134,7 @@ export function FilterSelect<T extends string>({
           type="button"
           onClick={() => onChange(undefined)}
           aria-label={`Remove the filter ${label}`}
-          className="mr-1 flex size-5 items-center justify-center rounded-sm hover:bg-planned-bg"
+          className={chipRemoveClass}
         >
           <X aria-hidden="true" className="size-3.5" />
         </button>
@@ -203,7 +225,7 @@ export function SearchField({
       </label>
       <Search
         aria-hidden="true"
-        className="pointer-events-none absolute top-2 left-2.5 size-4 text-ink-subtle"
+        className="pointer-events-none absolute top-2 left-3 size-4 text-ink-subtle"
       />
       <input
         id={id}
@@ -214,7 +236,7 @@ export function SearchField({
         autoComplete="off"
         spellCheck={false}
         aria-describedby={tooShort && hint ? `${id}-hint` : undefined}
-        className="h-8 w-full rounded-md border border-line-strong bg-surface/70 pr-8 pl-8 text-13 text-ink shadow-card transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-ink-subtle hover:border-ink-subtle focus-visible:border-accent focus-visible:bg-surface focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-offset-0 [&::-webkit-search-cancel-button]:hidden"
+        className={cn(searchInputClass, "pr-8 pl-9")}
       />
       {text ? (
         <button
@@ -224,7 +246,7 @@ export function SearchField({
             onChange("");
           }}
           aria-label="Clear the search"
-          className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-sm text-ink-subtle hover:bg-sunken hover:text-ink"
+          className="absolute top-1.5 right-2 flex size-5 items-center justify-center rounded-full text-ink-subtle hover:bg-sunken hover:text-ink"
         >
           <X aria-hidden="true" className="size-3.5" />
         </button>

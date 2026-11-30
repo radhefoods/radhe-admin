@@ -1,14 +1,15 @@
 @import "tailwindcss";
 
 /*
- * Design tokens of the Radhe Foods admin panel.
+ * Design tokens of the Radhe Foods admin panel: Leaf Glass.
  *
- * The family is the shop's approved system (the blue of the wordmark, the
- * gold, teal and cyan of the peacock feather), set as glass: a canvas lit
- * by the four colours of the feather, and on it translucent panels with a
- * soft edge, a line of light along the top and a shadow that lifts them.
+ * The look the owner chose in the Admin UI Lab (design 01 for every part):
+ * the shop's own frosted glass on a soft green canvas. Translucent white
+ * panes with a white edge and a line of light along the top, leaf-green
+ * gradient actions, pill controls. The dark theme is its sibling from the
+ * same palette (Night Leaf): dark glass lit by green glows.
  *
- * Three depths of glass, each a class below:
+ * Five panes of glass, each a class below:
  *   glass-panel   what frames the page: the sidebar, the top bar (blurred)
  *   glass-sheet   the work area of a page, one large pane
  *   glass-card    what lies on the sheet: cards, tables, tiles
@@ -32,185 +33,207 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  --canvas: #f1f4fb;
+  --canvas: #eaf3ec;
   --surface: #ffffff;
-  --sunken: #f0f3f9;
-  --line: #dfe4ee;
-  --line-strong: #c3cada;
+  /* Opaque on purpose: disabled fields, fills under the pointer. */
+  --sunken: #edf3ee;
+  /* The head of a table: the colour of the pane it lies on, but opaque,
+     because it sticks while the rows scroll under it. */
+  --head: #f5f9f6;
+  --line: rgb(23 33 27 / 0.09);
+  --line-strong: rgb(23 33 27 / 0.18);
 
-  --ink: #0a1233;
-  --ink-muted: #545d7a;
-  --ink-subtle: #616986;
+  --ink: #17211b;
+  --ink-muted: #475149;
+  --ink-subtle: #5c665e;
 
-  --accent: #1a45cc;
-  --accent-hover: #1437a8;
-  --accent-soft: #e9eefd;
+  --accent: #157a4b;
+  --accent-hover: #0f5c38;
+  --accent-soft: #e2f0e7;
   --accent-fg: #ffffff;
-  --accent-text: #1a45cc;
-  --navy: #0a1d5c;
+  --accent-text: #0f6b41;
+  /* The deepest leaf: the band of the sign-in page. */
+  --deep: #0c3a26;
 
-  --gold: #855008;
-  --gold-soft: #fcf1d9;
-  --gold-line: #f0d59b;
+  /* Wheat and amber: time, deadlines, what waits. */
+  --gold: #7a4f0e;
+  --gold-soft: #fbf1dc;
+  --gold-line: #ecd7a8;
 
-  --neutral-bg: #eceff6;
-  --neutral-fg: #4a5371;
-  --neutral-dot: #8088a1;
-  --planned-bg: #e1e8fc;
-  --planned-fg: #1437a8;
-  --planned-dot: #3c62db;
-  --moving-bg: #ece6fb;
-  --moving-fg: #5a2eb4;
-  --moving-dot: #7c4ddb;
-  --attention-bg: #fcf1d9;
-  --attention-fg: #855008;
-  --attention-dot: #dda13d;
-  --success-bg: #dcf1ef;
-  --success-fg: #025c5f;
-  --success-dot: #017779;
-  --danger-bg: #fdecea;
-  --danger-fg: #b42318;
-  --danger-dot: #d4382c;
-  --danger-solid: #b42318;
-  --danger-solid-hover: #8f1c13;
+  --neutral-bg: #e6ece8;
+  --neutral-fg: #475149;
+  --neutral-dot: #7c877f;
+  --planned-bg: #f2e6cc;
+  --planned-fg: #6e5630;
+  --planned-dot: #a98845;
+  --moving-bg: #e7f0fa;
+  --moving-fg: #1f4f85;
+  --moving-dot: #2f6fb3;
+  --attention-bg: #fbf1dc;
+  --attention-fg: #7a4f0e;
+  --attention-dot: #b7791f;
+  --success-bg: #e4f3ea;
+  --success-fg: #0f5c38;
+  --success-dot: #1f8a57;
+  --danger-bg: #fdece7;
+  --danger-fg: #9a2f14;
+  --danger-dot: #bf3c1d;
+  --danger-solid: #bf3c1d;
+  --danger-solid-hover: #9a2f14;
 
-  --scrim: rgb(10 18 51 / 0.36);
-  --shadow-color: 10 29 92;
+  --scrim: rgb(23 33 27 / 0.4);
+  --shadow-color: 23 33 27;
   --shadow-strength: 1;
 
   /* Glass: the fill of each depth, its edge, and the light along its top. */
-  --glass: rgb(255 255 255 / 0.6);
-  --glass-sheet: rgb(255 255 255 / 0.62);
-  --glass-raised: rgb(255 255 255 / 0.72);
-  --glass-inset: rgb(255 255 255 / 0.42);
+  --glass: rgb(255 255 255 / 0.55);
+  --glass-sheet: rgb(255 255 255 / 0.42);
+  --glass-raised: rgb(255 255 255 / 0.62);
+  --glass-inset: rgb(23 33 27 / 0.035);
   --glass-float: rgb(255 255 255 / 0.86);
-  --glass-line: rgb(10 29 92 / 0.1);
-  --glass-shine: rgb(255 255 255 / 0.9);
+  --glass-line: rgb(255 255 255 / 0.7);
+  --glass-shine: rgb(255 255 255 / 0.85);
+  /* The hairline that parts a white-edged pane from the canvas. */
+  --glass-ring: rgb(23 33 27 / 0.05);
+  --glass-blur: blur(20px) saturate(1.5);
+  --glass-blur-float: blur(24px) saturate(1.6);
 
-  /* The colours that glow, as channels: the blue, the cyan, the gold, the red. */
-  --glow-accent: 26 69 204;
-  --glow-cyan: 5 186 194;
-  --glow-gold: 221 161 61;
-  --glow-danger: 180 35 24;
+  /* The fill of a field, and of an entry of the menu. */
+  --field: rgb(255 255 255 / 0.7);
+  --nav-hover: rgb(255 255 255 / 0.65);
+  --nav-active: rgb(21 122 75 / 0.12);
+  --nav-active-fg: #0f5c38;
 
-  --grad-accent: linear-gradient(135deg, #3565ea 0%, #1a45cc 52%, #1437a8 100%);
-  --grad-danger: linear-gradient(135deg, #c93a2e 0%, #b42318 55%, #8f1c13 100%);
-  /* The feather in one line: blue, cyan, gold. */
-  --grad-brand: linear-gradient(90deg, #1a45cc 0%, #05bac2 58%, #dda13d 100%);
-  --grad-title: linear-gradient(100deg, #0a1233 35%, #1a45cc 130%);
+  /* The colours that glow, as channels: leaf, teal, wheat, coral. */
+  --glow-accent: 21 122 75;
+  --glow-cyan: 14 124 134;
+  --glow-gold: 183 121 31;
+  --glow-danger: 191 60 29;
 
-  /* The light behind everything: one glow of each feather colour. */
+  /* A shade darker at the top than the lab's #218a59: white text keeps 4.5. */
+  --grad-accent: linear-gradient(180deg, #1f8656 0%, #157a4b 100%);
+  --grad-danger: linear-gradient(180deg, #cc4a2b 0%, #bf3c1d 100%);
+  /* The brand in one line: leaf into wheat. */
+  --grad-brand: linear-gradient(90deg, #157a4b 0%, #46a877 55%, #d9b46a 100%);
+  --grad-title: linear-gradient(100deg, #17211b 40%, #157a4b 150%);
+
+  /* The light behind everything: leaf, wheat, a breath of coral. */
   --ambient:
     radial-gradient(
-      60rem 40rem at 104% -8%,
-      rgb(26 69 204 / 0.16),
-      rgb(26 69 204 / 0) 62%
+      60rem 40rem at 6% -10%,
+      rgb(201 232 213 / 0.85),
+      rgb(201 232 213 / 0) 62%
     ),
     radial-gradient(
-      46rem 36rem at -6% 16%,
-      rgb(5 186 194 / 0.13),
-      rgb(5 186 194 / 0) 60%
+      50rem 36rem at 104% 4%,
+      rgb(247 240 224 / 0.95),
+      rgb(247 240 224 / 0) 60%
     ),
     radial-gradient(
-      52rem 38rem at 26% 112%,
-      rgb(1 119 121 / 0.12),
-      rgb(1 119 121 / 0) 60%
+      40rem 30rem at 86% 78%,
+      rgb(251 226 212 / 0.5),
+      rgb(251 226 212 / 0) 60%
     ),
     radial-gradient(
-      40rem 30rem at 94% 98%,
-      rgb(221 161 61 / 0.11),
-      rgb(221 161 61 / 0) 62%
+      50rem 34rem at 26% 112%,
+      rgb(228 243 234 / 0.95),
+      rgb(228 243 234 / 0) 62%
     );
 
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --canvas: #080c1d;
-  --surface: #0f1630;
-  --sunken: #161f3f;
-  --line: #222c50;
-  --line-strong: #35416d;
+  --canvas: #07120c;
+  --surface: #101c15;
+  --sunken: #15231b;
+  --head: #101d16;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.17);
 
-  --ink: #e9edf9;
-  --ink-muted: #a5aecb;
-  --ink-subtle: #8791b3;
+  --ink: #eaf3ec;
+  --ink-muted: #a9b9ad;
+  --ink-subtle: #8d9e92;
 
-  --accent: #3b5fe3;
-  --accent-hover: #4666e6;
-  --accent-soft: #17234f;
-  --accent-fg: #ffffff;
-  --accent-text: #93abff;
-  --navy: #060a1a;
+  --accent: #46c789;
+  --accent-hover: #5ad69a;
+  --accent-soft: #143424;
+  /* Dark on the bright leaf: white would not be readable on it. */
+  --accent-fg: #03140a;
+  --accent-text: #7fe0ae;
+  --deep: #04100a;
 
-  --gold: #f0bc6b;
-  --gold-soft: #33260c;
-  --gold-line: #5b4313;
+  --gold: #f5c97e;
+  --gold-soft: #2e2410;
+  --gold-line: #57431a;
 
-  --neutral-bg: #1b2343;
-  --neutral-fg: #b6bed8;
-  --neutral-dot: #7f89aa;
-  --planned-bg: #16265c;
-  --planned-fg: #a9bdff;
-  --planned-dot: #6686e6;
-  --moving-bg: #2a2055;
-  --moving-fg: #c9b5ff;
-  --moving-dot: #9a76ee;
-  --attention-bg: #3a2b0d;
-  --attention-fg: #f0bc6b;
-  --attention-dot: #dda13d;
-  --success-bg: #0b3334;
-  --success-fg: #7fdcd7;
-  --success-dot: #2bb3ad;
-  --danger-bg: #40161a;
-  --danger-fg: #ff9f95;
-  --danger-dot: #ef5b4e;
-  --danger-solid: #d4382c;
-  --danger-solid-hover: #ef5b4e;
+  --neutral-bg: #1b2a21;
+  --neutral-fg: #b4c2b8;
+  --neutral-dot: #7f9085;
+  --planned-bg: #2e2a1a;
+  --planned-fg: #e2cca0;
+  --planned-dot: #c9ae78;
+  --moving-bg: #14273b;
+  --moving-fg: #9cc4f2;
+  --moving-dot: #6aa5ea;
+  --attention-bg: #33270f;
+  --attention-fg: #f5c97e;
+  --attention-dot: #efb04a;
+  --success-bg: #11301f;
+  --success-fg: #7fdcac;
+  --success-dot: #4cc98d;
+  --danger-bg: #3a1a12;
+  --danger-fg: #ff9c85;
+  --danger-dot: #ff7b5e;
+  --danger-solid: #ff7b5e;
+  --danger-solid-hover: #ff9c85;
 
-  --scrim: rgb(2 4 12 / 0.62);
+  --scrim: rgb(1 6 3 / 0.66);
   --shadow-color: 0 0 0;
   --shadow-strength: 3;
 
-  --glass: rgb(16 23 50 / 0.56);
-  --glass-sheet: rgb(16 23 50 / 0.58);
-  --glass-raised: rgb(255 255 255 / 0.045);
-  --glass-inset: rgb(255 255 255 / 0.028);
-  --glass-float: rgb(17 25 55 / 0.84);
-  --glass-line: rgb(255 255 255 / 0.09);
-  --glass-shine: rgb(255 255 255 / 0.07);
+  --glass: rgb(8 20 13 / 0.5);
+  --glass-sheet: rgb(255 255 255 / 0.025);
+  --glass-raised: rgb(255 255 255 / 0.055);
+  --glass-inset: rgb(255 255 255 / 0.04);
+  --glass-float: rgb(16 30 22 / 0.88);
+  --glass-line: rgb(255 255 255 / 0.1);
+  --glass-shine: rgb(255 255 255 / 0.08);
+  --glass-ring: rgb(255 255 255 / 0.05);
+  --glass-blur: blur(22px) saturate(1.4);
+  --glass-blur-float: blur(26px) saturate(1.5);
 
-  --glow-accent: 59 95 227;
-  --glow-cyan: 43 211 217;
-  --glow-gold: 240 188 107;
-  --glow-danger: 239 91 78;
+  --field: rgb(255 255 255 / 0.06);
+  --nav-hover: rgb(255 255 255 / 0.06);
+  --nav-active: rgb(70 199 137 / 0.16);
+  --nav-active-fg: #8fe7ba;
 
-  /* No lighter than this: white text has to stay readable on it. */
-  --grad-accent: linear-gradient(135deg, #4468e8 0%, #3b5fe3 50%, #2f4fcf 100%);
-  --grad-danger: linear-gradient(135deg, #d4382c 0%, #c23226 55%, #a8281d 100%);
-  --grad-brand: linear-gradient(90deg, #6686e6 0%, #2bd3d9 58%, #f0bc6b 100%);
-  --grad-title: linear-gradient(100deg, #e9edf9 35%, #93abff 130%);
+  --glow-accent: 70 199 137;
+  --glow-cyan: 43 190 200;
+  --glow-gold: 239 176 74;
+  --glow-danger: 255 123 94;
+
+  /* No darker than this: the dark text has to stay readable on it. */
+  --grad-accent: linear-gradient(180deg, #5ad69a 0%, #2fa86b 100%);
+  --grad-danger: linear-gradient(180deg, #ff8f76 0%, #f26a4c 100%);
+  --grad-brand: linear-gradient(90deg, #46c789 0%, #7fe0ae 55%, #e2cca0 100%);
+  --grad-title: linear-gradient(100deg, #eaf3ec 40%, #7fe0ae 150%);
 
   --ambient:
     radial-gradient(
-      60rem 40rem at 104% -8%,
-      rgb(59 95 227 / 0.26),
-      rgb(59 95 227 / 0) 62%
+      50rem 36rem at 0% 0%,
+      rgb(21 122 75 / 0.38),
+      rgb(21 122 75 / 0) 60%
     ),
     radial-gradient(
-      46rem 36rem at -6% 16%,
-      rgb(5 186 194 / 0.13),
-      rgb(5 186 194 / 0) 60%
+      44rem 34rem at 100% 100%,
+      rgb(14 124 134 / 0.28),
+      rgb(14 124 134 / 0) 62%
     ),
     radial-gradient(
-      52rem 38rem at 26% 112%,
-      rgb(1 119 121 / 0.2),
-      rgb(1 119 121 / 0) 60%
-    ),
-    radial-gradient(
-      40rem 30rem at 94% 98%,
-      rgb(221 161 61 / 0.08),
-      rgb(221 161 61 / 0) 62%
+      36rem 26rem at 90% 0%,
+      rgb(226 204 160 / 0.1),
+      rgb(226 204 160 / 0) 60%
     );
 
   color-scheme: dark;
@@ -225,6 +248,7 @@
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-sunken: var(--sunken);
+  --color-head: var(--head);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
 
@@ -237,7 +261,7 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-fg: var(--accent-fg);
   --color-accent-text: var(--accent-text);
-  --color-navy: var(--navy);
+  --color-deep: var(--deep);
 
   /* Time and deadlines. */
   --color-gold: var(--gold);
@@ -267,11 +291,11 @@
 
   --color-scrim: var(--scrim);
 
-  /* The same in both themes: text on the navy band, and the white a QR
-     code is read against. */
-  --color-on-navy: #ffffff;
-  --color-on-navy-muted: #e1e8fc;
-  --color-on-navy-subtle: #c5d2f8;
+  /* The same in both themes: text on the deep leaf band, and the white a
+     QR code is read against. */
+  --color-on-deep: #ffffff;
+  --color-on-deep-muted: #dcefe3;
+  --color-on-deep-subtle: #b9dcc7;
   --color-paper: #ffffff;
 
   --font-sans:
@@ -288,57 +312,64 @@
   --text-13: 0.8125rem;
   --text-13--line-height: 1.25rem;
 
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-2xl: 20px;
+  /* Soft corners all the way up: a frame inside a card 14, a card 22, a
+     pane of the shell 28. A control (button, field, chip, tab) is a pill:
+     `rounded-ctl`. */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 22px;
+  --radius-2xl: 28px;
+  --radius-3xl: 34px;
+  --radius-ctl: 999px;
 
   --color-glass: var(--glass);
   --color-glass-raised: var(--glass-raised);
   --color-glass-inset: var(--glass-inset);
   --color-glass-line: var(--glass-line);
+  --color-field: var(--field);
+  --color-nav-hover: var(--nav-hover);
+  --color-nav-active: var(--nav-active);
+  --color-nav-active-fg: var(--nav-active-fg);
 
-  /* A control sits on the glass; a pane is lifted off it; what floats
-     throws the longest shadow. Every pane carries the line of light. */
-  --shadow-card: 0 1px 2px rgb(var(--shadow-color) / 0.05);
+  /* A control sits on the glass with a line of light on top; a pane is
+     lifted off the canvas; what floats throws the longest shadow. */
+  --shadow-card:
+    inset 0 1px 0 var(--glass-shine),
+    0 1px 2px rgb(var(--shadow-color) / calc(0.05 * var(--shadow-strength)));
   --shadow-glass:
-    inset 0 1px 0 var(--glass-shine),
-    0 1px 2px rgb(var(--shadow-color) / calc(0.04 * var(--shadow-strength))),
-    0 14px 34px -18px
-      rgb(var(--shadow-color) / calc(0.2 * var(--shadow-strength)));
-  --shadow-glass-hover:
-    inset 0 1px 0 var(--glass-shine),
-    0 2px 4px rgb(var(--shadow-color) / calc(0.05 * var(--shadow-strength))),
-    0 20px 40px -18px
-      rgb(var(--shadow-color) / calc(0.28 * var(--shadow-strength)));
-  --shadow-pop:
-    inset 0 1px 0 var(--glass-shine),
-    0 1px 2px rgb(var(--shadow-color) / calc(0.06 * var(--shadow-strength))),
-    0 12px 32px -6px
+    inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-ring),
+    0 12px 32px -16px
       rgb(var(--shadow-color) / calc(0.16 * var(--shadow-strength)));
+  --shadow-glass-hover:
+    inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-ring),
+    0 20px 40px -18px
+      rgb(var(--shadow-color) / calc(0.26 * var(--shadow-strength)));
+  --shadow-pop:
+    inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-ring),
+    0 22px 44px -22px
+      rgb(var(--shadow-color) / calc(0.28 * var(--shadow-strength)));
   --shadow-float:
-    inset 0 1px 0 var(--glass-shine),
-    0 24px 60px -12px
-      rgb(var(--shadow-color) / calc(0.24 * var(--shadow-strength))),
-    0 0 0 1px rgb(var(--glow-accent) / 0.04);
+    inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-ring),
+    0 2px 8px rgb(var(--shadow-color) / calc(0.05 * var(--shadow-strength))),
+    0 24px 60px -24px
+      rgb(var(--shadow-color) / calc(0.32 * var(--shadow-strength)));
 
   /* Glows: under the primary action, under what is switched on, around
      the field that has the focus. */
   --shadow-glow:
-    inset 0 1px 0 rgb(255 255 255 / 0.22),
-    0 6px 16px -6px rgb(var(--glow-accent) / 0.6);
+    inset 0 1px 0 rgb(255 255 255 / 0.25),
+    0 6px 16px -6px rgb(var(--glow-accent) / 0.55);
   --shadow-glow-strong:
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    0 10px 24px -6px rgb(var(--glow-accent) / 0.75);
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 10px 22px -6px rgb(var(--glow-accent) / 0.62);
   --shadow-glow-danger:
-    inset 0 1px 0 rgb(255 255 255 / 0.2),
-    0 6px 16px -6px rgb(var(--glow-danger) / 0.55);
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 6px 16px -6px rgb(var(--glow-danger) / 0.5);
   --shadow-glow-sm: 0 0 0 3px rgb(var(--glow-accent) / 0.16);
   --shadow-focus:
-    0 1px 2px rgb(var(--shadow-color) / 0.05),
-    0 0 0 4px rgb(var(--glow-accent) / 0.14);
+    inset 0 1px 0 var(--glass-shine), 0 0 0 3px rgb(var(--glow-accent) / 0.2);
 
   --breakpoint-xs: 26rem;
 
@@ -383,27 +414,28 @@
   }
 }
 
+/* A sheet floats 0.5rem inside the window: it travels its width and the gap. */
 @keyframes sheet-in {
   from {
-    transform: translateX(100%);
+    transform: translateX(calc(100% + 1rem));
   }
 }
 
 @keyframes sheet-out {
   to {
-    transform: translateX(100%);
+    transform: translateX(calc(100% + 1rem));
   }
 }
 
 @keyframes drawer-in {
   from {
-    transform: translateX(-100%);
+    transform: translateX(calc(-100% - 1rem));
   }
 }
 
 @keyframes drawer-out {
   to {
-    transform: translateX(-100%);
+    transform: translateX(calc(-100% - 1rem));
   }
 }
 
@@ -558,18 +590,20 @@
   .glass-panel,
   .glass-float {
     border: 1px solid var(--glass-line);
-    -webkit-backdrop-filter: blur(18px) saturate(1.6);
-    backdrop-filter: blur(18px) saturate(1.6);
   }
 
   .glass-panel {
     background-color: var(--glass);
     box-shadow: var(--shadow-glass);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
   }
 
   .glass-float {
     background-color: var(--glass-float);
     box-shadow: var(--shadow-float);
+    -webkit-backdrop-filter: var(--glass-blur-float);
+    backdrop-filter: var(--glass-blur-float);
   }
 
   .glass-sheet {
@@ -599,7 +633,7 @@
   @media (hover: hover) {
     .glass-lift:hover {
       transform: translateY(-1px);
-      border-color: rgb(var(--glow-accent) / 0.32);
+      border-color: rgb(var(--glow-accent) / 0.3);
       box-shadow: var(--shadow-glass-hover);
     }
   }
@@ -608,7 +642,7 @@
     transform: translateY(0) scale(0.995);
   }
 
-  /* A key figure: a glow in its corner, a line of the feather on top. */
+  /* A key figure: a soft glow of its tone in the corner. */
   .glow-tile {
     --tile-glow: var(--glow-accent);
     position: relative;
@@ -631,15 +665,15 @@
   .glow-tile::before {
     content: "";
     position: absolute;
-    top: -3.25rem;
-    right: -2.5rem;
+    top: -3.5rem;
+    right: -2.75rem;
     z-index: -1;
-    width: 8.5rem;
-    height: 8.5rem;
+    width: 9rem;
+    height: 9rem;
     border-radius: 9999px;
     background: radial-gradient(
       closest-side,
-      rgb(var(--tile-glow) / 0.2),
+      rgb(var(--tile-glow) / 0.14),
       rgb(var(--tile-glow) / 0)
     );
     pointer-events: none;
@@ -647,21 +681,7 @@
   }
 
   .glow-tile:hover::before {
-    transform: scale(1.35);
-  }
-
-  .glow-tile::after {
-    content: "";
-    position: absolute;
-    inset: 0 1rem auto;
-    height: 1px;
-    background: linear-gradient(
-      90deg,
-      rgb(var(--tile-glow) / 0),
-      rgb(var(--tile-glow) / 0.55),
-      rgb(var(--tile-glow) / 0)
-    );
-    pointer-events: none;
+    transform: scale(1.3);
   }
 
   /* From `lg` on the top bar floats 0.75rem under the edge of the window.
@@ -681,7 +701,7 @@
     }
   }
 
-  /* The line of the feather: along the top of a dialog or the sign-in. */
+  /* The line of the brand: along the top of a dialog or the sign-in. */
   .edge-brand {
     position: relative;
   }
@@ -693,7 +713,7 @@
     z-index: 1;
     height: 1px;
     background: var(--grad-brand);
-    opacity: 0.75;
+    opacity: 0.55;
     pointer-events: none;
     -webkit-mask-image: linear-gradient(
       90deg,
@@ -765,8 +785,8 @@
    size comes from the text utility next to it. */
 @utility font-display {
   font-family: var(--font-sans);
-  font-weight: 600;
-  letter-spacing: -0.022em;
+  font-weight: 700;
+  letter-spacing: -0.028em;
 }
 
 /* Digits that line up in columns. */
@@ -774,37 +794,38 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The eye of the peacock feather: the one ornament of the system. It marks
-   where something is now (the current step of an order). */
+/* The eye of the peacock feather in the colours of the leaf: the one
+   ornament of the system. It marks where something is now (the current
+   step of an order). */
 @utility feather-eye {
   background: radial-gradient(
     circle at 50% 52%,
-    #0a1d5c 0 20%,
-    #05bac2 21% 38%,
-    #017779 39% 62%,
-    #dda13d 63% 100%
+    #0c3a26 0 20%,
+    #46c789 21% 38%,
+    #157a4b 39% 62%,
+    #d9b46a 63% 100%
   );
 }
 
-/* The dark band of the sign-in page. */
+/* The deep leaf band of the sign-in page. */
 @utility hero-band {
   background:
-    radial-gradient(90% 120% at 85% -10%, #1a45cc 0, rgb(26 69 204 / 0) 60%),
+    radial-gradient(90% 120% at 85% -10%, #1f8a57 0, rgb(31 138 87 / 0) 60%),
     radial-gradient(
       70% 90% at 0% 110%,
-      rgb(1 119 121 / 0.55) 0,
-      rgb(1 119 121 / 0) 60%
+      rgb(226 204 160 / 0.26) 0,
+      rgb(226 204 160 / 0) 60%
     ),
-    #0a1d5c;
+    #0c3a26;
 }
 
 @utility skeleton {
   border-radius: var(--radius-sm);
   background: linear-gradient(
     90deg,
-    var(--sunken) 0%,
-    var(--line) 50%,
-    var(--sunken) 100%
+    var(--neutral-bg) 0%,
+    var(--sunken) 50%,
+    var(--neutral-bg) 100%
   );
   background-size: 200% 100%;
   animation: var(--animate-shimmer);
@@ -814,6 +835,12 @@
   background-image: var(--grad-brand);
   transform-origin: left;
   animation: nav-progress 8s cubic-bezier(0.1, 0.8, 0.2, 1) 150ms both;
+}
+
+/* A scrollbar thin enough for a narrow pane (the menu of the sidebar). */
+@utility scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 @utility no-scrollbar {

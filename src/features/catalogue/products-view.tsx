@@ -12,6 +12,9 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { DataTable, type Column } from "@/components/data/data-table";
 import {
+  chipClass,
+  chipRemoveClass,
+  chipTriggerClass,
   FilterBar,
   FilterSelect,
   SearchField,
@@ -125,26 +128,16 @@ function CategoryFilter({
 }) {
   const current = categories.find((category) => category.id === value);
   return (
-    <div
-      className={cn(
-        "flex h-8 items-center rounded-md border text-13 font-medium transition-[border-color,background-color,box-shadow,color] duration-150",
-        current
-          ? "border-accent/25 bg-accent-soft text-accent-text shadow-glow-sm"
-          : "border-line-strong bg-surface/70 text-ink-muted shadow-card hover:border-ink-subtle hover:bg-surface hover:text-ink",
-      )}
-    >
+    <div className={chipClass(current !== undefined)}>
       <DropdownMenu>
         <DropdownMenuTrigger
-          className={cn(
-            "flex h-full items-center gap-1.5 rounded-md pl-2.5",
-            current ? "pr-1.5" : "pr-2",
-          )}
+          className={chipTriggerClass(current !== undefined)}
         >
-          <span>Category</span>
+          <span className={cn(current && "font-medium opacity-85")}>
+            Category
+          </span>
           {current ? (
-            <span className="max-w-48 truncate font-semibold">
-              {current.name.en}
-            </span>
+            <span className="max-w-48 truncate">{current.name.en}</span>
           ) : (
             <ChevronDown aria-hidden="true" className="size-3.5" />
           )}
@@ -176,7 +169,7 @@ function CategoryFilter({
           type="button"
           onClick={() => onChange(undefined)}
           aria-label="Remove the filter Category"
-          className="mr-1 flex size-5 items-center justify-center rounded-sm hover:bg-planned-bg"
+          className={chipRemoveClass}
         >
           <X aria-hidden="true" className="size-3.5" />
         </button>

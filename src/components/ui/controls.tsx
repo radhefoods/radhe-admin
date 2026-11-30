@@ -17,7 +17,7 @@ export function Checkbox({
   return (
     <CheckboxPrimitive.Root
       className={cn(
-        "peer flex size-4 shrink-0 items-center justify-center rounded-xs border border-line-strong bg-surface/80 shadow-card transition-[background-color,border-color,box-shadow] duration-150",
+        "peer flex size-4 shrink-0 items-center justify-center rounded-xs border border-line-strong bg-field shadow-card transition-[background-color,border-color,box-shadow] duration-150",
         "hover:border-ink-subtle",
         "data-[state=checked]:border-accent data-[state=checked]:bg-accent data-[state=checked]:text-accent-fg data-[state=checked]:shadow-glow-sm",
         "data-[state=indeterminate]:border-accent data-[state=indeterminate]:bg-accent data-[state=indeterminate]:text-accent-fg",
@@ -51,7 +51,7 @@ export function Switch({
       )}
       {...props}
     >
-      <SwitchPrimitive.Thumb className="block size-4 translate-x-0.5 rounded-full bg-surface shadow-card transition-transform duration-200 ease-[cubic-bezier(0.3,1.4,0.6,1)] data-[state=checked]:translate-x-[18px] dark:bg-ink" />
+      <SwitchPrimitive.Thumb className="block size-4 translate-x-0.5 rounded-full bg-paper shadow-card transition-transform duration-200 ease-[cubic-bezier(0.3,1.4,0.6,1)] data-[state=checked]:translate-x-[18px]" />
     </SwitchPrimitive.Root>
   );
 }
@@ -75,7 +75,7 @@ export function RadioItem({
   return (
     <RadioGroupPrimitive.Item
       className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface/80 shadow-card transition-[border-color,box-shadow] duration-150",
+        "flex size-4 shrink-0 items-center justify-center rounded-full border border-line-strong bg-field shadow-card transition-[border-color,box-shadow] duration-150",
         "hover:border-ink-subtle data-[state=checked]:border-accent data-[state=checked]:shadow-glow-sm",
         "disabled:cursor-not-allowed disabled:opacity-50",
         className,
@@ -91,28 +91,29 @@ export function RadioItem({
 
 export const Tabs = TabsPrimitive.Root;
 
+/**
+ * The strip the tabs sit in: a pane of its own, as wide as its tabs, that
+ * scrolls sideways when they do not fit. Also for a row of links or buttons
+ * that works like tabs (`tabClass` with `aria-current="page"`).
+ */
+export const tabListClass =
+  "glass-card relative no-scrollbar flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-xl p-1.5";
+
 export function TabsList({
   className,
   ...props
 }: ComponentProps<typeof TabsPrimitive.List>) {
   return (
-    <TabsPrimitive.List
-      className={cn(
-        "relative no-scrollbar flex gap-5 overflow-x-auto border-b border-line",
-        className,
-      )}
-      {...props}
-    />
+    <TabsPrimitive.List className={cn(tabListClass, className)} {...props} />
   );
 }
 
+/** One tab: a pill; the one in use is filled with the leaf gradient. */
 export const tabClass = cn(
-  "relative -mb-px flex h-10 shrink-0 items-center gap-2 border-b-2 border-transparent text-sm font-medium whitespace-nowrap text-ink-muted transition-colors",
-  // The line under the tab in use: the feather's gradient, growing from the middle.
-  "after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:origin-center after:scale-x-0 after:rounded-full after:bg-grad-brand after:transition-transform after:duration-200",
-  "hover:text-ink",
-  "data-[state=active]:text-ink data-[state=active]:after:scale-x-100",
-  "aria-[current=page]:text-ink aria-[current=page]:after:scale-x-100",
+  "relative flex h-9 shrink-0 items-center gap-2 rounded-ctl px-3.5 text-13 font-semibold whitespace-nowrap text-ink-muted transition-[background-color,color,box-shadow] duration-150",
+  "hover:bg-ink/6 hover:text-ink",
+  "data-[state=active]:bg-accent data-[state=active]:bg-grad-accent data-[state=active]:text-accent-fg data-[state=active]:shadow-glow data-[state=active]:hover:bg-accent data-[state=active]:hover:text-accent-fg",
+  "aria-[current=page]:bg-accent aria-[current=page]:bg-grad-accent aria-[current=page]:text-accent-fg aria-[current=page]:shadow-glow aria-[current=page]:hover:bg-accent aria-[current=page]:hover:text-accent-fg",
 );
 
 export function TabsTrigger({

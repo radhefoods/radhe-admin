@@ -5,6 +5,12 @@ import { useId, useState } from "react";
 import { Checkbox } from "@/components/ui/controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
 import type { FulfilmentBrand } from "@/lib/api/types";
+import {
+  chipClass,
+  chipRemoveClass,
+  chipTriggerClass,
+  searchInputClass,
+} from "@/components/data/filter-bar";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format/names";
 
@@ -60,25 +66,12 @@ export function BrandFilter({
   const active = selected.length > 0;
 
   return (
-    <div
-      className={cn(
-        "flex h-8 items-center rounded-md border text-13 font-medium transition-[border-color,background-color,box-shadow,color] duration-150",
-        active
-          ? "border-accent/25 bg-accent-soft text-accent-text shadow-glow-sm"
-          : "border-line-strong bg-surface/70 text-ink-muted shadow-card hover:border-ink-subtle hover:bg-surface hover:text-ink",
-        className,
-      )}
-    >
+    <div className={chipClass(active, className)}>
       <Popover onOpenChange={(open) => (open ? undefined : setText(""))}>
-        <PopoverTrigger
-          className={cn(
-            "flex h-full items-center gap-1.5 rounded-md pl-2.5",
-            active ? "pr-1.5" : "pr-2",
-          )}
-        >
-          <span>Brand</span>
+        <PopoverTrigger className={chipTriggerClass(active)}>
+          <span className={cn(active && "font-medium opacity-85")}>Brand</span>
           {active ? (
-            <span className="max-w-40 truncate font-semibold">
+            <span className="max-w-40 truncate">
               {selected.length === 1
                 ? selected[0]
                 : `${selected.length} chosen`}
@@ -94,7 +87,7 @@ export function BrandFilter({
             </label>
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-2 left-2.5 size-4 text-ink-subtle"
+              className="pointer-events-none absolute top-2 left-3 size-4 text-ink-subtle"
             />
             <input
               id={`${id}-search`}
@@ -104,7 +97,7 @@ export function BrandFilter({
               placeholder="Search the brands"
               autoComplete="off"
               spellCheck={false}
-              className="h-8 w-full rounded-md border border-line-strong bg-surface/70 pr-2 pl-8 text-13 text-ink placeholder:text-ink-subtle focus-visible:border-accent focus-visible:shadow-focus focus-visible:outline-2 focus-visible:outline-offset-0 [&::-webkit-search-cancel-button]:hidden"
+              className={cn(searchInputClass, "pr-3 pl-9")}
             />
           </div>
           {brands === undefined || (loading && options.length === 0) ? (
@@ -154,7 +147,7 @@ export function BrandFilter({
             <button
               type="button"
               onClick={() => onChange([])}
-              className="self-start rounded-md px-1.5 py-1 text-13 font-medium text-ink-muted hover:bg-ink/6 hover:text-ink"
+              className="self-start rounded-ctl px-2.5 py-1 text-13 font-semibold text-ink-muted hover:bg-ink/6 hover:text-ink"
             >
               Show every brand
             </button>
@@ -166,7 +159,7 @@ export function BrandFilter({
           type="button"
           onClick={() => onChange([])}
           aria-label="Remove the filter Brand"
-          className="mr-1 flex size-5 items-center justify-center rounded-sm hover:bg-planned-bg"
+          className={chipRemoveClass}
         >
           <X aria-hidden="true" className="size-3.5" />
         </button>

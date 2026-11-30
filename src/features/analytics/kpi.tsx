@@ -104,11 +104,11 @@ export function KpiTile({
   return (
     <div
       className={cn(
-        "glow-tile glass-card flex min-w-0 flex-col gap-0.5 rounded-xl",
-        compact ? "px-3.5 py-3" : "px-4 py-3.5",
+        "glow-tile glass-card flex min-w-0 flex-col gap-1.5 rounded-xl",
+        compact ? "px-4 py-3.5" : "px-4.5 py-4",
       )}
     >
-      <p className="truncate text-13 font-medium text-ink-muted">{label}</p>
+      <p className="truncate text-13 font-semibold text-ink-muted">{label}</p>
       <p
         className={cn(
           "font-display leading-none text-ink tabular",
@@ -141,9 +141,9 @@ export function FigureTile({
   return (
     <div
       data-tone={tone}
-      className="glow-tile glass-card flex min-w-0 flex-col gap-0.5 rounded-xl px-3.5 py-3"
+      className="glow-tile glass-card flex min-w-0 flex-col gap-1.5 rounded-xl px-4 py-3.5"
     >
-      <p className="truncate text-13 font-medium text-ink-muted">{label}</p>
+      <p className="truncate text-13 font-semibold text-ink-muted">{label}</p>
       <p
         className={cn(
           "font-display text-xl leading-none tabular",

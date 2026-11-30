@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { RequirePermission } from "@/components/domain/permission";
 import { PageHeader, gutter } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
-import { tabClass } from "@/components/ui/controls";
+import { tabClass, tabListClass } from "@/components/ui/controls";
 import { Alert, Skeleton } from "@/components/ui/surface";
 import { describeError } from "@/lib/api/error-text";
 import type { CompanyMissingField, Settings } from "@/lib/api/types";
@@ -30,6 +30,12 @@ export const SETTINGS_SECTIONS: {
   requires: Permission;
 }[] = [
   { href: routes.settingsCompany, label: "Company", requires: "settings.read" },
+  // Delivery by the box (34), before the flat fee it replaces while it is on.
+  {
+    href: routes.settingsShipping,
+    label: "Shipping rules",
+    requires: "settings.read",
+  },
   {
     href: routes.settingsDeliveryFee,
     label: "Delivery fee",
@@ -177,33 +183,32 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
         description="The business rules of the shop. Each section is saved by itself and applies at once."
         className="pb-3"
       />
-      <nav
-        aria-label="Sections of the shop settings"
-        className={cn(
-          gutter,
-          "no-scrollbar flex gap-5 overflow-x-auto border-b border-line",
-        )}
-      >
-        {sections.map((section) => (
-          <Link
-            key={section.href}
-            href={section.href}
-            aria-current={pathname === section.href ? "page" : undefined}
-            className={tabClass}
-          >
-            {section.label}
-            {section.href === routes.settingsCompany && missing.length > 0 ? (
-              <span className="flex items-center">
-                <span
-                  aria-hidden="true"
-                  className="size-1.5 rounded-full bg-attention-dot"
-                />
-                <span className="sr-only">(incomplete)</span>
-              </span>
-            ) : null}
-          </Link>
-        ))}
-      </nav>
+      <div className={gutter}>
+        <nav
+          aria-label="Sections of the shop settings"
+          className={tabListClass}
+        >
+          {sections.map((section) => (
+            <Link
+              key={section.href}
+              href={section.href}
+              aria-current={pathname === section.href ? "page" : undefined}
+              className={tabClass}
+            >
+              {section.label}
+              {section.href === routes.settingsCompany && missing.length > 0 ? (
+                <span className="flex items-center">
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 rounded-full bg-attention-dot"
+                  />
+                  <span className="sr-only">(incomplete)</span>
+                </span>
+              ) : null}
+            </Link>
+          ))}
+        </nav>
+      </div>
       <div className={cn(gutter, "flex flex-col gap-6 pt-6 pb-12")}>{body}</div>
     </>
   );

@@ -34,7 +34,9 @@ export function CardHeader({
       )}
     >
       <div className="min-w-0 flex-1 basis-56">
-        <h2 className="text-sm font-semibold text-ink">{title}</h2>
+        <h2 className="font-display text-[0.9375rem] leading-snug text-ink">
+          {title}
+        </h2>
         {description ? (
           <p className="mt-0.5 text-13 text-ink-muted">{description}</p>
         ) : null}
@@ -64,7 +66,7 @@ export function Kbd({ className, ...props }: ComponentProps<"kbd">) {
   return (
     <kbd
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-xs border border-line-strong bg-surface/80 px-1 font-mono text-2xs text-ink-muted shadow-card",
+        "inline-flex h-5 min-w-5 items-center justify-center rounded-xs border border-line-strong bg-field px-1 font-mono text-2xs text-ink-muted",
         className,
       )}
       {...props}
@@ -76,8 +78,8 @@ export function Kbd({ className, ...props }: ComponentProps<"kbd">) {
 
 const alertTones = {
   info: {
-    box: "border-planned-dot/30 bg-planned-bg/50 text-ink",
-    icon: "text-planned-fg",
+    box: "border-moving-dot/30 bg-moving-bg/60 text-ink",
+    icon: "text-moving-fg",
     Icon: Info,
   },
   success: {
@@ -123,7 +125,7 @@ export function Alert({
     <div
       role={tone === "danger" ? "alert" : "status"}
       className={cn(
-        "flex gap-3 rounded-xl border px-3.5 py-3 text-sm shadow-card",
+        "flex gap-3 rounded-lg border px-3.5 py-3 text-sm",
         box,
         className,
       )}
@@ -171,7 +173,7 @@ export function EmptyState({
       {icon ? (
         <div
           aria-hidden="true"
-          className="flex size-12 items-center justify-center rounded-full bg-accent-soft text-accent-text ring-8 ring-accent-soft/40 [&_svg]:size-5"
+          className="flex size-11 items-center justify-center rounded-full bg-neutral-bg text-ink-subtle [&_svg]:size-5"
         >
           {icon}
         </div>
