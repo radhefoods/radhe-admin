@@ -244,6 +244,10 @@ const variantFields = {
   priceMode: z.enum(["auto", "manual"]).optional(),
   /** The price rule of the pack size itself: replaced as a whole, `null` removes it (31). */
   priceRule: zPricing,
+  /** Whole grams of one pack as it is shipped; `null` removes it (34). */
+  shippingWeight: z.number().int().min(1).max(1_000_000).nullish(),
+  /** Every pack travels as a parcel of its own (34). */
+  shipsSeparately: z.boolean().optional(),
 };
 const zCreateVariant = z.strictObject({
   packSize: zPack,
@@ -613,6 +617,10 @@ export function createVariant(
     images: [],
     createdAt: iso(now),
   };
+  // Kept only when set, as the API stores them (34).
+  if (input.shippingWeight != null)
+    variant.shippingWeight = input.shippingWeight;
+  if (input.shipsSeparately) variant.shipsSeparately = true;
   product.variants.push(variant);
   logPrice(db, product, variant, adminId, now);
   // The price that was sent is kept first, then calculated over (31).
@@ -677,6 +685,13 @@ export function applyVariantPatch(
   if (input.lowStockThreshold !== undefined)
     variant.stock.lowStockThreshold = input.lowStockThreshold;
   if (input.cost !== undefined) variant.cost = input.cost;
+  // `null` removes the weight: it is estimated from the pack size again (34).
+  if (input.shippingWeight !== undefined) {
+    variant.shippingWeight = input.shippingWeight;
+  }
+  if (input.shipsSeparately !== undefined) {
+    variant.shipsSeparately = input.shipsSeparately;
+  }
   // A regular price typed without a mode makes the pack size the admin's (31).
   const priceMode =
     input.priceMode ??
@@ -733,7 +748,7 @@ export function applyProductFields(
   }
 }
 
-function matchesSearch(product: ProductRecord, q: string): boolean {
+export function matchesSearch(product: ProductRecord, q: string): boolean {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const skus = product.variants.map((variant) => variant.sku);
   const haystack = [

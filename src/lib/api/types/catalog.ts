@@ -234,6 +234,14 @@ export interface ProductVariant {
   isDefault: boolean;
   stock: ProductStock;
   /**
+   * Grams of one pack as it is shipped, its own packaging included (34):
+   * `5100` for a 5 kg bag of rice. `null`: not on record, the delivery
+   * counts with an estimate from the pack size.
+   */
+  shippingWeight: number | null;
+  /** Every pack travels as a parcel of its own and shares no box (34). */
+  shipsSeparately: boolean;
+  /**
    * The pictures of this pack size in the admin's order, at most 8;
    * `isPrimary` marks the main one. Without any, the shop shows its
    * placeholder, never the picture of another pack size. Two pack sizes
@@ -480,6 +488,10 @@ export interface VariantInput {
   stockQuantity?: number;
   /** The admin is warned at or below this count; `null` removes it. */
   lowStockThreshold?: number | null;
+  /** Whole grams from 1 to 1,000,000; `null` on a change removes it (34). */
+  shippingWeight?: number | null;
+  /** Default `false`. */
+  shipsSeparately?: boolean;
 }
 
 /** `PATCH …/variants/{variantId}`: the count itself changes only through the stock endpoint. */

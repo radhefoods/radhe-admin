@@ -209,7 +209,9 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
     "A product needs at least one SKU. Disable it, or delete the product.",
   // discount codes
   DISCOUNT_NOT_FOUND: "This discount code does not exist (any more).",
-  DISCOUNT_VALUE_INVALID: "A percentage is at most 100.",
+  // The API says which rule was broken (26, 34): shown in its words.
+  DISCOUNT_VALUE_INVALID:
+    "This value is not possible: a percentage is 1 to 100, an amount at least €0.01.",
   DISCOUNT_SCHEDULE_INVALID: "The end must come after the start.",
   DISCOUNT_CODE_TAKEN: "Another discount code has this text.",
   DISCOUNT_IN_USE:
@@ -230,6 +232,21 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
     "This adjustment would leave figures that cannot be true: nothing goes below zero, and no more units come back than left.",
   QUOTATION_STATUS_INVALID:
     "The quotation is not in a status that allows this. The page was loaded again.",
+  // back-in-stock emails
+  STOCK_ALERTS_DISABLED:
+    "Back-in-stock emails are switched off: customers cannot ask, and nothing is sent.",
+  STOCK_ALERT_NOT_IN_STOCK:
+    "This pack size cannot be ordered, so nobody is told about it.",
+  STOCK_ALERT_NOT_FOUND: "This request does not exist (any more).",
+  // Trustpilot
+  TRUSTPILOT_NOT_CONFIGURED: "Trustpilot is not set up on the server.",
+  TRUSTPILOT_ERROR: "Trustpilot refused the request or did not answer.",
+  // 400 and 409 mean two things: `errorMessage` tells them apart.
+  TRUSTPILOT_SETTINGS_INVALID:
+    "Test the connection first: invitations can be switched on once the test passed.",
+  TRUSTPILOT_INVITATION_NOT_FOUND: "This invitation does not exist (any more).",
+  TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED:
+    "This is not possible for the invitation in its status. It was loaded again.",
 };
 
 function list(values: readonly string[]): string {
@@ -244,6 +261,11 @@ export function errorMessage(error: unknown): string {
 
   // The API names the reason: which figure would be wrong, with its numbers (33).
   if (hasErrorCode(error, "FULFILMENT_ADJUSTMENT_INVALID") && error.message) {
+    return error.message;
+  }
+  // Two rules answer with this code (a value below 1, a percentage above
+  // 100): the API names the one that was broken (34).
+  if (hasErrorCode(error, "DISCOUNT_VALUE_INVALID") && error.message) {
     return error.message;
   }
   if (hasErrorCode(error, "ADMIN_ACCOUNT_LOCKED")) {
@@ -323,6 +345,23 @@ export function errorMessage(error: unknown): string {
     if (Array.isArray(missing) && missing.length > 0) {
       return `Invoices cannot be issued yet. Missing in the company settings: ${missing.join(", ")}.`;
     }
+  }
+  // What is missing are the names of variables of the server, never values (36).
+  if (hasErrorCode(error, "TRUSTPILOT_NOT_CONFIGURED")) {
+    const missing = error.details?.missing;
+    if (Array.isArray(missing) && missing.length > 0) {
+      return `Trustpilot is not set up on the server. Missing there: ${missing.join(", ")}.`;
+    }
+  }
+  // The message is what Trustpilot said (36).
+  if (hasErrorCode(error, "TRUSTPILOT_ERROR") && error.message) {
+    return `Trustpilot said: ${error.message}`;
+  }
+  // 400: invitations without the integration. 409: before a passed test (36).
+  if (hasErrorCode(error, "TRUSTPILOT_SETTINGS_INVALID")) {
+    return error.status === 400
+      ? "Invitations need the integration to be switched on."
+      : ERROR_TEXT.TRUSTPILOT_SETTINGS_INVALID;
   }
   if (hasErrorCode(error, "REFUND_AMOUNT_INVALID")) {
     const d = error.details;

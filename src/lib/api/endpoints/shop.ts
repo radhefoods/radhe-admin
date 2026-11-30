@@ -26,6 +26,7 @@ import type {
   PaymentsInput,
   ReturnPolicyInput,
   Settings,
+  ShippingSettings,
   UpdateLegalDocumentInput,
 } from "../types";
 
@@ -58,6 +59,12 @@ export function settingsApi({ request }: SessionTransport) {
       request<Pick<Settings, "deliveryFee">>(`${base}/delivery-fee`, {
         method: "PUT",
         body: { tiers },
+      }),
+    /** The rules of delivery by the box (34): the whole document, every time. */
+    putShipping: (rules: ShippingSettings) =>
+      request<{ shipping: ShippingSettings }>(`${base}/shipping`, {
+        method: "PUT",
+        body: rules,
       }),
     putOrderPolicy: (customerCancellation: CustomerCancellation) =>
       request<Pick<Settings, "orderPolicy">>(`${base}/order-policy`, {

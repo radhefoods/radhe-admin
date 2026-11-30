@@ -48,6 +48,9 @@ import {
   type DiscountCodeRecord,
 } from "./modules/discounts.ts";
 import { seedQuotations } from "./modules/quotations.ts";
+import { seedShipping } from "./modules/shipping.ts";
+import { seedStockAlerts } from "./modules/stock-alerts.ts";
+import { seedTrustpilot } from "./modules/trustpilot.ts";
 import {
   redeemCoins,
   seedRewardsFinish,
@@ -584,6 +587,8 @@ export function seed(options: SeedOptions): Db {
     stripe: options.stripe,
     whatsapp: options.whatsapp,
     publicUrl: options.publicUrl,
+    trustpilot: { ...options.trustpilot },
+    trustpilotError: options.trustpilotError,
   });
   const long = now - 120 * DAY;
   void berlinDay;
@@ -2204,6 +2209,12 @@ export function seed(options: SeedOptions): Db {
   seedRewardsFinish(db, owner, now);
   // --- The Fulfilment & Returns tracker (33): two adjustments by hand ---------
   seedFulfilment(db, now, owner.id);
+  // --- Box-based shipping (34): a few weighed pack sizes, one order by the box --
+  seedShipping(db);
+  // --- Back-in-stock emails (35): requests in every status ---------------------
+  seedStockAlerts(db, now, owner.id);
+  // --- Trustpilot (36): only with the account on the server --------------------
+  seedTrustpilot(db, now, owner.id);
 
   return db;
 }

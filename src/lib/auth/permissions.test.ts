@@ -84,6 +84,7 @@ describe("the navigation follows the permissions", () => {
       "Today",
       "Products",
       "Categories",
+      "Shipping weights",
       "Banners",
       // "Pricing & supplier" is a section of the shop settings (31).
       "Shop settings",

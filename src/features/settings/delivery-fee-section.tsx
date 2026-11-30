@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Truck, X } from "lucide-react";
+import Link from "next/link";
 import { useId, type ComponentProps } from "react";
 import { useFieldArray, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -8,11 +9,12 @@ import { UnsavedGuard } from "@/components/form/fields";
 import { fieldMessage, useSubmit, useZodForm } from "@/components/form/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardBody, CardHeader } from "@/components/ui/surface";
+import { Alert, Card, CardBody, CardHeader } from "@/components/ui/surface";
 import { notify } from "@/components/ui/toast";
 import type { DeliveryFeeTier } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
 import { centsToInput, parseEuros } from "@/lib/format/money";
+import { routes } from "@/lib/routes";
 import { zEuros } from "@/lib/validation";
 import {
   MAX_TIER_AMOUNT,
@@ -264,5 +266,22 @@ function DeliveryFeeForm({ saved }: { saved: readonly DeliveryFeeTier[] }) {
 export function DeliveryFeeSection() {
   const settings = useCurrentSettings();
   if (!settings) return null;
-  return <DeliveryFeeForm saved={settings.deliveryFee.tiers} />;
+  return (
+    <>
+      {/* The flat fee stays as it is saved; the box rules take its place while they are on (34). */}
+      {settings.shipping?.enabled ? (
+        <Alert
+          tone="info"
+          title="Not charged while box-based shipping is on."
+          className="max-w-3xl"
+        >
+          Delivery is priced by the box at the moment, with the{" "}
+          <Link href={routes.settingsShipping}>shipping rules</Link>. These
+          tiers stay saved and are charged again as soon as box-based shipping
+          is switched off.
+        </Alert>
+      ) : null}
+      <DeliveryFeeForm saved={settings.deliveryFee.tiers} />
+    </>
+  );
 }

@@ -304,6 +304,8 @@ export function NotificationsView() {
     announcementId: param.id(),
     // The emails of a wholesale quotation link here (24).
     quotationId: param.id(),
+    // The back-in-stock emails of a product link here (35).
+    productId: param.id(),
     sort: param.oneOf(SORT_VALUES),
   });
   const orderNumber = state.orderNumber.toUpperCase() || undefined;
@@ -316,6 +318,7 @@ export function NotificationsView() {
     orderNumber,
     announcementId: state.announcementId,
     quotationId: state.quotationId,
+    productId: state.productId,
   };
   const messages = useNotifications({ ...filters, sort: state.sort });
   const count = useNotificationCount(filters);
@@ -332,6 +335,7 @@ export function NotificationsView() {
   const customerName = useRecordName("customer", state.customerId);
   const orderName = useRecordName("order", state.orderId);
   const announcementName = useRecordName("announcement", state.announcementId);
+  const productName = useRecordName("product", state.productId);
 
   const rows = messages.data?.pages.flatMap((page) => page.items);
   const filtered = Boolean(
@@ -342,7 +346,8 @@ export function NotificationsView() {
     state.orderId ||
     orderNumber ||
     state.announcementId ||
-    state.quotationId,
+    state.quotationId ||
+    state.productId,
   );
 
   return (
@@ -474,6 +479,13 @@ export function NotificationsView() {
                 label="Quotation"
                 value={shortId(state.quotationId)}
                 onRemove={() => setState({ quotationId: undefined })}
+              />
+            ) : null}
+            {state.productId ? (
+              <FilterChip
+                label="Product"
+                value={productName ?? shortId(state.productId)}
+                onRemove={() => setState({ productId: undefined })}
               />
             ) : null}
             <SortSelect

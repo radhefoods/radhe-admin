@@ -169,8 +169,9 @@ export function discountShares(
     (sum, item, index) => sum + (eligible[index] ? item.lineTotal : 0),
     0,
   );
+  // A free-delivery code takes nothing off the goods (34).
   const amount =
-    goods === 0
+    goods === 0 || code.type === "free_delivery"
       ? 0
       : code.type === "percent"
         ? Math.round((goods * code.value) / 100)
@@ -280,8 +281,10 @@ const zCode = z
 const zCreate = z.strictObject({
   code: zCode.optional(),
   note: z.string().max(200).optional(),
-  type: z.enum(["percent", "fixed"]),
-  value: z.number().int().min(1).max(1_000_000),
+  type: z.enum(["percent", "fixed", "free_delivery"]),
+  // 0 is the value of a free-delivery code; the other kinds need at least 1,
+  // which is checked with the type (`valueFor`).
+  value: z.number().int().min(0).max(1_000_000),
   appliesToSaleItems: z.boolean().optional(),
   minOrderValue: z.number().int().min(1).max(10_000_000).nullable().optional(),
   startsAt: zInstant.nullable().optional(),
@@ -296,15 +299,30 @@ const zPatch = zCreate.partial();
 const utc = (value: string | null | undefined) =>
   value ? new Date(value).toISOString() : null;
 
-function assertRules(
-  type: DiscountType,
-  value: number,
-  startsAt: string | null,
-  expiresAt: string | null,
-): void {
+/**
+ * The value a code of a type is stored with (26, 34): at least 1 and, for
+ * a percentage, at most 100. Free delivery takes nothing off the goods:
+ * its value is 0, whatever was sent.
+ */
+function valueFor(type: DiscountType, value: number): number {
+  if (type === "free_delivery") return 0;
+  if (value < 1) {
+    throw fail(
+      400,
+      "DISCOUNT_VALUE_INVALID",
+      "A percentage or an amount is at least 1.",
+    );
+  }
   if (type === "percent" && value > 100) {
     throw fail(400, "DISCOUNT_VALUE_INVALID", "A percentage is at most 100.");
   }
+  return value;
+}
+
+function assertSchedule(
+  startsAt: string | null,
+  expiresAt: string | null,
+): void {
   if (startsAt && expiresAt && Date.parse(expiresAt) <= Date.parse(startsAt)) {
     throw fail(
       400,
@@ -367,7 +385,8 @@ export function registerDiscounts(router: Router): void {
     const input = await ctx.body(zCreate);
     const startsAt = utc(input.startsAt);
     const expiresAt = utc(input.expiresAt);
-    assertRules(input.type, input.value, startsAt, expiresAt);
+    assertSchedule(startsAt, expiresAt);
+    const value = valueFor(input.type, input.value);
     const code = input.code ?? generateCode(ctx.db);
     assertFree(ctx.db, code);
     const record: DiscountCodeRecord = {
@@ -375,7 +394,7 @@ export function registerDiscounts(router: Router): void {
       code,
       note: input.note?.trim() || null,
       type: input.type,
-      value: input.value,
+      value,
       appliesToSaleItems: input.appliesToSaleItems ?? true,
       minOrderValue: input.minOrderValue ?? null,
       startsAt,
@@ -410,12 +429,14 @@ export function registerDiscounts(router: Router): void {
       const input = await ctx.body(zPatch);
       const record = discountById(ctx.db, ctx.params.id ?? "");
       const type = input.type ?? record.type;
-      const value = input.value ?? record.value;
+      // A change of the type can change the value too: free delivery has
+      // none, and the way back needs a value in the same request.
+      const value = valueFor(type, input.value ?? record.value);
       const startsAt =
         input.startsAt === undefined ? record.startsAt : utc(input.startsAt);
       const expiresAt =
         input.expiresAt === undefined ? record.expiresAt : utc(input.expiresAt);
-      assertRules(type, value, startsAt, expiresAt);
+      assertSchedule(startsAt, expiresAt);
       if (input.code !== undefined && input.code !== record.code) {
         if (inUse(record)) throw inUseError(record);
         assertFree(ctx.db, input.code, record.id);

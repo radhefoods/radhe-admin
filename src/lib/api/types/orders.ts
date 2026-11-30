@@ -16,6 +16,7 @@ import type { OrderDiscount } from "./discounts";
 import type { OrderRewards } from "./rewards";
 import type { LegalType } from "./legal";
 import type { PaymentBlock, PaymentStatus } from "./payments";
+import type { Grams, OrderShipping } from "./shipping";
 
 export const ORDER_STATUSES = [
   "pending_payment",
@@ -134,6 +135,13 @@ export interface OrderItem {
   packSize: PackSize;
   imageUrl: string | null;
   quantity: number;
+  /**
+   * Grams of one pack when the order was placed (34); `null` on an order
+   * that paid the flat delivery fee.
+   */
+  unitWeight?: Grams | null;
+  /** That weight was estimated from the pack size. */
+  weightEstimated?: boolean;
   unitPrice: Cents;
   /** The crossed-out price when the unit price was reduced, else `null`. */
   regularUnitPrice: Cents | null;
@@ -243,6 +251,12 @@ export interface OrderDetail extends OrderSummary {
   discount: OrderDiscount | null;
   /** The coins redeemed on the order (30); absent or `null` without any. */
   rewards?: OrderRewards | null;
+  /**
+   * The boxes of the order and the rules it was placed with (34); `null`
+   * for an order that paid the flat delivery fee: every order from before,
+   * and every order placed while the box rules were off.
+   */
+  shipping?: OrderShipping | null;
   adjustments: OrderAdjustment[];
   deliveryAddress: DeliveryAddress;
   /** The customer's note at checkout. */

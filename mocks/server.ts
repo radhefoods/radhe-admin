@@ -12,6 +12,9 @@
 //   MOCK_DELAY_MS   how long every answer waits, to see loading states (default 150)
 //   MOCK_STRIPE     "on": Stripe counts as connected (default off, as in section 19)
 //   MOCK_WHATSAPP   "on": WhatsApp counts as configured (default off)
+//   MOCK_TRUSTPILOT "on": the Trustpilot account counts as set on the server,
+//                   tested and switched on, with invitations and figures
+//                   (default off: the page shows what has to be prepared)
 //
 // Run with Node 24 or newer (it reads TypeScript directly); no build step.
 
@@ -28,6 +31,7 @@ const api = createMockApi({
   publicUrl,
   stripe: process.env.MOCK_STRIPE === "on",
   whatsapp: process.env.MOCK_WHATSAPP === "on",
+  trustpilot: process.env.MOCK_TRUSTPILOT === "on",
 });
 
 function toRequest(incoming: IncomingMessage): Request {

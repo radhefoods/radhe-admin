@@ -55,6 +55,9 @@ const TYPES = [
   "payment_failed",
   "refund_completed",
   "announcement",
+  // Back-in-stock emails (35).
+  "back_in_stock",
+  "back_in_stock_confirm",
 ] as const;
 const WHATSAPP_TYPES = ["order_dispatched", "announcement"];
 
@@ -181,6 +184,8 @@ export function registerCommunication(router: Router): void {
     const orderId = idParam(ctx.query, "orderId");
     const announcementId = idParam(ctx.query, "announcementId");
     const quotationId = idParam(ctx.query, "quotationId");
+    // The product a back-in-stock email is about (35).
+    const productId = idParam(ctx.query, "productId");
     const orderNumber = ctx.query.get("orderNumber")?.trim().toUpperCase();
     return ctx.db.notifications.filter(
       (entry) =>
@@ -191,6 +196,7 @@ export function registerCommunication(router: Router): void {
         (!orderId || entry.orderId === orderId) &&
         (!announcementId || entry.announcementId === announcementId) &&
         (!quotationId || entry.quotationId === quotationId) &&
+        (!productId || entry.productId === productId) &&
         (!orderNumber || entry.orderNumber === orderNumber),
     );
   };

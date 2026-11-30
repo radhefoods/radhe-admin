@@ -11,6 +11,7 @@ import type { OrderDetail, OrderItem, Totals } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatVatRate } from "@/lib/format/money";
 import { translated } from "@/lib/format/names";
+import { formatWeight } from "@/lib/format/weight";
 import { routes, withQuery } from "@/lib/routes";
 import { ORDER_STATUS, humanize } from "@/lib/status";
 import { ORDER_CHANGEABLE_IN } from "@/lib/status/transitions";
@@ -89,6 +90,13 @@ function TotalsBlock({
 function DiscountBlock({ order }: { order: OrderDetail }) {
   const discount = order.discount;
   if (!discount) return null;
+  // A free-delivery code takes nothing off the goods (34). What it saved
+  // is on the record of an order priced by the box, and nowhere otherwise.
+  const freeDelivery = discount.type === "free_delivery";
+  const saved =
+    freeDelivery && order.shipping?.freeByCode
+      ? order.shipping.regularFee
+      : null;
   const value =
     discount.type === "percent" ? (
       `${discount.value} %`
@@ -118,7 +126,21 @@ function DiscountBlock({ order }: { order: OrderDetail }) {
         </Link>
       </Can>
       <span className="tabular">
-        {value} off the goods · <Money cents={discount.amount} /> taken off
+        {freeDelivery ? (
+          <>
+            Free delivery
+            {saved !== null ? (
+              <>
+                {" "}
+                · <Money cents={saved} /> of delivery saved
+              </>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {value} off the goods · <Money cents={discount.amount} /> taken off
+          </>
+        )}
       </span>
       <StatusBadge kind="discountUse" value={discount.state} />
       <span className="text-ink-subtle">
@@ -241,6 +263,14 @@ export function OrderItemsCard({
                         </span>
                         <span className="text-13 text-ink-subtle">
                           {item.sku}
+                          {/* What one pack weighed when the order was priced by the box (34). */}
+                          {typeof item.unitWeight === "number" ? (
+                            <span className="tabular">
+                              {" "}
+                              · {formatWeight(item.unitWeight)} each
+                              {item.weightEstimated ? " (estimated)" : ""}
+                            </span>
+                          ) : null}
                         </span>
                       </span>
                     </span>

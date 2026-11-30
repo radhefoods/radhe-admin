@@ -84,14 +84,16 @@ const KINDS: Record<ImportSheetType, SheetKind> = {
     template: "/templates/products-example.csv",
     key: "the SKU (sku) of a pack size; a product by its slug (slug_en), or the slug its name would get, and a row without a SKU by its pack",
     included:
-      "Every product, one row per pack size, by slug and then by pack: texts in both languages, category, pack, prices and VAT, whether the pack size is offered, status, stock count and low-stock threshold, food information, tags and SEO. The product columns are repeated on every row of a product.",
+      "Every product, one row per pack size, by slug and then by pack: texts in both languages, category, pack, prices and VAT, whether the pack size is offered, status, stock count and low-stock threshold, the shipping weight and whether the pack ships as a parcel of its own, food information, tags and SEO. The product columns are repeated on every row of a product.",
     rules: [
       "One row per pack size. The rows of one product share slug_en (or name_en); its product columns are read from the first of them, the later rows need only their pack-size columns.",
       "A new product needs name_en, category_slug, vat_rate, pack_value, pack_unit and regular_price on its first row; a further pack size needs pack_value, pack_unit, regular_price and a sku. All pack sizes of a product are of one unit family, each pack once, 20 at most.",
       "category_slug is the slug_en of an existing category. variant_enabled takes yes or no: no takes the pack size out of the shop while the product stays.",
       "Prices are euros with VAT, 4.99 or 4,99; vat_rate is the percent, 7 or 19. Lists use | between entries.",
-      "An empty cell leaves a field as it is. To remove a value, write what the column says: sale_price 0 ends a sale, max_order_quantity 0 removes the limit, low_stock_threshold 0 removes the threshold.",
+      "An empty cell leaves a field as it is. To remove a value, write what the column says: sale_price 0 ends a sale, max_order_quantity 0 removes the limit, low_stock_threshold 0 removes the threshold, shipping_weight_kg 0 removes the shipping weight.",
       "stock_quantity is the exact count of the pack size: the opening stock of a new one, the new count of an existing one (recorded in its stock history as an import).",
+      "shipping_weight_kg is what one pack weighs as it is shipped, its own packaging included, in kilograms with up to three decimals: 5.1 or 5,1. The boxes of an order are counted with it; without one the weight is estimated from the pack size. A row with only sku and shipping_weight_kg is enough to set a weight (with “Update them with the file”).",
+      "ships_separately takes yes or no: yes when every pack travels as a parcel of its own and shares no box with other goods.",
       "sort_order is the position among the products of its category, 0 first; a new product without it goes last.",
       "The SKU of an existing pack size, the pictures, the orders and the price history are never changed by an import.",
     ],
@@ -848,7 +850,7 @@ function ExportPanel({
 // --- The dialog and its button --------------------------------------------------
 
 const tabClass =
-  "flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-ink-muted outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-accent data-[state=active]:bg-surface data-[state=active]:text-ink data-[state=active]:shadow-card";
+  "flex flex-1 items-center justify-center gap-2 rounded-ctl px-3 py-2 text-sm font-semibold text-ink-muted outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-accent data-[state=active]:bg-surface data-[state=active]:text-ink data-[state=active]:shadow-card";
 
 export function ImportExportDialog({
   type,
@@ -891,7 +893,7 @@ export function ImportExportDialog({
         >
           <Tabs.List
             aria-label="Import or export"
-            className="mx-4 flex gap-1 rounded-lg bg-sunken p-1 sm:mx-5"
+            className="mx-4 flex gap-1 rounded-ctl bg-neutral-bg p-1 sm:mx-5"
           >
             <Tabs.Trigger
               value="import"

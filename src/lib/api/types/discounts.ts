@@ -4,9 +4,17 @@
 
 import type { AdminRef, Cents, Id, IsoDateTime, PageQuery } from "./common";
 
-/** A whole percent of the eligible goods, or a fixed amount in cents. */
-export type DiscountType = "percent" | "fixed";
-export const DISCOUNT_TYPES: readonly DiscountType[] = ["percent", "fixed"];
+/**
+ * A whole percent of the eligible goods, a fixed amount in cents, or
+ * `free_delivery` (34): nothing off the goods, the delivery of the order is
+ * free. Its `value` and the `amount` of its uses are always 0.
+ */
+export type DiscountType = "percent" | "fixed" | "free_delivery";
+export const DISCOUNT_TYPES: readonly DiscountType[] = [
+  "percent",
+  "fixed",
+  "free_delivery",
+];
 
 /**
  * Derived by the API, in this order of precedence: switched off, before

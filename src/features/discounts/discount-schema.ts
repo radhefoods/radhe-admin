@@ -39,8 +39,8 @@ export const discountSchema = z
     /** A new code only: the API makes the text. */
     generate: z.boolean(),
     note: text(DISCOUNT_RULES.noteMaxLength),
-    type: z.enum(["percent", "fixed"]),
-    /** A whole percent, or euros. */
+    type: z.enum(["percent", "fixed", "free_delivery"]),
+    /** A whole percent, or euros. A free-delivery code has no value: 0 is sent (34). */
     value: z.string().trim(),
     appliesToSaleItems: z.boolean(),
     /** Euros, or nothing. */
@@ -75,7 +75,9 @@ export const discountSchema = z
       }
     }
 
-    if (values.type === "percent") {
+    if (values.type === "free_delivery") {
+      // Nothing comes off the goods, so there is no value to check.
+    } else if (values.type === "percent") {
       if (!WHOLE.test(values.value)) {
         issue(
           "value",
@@ -151,8 +153,9 @@ export const discountSchema = z
 
 export type DiscountFormValues = z.input<typeof discountSchema>;
 
-/** What a value is typed as: a percent as a whole number, cents as euros. */
+/** What a value is typed as: a percent as a whole number, cents as euros, nothing for free delivery. */
 function valueInput(code: Pick<DiscountCode, "type" | "value">): string {
+  if (code.type === "free_delivery") return "";
   return code.type === "percent"
     ? String(code.value)
     : centsToInput(code.value);
@@ -196,10 +199,13 @@ function complete(values: DiscountFormValues): Complete {
     code: values.code.trim().toUpperCase(),
     note: values.note.trim(),
     type: values.type,
+    // Free delivery takes nothing off the goods: its value is 0 (34).
     value:
-      values.type === "percent"
-        ? Number(values.value)
-        : (parseEuros(values.value) ?? 0),
+      values.type === "free_delivery"
+        ? 0
+        : values.type === "percent"
+          ? Number(values.value)
+          : (parseEuros(values.value) ?? 0),
     appliesToSaleItems: values.appliesToSaleItems,
     minOrderValue:
       values.minOrderValue.trim() === ""
@@ -219,10 +225,13 @@ export function toDiscountInput(values: DiscountFormValues): DiscountInput {
   const input: DiscountInput = {
     type: all.type,
     value: all.value,
-    appliesToSaleItems: all.appliesToSaleItems,
     oncePerCustomer: all.oncePerCustomer,
     isActive: all.isActive,
   };
+  // "Products on sale" means nothing for a code that leaves the goods alone.
+  if (all.type !== "free_delivery") {
+    input.appliesToSaleItems = all.appliesToSaleItems;
+  }
   if (!values.generate && all.code) input.code = all.code;
   if (all.note) input.note = all.note;
   if (all.minOrderValue !== null) input.minOrderValue = all.minOrderValue;
@@ -246,7 +255,10 @@ export function toDiscountPatch(
     patch.type = next.type;
     patch.value = next.value;
   }
-  if (next.appliesToSaleItems !== before.appliesToSaleItems) {
+  if (
+    next.type !== "free_delivery" &&
+    next.appliesToSaleItems !== before.appliesToSaleItems
+  ) {
     patch.appliesToSaleItems = next.appliesToSaleItems;
   }
   if (next.minOrderValue !== before.minOrderValue) {

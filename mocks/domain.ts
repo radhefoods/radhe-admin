@@ -240,6 +240,8 @@ export function variantView(
     isEnabled: variant.isEnabled,
     isDefault: defaultVariantOf(product).id === variant.id,
     stock: stockView(variant.stock),
+    shippingWeight: variant.shippingWeight ?? null,
+    shipsSeparately: variant.shipsSeparately ?? false,
     images: variantImages(variant),
     createdAt: variant.createdAt,
   };
@@ -657,6 +659,9 @@ export function orderDetail(
     finalTotals: order.finalTotals,
     discount: order.discount,
     rewards: order.rewards ?? null,
+    // The boxes and the rules the order was placed with (34); `null` for an
+    // order that paid the flat delivery fee.
+    shipping: order.shipping ?? null,
     adjustments: order.adjustments,
     deliveryAddress: order.deliveryAddress,
     note: order.note,

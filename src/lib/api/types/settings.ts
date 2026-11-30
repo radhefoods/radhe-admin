@@ -2,6 +2,7 @@
 
 import type { Cents } from "./common";
 import type { DeliveryMethod } from "./orders";
+import type { ShippingSettings } from "./shipping";
 
 export interface DeliveryFeeTier {
   minOrderValue: Cents;
@@ -64,7 +65,13 @@ export interface ReturnPolicyInput {
 }
 
 export interface Settings {
+  /** The flat fee, charged while box-based shipping is off (34). */
   deliveryFee: { tiers: DeliveryFeeTier[] };
+  /**
+   * Delivery by the box (34): off until an admin switches it on. Absent
+   * only from an API older than 2026-11-20.
+   */
+  shipping?: ShippingSettings;
   orderPolicy: { customerCancellation: CustomerCancellation };
   delivery: DeliverySettings;
   returnPolicy: ReturnPolicy;

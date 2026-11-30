@@ -281,3 +281,101 @@ describe("exporting", () => {
     clicks.mockRestore();
   });
 });
+
+describe("the shipping weight in a sheet", () => {
+  const stored = (sku: string) => {
+    for (const product of api.mock.db().products) {
+      const variant = product.variants.find((entry) => entry.sku === sku);
+      if (variant) return variant;
+    }
+    throw new Error(`No pack size ${sku} in the mock`);
+  };
+
+  it("names its two columns where the columns and the file are explained", async () => {
+    const { user } = open("products");
+    await user.click(await screen.findByText("Columns and rules"));
+    expect(
+      screen.getByText(
+        /^shipping_weight_kg is what one pack weighs as it is shipped/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^ships_separately takes yes or no/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/shipping_weight_kg 0 removes the shipping weight/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Export" }));
+    expect(
+      screen.getByText(
+        /the shipping weight and whether the pack ships as a parcel of its own/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("sets a weight with a row of sku and shipping_weight_kg alone", async () => {
+    const sku = api.mock.db().products[0]!.variants[0]!.sku;
+    const { user } = open("products");
+    await user.upload(
+      fileInput(),
+      csv("weights.csv", [
+        "sku,shipping_weight_kg,ships_separately",
+        `${sku},"5,1",yes`,
+      ]),
+    );
+    await screen.findByRole("region", { name: "Products: preview" });
+    await user.click(
+      screen.getByRole("radio", { name: /Update them with the file/ }),
+    );
+    const preview = await screen.findByRole("region", {
+      name: "Products: preview",
+    });
+    await waitFor(() => expect(preview).toHaveTextContent("Update 1"));
+    // The preview names the two changes, and no column is unknown.
+    expect(preview).toHaveTextContent("shippingWeight, shipsSeparately");
+    expect(preview).not.toHaveTextContent("Ignored");
+
+    await user.click(screen.getByRole("button", { name: /^Import: / }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Import" }));
+    await screen.findByRole("region", { name: "Products: result" });
+    // Kilograms in the cell, whole grams in the catalogue.
+    expect(stored(sku)).toMatchObject({
+      shippingWeight: 5100,
+      shipsSeparately: true,
+    });
+  });
+
+  it("exports the two columns, imports them again unchanged, and removes a weight with 0", async () => {
+    const sku = api.mock.db().products[0]!.variants[0]!.sku;
+    stored(sku).shippingWeight = 1060;
+    const sheet = await api.request<{
+      columns: string[];
+      rows: Record<string, string>[];
+    }>("GET", "/v1/admin/catalog/export?type=products");
+    const at = sheet.columns.indexOf("low_stock_threshold");
+    expect(sheet.columns.slice(at, at + 4)).toEqual([
+      "low_stock_threshold",
+      "shipping_weight_kg",
+      "ships_separately",
+      "storage_type",
+    ]);
+    const row = sheet.rows.find((entry) => entry.sku === sku)!;
+    expect(row.shipping_weight_kg).toBe("1.06");
+    expect(row.ships_separately).toBe("no");
+
+    const again = await api.request<{
+      products: { summary: { unchanged: number; update: number } };
+    }>("POST", "/v1/admin/catalog/import/preview", {
+      products: [row],
+      existing: "update",
+    });
+    expect(again.products.summary).toMatchObject({ unchanged: 1, update: 0 });
+
+    await api.request("POST", "/v1/admin/catalog/import", {
+      products: [{ sku, shipping_weight_kg: "0" }],
+      existing: "update",
+    });
+    expect(stored(sku).shippingWeight).toBeNull();
+  });
+});

@@ -24,6 +24,7 @@ import {
   zTranslated,
 } from "../http.ts";
 import type { Router } from "../router.ts";
+import { shippingSettingsFrom, zShippingRules } from "../shipping.ts";
 import { iso } from "../time.ts";
 
 function customerById(db: Db, id: string): Customer {
@@ -318,6 +319,21 @@ export function registerShop(router: Router): void {
         ),
       };
       return json({ deliveryFee: ctx.db.settings.deliveryFee });
+    },
+  );
+
+  // The rules of delivery by the box (34): the whole document. What the
+  // optional part leaves out keeps its value; the tiers come back sorted.
+  router.put(
+    `${settings}/shipping`,
+    { permission: "settings.manage" },
+    async (ctx) => {
+      const input = await ctx.body(zShippingRules);
+      ctx.db.settings.shipping = shippingSettingsFrom(
+        input,
+        ctx.db.settings.shipping,
+      );
+      return json({ shipping: ctx.db.settings.shipping });
     },
   );
 

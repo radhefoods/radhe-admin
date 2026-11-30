@@ -27,3 +27,6 @@ export * from "./rewards";
 export * from "./supply";
 export * from "./finance";
 export * from "./fulfilment";
+export * from "./shipping";
+export * from "./stock-alerts";
+export * from "./trustpilot";

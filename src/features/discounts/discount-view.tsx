@@ -171,7 +171,7 @@ function DiscountForm({
           description={
             code
               ? "Only what you change is saved. Orders made with the code keep what they were given."
-              : "What the customer types on the checkout page, and what it takes off the goods."
+              : "What the customer types on the checkout page, and what it gives: something off the goods, or a free delivery."
           }
         />
         <CardBody className="flex flex-col gap-4">
@@ -237,8 +237,15 @@ function DiscountForm({
               <SelectField form={form} name="type" label="Kind" required>
                 <option value="percent">Percentage of the goods</option>
                 <option value="fixed">Fixed amount</option>
+                <option value="free_delivery">Free delivery</option>
               </SelectField>
-              {type === "percent" ? (
+              {type === "free_delivery" ? (
+                // No value to type: the API stores 0 for this kind (34).
+                <p className="glass-inset self-end rounded-lg px-3 py-2 text-13 text-ink-muted">
+                  Nothing comes off the goods: the delivery of the order is
+                  free.
+                </p>
+              ) : type === "percent" ? (
                 <UnitField
                   form={form}
                   name="value"
@@ -259,17 +266,25 @@ function DiscountForm({
                 />
               )}
             </div>
-            <SwitchField
-              form={form}
-              name="appliesToSaleItems"
-              label={
-                saleItems
-                  ? "Applies to products on sale"
-                  : "Products on sale are left out"
-              }
-              disabled={!manage}
-              hint="Off: lines sold at a reduced price get no discount."
-            />
+            {type === "free_delivery" ? (
+              <p className="text-13 text-ink-muted">
+                While delivery is priced by the box, such a code makes every box
+                of the order free, however many it needs. Give it a minimum
+                goods value or a maximum number of uses if that matters.
+              </p>
+            ) : (
+              <SwitchField
+                form={form}
+                name="appliesToSaleItems"
+                label={
+                  saleItems
+                    ? "Applies to products on sale"
+                    : "Products on sale are left out"
+                }
+                disabled={!manage}
+                hint="Off: lines sold at a reduced price get no discount."
+              />
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <MoneyField
                 form={form}
@@ -464,6 +479,11 @@ const useColumns: Column<DiscountUse>[] = [
   },
 ];
 
+/** The uses of a free-delivery code: without "Taken off", which is always €0.00. */
+const freeDeliveryUseColumns = useColumns.filter(
+  (column) => column.id !== "amount",
+);
+
 function UsesCard({
   code,
   paused = false,
@@ -475,16 +495,23 @@ function UsesCard({
   const [page, setPage] = useState(1);
   const uses = useDiscountUses(code.id, { page, limit: PAGE_SIZE }, !paused);
   const data = uses.data;
+  // A free-delivery code takes nothing off the goods (34): the amount of
+  // every use is 0, and what it saved a customer stands on the order.
+  const freeDelivery = code.type === "free_delivery";
   return (
     <Card id="uses" aria-label="Uses" className="scroll-mt-20">
       <CardHeader
         title="Uses"
-        description="Every order made with the code, newest first. A use waits for the payment, is counted once paid, and is given back when the order was given up unpaid."
+        description={
+          freeDelivery
+            ? "Every order made with the code, newest first. A use waits for the payment, is counted once paid, and is given back when the order was given up unpaid. What the free delivery saved the customer is on each order."
+            : "Every order made with the code, newest first. A use waits for the payment, is counted once paid, and is given back when the order was given up unpaid."
+        }
       />
       <CardBody>
         <DataTable
           caption={`Uses of ${code.code}`}
-          columns={useColumns}
+          columns={freeDelivery ? freeDeliveryUseColumns : useColumns}
           data={data?.items}
           getRowId={(use) => use.id}
           refreshing={uses.isPlaceholderData}

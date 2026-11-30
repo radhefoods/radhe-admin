@@ -85,8 +85,10 @@ import {
 import { OrderItemsCard } from "./order-items";
 import { useOrderIssues } from "@/features/issues/queries";
 import { useOrderReview } from "@/features/reviews/queries";
+import { OrderTrustpilotLine } from "@/features/trustpilot/order-line";
 import { OrderPaymentCard, refundOnItsWay } from "./order-payment";
 import { OrderProfitCard } from "./order-profit";
+import { OrderBoxes } from "./order-shipping";
 import {
   useOrder,
   useOrderActions,
@@ -319,6 +321,8 @@ function DeliveryCard({
           ) : null}
         </dl>
       </CardBody>
+      {/* Priced by the box (34): the boxes and the fee as they were recorded. */}
+      {order.shipping ? <OrderBoxes shipping={order.shipping} /> : null}
       <OrderDeliveryDialog
         order={order}
         open={editing}
@@ -461,6 +465,7 @@ function Related({ order }: { order: OrderDetail }) {
       ) : null}
 
       <OrderReviewCard order={order} />
+      <OrderTrustpilotLine orderNumber={order.orderNumber} />
       <IssuesCard order={order} />
 
       {messages ? (

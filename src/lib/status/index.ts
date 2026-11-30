@@ -19,6 +19,8 @@ import type {
   ReturnStatus,
   ReviewStatus,
   RewardTransactionState,
+  StockAlertStatus,
+  TrustpilotInvitationStatus,
 } from "@/lib/api/types";
 
 /**
@@ -233,6 +235,34 @@ export const REWARD_USE_STATE = table<OrderRewardsState>(
   },
 );
 
+/**
+ * A request to be told when a pack size is back (35): an active one waits
+ * for the stock; an unconfirmed one waits for the visitor, not for the shop.
+ */
+export const STOCK_ALERT_STATUS = table<StockAlertStatus>(
+  {
+    unconfirmed: "neutral",
+    active: "planned",
+    notified: "success",
+    cancelled: "neutral",
+    expired: "neutral",
+  },
+  { unconfirmed: "Not confirmed", active: "Waiting", notified: "Told" },
+);
+
+/** An invitation to review the shop on Trustpilot (36). */
+export const TRUSTPILOT_INVITATION_STATUS = table<TrustpilotInvitationStatus>(
+  {
+    scheduled: "planned",
+    sending: "moving",
+    sent: "success",
+    failed: "danger",
+    skipped: "neutral",
+    cancelled: "neutral",
+  },
+  { cancelled: "Withdrawn" },
+);
+
 export const STATUS_TABLES = {
   order: ORDER_STATUS,
   payment: PAYMENT_STATUS,
@@ -254,6 +284,8 @@ export const STATUS_TABLES = {
   referral: REFERRAL_STATUS,
   rewardTransaction: REWARD_TRANSACTION_STATE,
   rewardUse: REWARD_USE_STATE,
+  stockAlert: STOCK_ALERT_STATUS,
+  trustpilotInvitation: TRUSTPILOT_INVITATION_STATUS,
 } as const;
 
 export type StatusKind = keyof typeof STATUS_TABLES;

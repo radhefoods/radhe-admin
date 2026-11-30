@@ -24,6 +24,11 @@ import type {
   ReviewQuery,
   RewardAccountQuery,
   RewardTransactionQuery,
+  ShippingPreviewInput,
+  ShippingWeightQuery,
+  StockAlertDemandQuery,
+  StockAlertQuery,
+  TrustpilotInvitationQuery,
   WholesaleProductQuery,
   WholesaleStockMovementQuery,
 } from "./types";
@@ -198,6 +203,55 @@ export const queryKeys = {
     adjustments: (query: FulfilmentAdjustmentQuery = {}) =>
       ["fulfilment", "adjustments", query] as const,
   },
+  /**
+   * Box-based shipping (34): the weights of the pack sizes with their
+   * counts, and what the calculator answered for an order made up. The
+   * rules themselves are a group of `settings`.
+   */
+  shipping: {
+    all: ["shipping"] as const,
+    weightsAll: ["shipping", "weights"] as const,
+    weights: (query: ShippingWeightQuery = {}) =>
+      ["shipping", "weights", query] as const,
+    /** `null`: nothing to ask yet (the order or the rules are not complete). */
+    preview: (input: ShippingPreviewInput | null) =>
+      ["shipping", "preview", input] as const,
+  },
+  /**
+   * Back-in-stock emails (35): the rules, the counts, the demand per pack
+   * size, the requests. The emails themselves are notifications.
+   */
+  stockAlerts: {
+    all: ["stock-alerts"] as const,
+    settings: ["stock-alerts", "settings"] as const,
+    summary: ["stock-alerts", "summary"] as const,
+    demandAll: ["stock-alerts", "demand"] as const,
+    demand: (query: StockAlertDemandQuery = {}) =>
+      ["stock-alerts", "demand", query] as const,
+    list: (query: StockAlertQuery = {}) =>
+      ["stock-alerts", "list", query] as const,
+    count: (query: StockAlertQuery = {}) =>
+      ["stock-alerts", "count", query] as const,
+    detail: (id: Id) => ["stock-alerts", "detail", id] as const,
+  },
+  /**
+   * Trustpilot (36): the setting, how the account stands, its templates,
+   * the figures of the profile, the invitations.
+   */
+  trustpilot: {
+    all: ["trustpilot"] as const,
+    settings: ["trustpilot", "settings"] as const,
+    status: ["trustpilot", "status"] as const,
+    templates: ["trustpilot", "templates"] as const,
+    statistics: ["trustpilot", "statistics"] as const,
+    invitationsAll: ["trustpilot", "invitations"] as const,
+    invitations: (query: TrustpilotInvitationQuery = {}) =>
+      ["trustpilot", "invitations", "list", query] as const,
+    invitationCount: (query: TrustpilotInvitationQuery = {}) =>
+      ["trustpilot", "invitations", "count", query] as const,
+    invitation: (id: Id) =>
+      ["trustpilot", "invitations", "detail", id] as const,
+  },
   /** Points and rewards (30): the rules, the overview, the accounts, the ledger. */
   rewards: {
     all: ["rewards"] as const,
@@ -294,6 +348,11 @@ export const invalidation = {
   ],
   /** A stock change: the product, its ledger, and the low-stock group of the start page. */
   stock: [queryKeys.products.all, queryKeys.attention],
+  /**
+   * Shipping weights set in the list (34): the list with its counts, and
+   * the products, whose pack sizes carry the weight.
+   */
+  shippingWeights: [queryKeys.shipping.weightsAll, queryKeys.products.all],
   notification: [
     queryKeys.notifications.all,
     queryKeys.announcements.all,
@@ -316,6 +375,16 @@ export const invalidation = {
   review: [queryKeys.reviews.all, queryKeys.attention, queryKeys.rewards.all],
   /** Coins adjusted by hand: the account, the lists, the overview. */
   rewards: [queryKeys.rewards.all],
+  /**
+   * A request taken back, a run, customers told by hand (35): the requests
+   * and their counts, and the emails that were queued.
+   */
+  stockAlert: [queryKeys.stockAlerts.all, queryKeys.notifications.all],
+  /** An invitation sent again or withdrawn (36): the lists, and the counts of the status. */
+  trustpilotInvitation: [
+    queryKeys.trustpilot.invitationsAll,
+    queryKeys.trustpilot.status,
+  ],
   /** A decided problem report: a refund corrects the order and queues the money, as a return does. */
   issue: [
     queryKeys.issues.all,

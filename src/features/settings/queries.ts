@@ -13,6 +13,7 @@ import type {
   PaymentsInput,
   ReturnPolicyInput,
   Settings,
+  ShippingSettings,
 } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
 
@@ -32,6 +33,8 @@ export function useSettings() {
  */
 function useSaveGroup<Input, Group extends Partial<Settings>>(
   put: (input: Input) => Promise<Group>,
+  /** What else the group changes, beyond the settings themselves. */
+  alsoStale: readonly (readonly unknown[])[] = [],
 ) {
   const client = useQueryClient();
   return useMutation({
@@ -41,7 +44,7 @@ function useSaveGroup<Input, Group extends Partial<Settings>>(
         current ? { ...current, ...group } : current,
       );
     },
-    meta: { invalidates: [queryKeys.settings], silent: true },
+    meta: { invalidates: [queryKeys.settings, ...alsoStale], silent: true },
   });
 }
 
@@ -52,6 +55,18 @@ export function useSaveCompany() {
 export function useSaveDeliveryFee() {
   return useSaveGroup((tiers: DeliveryFeeTier[]) =>
     api.settings.putDeliveryFee(tiers),
+  );
+}
+
+/**
+ * The rules of delivery by the box (34): the whole document. The list of
+ * shipping weights follows them (what a pack size is estimated to weigh,
+ * and whether it is heavier than a box), so it is read again.
+ */
+export function useSaveShipping() {
+  return useSaveGroup(
+    (rules: ShippingSettings) => api.settings.putShipping(rules),
+    [queryKeys.shipping.weightsAll],
   );
 }
 

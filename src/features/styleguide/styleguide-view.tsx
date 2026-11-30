@@ -96,6 +96,8 @@ const STATUS_TITLES: Record<StatusKind, string> = {
   referral: "Referral",
   rewardTransaction: "Coin movement",
   rewardUse: "Coins redeemed on an order",
+  stockAlert: "Back-in-stock request",
+  trustpilotInvitation: "Trustpilot invitation",
 };
 
 const demoSchema = z.object({
@@ -270,7 +272,7 @@ export function StyleguideView() {
               </p>
             </div>
           </Row>
-          <Row label="Gradients: the primary action, the feather, a title">
+          <Row label="Gradients: the primary action, the line of the brand, a title">
             <span className="h-8 w-28 rounded-md bg-grad-accent shadow-glow" />
             <span className="h-1 w-40 rounded-full bg-grad-brand" />
             <span className="text-gradient font-display text-xl">

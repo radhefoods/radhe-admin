@@ -416,6 +416,7 @@ describe("permissions", () => {
         .map((link) => link.getAttribute("href")),
     ).toEqual([
       "/settings/company",
+      "/settings/shipping",
       "/settings/delivery-fee",
       "/settings/pricing",
       "/settings/order-costs",

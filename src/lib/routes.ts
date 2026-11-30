@@ -45,6 +45,8 @@ export const routes = {
   referrals: "/referrals" as Route,
   reviews: "/reviews" as Route,
   review: (id: Id) => `/reviews/${id}` as Route,
+  /** Trustpilot (36): invitations and the figures of the profile; apart from the order reviews. */
+  trustpilot: "/trustpilot" as Route,
   /** Points and rewards (30): one page with tabs, and a page per account. */
   rewards: "/rewards" as Route,
   rewardAccount: (customerId: Id) => `/rewards/accounts/${customerId}` as Route,
@@ -55,6 +57,8 @@ export const routes = {
   categories: "/catalogue/categories" as Route,
   /** The display order of the products of a category. */
   categoryProducts: (id: Id) => `/catalogue/categories/${id}/products` as Route,
+  /** What every pack size weighs as it is shipped (34). */
+  shippingWeights: "/catalogue/shipping-weights" as Route,
   banners: "/catalogue/banners" as Route,
   /** Discount codes of the retail shop (26). */
   discounts: "/catalogue/discounts" as Route,
@@ -75,9 +79,13 @@ export const routes = {
   announcements: "/communication/announcements" as Route,
   announcementNew: "/communication/announcements/new" as Route,
   announcement: (id: Id) => `/communication/announcements/${id}` as Route,
+  /** Back-in-stock emails (35): who waits for which pack size, and the rules. */
+  backInStock: "/communication/back-in-stock" as Route,
 
   settings: "/settings" as Route,
   settingsCompany: "/settings/company" as Route,
+  /** The rules of delivery by the box and their calculator (34). */
+  settingsShipping: "/settings/shipping" as Route,
   settingsDeliveryFee: "/settings/delivery-fee" as Route,
   /** The price rule, the safety buffer and the brand list (31); needs `catalog.read`. */
   settingsPricing: "/settings/pricing" as Route,

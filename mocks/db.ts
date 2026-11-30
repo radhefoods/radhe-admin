@@ -26,13 +26,18 @@ import type {
   SupplySettings,
   Role,
   Settings,
+  ShippingSettings,
+  StockAlertSettings,
   StockMovement,
+  TrustpilotConfigured,
+  TrustpilotSettings,
 } from "../src/lib/api/types/index.ts";
 import type {
   IssueRecord,
   ReferralRecord,
   ReviewRecord,
 } from "./modules/accounts.ts";
+import { DEFAULT_SHIPPING } from "./shipping.ts";
 import type { BlogCategoryRecord, BlogPostRecord } from "./modules/blog.ts";
 import type {
   DiscountCodeRecord,
@@ -45,6 +50,15 @@ import type {
   RewardAccountRecord,
   RewardTransactionRecord,
 } from "./modules/rewards.ts";
+import {
+  DEFAULT_STOCK_ALERT_SETTINGS,
+  type StockAlertRecord,
+} from "./modules/stock-alerts.ts";
+import {
+  DEFAULT_TRUSTPILOT_SETTINGS,
+  type TrustpilotInvitationRecord,
+  type TrustpilotSnapshotRecord,
+} from "./modules/trustpilot.ts";
 import type {
   WholesaleCategoryRecord,
   WholesaleProductRecord,
@@ -118,6 +132,10 @@ export interface VariantRecord {
   priceRule: PricingOverride | null;
   isEnabled: boolean;
   stock: StockRecord;
+  /** Grams of one pack as it is shipped (34); absent or `null`: estimated from the pack size. */
+  shippingWeight?: number | null;
+  /** Every pack travels as a parcel of its own (34); absent: no. */
+  shipsSeparately?: boolean;
   /** In the admin's order, at most 8. */
   images: AdminImage[];
   createdAt: string;
@@ -209,6 +227,13 @@ export interface MockConfig {
   whatsapp: boolean;
   /** The address the mock is reached at, for the URLs of pictures. */
   publicUrl: string;
+  /**
+   * Which parts of the Trustpilot account are in the environment of the
+   * API (36). Booleans only: the mock holds no key and no secret.
+   */
+  trustpilot: TrustpilotConfigured;
+  /** Set: Trustpilot refuses every call with this answer (36). */
+  trustpilotError: string | null;
 }
 
 /** The address and the search-engine texts an admin set for a legal page (6). */
@@ -228,7 +253,8 @@ export interface Db {
   sessions: SessionRecord[];
   mfaTickets: MfaTicket[];
   customers: Customer[];
-  settings: Settings;
+  /** The groups of `GET /settings`; the shipping rules (34) are always there. */
+  settings: Settings & { shipping: ShippingSettings };
   legal: LegalDocument[];
   /** What the admin set for the page of a legal text (6): one record per type, at most. */
   legalPages: Partial<Record<LegalType, LegalPageRecord>>;
@@ -274,6 +300,13 @@ export interface Db {
   rewardsSettings: RewardsSettings;
   rewardAccounts: RewardAccountRecord[];
   rewardTransactions: RewardTransactionRecord[];
+  /** Back-in-stock emails (35): the rules and the requests. The emails are notifications. */
+  stockAlertSettings: StockAlertSettings;
+  stockAlerts: StockAlertRecord[];
+  /** Trustpilot (36): the setting, the invitations, and the copy of the profile with the last test. */
+  trustpilotSettings: TrustpilotSettings;
+  trustpilotInvitations: TrustpilotInvitationRecord[];
+  trustpilotSnapshot: TrustpilotSnapshotRecord | null;
   /** Pictures uploaded while the mock runs, by the key in their address. */
   files: Map<string, StoredFile>;
   counters: {
@@ -330,6 +363,13 @@ export function emptyDb(config: MockConfig): Db {
     customers: [],
     settings: {
       deliveryFee: { tiers: [{ minOrderValue: 0, fee: 0 }] },
+      // Off until an admin switches it on, with the owner's first values (34).
+      shipping: {
+        ...DEFAULT_SHIPPING,
+        feeTiers: DEFAULT_SHIPPING.feeTiers.map((tier) => ({ ...tier })),
+        countries: [...DEFAULT_SHIPPING.countries],
+        estimate: { ...DEFAULT_SHIPPING.estimate },
+      },
       orderPolicy: { customerCancellation: "until_dispatched" },
       delivery: {
         defaultMethod: "radhe_delivery",
@@ -400,6 +440,18 @@ export function emptyDb(config: MockConfig): Db {
     rewardsSettings: DEFAULT_REWARDS_SETTINGS,
     rewardAccounts: [],
     rewardTransactions: [],
+    stockAlertSettings: { ...DEFAULT_STOCK_ALERT_SETTINGS },
+    stockAlerts: [],
+    trustpilotSettings: {
+      ...DEFAULT_TRUSTPILOT_SETTINGS,
+      invitations: {
+        ...DEFAULT_TRUSTPILOT_SETTINGS.invitations,
+        templates: { ...DEFAULT_TRUSTPILOT_SETTINGS.invitations.templates },
+      },
+      display: { ...DEFAULT_TRUSTPILOT_SETTINGS.display },
+    },
+    trustpilotInvitations: [],
+    trustpilotSnapshot: null,
     files: new Map(),
     counters: {
       order: 1000,

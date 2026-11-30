@@ -8,6 +8,8 @@ import type {
   Refundable,
   RefundMethod,
   RefundStatus,
+  TrustpilotCheck,
+  TrustpilotInvitationStatus,
 } from "./types";
 
 /**
@@ -170,6 +172,16 @@ export const API_ERROR_CODES = [
   "REWARDS_SETTINGS_INVALID",
   // fulfilment and returns tracker (33)
   "FULFILMENT_ADJUSTMENT_INVALID",
+  // back-in-stock emails (35)
+  "STOCK_ALERTS_DISABLED",
+  "STOCK_ALERT_NOT_IN_STOCK",
+  "STOCK_ALERT_NOT_FOUND",
+  // Trustpilot (36)
+  "TRUSTPILOT_NOT_CONFIGURED",
+  "TRUSTPILOT_ERROR",
+  "TRUSTPILOT_SETTINGS_INVALID",
+  "TRUSTPILOT_INVITATION_NOT_FOUND",
+  "TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED",
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -213,6 +225,8 @@ export interface ErrorDetails {
   PRODUCT_PRICE_INVALID: { regularPrice?: Cents; salePrice?: Cents | null };
   PRODUCT_VARIANT_INVALID:
     { families?: string[]; baseQuantity?: number; sku?: string } | undefined;
+  /** `PUT /shipping/weights` names the pack sizes that do not exist (34); nothing was written. */
+  PRODUCT_VARIANT_NOT_FOUND: { variantIds?: Id[] } | undefined;
   STOCK_INSUFFICIENT: {
     productId: Id;
     variantId: Id;
@@ -276,6 +290,15 @@ export interface ErrorDetails {
     status: RefundStatus;
     method: RefundMethod;
   };
+  /** The names of the server variables the call still needs (36). Never a value. */
+  TRUSTPILOT_NOT_CONFIGURED: { missing?: string[] } | undefined;
+  /** The HTTP status Trustpilot answered, or `null` when it did not answer (36). */
+  TRUSTPILOT_ERROR: { status?: number | null } | undefined;
+  /** With 409: the last test of the connection, or `null` when there was none (36). */
+  TRUSTPILOT_SETTINGS_INVALID: { check?: TrustpilotCheck | null } | undefined;
+  /** The status the invitation has now (36). */
+  TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED:
+    { status?: TrustpilotInvitationStatus } | undefined;
 }
 
 export class ApiError extends Error {
@@ -364,6 +387,14 @@ export function isSessionError(error: unknown): boolean {
 /** Errors worth showing the request id for: nothing the admin did wrong. */
 export function isUnexpectedError(error: unknown): boolean {
   if (!isApiError(error)) return true;
+  // Trustpilot refusing, or its account missing on the server, is said in
+  // full by the sentence of the code (36): there is nothing to look up.
+  if (
+    error.code === "TRUSTPILOT_ERROR" ||
+    error.code === "TRUSTPILOT_NOT_CONFIGURED"
+  ) {
+    return false;
+  }
   return (
     error.status >= 500 ||
     error.code === "INTERNAL_ERROR" ||

@@ -25,6 +25,14 @@ import {
 import { useFollowSaved } from "./queries";
 import { SettingRow, SettingsFormCard } from "./settings-card";
 
+/**
+ * Under the box rules (34) an order is recorded with the delivery and the
+ * packaging cost once per box it needs: two boxes at €6.50 are €13.00, also
+ * when the customer paid nothing for the delivery. Other costs stay per order.
+ */
+const PER_ORDER_OR_BOX =
+  "Per order, or per box while box-based shipping is on.";
+
 function OrderCostsForm({ saved }: { saved: OrderCostSettings }) {
   const can = useCan();
   const defaults = orderCostsDefaults(saved);
@@ -62,16 +70,18 @@ function OrderCostsForm({ saved }: { saved: OrderCostSettings }) {
         <MoneyField
           form={form}
           name="deliveryCost"
-          label="Delivery cost per order"
+          label="Delivery cost"
           required
+          hint={PER_ORDER_OR_BOX}
         />
       </SettingRow>
-      <SettingRow explanation="Box, filling and tape of one order.">
+      <SettingRow explanation="Box, filling and tape of one order, or of one box when the order is priced by the box.">
         <MoneyField
           form={form}
           name="packagingCost"
-          label="Packaging cost per order"
+          label="Packaging cost"
           required
+          hint={PER_ORDER_OR_BOX}
         />
       </SettingRow>
       <SettingRow explanation="Anything else that one order costs.">

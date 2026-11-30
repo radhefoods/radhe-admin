@@ -22,7 +22,10 @@ import { quotationsApi } from "./endpoints/quotations";
 import { financeApi } from "./endpoints/finance";
 import { fulfilmentApi } from "./endpoints/fulfilment";
 import { rewardsApi } from "./endpoints/rewards";
+import { shippingApi } from "./endpoints/shipping";
+import { stockAlertsApi } from "./endpoints/stock-alerts";
 import { supplyApi } from "./endpoints/supply";
+import { trustpilotApi } from "./endpoints/trustpilot";
 import { customersApi, legalApi, settingsApi } from "./endpoints/shop";
 import {
   wholesaleCategoriesApi,
@@ -70,7 +73,10 @@ export function createAdminApi(transport: SessionTransport) {
     rewards: rewardsApi(transport),
     finance: financeApi(transport),
     fulfilment: fulfilmentApi(transport),
+    shipping: shippingApi(transport),
     supply: supplyApi(transport),
+    stockAlerts: stockAlertsApi(transport),
+    trustpilot: trustpilotApi(transport),
   };
 }
 

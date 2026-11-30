@@ -1,6 +1,8 @@
 import {
+  BadgeCheck,
   BadgePercent,
   Bell,
+  BellRing,
   BookOpenText,
   CircleHelp,
   Coins,
@@ -17,6 +19,7 @@ import {
   Newspaper,
   PackageCheck,
   ReceiptText,
+  Scale,
   ScrollText,
   Settings,
   ShoppingBag,
@@ -196,6 +199,14 @@ export const NAVIGATION: NavGroup[] = [
         count: (a) => ({ count: a.reviews.pending, tone: "attention" }),
         keywords: "ratings stars products publish reject reply moderation",
       },
+      {
+        label: "Trustpilot",
+        href: routes.trustpilot,
+        icon: BadgeCheck,
+        requires: "reviews.read",
+        keywords:
+          "trustscore review invitations service reviews profile connection test templates",
+      },
     ],
   },
   {
@@ -227,6 +238,14 @@ export const NAVIGATION: NavGroup[] = [
         icon: FolderTree,
         requires: "catalog.read",
         keywords: "tree groups",
+      },
+      {
+        label: "Shipping weights",
+        href: routes.shippingWeights,
+        icon: Scale,
+        requires: "catalog.read",
+        keywords:
+          "weight kg grams box boxes parcel delivery shipping pack sizes estimated heavy",
       },
       {
         label: "Banners",
@@ -289,6 +308,14 @@ export const NAVIGATION: NavGroup[] = [
         requires: "notifications.read",
         keywords: "news notify customers marketing",
       },
+      {
+        label: "Back in stock",
+        href: routes.backInStock,
+        icon: BellRing,
+        requires: "notifications.read",
+        keywords:
+          "notify me stock alerts sold out waiting demand restock email pack size",
+      },
     ],
   },
   {
@@ -304,7 +331,7 @@ export const NAVIGATION: NavGroup[] = [
         orWith: ["catalog.read", "finance.read"],
         except: [routes.legal, routes.team, routes.roles],
         keywords:
-          "company delivery fee estimate returns payment page pricing markup fulfilment price rule safety buffer brands supplier order costs packaging payment fee profit",
+          "company delivery fee shipping rules boxes free delivery threshold box weight estimate returns payment page pricing markup fulfilment price rule safety buffer brands supplier order costs packaging payment fee profit",
       },
       {
         label: "Legal texts",
@@ -339,6 +366,29 @@ export function isActive(item: NavItem, pathname: string): boolean {
   return !(item.except ?? []).some(
     (other) => pathname === other || pathname.startsWith(`${other}/`),
   );
+}
+
+/**
+ * What a filter text leaves of the navigation: the entries whose name or
+ * search words hold it, and every entry of a group whose name holds it.
+ */
+export function filterNavigation(groups: NavGroup[], text: string): NavGroup[] {
+  const needle = text.trim().toLowerCase();
+  if (needle === "") return groups;
+  return groups
+    .map((group) =>
+      group.label?.toLowerCase().includes(needle)
+        ? group
+        : {
+            ...group,
+            items: group.items.filter(
+              (item) =>
+                item.label.toLowerCase().includes(needle) ||
+                (item.keywords ?? "").toLowerCase().includes(needle),
+            ),
+          },
+    )
+    .filter((group) => group.items.length > 0);
 }
 
 /** The entries an admin may see, without groups that are empty for them. */

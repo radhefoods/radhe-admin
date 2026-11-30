@@ -22,6 +22,7 @@ import {
   parseVatRate,
   rateToInput,
 } from "@/lib/format/money";
+import { gramsToInput, parseKilograms } from "@/lib/format/weight";
 import {
   translatedDefaults,
   zEuros,
@@ -29,6 +30,7 @@ import {
   zOptionalInt,
   zVatRate,
 } from "@/lib/validation";
+import { weightProblem } from "../shipping/weights";
 import {
   costToInput,
   overrideDefaults,
@@ -296,6 +298,17 @@ const variantRowFields = z.object({
   lowStockThreshold: following(zOptionalInt({ min: 0, max: LIMITS.stockMax })),
   /** The opening stock of a new pack size; a saved one changes it in the stock dialog. */
   stockQuantity: following(zOptionalInt({ min: 0, max: LIMITS.stockMax })),
+  /**
+   * Kilograms of one pack as it is shipped, its own packaging included,
+   * sent as whole grams (34). Empty: not on record, and the delivery counts
+   * with an estimate from the pack size.
+   */
+  shippingWeight: z.string().superRefine((value, context) => {
+    const problem = weightProblem(value);
+    if (problem) context.addIssue({ code: "custom", message: problem });
+  }),
+  /** Every pack travels as a parcel of its own and shares no box (34). */
+  shipsSeparately: z.boolean(),
   /** Marked for removal: deleted when the product is saved. */
   removed: z.boolean(),
   /**
@@ -456,6 +469,8 @@ export function variantRow(variant: ProductVariant): VariantRowValues {
         ? ""
         : String(variant.stock.lowStockThreshold),
     stockQuantity: "",
+    shippingWeight: gramsToInput(variant.shippingWeight),
+    shipsSeparately: Boolean(variant.shipsSeparately),
     removed: false,
     pictures: [],
   };
@@ -480,6 +495,9 @@ export function emptyVariantRow(unit: PackUnit = "g"): VariantRowValues {
     isEnabled: true,
     lowStockThreshold: "",
     stockQuantity: "0",
+    // Not weighed yet: estimated from the pack size until someone does.
+    shippingWeight: "",
+    shipsSeparately: false,
     removed: false,
     pictures: [],
   };
@@ -693,6 +711,10 @@ export function toVariantInput(row: VariantRowValues): VariantInput {
   if (stock !== "" && integer(stock) > 0) input.stockQuantity = integer(stock);
   const threshold = row.lowStockThreshold.trim();
   if (threshold !== "") input.lowStockThreshold = integer(threshold);
+  // The shipping weight in whole grams, and the mark only when it is set (34).
+  const shippingWeight = parseKilograms(row.shippingWeight);
+  if (shippingWeight !== null) input.shippingWeight = shippingWeight;
+  if (row.shipsSeparately) input.shipsSeparately = true;
   return input;
 }
 
@@ -735,6 +757,18 @@ export function toVariantPatch(
     row.lowStockThreshold.trim() === "" ? null : integer(row.lowStockThreshold);
   if (threshold !== variant.stock.lowStockThreshold) {
     patch.lowStockThreshold = threshold;
+  }
+  // `null` removes the shipping weight: it is estimated from the pack size
+  // again (34).
+  const shippingWeight =
+    row.shippingWeight.trim() === ""
+      ? null
+      : parseKilograms(row.shippingWeight);
+  if (shippingWeight !== (variant.shippingWeight ?? null)) {
+    patch.shippingWeight = shippingWeight;
+  }
+  if (row.shipsSeparately !== Boolean(variant.shipsSeparately)) {
+    patch.shipsSeparately = row.shipsSeparately;
   }
   return { ...patch, ...saleOf(row, variant.pricing.salePrice) };
 }
@@ -1077,6 +1111,8 @@ export function variantFieldAliases(row: number): Record<string, string> {
     "isEnabled",
     "stockQuantity",
     "lowStockThreshold",
+    "shippingWeight",
+    "shipsSeparately",
   ]) {
     aliases[field] = `variants.${row}.${field}`;
     // On `POST /products` the API names them inside `variants[]`.

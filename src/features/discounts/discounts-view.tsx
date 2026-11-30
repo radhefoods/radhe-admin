@@ -31,7 +31,7 @@ import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
 import { DISCOUNT_STATE, statusOptions } from "@/lib/status";
 import { useDiscounts, useUpdateDiscount } from "./queries";
-import { DISCOUNT_TYPE_LABEL, periodText, usesText, valueText } from "./rules";
+import { DISCOUNT_KIND_NOTE, periodText, usesText, valueText } from "./rules";
 
 /** What the switch did, from the state the API answered. */
 export function switchedText(code: DiscountCode): [string, string | undefined] {
@@ -111,7 +111,7 @@ const columns: Column<DiscountCode>[] = [
     cell: ({ row }) => (
       <TwoLine
         primary={<span className="tabular">{valueText(row.original)}</span>}
-        secondary={DISCOUNT_TYPE_LABEL[row.original.type]}
+        secondary={DISCOUNT_KIND_NOTE[row.original.type]}
       />
     ),
     meta: { skeleton: "w-16" },

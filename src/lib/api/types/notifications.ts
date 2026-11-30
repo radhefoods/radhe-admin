@@ -28,6 +28,10 @@ export const NOTIFICATION_TYPES = [
   "quotation_received",
   "quotation_request_admin",
   "quotation_sent",
+  // Back-in-stock emails (35): the email itself, and the one that asks a
+  // visitor to confirm the address.
+  "back_in_stock",
+  "back_in_stock_confirm",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -107,6 +111,8 @@ export interface NotificationQuery extends CursorQuery {
   orderNumber?: string;
   announcementId?: Id;
   quotationId?: Id;
+  /** The product a back-in-stock email is about (35). */
+  productId?: Id;
   /** Default `createdAt:desc`. */
   sort?: SortParam<NotificationSortField>;
 }

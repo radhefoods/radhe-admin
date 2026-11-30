@@ -21,6 +21,9 @@ const TYPE_LABELS: Partial<Record<NotificationType, string>> = {
   quotation_received: "Quotation request received",
   quotation_request_admin: "New quotation request (to the shop)",
   quotation_sent: "Quotation sent",
+  // Back-in-stock emails (35).
+  back_in_stock: "Back in stock",
+  back_in_stock_confirm: "Back in stock: confirm the address",
 };
 
 /** `order_dispatched` reads as `Order dispatched`: the API's name, made readable. */

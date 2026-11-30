@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { errorMessage } from "@/lib/api/error-text";
+import { ApiError } from "@/lib/api/errors";
 import type { DiscountCode } from "@/lib/api/types";
 import {
   discountDefaults,
@@ -177,5 +179,106 @@ describe("the rules of a discount code", () => {
     );
     expect(inUse(code)).toBe(true);
     expect(inUse({ usedCount: 0, reservedCount: 0 })).toBe(false);
+  });
+});
+
+describe("a free-delivery code", () => {
+  const FREE: DiscountCode = {
+    ...code,
+    code: "FREESHIP",
+    type: "free_delivery",
+    value: 0,
+  };
+
+  it("has no value to check: whatever stands in the field does not count", () => {
+    expect(issues({ type: "free_delivery", value: "" })).toEqual([]);
+    expect(issues({ type: "free_delivery", value: "abc" })).toEqual([]);
+    // The other rules of a code stay.
+    expect(issues({ type: "free_delivery", value: "", maxUses: "0" })).toEqual([
+      "maxUses: Between 1 and 1,000,000.",
+    ]);
+  });
+
+  it("is created with the value 0, and without a word about products on sale", () => {
+    expect(
+      toDiscountInput(
+        values({
+          code: "freeship",
+          type: "free_delivery",
+          value: "10",
+          appliesToSaleItems: false,
+          minOrderValue: "25",
+          maxUses: "500",
+        }),
+      ),
+    ).toEqual({
+      code: "FREESHIP",
+      type: "free_delivery",
+      value: 0,
+      minOrderValue: 2500,
+      maxUses: 500,
+      oncePerCustomer: false,
+      isActive: true,
+    });
+  });
+
+  it("opens with an empty value field and changes nothing by itself", () => {
+    const before = discountDefaults(FREE);
+    expect(before.type).toBe("free_delivery");
+    expect(before.value).toBe("");
+    expect(toDiscountPatch(before, FREE)).toEqual({});
+    expect(toDiscountPatch({ ...before, note: "Launch" }, FREE)).toEqual({
+      note: "Launch",
+    });
+  });
+
+  it("changes the kind together with its value, both ways", () => {
+    // To free delivery: the value becomes 0.
+    expect(
+      toDiscountPatch(
+        { ...discountDefaults(code), type: "free_delivery" },
+        code,
+      ),
+    ).toEqual({ type: "free_delivery", value: 0 });
+    // Back to a percentage: the value goes in the same request.
+    expect(
+      toDiscountPatch(
+        { ...discountDefaults(FREE), type: "percent", value: "15" },
+        FREE,
+      ),
+    ).toEqual({ type: "percent", value: 15 });
+    // Without a value the way back is refused before the API is asked.
+    expect(issues({ type: "percent", value: "" })).toEqual([
+      "value: Enter the percentage.",
+    ]);
+  });
+
+  it("is called what it is where the others show a percentage or an amount", () => {
+    expect(valueText(FREE)).toBe("Free delivery");
+    expect(valueText({ type: "free_delivery", value: 0 })).toBe(
+      "Free delivery",
+    );
+  });
+});
+
+describe("a value the API refuses", () => {
+  const refused = (message: string) =>
+    new ApiError({
+      status: 400,
+      code: "DISCOUNT_VALUE_INVALID",
+      message,
+    });
+
+  it("is said in the words of the API, which names the rule that was broken", () => {
+    expect(
+      errorMessage(refused("A percentage or an amount is at least 1.")),
+    ).toBe("A percentage or an amount is at least 1.");
+    expect(errorMessage(refused("A percentage is at most 100."))).toBe(
+      "A percentage is at most 100.",
+    );
+    // Without a message there is still a sentence.
+    expect(errorMessage(refused(""))).toBe(
+      "This value is not possible: a percentage is 1 to 100, an amount at least €0.01.",
+    );
   });
 });

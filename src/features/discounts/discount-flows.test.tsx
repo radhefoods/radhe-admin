@@ -417,3 +417,125 @@ describe("a new discount code", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("a free-delivery code", () => {
+  it("is created without a value, and the form hides what means nothing for it", async () => {
+    const { user } = renderPanel(<DiscountNewView />, {
+      path: "/catalogue/discounts/new",
+    });
+    await user.type(field("code"), "freeship");
+    expect(
+      screen.getByRole("switch", { name: "Applies to products on sale" }),
+    ).toBeInTheDocument();
+
+    await user.selectOptions(field("type"), "free_delivery");
+    // No value to type, and no word about products on sale.
+    expect(document.querySelector('[name="value"]')).toBeNull();
+    expect(
+      screen.queryByRole("switch", { name: "Applies to products on sale" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Nothing comes off the goods: the delivery of the order is free.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/makes every box of the order free/),
+    ).toBeInTheDocument();
+
+    await user.type(field("minOrderValue"), "25");
+    await user.type(field("maxUses"), "500");
+    await user.click(screen.getByRole("button", { name: "Create the code" }));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toEqual({
+      method: "POST",
+      path: "/v1/admin/discounts",
+      body: {
+        code: "FREESHIP",
+        type: "free_delivery",
+        value: 0,
+        minOrderValue: 2500,
+        maxUses: 500,
+        oncePerCustomer: false,
+        isActive: true,
+      },
+    });
+    const created = api.mock
+      .db()
+      .discountCodes.find((entry) => entry.code === "FREESHIP");
+    expect(created).toMatchObject({ type: "free_delivery", value: 0 });
+  });
+
+  it("is named in the list and on its page, and its uses show no amount", async () => {
+    const created = await api.request<{ discount: DiscountCode }>(
+      "POST",
+      "/v1/admin/discounts",
+      { code: "FREESHIP", type: "free_delivery", value: 0 },
+    );
+    api.calls.length = 0;
+    const list = renderPanel(<DiscountsView />, {
+      path: "/catalogue/discounts",
+    });
+    const row = await rowOf("FREESHIP");
+    expect(row.getByText("Free delivery")).toBeInTheDocument();
+    expect(row.getByText("Nothing off the goods")).toBeInTheDocument();
+    list.unmount();
+
+    renderCode(created.discount.id);
+    expect(
+      await screen.findByText(/^Free delivery · 0 · unlimited/),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(field("type")).toHaveValue("free_delivery"));
+    expect(document.querySelector('[name="value"]')).toBeNull();
+    const uses = screen.getByRole("region", { name: "Uses" });
+    expect(uses).toHaveTextContent(
+      "What the free delivery saved the customer is on each order.",
+    );
+  });
+
+  it("becomes a percentage again only with a value, sent in the same request", async () => {
+    const created = await api.request<{ discount: DiscountCode }>(
+      "POST",
+      "/v1/admin/discounts",
+      { code: "FREESHIP", type: "free_delivery", value: 0 },
+    );
+    api.calls.length = 0;
+    const { user } = renderCode(created.discount.id);
+    await waitFor(() => expect(field("type")).toHaveValue("free_delivery"));
+
+    await user.selectOptions(field("type"), "percent");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      await screen.findByText("Enter the percentage."),
+    ).toBeInTheDocument();
+    expect(writes()).toEqual([]);
+
+    await user.type(field("value"), "15");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({ type: "percent", value: 15 });
+    expect(stored(created.discount.id)).toMatchObject({
+      type: "percent",
+      value: 15,
+    });
+  });
+
+  it("says what the API says when it refuses a value", async () => {
+    // The mock answers as the API does: a percentage or an amount is at least 1.
+    await expect(
+      api.request("POST", "/v1/admin/discounts", {
+        code: "ZERO",
+        type: "percent",
+        value: 0,
+      }),
+    ).rejects.toThrow(/DISCOUNT_VALUE_INVALID.*at least 1/);
+    await expect(
+      api.request("POST", "/v1/admin/discounts", {
+        code: "MUCH",
+        type: "percent",
+        value: 101,
+      }),
+    ).rejects.toThrow(/DISCOUNT_VALUE_INVALID.*at most 100/);
+  });
+});

@@ -8,10 +8,22 @@ import { plural } from "@/lib/format/names";
 export const DISCOUNT_TYPE_LABEL: Record<DiscountType, string> = {
   percent: "Percentage",
   fixed: "Fixed amount",
+  free_delivery: "Free delivery",
 };
 
-/** "10 %" or "€5.00". */
+/**
+ * What stands under the size of a code in a list: its kind. A free-delivery
+ * code (34) has no size, so the line says what it leaves alone.
+ */
+export const DISCOUNT_KIND_NOTE: Record<DiscountType, string> = {
+  percent: "Percentage",
+  fixed: "Fixed amount",
+  free_delivery: "Nothing off the goods",
+};
+
+/** "10 %", "€5.00" or "Free delivery". */
 export function valueText(code: Pick<DiscountCode, "type" | "value">): string {
+  if (code.type === "free_delivery") return DISCOUNT_TYPE_LABEL.free_delivery;
   return code.type === "percent" ? `${code.value} %` : formatMoney(code.value);
 }
 
