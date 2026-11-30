@@ -150,7 +150,7 @@ function Value({ value }: { value: DataValue }) {
           href={value.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="break-all text-accent-text underline-offset-2 hover:underline"
+          className="break-all text-link underline-offset-2 hover:underline"
         >
           {value.url}
         </a>
@@ -213,7 +213,7 @@ function Attachments({ message }: { message: NotificationDetail }) {
                 <span className="text-ink">Invoice as PDF</span>
                 <Link
                   href={routes.invoice(attachment.id)}
-                  className="ml-auto font-medium text-accent-text hover:underline"
+                  className="ml-auto font-medium text-link hover:underline"
                 >
                   Open the invoice
                 </Link>
@@ -244,10 +244,7 @@ function RelatedRow({
 }) {
   return (
     <Fact label={label}>
-      <Link
-        href={href}
-        className="font-medium text-accent-text hover:underline"
-      >
+      <Link href={href} className="font-medium text-link hover:underline">
         {children}
       </Link>
     </Fact>
@@ -338,7 +335,7 @@ function Related({ message }: { message: NotificationDetail }) {
               href={withQuery(routes.notifications, {
                 customerId: message.customerId,
               })}
-              className="font-medium text-accent-text hover:underline"
+              className="font-medium text-link hover:underline"
             >
               All messages to this customer
             </Link>

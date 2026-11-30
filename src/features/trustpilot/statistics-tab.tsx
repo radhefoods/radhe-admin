@@ -43,7 +43,7 @@ function Outside({ href, label }: { href: string | null; label: string }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 text-13 font-medium text-accent-text hover:underline"
+      className="inline-flex items-center gap-1 text-13 font-medium text-link hover:underline"
     >
       {label}
       <ExternalLink aria-hidden="true" className="size-3.5" />

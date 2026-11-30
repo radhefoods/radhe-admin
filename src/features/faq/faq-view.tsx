@@ -111,7 +111,7 @@ function QuestionRow({
             <button
               type="button"
               onClick={() => actions.editFaq(faq)}
-              className="truncate rounded-xs text-left text-sm font-semibold text-accent-text hover:underline"
+              className="truncate rounded-xs text-left text-sm font-semibold text-link hover:underline"
             >
               {label}
             </button>

@@ -39,7 +39,7 @@ export function PageHeader({
         {back ? (
           <Link
             href={back.href}
-            className="group -ml-1 inline-flex items-center gap-0.5 self-start rounded-ctl text-13 font-medium text-ink-muted transition-colors hover:text-accent-text"
+            className="group -ml-1 inline-flex items-center gap-0.5 self-start rounded-ctl text-13 font-medium text-ink-muted transition-colors hover:text-link"
           >
             <ChevronLeft
               aria-hidden="true"

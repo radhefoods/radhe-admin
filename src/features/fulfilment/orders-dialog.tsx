@@ -70,7 +70,7 @@ function ReturnLine({ entry }: { entry: FulfilmentOrderReturn }) {
     <li className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
       <Link
         href={routes.return(entry.id)}
-        className="font-medium text-accent-text hover:underline"
+        className="font-medium text-link hover:underline"
       >
         {entry.returnNumber}
       </Link>
@@ -109,7 +109,7 @@ function OrderRows({ order }: { order: FulfilmentOrder }) {
           <div className="flex flex-col items-start gap-1">
             <Link
               href={routes.order(order.orderId)}
-              className="font-semibold text-accent-text hover:underline"
+              className="font-semibold text-link hover:underline"
             >
               {order.orderNumber}
             </Link>

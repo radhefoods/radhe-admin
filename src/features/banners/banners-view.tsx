@@ -143,9 +143,7 @@ function Row({
                 onClick={() => actions.edit(banner)}
                 className={cn(
                   "truncate rounded-xs text-left text-sm font-semibold hover:underline",
-                  banner.status === "live"
-                    ? "text-accent-text"
-                    : "text-ink-muted",
+                  banner.status === "live" ? "text-link" : "text-ink-muted",
                 )}
               >
                 {name}

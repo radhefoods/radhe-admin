@@ -274,7 +274,7 @@ function DeliveryCard({
               {order.deliveryAddress.phone ? (
                 <a
                   href={telHref(order.deliveryAddress.phone)}
-                  className="mt-1 block text-accent-text hover:underline"
+                  className="mt-1 block text-link hover:underline"
                 >
                   {order.deliveryAddress.phone}
                 </a>
@@ -295,7 +295,7 @@ function DeliveryCard({
                     href={delivery.trackingUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"
+                    className="inline-flex items-center gap-1 font-medium text-link hover:underline"
                   >
                     Track
                     <ExternalLink aria-hidden="true" className="size-3" />
@@ -349,7 +349,7 @@ function OrderReviewCard({ order }: { order: OrderDetail }) {
         actions={
           <Link
             href={routes.review(review.id)}
-            className="text-13 font-medium text-accent-text hover:underline"
+            className="text-13 font-medium text-link hover:underline"
           >
             Open the review
           </Link>
@@ -384,7 +384,7 @@ function IssuesCard({ order }: { order: OrderDetail }) {
               orderNumber: order.orderNumber,
               status: "all",
             })}
-            className="text-13 font-medium text-accent-text hover:underline"
+            className="text-13 font-medium text-link hover:underline"
           >
             All
           </Link>
@@ -401,7 +401,7 @@ function IssuesCard({ order }: { order: OrderDetail }) {
                 aria-hidden="true"
                 className="size-4 shrink-0 text-ink-subtle"
               />
-              <span className="font-semibold text-accent-text">
+              <span className="font-semibold text-link">
                 {issue.issueNumber}
               </span>
               <StatusBadge kind="issue" value={issue.status} />
@@ -448,7 +448,7 @@ function Related({ order }: { order: OrderDetail }) {
                   href={routes.return(entry.id)}
                   className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-sunken/70 sm:px-5"
                 >
-                  <span className="font-semibold text-accent-text">
+                  <span className="font-semibold text-link">
                     {entry.returnNumber}
                   </span>
                   <StatusBadge kind="return" value={entry.status} />
@@ -475,7 +475,7 @@ function Related({ order }: { order: OrderDetail }) {
             actions={
               <Link
                 href={withQuery(routes.notifications, { orderId: order.id })}
-                className="text-13 font-medium text-accent-text hover:underline"
+                className="text-13 font-medium text-link hover:underline"
               >
                 All
               </Link>
@@ -665,7 +665,7 @@ export function OrderView() {
                     {can("customers.read") ? (
                       <Link
                         href={routes.customer(data.customer.id)}
-                        className="font-medium text-accent-text hover:underline"
+                        className="font-medium text-link hover:underline"
                       >
                         {personName(data.customer)}
                       </Link>
@@ -730,7 +730,7 @@ export function OrderView() {
                           <Link
                             key={document.documentId}
                             href={routes.legalDocument(document.documentId)}
-                            className="font-medium text-accent-text hover:underline"
+                            className="font-medium text-link hover:underline"
                           >
                             {humanize(document.type)} v{document.version}
                           </Link>

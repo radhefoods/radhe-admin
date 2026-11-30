@@ -70,7 +70,7 @@ const columns: Column<QuotationSummary>[] = [
           primary={
             <Link
               href={routes.quotation(row.original.id)}
-              className="font-semibold text-accent-text tabular hover:underline"
+              className="font-semibold text-link tabular hover:underline"
             >
               {row.original.number}
             </Link>

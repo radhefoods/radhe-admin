@@ -52,6 +52,10 @@
   --accent-soft: #e2f0e7;
   --accent-fg: #ffffff;
   --accent-text: #0f6b41;
+  /* What can be clicked and is a name or a line of text: the name of a
+     record in a list, a link in a sentence. Black, not the accent: the
+     accent is for actions and for what is switched on. */
+  --link: #000000;
   /* The deepest leaf: the band of the sign-in page. */
   --deep: #0c3a26;
 
@@ -161,6 +165,7 @@
   /* Dark on the bright leaf: white would not be readable on it. */
   --accent-fg: #03140a;
   --accent-text: #7fe0ae;
+  --link: #ffffff;
   --deep: #04100a;
 
   --gold: #f5c97e;
@@ -261,6 +266,7 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-fg: var(--accent-fg);
   --color-accent-text: var(--accent-text);
+  --color-link: var(--link);
   --color-deep: var(--deep);
 
   /* Time and deadlines. */

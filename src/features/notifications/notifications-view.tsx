@@ -110,7 +110,7 @@ const columns: Column<Notification>[] = [
         primary={
           <Link
             href={routes.notification(row.original.id)}
-            className="font-semibold text-accent-text hover:underline"
+            className="font-semibold text-link hover:underline"
           >
             {typeLabel(row.original.type)}
           </Link>
@@ -418,7 +418,7 @@ export function NotificationsView() {
                 onClick={() =>
                   setState({ status: "skipped", channel: "whatsapp" })
                 }
-                className="font-medium text-accent-text underline-offset-2 hover:underline"
+                className="font-medium text-link underline-offset-2 hover:underline"
               >
                 Show the skipped WhatsApp messages
               </button>

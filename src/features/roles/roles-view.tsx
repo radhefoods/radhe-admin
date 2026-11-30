@@ -225,7 +225,7 @@ export function RolesView() {
               <button
                 type="button"
                 onClick={() => openEditor(row.original)}
-                className="truncate rounded-xs font-semibold text-accent-text hover:underline"
+                className="truncate rounded-xs font-semibold text-link hover:underline"
               >
                 {row.original.name}
               </button>

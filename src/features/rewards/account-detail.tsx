@@ -80,7 +80,7 @@ export function AccountDetail({
             <span className="flex flex-wrap items-center gap-2">
               <Link
                 href={withQuery(routes.rewards, { tab: "ledger", customerId })}
-                className="text-13 font-medium text-accent-text hover:underline"
+                className="text-13 font-medium text-link hover:underline"
               >
                 In the ledger
               </Link>

@@ -282,7 +282,7 @@ function PriceRuleForm({ saved }: { saved: SupplySettings }) {
             What the customer pays for delivery is set on the page{" "}
             <Link
               href={routes.settingsDeliveryFee}
-              className="font-medium text-accent-text hover:underline"
+              className="font-medium text-link hover:underline"
             >
               Delivery fee
             </Link>
@@ -291,7 +291,7 @@ function PriceRuleForm({ saved }: { saved: SupplySettings }) {
                 ; what an order costs the shop besides its goods on the page{" "}
                 <Link
                   href={routes.settingsOrderCosts}
-                  className="font-medium text-accent-text hover:underline"
+                  className="font-medium text-link hover:underline"
                 >
                   Order costs
                 </Link>

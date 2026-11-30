@@ -26,7 +26,7 @@ function Reason({ movement }: { movement: WholesaleStockMovement }) {
         Quotation{" "}
         <Link
           href={routes.quotation(movement.quotationId)}
-          className="font-medium text-accent-text hover:underline"
+          className="font-medium text-link hover:underline"
         >
           {movement.quotationNumber ?? "opened"}
         </Link>{" "}

@@ -399,7 +399,7 @@ export function ReviewView() {
                   <Fact label="Order">
                     <Link
                       href={routes.order(data.orderId)}
-                      className="font-medium text-accent-text hover:underline"
+                      className="font-medium text-link hover:underline"
                     >
                       {data.orderNumber}
                     </Link>

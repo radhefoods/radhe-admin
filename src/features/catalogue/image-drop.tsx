@@ -121,7 +121,7 @@ export function ImageDrop({
           type="button"
           disabled={disabled}
           onClick={() => input.current?.click()}
-          className="rounded-xs font-semibold text-accent-text underline-offset-2 hover:underline disabled:no-underline"
+          className="rounded-xs font-semibold text-link underline-offset-2 hover:underline disabled:no-underline"
         >
           {multiple ? "choose files" : "choose a file"}
         </button>

@@ -40,7 +40,7 @@ function BestSellerRow({ entry, place }: { entry: BestSeller; place: number }) {
               ) : (
                 <Link
                   href={routes.product(entry.product.id)}
-                  className="truncate text-sm font-semibold text-accent-text hover:underline"
+                  className="truncate text-sm font-semibold text-link hover:underline"
                 >
                   {name}
                 </Link>

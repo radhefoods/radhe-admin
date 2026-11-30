@@ -107,7 +107,7 @@ function ProductCell({ row }: { row: ShippingWeightRow }) {
         <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Link
             href={routes.product(row.productId)}
-            className="font-medium text-accent-text hover:underline"
+            className="font-medium text-link hover:underline"
           >
             {translated(row.name)}
           </Link>

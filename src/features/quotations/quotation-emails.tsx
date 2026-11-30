@@ -66,7 +66,7 @@ export function EmailsCard({
           can("notifications.read") && messages.length > 0 ? (
             <Link
               href={withQuery(routes.notifications, { quotationId })}
-              className="text-13 font-medium text-accent-text hover:underline"
+              className="text-13 font-medium text-link hover:underline"
             >
               In the log
             </Link>

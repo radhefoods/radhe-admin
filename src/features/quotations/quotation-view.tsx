@@ -286,7 +286,7 @@ function ContactCard({ quotation }: { quotation: QuotationDetail }) {
           <Fact label="Email">
             <a
               href={mailtoHref(contact.email)}
-              className="break-all text-accent-text hover:underline"
+              className="break-all text-link hover:underline"
             >
               {contact.email}
             </a>
@@ -295,7 +295,7 @@ function ContactCard({ quotation }: { quotation: QuotationDetail }) {
             {contact.phone ? (
               <a
                 href={telHref(contact.phone)}
-                className="text-accent-text hover:underline"
+                className="text-link hover:underline"
               >
                 {contact.phone}
               </a>

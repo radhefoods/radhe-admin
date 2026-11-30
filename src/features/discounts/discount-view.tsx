@@ -425,7 +425,7 @@ const useColumns: Column<DiscountUse>[] = [
     cell: ({ row }) => (
       <Link
         href={routes.order(row.original.orderId)}
-        className="font-semibold text-accent-text hover:underline"
+        className="font-semibold text-link hover:underline"
       >
         {row.original.orderNumber}
       </Link>

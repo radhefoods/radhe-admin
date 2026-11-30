@@ -392,7 +392,7 @@ function AttentionPanel({ group }: { group: Group }) {
         </h3>
         <Link
           href={group.href}
-          className="text-13 font-medium text-accent-text hover:underline"
+          className="text-13 font-medium text-link hover:underline"
         >
           {group.count > group.rows.length
             ? `All ${group.count}`

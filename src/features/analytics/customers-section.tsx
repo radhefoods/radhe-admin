@@ -144,7 +144,7 @@ export function CustomersSection({
                           <span className="flex min-w-0 flex-col">
                             <Link
                               href={routes.customer(entry.customer.id)}
-                              className="truncate font-semibold text-accent-text hover:underline"
+                              className="truncate font-semibold text-link hover:underline"
                             >
                               {personName(entry.customer)}
                             </Link>

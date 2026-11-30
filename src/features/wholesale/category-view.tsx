@@ -423,7 +423,7 @@ function ProductRow({
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
               <Link
                 href={routes.wholesaleProduct(product.id)}
-                className="truncate text-sm font-semibold text-accent-text hover:underline"
+                className="truncate text-sm font-semibold text-link hover:underline"
               >
                 {name}
               </Link>

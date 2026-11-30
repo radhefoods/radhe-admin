@@ -113,7 +113,7 @@ function ReferredBy({ id }: { id: string }) {
   return (
     <Link
       href={routes.customer(id)}
-      className="font-medium text-accent-text hover:underline"
+      className="font-medium text-link hover:underline"
     >
       {name ?? `Customer ${shortId(id)}`}
     </Link>
@@ -427,7 +427,7 @@ function NewestOrders({ customer }: { customer: Customer }) {
         actions={
           <Link
             href={all}
-            className="text-13 font-medium text-accent-text hover:underline"
+            className="text-13 font-medium text-link hover:underline"
           >
             All orders of this customer
           </Link>
@@ -474,7 +474,7 @@ function Referrals({ customer }: { customer: Customer }) {
         actions={
           <Link
             href={withQuery(routes.referrals, { referrerId: customer.id })}
-            className="text-13 font-medium text-accent-text hover:underline"
+            className="text-13 font-medium text-link hover:underline"
           >
             In the referral list
           </Link>
@@ -532,7 +532,7 @@ function Reviews({ customer }: { customer: Customer }) {
               customerId: customer.id,
               status: "all",
             })}
-            className="text-13 font-medium text-accent-text hover:underline"
+            className="text-13 font-medium text-link hover:underline"
           >
             In the review list
           </Link>

@@ -362,7 +362,7 @@ function Documents({ data }: { data: OrderPayment }) {
                 />
                 <Link
                   href={routes.invoice(document.id)}
-                  className="font-medium text-accent-text hover:underline"
+                  className="font-medium text-link hover:underline"
                 >
                   {document.number}
                 </Link>
@@ -392,7 +392,7 @@ function Documents({ data }: { data: OrderPayment }) {
               <li key={refund.id} className="flex items-center gap-2 text-sm">
                 <Link
                   href={routes.refund(refund.id)}
-                  className="font-medium text-accent-text hover:underline"
+                  className="font-medium text-link hover:underline"
                 >
                   {refund.refundNumber}
                 </Link>
@@ -487,7 +487,7 @@ export function OrderPaymentCard({
             {payment.invoice && payment.invoiceId ? (
               <Link
                 href={routes.invoice(payment.invoiceId)}
-                className="font-medium text-accent-text hover:underline"
+                className="font-medium text-link hover:underline"
               >
                 {payment.invoice.number}
               </Link>
@@ -501,7 +501,7 @@ export function OrderPaymentCard({
                 href={payment.receiptUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"
+                className="inline-flex items-center gap-1 font-medium text-link hover:underline"
               >
                 Stripe receipt
                 <ExternalLink aria-hidden="true" className="size-3" />
@@ -558,7 +558,7 @@ export function OrderPaymentCard({
                     href={payment.checkout!.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-13 font-medium text-accent-text hover:underline"
+                    className="inline-flex items-center gap-1 text-13 font-medium text-link hover:underline"
                   >
                     Open the payment page
                     <ExternalLink aria-hidden="true" className="size-3" />
@@ -588,7 +588,7 @@ export function OrderPaymentCard({
             actions={
               <Link
                 href={routes.refunds}
-                className="text-13 font-medium text-accent-text hover:underline"
+                className="text-13 font-medium text-link hover:underline"
               >
                 Open the refunds
               </Link>

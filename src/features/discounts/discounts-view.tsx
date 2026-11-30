@@ -84,7 +84,7 @@ function CodeText({ code }: { code: DiscountCode }) {
     <span className="inline-flex min-w-0 items-center gap-1">
       <Link
         href={routes.discount(code.id)}
-        className="font-mono text-sm font-semibold text-accent-text hover:underline"
+        className="font-mono text-sm font-semibold text-link hover:underline"
       >
         {code.code}
       </Link>

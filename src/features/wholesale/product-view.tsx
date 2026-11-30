@@ -79,7 +79,7 @@ function Record({ product }: { product: WholesaleProductDetail }) {
             {product.retailProductId ? (
               <a
                 href={routes.product(product.retailProductId)}
-                className="text-accent-text hover:underline"
+                className="text-link hover:underline"
               >
                 Open the retail product
               </a>

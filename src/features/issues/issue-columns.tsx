@@ -44,7 +44,7 @@ export const issueColumns: Column<Issue>[] = [
         primary={
           <Link
             href={routes.issue(row.original.id)}
-            className="font-semibold text-accent-text hover:underline"
+            className="font-semibold text-link hover:underline"
           >
             {row.original.issueNumber}
           </Link>

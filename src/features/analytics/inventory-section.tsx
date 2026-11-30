@@ -40,7 +40,7 @@ function StockList({
             <span className="flex min-w-0 flex-col">
               <Link
                 href={routes.product(line.productId)}
-                className="truncate font-semibold text-accent-text hover:underline"
+                className="truncate font-semibold text-link hover:underline"
               >
                 {translated(line.name)} {packLabel(line.packSize)}
               </Link>
@@ -189,7 +189,7 @@ export function InventorySection({
                     />
                     <Link
                       href={routes.product(entry.product.id)}
-                      className="min-w-0 flex-1 truncate font-semibold text-accent-text hover:underline"
+                      className="min-w-0 flex-1 truncate font-semibold text-link hover:underline"
                     >
                       {translated(entry.product.name)}
                     </Link>

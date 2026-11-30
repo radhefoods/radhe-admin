@@ -56,7 +56,7 @@ function PostTitle({ post }: { post: BlogPostSummary }) {
         primary={
           <Link
             href={routes.blogPost(post.id)}
-            className="font-semibold text-accent-text hover:underline"
+            className="font-semibold text-link hover:underline"
           >
             {post.title.en}
           </Link>

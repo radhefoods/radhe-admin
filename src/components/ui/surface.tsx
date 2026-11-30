@@ -135,7 +135,7 @@ export function Alert({
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {title ? <p className="font-semibold">{title}</p> : null}
         {children ? (
-          <div className="text-ink-muted [&_a]:font-medium [&_a]:text-accent-text [&_a]:underline [&_a]:underline-offset-2">
+          <div className="text-ink-muted [&_a]:font-medium [&_a]:text-link [&_a]:underline [&_a]:underline-offset-2">
             {children}
           </div>
         ) : null}

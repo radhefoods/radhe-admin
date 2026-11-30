@@ -12,7 +12,7 @@ function OrderNumber({ order }: { order: OrderSummary }) {
   return (
     <Link
       href={routes.order(order.id)}
-      className="font-semibold text-accent-text hover:underline"
+      className="font-semibold text-link hover:underline"
     >
       {order.orderNumber}
     </Link>

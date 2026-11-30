@@ -36,7 +36,7 @@ export function MarkdownText({
         "[&_h4]:text-sm [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold",
         "[&_ol]:flex [&_ol]:list-decimal [&_ol]:flex-col [&_ol]:gap-1 [&_ol]:pl-5",
         "[&_ul]:flex [&_ul]:list-disc [&_ul]:flex-col [&_ul]:gap-1 [&_ul]:pl-5",
-        "[&_a]:font-medium [&_a]:text-accent-text [&_a]:underline [&_a]:underline-offset-2",
+        "[&_a]:font-medium [&_a]:text-link [&_a]:underline [&_a]:underline-offset-2",
         "[&_blockquote]:border-l-2 [&_blockquote]:border-line-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-muted",
         "[&_code]:rounded-xs [&_code]:bg-sunken [&_code]:px-1 [&_code]:font-mono [&_code]:text-13",
         "[&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-sunken [&_pre]:p-3 [&_pre_code]:p-0",

@@ -77,7 +77,7 @@ function ProductCell({ row }: { row: StockAlertDemandRow }) {
       primary={
         <Link
           href={requestsHref(row)}
-          className="font-semibold text-accent-text hover:underline"
+          className="font-semibold text-link hover:underline"
         >
           {packName(row)}
         </Link>
@@ -105,7 +105,7 @@ function DemandCard({
       <span className="flex items-start justify-between gap-3">
         <Link
           href={requestsHref(row)}
-          className="min-w-0 text-base font-semibold text-accent-text hover:underline"
+          className="min-w-0 text-base font-semibold text-link hover:underline"
         >
           {packName(row)}
         </Link>

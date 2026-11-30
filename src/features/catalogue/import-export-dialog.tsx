@@ -253,7 +253,7 @@ function SheetDrop({
           type="button"
           disabled={disabled}
           onClick={() => input.current?.click()}
-          className="rounded-xs font-semibold text-accent-text underline-offset-2 hover:underline"
+          className="rounded-xs font-semibold text-link underline-offset-2 hover:underline"
         >
           choose a file
         </button>
@@ -555,7 +555,7 @@ function ImportPanel({
               <a
                 href={kind.template}
                 download
-                className="inline-flex items-center gap-1.5 font-medium text-accent-text underline-offset-2 hover:underline"
+                className="inline-flex items-center gap-1.5 font-medium text-link underline-offset-2 hover:underline"
               >
                 <Download aria-hidden="true" className="size-3.5" />
                 Download the template ({kind.label.toLowerCase()}-example.csv)

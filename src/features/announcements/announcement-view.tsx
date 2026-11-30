@@ -256,7 +256,7 @@ function Details({ announcement }: { announcement: Announcement }) {
                 href={announcement.link}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="break-all text-accent-text underline-offset-2 hover:underline"
+                className="break-all text-link underline-offset-2 hover:underline"
               >
                 {announcement.link}
               </a>

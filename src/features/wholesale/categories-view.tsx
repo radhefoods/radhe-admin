@@ -120,7 +120,7 @@ function Row({
                 href={routes.wholesaleCategory(category.id)}
                 className={cn(
                   "truncate rounded-xs text-sm font-semibold hover:underline",
-                  category.isVisible ? "text-accent-text" : "text-ink-muted",
+                  category.isVisible ? "text-link" : "text-ink-muted",
                 )}
               >
                 {name}
@@ -139,7 +139,7 @@ function Row({
                 {category.productCount > 0 ? (
                   <Link
                     href={productsHref}
-                    className="text-accent-text hover:underline"
+                    className="text-link hover:underline"
                   >
                     {products}
                   </Link>
@@ -167,7 +167,7 @@ function Row({
           {category.productCount > 0 ? (
             <Link
               href={productsHref}
-              className="font-medium text-accent-text hover:underline"
+              className="font-medium text-link hover:underline"
               aria-label={`${plural(category.productCount, "product")} in ${name}: open the list`}
             >
               {products}

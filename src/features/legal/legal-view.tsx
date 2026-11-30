@@ -47,7 +47,7 @@ const columns: Column<LegalDocumentSummary>[] = [
         primary={
           <Link
             href={routes.legalDocument(row.original.id)}
-            className="font-semibold text-accent-text hover:underline"
+            className="font-semibold text-link hover:underline"
           >
             Version {row.original.version}
           </Link>
@@ -141,7 +141,7 @@ function PageLink({ page, locale }: { page: LegalPage; locale: Locale }) {
       href={url}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex max-w-full items-start gap-1 font-medium text-accent-text hover:underline"
+      className="inline-flex max-w-full items-start gap-1 font-medium text-link hover:underline"
     >
       <span className="min-w-0 break-all">{url}</span>
       <ExternalLink className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
@@ -236,7 +236,7 @@ function TypeSection({
           {draft ? (
             <Link
               href={routes.legalDocument(draft.id)}
-              className="font-medium text-accent-text hover:underline"
+              className="font-medium text-link hover:underline"
             >
               Version {draft.version} is a draft
             </Link>

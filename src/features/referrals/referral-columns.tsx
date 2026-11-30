@@ -80,7 +80,7 @@ export function referralColumns(leaveOut: string[] = []): Column<Referral>[] {
             primary={
               <Link
                 href={routes.order(row.original.orderId)}
-                className="font-semibold text-accent-text hover:underline"
+                className="font-semibold text-link hover:underline"
               >
                 {row.original.orderNumber}
               </Link>
@@ -119,7 +119,7 @@ export function ReferralCard({ referral }: { referral: Referral }) {
         {referral.orderId && referral.orderNumber ? (
           <Link
             href={routes.order(referral.orderId)}
-            className="font-medium text-accent-text hover:underline"
+            className="font-medium text-link hover:underline"
           >
             {referral.orderNumber}
           </Link>

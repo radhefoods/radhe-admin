@@ -202,7 +202,7 @@ function MovementRow({ movement }: { movement: StockMovement }) {
               {" "}
               <Link
                 href={routes.order(movement.orderId)}
-                className="font-medium text-accent-text hover:underline"
+                className="font-medium text-link hover:underline"
               >
                 {movement.orderNumber}
               </Link>

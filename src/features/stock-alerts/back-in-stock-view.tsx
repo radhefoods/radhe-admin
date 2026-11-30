@@ -88,7 +88,7 @@ function SummaryTiles({ summary }: { summary: StockAlertSummary | undefined }) {
           emails.failed > 0 ? (
             <Link
               href={failedEmails}
-              className="font-medium text-accent-text hover:underline"
+              className="font-medium text-link hover:underline"
             >
               Show them, to send again
             </Link>

@@ -66,7 +66,7 @@ function EmailCell({ alert }: { alert: StockAlert }) {
           <StatusBadge kind="notification" value={email.status} />
           <Link
             href={routes.notification(email.id)}
-            className="text-13 font-medium text-accent-text hover:underline"
+            className="text-13 font-medium text-link hover:underline"
           >
             Open
           </Link>
@@ -148,7 +148,7 @@ function RequestCard({ alert }: { alert: StockAlert }) {
       <span className="flex items-start justify-between gap-3">
         <OpenButton
           alert={alert}
-          className="min-w-0 truncate text-left text-base font-semibold text-accent-text hover:underline"
+          className="min-w-0 truncate text-left text-base font-semibold text-link hover:underline"
         />
         <StatusBadge kind="stockAlert" value={alert.status} />
       </span>
@@ -174,7 +174,7 @@ const columns: Column<StockAlert>[] = [
     cell: ({ row }) => (
       <OpenButton
         alert={row.original}
-        className="block max-w-full truncate text-left font-semibold text-accent-text hover:underline"
+        className="block max-w-full truncate text-left font-semibold text-link hover:underline"
       />
     ),
     meta: {

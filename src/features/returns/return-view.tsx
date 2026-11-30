@@ -428,7 +428,7 @@ export function ReturnView() {
             Order{" "}
             <Link
               href={routes.order(record.orderId)}
-              className="font-medium text-accent-text hover:underline"
+              className="font-medium text-link hover:underline"
             >
               {record.orderNumber}
             </Link>
@@ -684,7 +684,7 @@ export function ReturnView() {
                     <Fact label="Order">
                       <Link
                         href={routes.order(order.id)}
-                        className="font-medium text-accent-text hover:underline"
+                        className="font-medium text-link hover:underline"
                       >
                         {order.orderNumber}
                       </Link>

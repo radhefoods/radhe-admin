@@ -340,7 +340,7 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
               flat fee of the page{" "}
               <Link
                 href={routes.settingsDeliveryFee}
-                className="font-medium text-accent-text hover:underline"
+                className="font-medium text-link hover:underline"
               >
                 Delivery fee
               </Link>{" "}
@@ -655,7 +655,7 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
             {can("catalog.read") ? (
               <Link
                 href={routes.shippingWeights}
-                className="font-medium text-accent-text hover:underline"
+                className="font-medium text-link hover:underline"
               >
                 Shipping weights
               </Link>

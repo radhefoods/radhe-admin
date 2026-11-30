@@ -28,7 +28,7 @@ export const buttonVariants = cva(
           "border-transparent bg-danger-solid bg-grad-danger text-accent-fg shadow-glow-danger hover:brightness-[1.06] disabled:shadow-none disabled:hover:brightness-100",
         "danger-outline":
           "border-line-strong bg-field text-danger-fg shadow-card hover:border-danger-dot hover:bg-danger-bg",
-        link: "h-auto rounded-sm border-transparent p-0 text-accent-text underline-offset-4 hover:underline active:translate-y-0",
+        link: "h-auto rounded-sm border-transparent p-0 text-link underline-offset-4 hover:underline active:translate-y-0",
       },
       size: {
         sm: "h-7 px-3 text-13 [&_svg]:size-3.5",

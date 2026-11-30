@@ -146,7 +146,7 @@ function ProductCell({ row }: { row: FulfilmentRow }) {
       {row.inCatalogue ? (
         <Link
           href={routes.product(row.productId)}
-          className="truncate font-medium text-accent-text hover:underline"
+          className="truncate font-medium text-link hover:underline"
         >
           {row.name.en}
         </Link>

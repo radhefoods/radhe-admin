@@ -86,7 +86,7 @@ function Details({ invitation }: { invitation: TrustpilotInvitation }) {
         <Fact label="Order">
           <Link
             href={routes.order(invitation.orderId)}
-            className="font-medium text-accent-text tabular hover:underline"
+            className="font-medium text-link tabular hover:underline"
           >
             {invitation.orderNumber}
           </Link>

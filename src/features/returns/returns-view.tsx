@@ -45,7 +45,7 @@ const columns: Column<OrderReturn>[] = [
         primary={
           <Link
             href={routes.return(row.original.id)}
-            className="font-semibold text-accent-text hover:underline"
+            className="font-semibold text-link hover:underline"
           >
             {row.original.returnNumber}
           </Link>

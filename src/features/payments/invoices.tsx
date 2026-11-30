@@ -74,7 +74,7 @@ const columns: Column<InvoiceSummary>[] = [
         primary={
           <Link
             href={routes.invoice(row.original.id)}
-            className="font-semibold text-accent-text hover:underline"
+            className="font-semibold text-link hover:underline"
           >
             {row.original.number}
           </Link>
@@ -477,7 +477,7 @@ export function InvoiceView() {
             {can("orders.read") ? (
               <Link
                 href={routes.order(invoice.orderId)}
-                className="font-medium text-accent-text hover:underline"
+                className="font-medium text-link hover:underline"
               >
                 {invoice.orderNumber}
               </Link>
@@ -531,7 +531,7 @@ export function InvoiceView() {
                   <Fact label="Customer">
                     <Link
                       href={routes.customer(invoice.customerId)}
-                      className="font-medium text-accent-text hover:underline"
+                      className="font-medium text-link hover:underline"
                     >
                       {invoice.customer.name}
                     </Link>

@@ -92,7 +92,7 @@ const columns: Column<Announcement>[] = [
           <span className="flex min-w-0 items-center gap-2">
             <Link
               href={routes.announcement(row.original.id)}
-              className="min-w-0 truncate font-semibold text-accent-text hover:underline"
+              className="min-w-0 truncate font-semibold text-link hover:underline"
             >
               {row.original.subject.en}
             </Link>

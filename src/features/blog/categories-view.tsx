@@ -95,7 +95,7 @@ function Row({
           <button
             type="button"
             onClick={() => actions.edit(category)}
-            className="truncate rounded-xs text-left text-sm font-semibold text-accent-text hover:underline"
+            className="truncate rounded-xs text-left text-sm font-semibold text-link hover:underline"
           >
             {name}
           </button>

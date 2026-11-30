@@ -64,7 +64,7 @@ function Details({ alert }: { alert: StockAlert }) {
           {product.inCatalogue ? (
             <Link
               href={routes.product(product.productId)}
-              className="font-medium text-accent-text hover:underline"
+              className="font-medium text-link hover:underline"
             >
               {packName(product)}
             </Link>
@@ -128,7 +128,7 @@ function Details({ alert }: { alert: StockAlert }) {
                   />
                   <Link
                     href={routes.notification(notification.id)}
-                    className="font-medium text-accent-text hover:underline"
+                    className="font-medium text-link hover:underline"
                   >
                     Open the message
                   </Link>

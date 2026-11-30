@@ -64,7 +64,7 @@ export function GuestBadge({ isGuest }: { isGuest: boolean | undefined }) {
  */
 export function CustomerName({
   customer,
-  className = "font-medium text-accent-text hover:underline",
+  className = "font-medium text-link hover:underline",
 }: {
   customer: (PersonLike & { id: Id }) | null | undefined;
   className?: string;

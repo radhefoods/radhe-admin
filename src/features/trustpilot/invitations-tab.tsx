@@ -168,7 +168,7 @@ function OrderLink({ invitation }: { invitation: TrustpilotInvitation }) {
   return (
     <Link
       href={routes.order(invitation.orderId)}
-      className="font-semibold whitespace-nowrap text-accent-text tabular hover:underline"
+      className="font-semibold whitespace-nowrap text-link tabular hover:underline"
     >
       {invitation.orderNumber}
     </Link>
@@ -182,7 +182,7 @@ function InvitationCard({ invitation }: { invitation: TrustpilotInvitation }) {
       <span className="flex items-start justify-between gap-3">
         <OpenButton
           invitation={invitation}
-          className="min-w-0 truncate text-left text-base font-semibold text-accent-text hover:underline"
+          className="min-w-0 truncate text-left text-base font-semibold text-link hover:underline"
         />
         <StatusBadge kind="trustpilotInvitation" value={invitation.status} />
       </span>
@@ -217,7 +217,7 @@ const columns: Column<TrustpilotInvitation>[] = [
     cell: ({ row }) => (
       <OpenButton
         invitation={row.original}
-        className="block max-w-full truncate text-left font-medium text-accent-text hover:underline"
+        className="block max-w-full truncate text-left font-medium text-link hover:underline"
       />
     ),
     meta: {

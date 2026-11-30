@@ -263,7 +263,7 @@ const columns: Column<ProductSummary>[] = [
               <>
                 <Link
                   href={routes.product(product.id)}
-                  className="font-semibold text-accent-text hover:underline"
+                  className="font-semibold text-link hover:underline"
                 >
                   {translated(product.name)}
                 </Link>{" "}
@@ -379,7 +379,7 @@ function ProductCard({ product }: { product: ProductSummary }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <Link
           href={routes.product(product.id)}
-          className="truncate font-semibold text-accent-text"
+          className="truncate font-semibold text-link"
         >
           {translated(product.name)}{" "}
           <span className="font-normal text-ink-muted">

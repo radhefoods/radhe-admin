@@ -204,7 +204,7 @@ function DiffBody({ rows, split }: { rows: DiffRow[]; split: boolean }) {
                   setExpanded((current) => new Set(current).add(index))
                 }
                 className={cn(
-                  "border-t border-line bg-sunken px-3.5 py-1.5 text-left font-sans text-13 font-medium text-accent-text hover:underline",
+                  "border-t border-line bg-sunken px-3.5 py-1.5 text-left font-sans text-13 font-medium text-link hover:underline",
                   split && "col-span-2",
                 )}
               >

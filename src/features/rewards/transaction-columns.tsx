@@ -105,7 +105,7 @@ export function transactionColumns(
         row.original.orderId && row.original.orderNumber ? (
           <Link
             href={routes.order(row.original.orderId)}
-            className="font-medium text-accent-text hover:underline"
+            className="font-medium text-link hover:underline"
           >
             {row.original.orderNumber}
           </Link>
@@ -150,7 +150,7 @@ export function TransactionCard({ row }: { row: RewardTransaction }) {
         {row.orderId && row.orderNumber ? (
           <Link
             href={routes.order(row.orderId)}
-            className="font-medium text-accent-text hover:underline"
+            className="font-medium text-link hover:underline"
           >
             {row.orderNumber}
           </Link>

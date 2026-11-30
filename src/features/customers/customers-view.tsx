@@ -104,7 +104,7 @@ const columns: Column<Customer>[] = [
         primary={
           <Link
             href={routes.customer(row.original.id)}
-            className="font-semibold text-accent-text hover:underline"
+            className="font-semibold text-link hover:underline"
           >
             {personName(row.original)}
           </Link>

@@ -259,7 +259,7 @@ export function ProfileView() {
                     {can("admin_users.read") ? (
                       <Link
                         href={routes.team}
-                        className="font-medium text-accent-text underline underline-offset-2"
+                        className="font-medium text-link underline underline-offset-2"
                       >
                         Team page
                       </Link>

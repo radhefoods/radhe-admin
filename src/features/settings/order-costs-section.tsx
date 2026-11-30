@@ -145,7 +145,7 @@ function OrderCostsForm({ saved }: { saved: OrderCostSettings }) {
           {can("catalog.read") ? (
             <Link
               href={routes.settingsPricing}
-              className="font-medium text-accent-text hover:underline"
+              className="font-medium text-link hover:underline"
             >
               Pricing &amp; supplier
             </Link>

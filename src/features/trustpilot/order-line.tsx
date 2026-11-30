@@ -32,7 +32,7 @@ export function OrderTrustpilotLine({ orderNumber }: { orderNumber: string }) {
             orderNumber,
             invitation: invitation.id,
           })}
-          className="text-13 font-medium text-accent-text hover:underline"
+          className="text-13 font-medium text-link hover:underline"
         >
           Open the invitation
         </Link>

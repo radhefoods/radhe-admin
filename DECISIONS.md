@@ -275,6 +275,15 @@ The owner chose design 01, "Leaf Glass", for all 24 parts of the Admin UI Lab (h
 - **Sizes moved a little:** a button and a field are 36 px high instead of 34, the large button 44 instead of 40. A pill needs the room at its ends.
 - **Not verified:** nobody has seen this in a browser. The check was the type check, the linter, the unit tests and reading the lab's code side by side. The browser tests (Playwright) were not run, as agreed for this laptop; they find the navigation, the account button, "Previous" and "Next" by the same names as before. If the owner sees a fault, their eyes are right.
 
+## Links are black (30 November 2026)
+
+With Leaf Glass live, the owner asked for the clickable names of the lists (the name of a product, of a category) and "similar text links" to be black in the light theme (`#000000`) and white in the dark one (`#FFFFFF`), everywhere, through one colour token, and for nothing else to change.
+
+- **One token, `link`.** `--link` in `globals.css` (`text-link`). The 117 places that drew a link in the accent colour now use it, in 69 files; the colour itself is set once.
+- **What counts as a link:** the name or number of a record that leads to it, a link in a sentence or a notice (`Alert`, the legal texts), a text button that reads like a link ("show more", "browse"), the hover of the back link of a page, and the `link` variant of `Button`, which looks like a text link and would otherwise be the one green link left.
+- **What stays green:** every other button, the check mark of a chosen entry, icon chips, the label of a selected status tile, the sidebar, badges and all tones. `accent-text` is still their colour.
+- **The cost:** black is almost the colour of the text around it (`#17211b`). A link in a list is told by its weight and by the underline under the pointer; a link in the middle of a sentence only by its medium weight until the pointer is on it. Links in notices and in the legal texts are always underlined. Not checked with the accessibility test in a browser.
+
 ## Open items
 
 | Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Needed before                                   |

@@ -84,7 +84,7 @@ const columns: Column<Refund>[] = [
         primary={
           <Link
             href={routes.refund(row.original.id)}
-            className="font-semibold text-accent-text hover:underline"
+            className="font-semibold text-link hover:underline"
           >
             {row.original.refundNumber}
           </Link>
@@ -371,7 +371,7 @@ export function RefundView() {
             on order{" "}
             <Link
               href={routes.order(refund.orderId)}
-              className="font-medium text-accent-text hover:underline"
+              className="font-medium text-link hover:underline"
             >
               {refund.orderNumber}
             </Link>{" "}

@@ -142,7 +142,7 @@ function Row({
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
               <Link
                 href={routes.product(product.id)}
-                className="truncate text-sm font-semibold text-accent-text hover:underline"
+                className="truncate text-sm font-semibold text-link hover:underline"
               >
                 {name}
               </Link>
@@ -288,7 +288,7 @@ export function CategoryProductsView() {
                 <Link
                   key={child.id}
                   href={routes.categoryProducts(child.id)}
-                  className="font-medium text-accent-text hover:underline"
+                  className="font-medium text-link hover:underline"
                 >
                   {translated(child.name)}
                 </Link>

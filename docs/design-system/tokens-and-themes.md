@@ -63,7 +63,8 @@ Each name below is a utility suffix: `bg-surface`, `text-ink-muted`, `border-lin
 | `accent-hover` | `#0f5c38` | `#5ad69a` | Defined; no component uses the utility (the primary button answers hover by getting a little brighter). |
 | `accent-soft` | `#e2f0e7` | `#143424` | Tinted fills: a selected row, the `soft` button, the selection. |
 | `accent-fg` | `#ffffff` | `#03140a` | Text on the accent and on the danger fill. Dark in the dark theme, where both fills are bright. |
-| `accent-text` | `#0f6b41` | `#7fe0ae` | Links and accent-coloured text; the focus ring in the dark theme. |
+| `accent-text` | `#0f6b41` | `#7fe0ae` | Accent-coloured text that is not a link: the check mark of a chosen entry, an icon chip, the label of a selected status tile, the `soft` button; the focus ring in the dark theme. |
+| `link` | `#000000` | `#ffffff` | What can be clicked and is a name or a line of text: the name of a record in a list, a number that leads to its record, a link in a sentence or a notice, the `link` button. Black in the light theme and white in the dark one, by the owner's decision of 30 November 2026; the accent is kept for actions and for what is switched on. Its hover is an underline. |
 | `deep` | `#0c3a26` | `#04100a` | The deepest leaf. Defined; the sign-in band has its own literal in `hero-band`. |
 | `nav-hover` | `rgb(255 255 255 / 0.65)` | `rgb(255 255 255 / 0.06)` | An entry of the menu under the pointer; the fill of the menu filter and of the search button. |
 | `nav-active`, `nav-active-fg` | `rgb(21 122 75 / 0.12)`, `#0f5c38` | `rgb(70 199 137 / 0.16)`, `#8fe7ba` | The entry of the page in use. |

@@ -120,7 +120,7 @@ function DiscountBlock({ order }: { order: OrderDetail }) {
       >
         <Link
           href={withQuery(routes.discounts, { q: discount.code })}
-          className="font-mono font-semibold text-accent-text hover:underline"
+          className="font-mono font-semibold text-link hover:underline"
         >
           {discount.code}
         </Link>
