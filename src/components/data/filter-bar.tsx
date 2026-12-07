@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronDown, Search, X } from "lucide-react";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/menu";
 import { cn } from "@/lib/cn";
-import { useDebounced } from "@/lib/hooks/use-debounced";
+import { useSearchText } from "@/lib/hooks/use-search-text";
 
 /**
  * The frame of a filter chip: a pill. Not set, it is frosted white like a
@@ -176,7 +176,9 @@ export function SortSelect<S extends string>({
 
 /**
  * A search field that writes its value a moment after the typing stops.
- * A text shorter than what the API accepts is not sent.
+ * A text shorter than what the API accepts is not sent. What is typed
+ * belongs to the field: the address only replaces it when it changes from
+ * elsewhere (`useSearchText`).
  */
 export function SearchField({
   value,
@@ -198,25 +200,11 @@ export function SearchField({
   className?: string;
 }) {
   const id = useId();
-  const [text, setText] = useState(value);
-  const debounced = useDebounced(text, 300);
-
-  // The address changed from elsewhere (back button, "clear all").
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the address
-    setText(value);
-  }, [value]);
-
-  useEffect(() => {
-    const next = debounced.trim();
-    if (next === value) return;
-    if (next !== "" && next.length < minLength) return;
-    onChange(next);
-    // Only the settled text triggers a search.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debounced]);
-
-  const tooShort = text.trim() !== "" && text.trim().length < minLength;
+  const { text, setText, tooShort, clear } = useSearchText({
+    value,
+    onChange,
+    minLength,
+  });
 
   return (
     <div className={cn("relative w-full sm:w-72", className)}>
@@ -241,10 +229,7 @@ export function SearchField({
       {text ? (
         <button
           type="button"
-          onClick={() => {
-            setText("");
-            onChange("");
-          }}
+          onClick={clear}
           aria-label="Clear the search"
           className="absolute top-1.5 right-2 flex size-5 items-center justify-center rounded-full text-ink-subtle hover:bg-sunken hover:text-ink"
         >

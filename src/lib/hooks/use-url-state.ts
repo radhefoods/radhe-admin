@@ -1,13 +1,19 @@
 "use client";
 
-import type { Route } from "next";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 
 // Lists live in the address: search, filters, sort and page are query
 // parameters, so a filtered list can be bookmarked, shared and reached
 // again with the back button. Whatever stands in the address is checked
 // against what the API accepts before it is sent on.
+//
+// The address is written in place with the browser's own History API,
+// which the Next.js router follows (`useSearchParams` shows the new
+// address). A navigation of the router would ask the server for the page
+// again on every keystroke of a search, although the page is the same and
+// only the browser reads the query; and the address would change when the
+// server has answered, not when the filter was set.
 
 export interface Param<T> {
   parse: (raw: string | null) => T;
@@ -86,6 +92,15 @@ type Values<P extends Params> = {
   [K in keyof P]: P[K] extends Param<infer T> ? T : never;
 };
 
+/** Puts a query in the place of the one the page has, on the same entry. */
+function replaceAddress(query: string) {
+  window.history.replaceState(
+    null,
+    "",
+    `${window.location.pathname}${query ? `?${query}` : ""}`,
+  );
+}
+
 /**
  * The state of a list, read from and written to the address. Changing a
  * filter goes back to page one; `page` itself can be set with it.
@@ -93,8 +108,6 @@ type Values<P extends Params> = {
 export function useUrlState<P extends Params>(
   params: P,
 ): [Values<P>, (changes: Partial<Values<P>>) => void, () => void] {
-  const router = useRouter();
-  const pathname = usePathname();
   const search = useSearchParams();
 
   const values = useMemo(() => {
@@ -111,7 +124,10 @@ export function useUrlState<P extends Params>(
 
   const set = useCallback(
     (changes: Partial<Values<P>>) => {
-      const next = new URLSearchParams(search.toString());
+      // Read where the browser is now, not where the last render was: two
+      // changes in a row must not undo each other.
+      const current = new URLSearchParams(window.location.search);
+      const next = new URLSearchParams(current);
       if (!("page" in changes)) next.delete("page");
       for (const [key, value] of Object.entries(changes)) {
         const definition = params[key];
@@ -127,17 +143,18 @@ export function useUrlState<P extends Params>(
         else next.set(key, serialized);
       }
       const query = next.toString();
-      router.replace(`${pathname}${query ? `?${query}` : ""}` as Route, {
-        scroll: false,
-      });
+      // Nothing new: no entry is written and no list asks again.
+      if (query === current.toString()) return;
+      replaceAddress(query);
     },
+    // The definitions are constant.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [router, pathname, search],
+    [],
   );
 
   const clear = useCallback(() => {
-    router.replace(pathname as Route, { scroll: false });
-  }, [router, pathname]);
+    if (window.location.search !== "") replaceAddress("");
+  }, []);
 
   return [values, set, clear];
 }

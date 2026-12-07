@@ -302,6 +302,18 @@ The API changed the price rule from percentages on top to two shares of the resu
 - **Demo data:** the mock's shop rule is 10 % and 40 %; a calculated demo price is what that rule gives for its buying price, so it can differ from the listed one by a cent, and the big bag of rice carries 12 % and 30 %.
 - **Not verified:** nobody has seen this in a browser. Type check, linter and the unit tests (1,102) pass; the browser tests were not run, as agreed for this laptop.
 
+## Search fields keep what is typed (7 December 2026)
+
+The owner reported that the search fields of the panel lost the last one or two characters while typing. Nothing of the look changed.
+
+- **The cause:** `SearchField`, the one search field of all seventeen lists, copied every change of the address into itself. The address was written with a navigation of the router, which asks the server for the page again and changes the address when the server has answered. What was typed in between was replaced by the older text that then arrived. The slower the server, the more characters.
+- **The field owns the text** (`useSearchText`). It takes the address back only when the address changes to something the field did not write: the back button, "Clear all", a link. It remembers its own writes until the address shows them, so an older one arriving late moves nothing.
+- **The address is written in place** (`window.history.replaceState` in `useUrlState`), which the Next.js router follows; the documentation of Next.js describes it for the state of a list (its example sorts one). No request goes to the server for a filter, a sort, a page or a search any more, and the list asks the API at once instead of after that request. Decided here, not asked for in these words: it is what made the address late for every filter, not only for the search.
+- **`set` starts from the address of the browser, not of the last render,** so a search and a filter set right after each other both stay; and it writes nothing when nothing changes.
+- **Fewer requests:** a text is written once after 300 ms of rest; spaces around it, or typing that ends where it began, send nothing; the clear button sends once and only when something was searched.
+- **Looked at and left as they are:** the global search, the filter of the menu, the brand list of the pricing settings, the brand filter of the fulfilment page, and the product pickers of an announcement and of "Copy from retail". Their text lives in the component and is never read back; what they ask the API is keyed by the text, so a late answer cannot show under a newer one.
+- **Not verified:** nobody has seen this in a browser. Type check, linter and the unit tests (1,122, twenty of them new) pass, and the new tests fail against the field of before. The browser tests were not run, as agreed for this laptop.
+
 ## Open items
 
 | Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Needed before                                   |

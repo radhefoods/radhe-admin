@@ -40,7 +40,7 @@ Node.js 24 is required (`.nvmrc`, `package.json` `engines`).
 | `src/lib/auth`       | Who is signed in and what the role allows. See [security](../security/authentication.md).               |
 | `src/lib/format`     | Money, weights, dates in German time, names.                                                            |
 | `src/lib/status`     | The labels and tones of every status, and the documented status transitions.                            |
-| `src/lib/hooks`      | `useUrlState`, `useDebounced`, `useHotkey`, `useNow`.                                                   |
+| `src/lib/hooks`      | `useUrlState`, `useSearchText`, `useDebounced`, `useHotkey`, `useNow`.                                                   |
 | `src/lib/query`      | The query client and the helper that turns a query into loading, failed or ready (`page-state.ts`).     |
 | `src/lib/security/csp.ts`, `src/proxy.ts` | The content security policy. See [headers and CSP](../security/headers-and-csp.md). |
 | `src/lib/routes.ts`  | Every address of the panel in one place.                                                                |

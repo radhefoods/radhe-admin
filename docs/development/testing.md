@@ -31,7 +31,7 @@ On a machine with little memory, run Vitest in parts with one worker (`npx vites
 | `setup.ts`            | jest-dom matchers, cleanup, a fake `next/navigation` and `next/link`.                              |
 | `api.ts`              | `installTestApi()`: the mock API behind `fetch` with a cookie jar; `signIn(who)`, `request(...)` to arrange and check, and `calls`, the list of every request the panel made. |
 | `render.tsx`          | `renderPanel(ui, options)`: the providers of the panel around a view; `testAdmin(permissions)` for a role. |
-| `navigation.ts`       | The address of the test: read where the view navigated to, set query parameters.                   |
+| `navigation.ts`       | The address of the test: read where the view navigated to, set query parameters. It follows the router and `history.pushState`/`replaceState`, and keeps `window.location` in step. |
 | `upload.ts`, `png.ts` | A stand-in for the upload with progress, and a real PNG of a given size.                           |
 
 A component test therefore checks three things at once: what the admin sees, which requests were sent (`calls`), and what the data of the mock looks like afterwards.

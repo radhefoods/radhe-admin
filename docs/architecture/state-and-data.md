@@ -50,7 +50,11 @@ useMutation({
 
 ## Filters and lists in the address
 
-`useUrlState` (`src/lib/hooks/use-url-state.ts`) keeps filters, search text, sort, page and the open tab in the query string. A list can be linked, survives a reload, and the back button returns to it as it was. Search fields are debounced with `useDebounced`.
+`useUrlState` (`src/lib/hooks/use-url-state.ts`) keeps filters, search text, sort, page and the open tab in the query string. A list can be linked, survives a reload, and the back button returns to it as it was.
+
+The address is written in place with `window.history.replaceState`, which the Next.js router follows (`useSearchParams` shows the new address). It is not a navigation of the router: that would ask the server for the same page again on every change, and the address would only change when the server has answered. `set` reads the address the browser has at that moment, so two changes in a row both stay, and it writes nothing when nothing changes.
+
+A search field owns what is typed (`useSearchText`, `src/lib/hooks/use-search-text.ts`, used by `SearchField`). It writes the text 300 ms after the typing stops and takes the address back only when the address changes to something the field did not write itself: the back button, "Clear all", a link. Until 7 December 2026 the field copied every change of the address into itself, so a text that arrived late replaced what had been typed since, and the last characters were lost. The other search fields of the panel (the global search, the menu filter, the pickers in dialogs) keep their text in the component and never read it back; they use `useDebounced` for what they ask the API.
 
 ## Who is signed in
 

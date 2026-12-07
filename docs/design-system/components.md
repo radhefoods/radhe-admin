@@ -191,7 +191,7 @@ The table is "lined": a hairline under the head and under every row, no stripes,
 | `FilterBar` | children, `active`, `onClear`, `clearLabel` (default "Clear all") | A `role="search"` row. The clear button shows when `active` and `onClear` are set. |
 | `FilterSelect<T>` | `label`, `value`, `options: { value, label }[]`, `onChange(value \| undefined)` | One filter as a pill with a menu. Not set, it is frosted white like a field; set, it is filled with the leaf gradient, shows the choice and gets a button "Remove the filter …". |
 | `SortSelect<S>` | `value`, `options`, `onChange` | A `FilterSelect` labelled "Sort". Nothing chosen means the API's default order. |
-| `SearchField` | `value`, `onChange`, `label`, `placeholder`, `minLength` (default 0), `hint` | Writes its value 300 ms after typing stops. A text shorter than `minLength` is not sent and `hint` appears under the field. `label` is for screen readers. A clear button appears when there is text. |
+| `SearchField` | `value`, `onChange`, `label`, `placeholder`, `minLength` (default 0), `hint` | Writes its value 300 ms after typing stops, once, and not at all when the text ends where it began. A text shorter than `minLength` is not sent and `hint` appears under the field. `label` is for screen readers. A clear button appears when there is text and empties field and search at once. The field owns what is typed: `value` replaces the text only when it changes to something the field did not write (`useSearchText`). |
 
 `statusOptions(table)` from `src/lib/status/index.ts` turns a status table into filter options.
 
