@@ -40,7 +40,7 @@ Some screens need a permission of another resource than their place in the navig
 
 ## Sensitive figures
 
-Buying prices, markups and price rules are internal: they are shown only with `catalog.read`. The costs and profit of an order are shown only with `finance.read`; without it the card is not rendered and the request is not sent ([order costs and profit](../features/order-costs-and-profit.md), [pricing and supplier](../features/pricing-and-supplier.md)).
+Buying prices, margins and price rules are internal: they are shown only with `catalog.read`. The costs and profit of an order are shown only with `finance.read`; without it the card is not rendered and the request is not sent ([order costs and profit](../features/order-costs-and-profit.md), [pricing and supplier](../features/pricing-and-supplier.md)).
 
 ## How the interface is gated
 

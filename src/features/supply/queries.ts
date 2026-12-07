@@ -14,7 +14,7 @@ import { useCan } from "@/lib/auth/auth-provider";
 import { categoryOverrides, resolveRule, type ResolvedRule } from "./pricing";
 
 // The price rule and the pricing of a product (documentation, 31). Buying
-// prices and markups are not shown to a role without `catalog.read`: the
+// prices and margins are not shown to a role without `catalog.read`: the
 // API is not asked without it.
 
 /** The price rule of the shop, the safety buffer, the brand list, the check before activation. */

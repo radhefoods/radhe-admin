@@ -9,6 +9,7 @@ import { OrderCostsSection } from "@/features/settings/order-costs-section";
 import { PricingSection } from "@/features/settings/pricing-section";
 import { SettingsFrame } from "@/features/settings/settings-frame";
 import type { PriceRule } from "@/lib/api/types";
+import { formatExact, formatFine } from "@/features/finance/profit-format";
 import { formatMoney } from "@/lib/format/money";
 import { installTestApi, type TestApi } from "@/test/api";
 import { renderPanel } from "@/test/render";
@@ -25,12 +26,7 @@ beforeEach(async () => {
   await api.signIn();
 });
 
-const SHOP: PriceRule = {
-  fulfilmentPercent: 10,
-  extraPercent: 0,
-  extraAmount: 0,
-  markupPercent: 35,
-};
+const SHOP: PriceRule = { fulfilmentPercent: 10, marginPercent: 40 };
 
 const writes = () => api.calls.filter((call) => call.method !== "GET");
 
@@ -85,33 +81,45 @@ describe("Settings: pricing and supplier", () => {
     const { user } = renderPricing();
     await screen.findByRole("button", { name: "Save the pricing" });
     expect(field("fulfilmentPercent")).toHaveValue("10");
-    expect(field("extraPercent")).toHaveValue("0");
-    expect(field("extraAmount")).toHaveValue("0.00");
-    expect(field("markupPercent")).toHaveValue("35");
+    expect(field("marginPercent")).toHaveValue("40");
     expect(field("safetyUnits")).toHaveValue("5");
+    // Nothing of the rule of before is on the page.
+    expect(document.querySelector('[name="extraPercent"]')).toBeNull();
+    expect(document.querySelector('[name="extraAmount"]')).toBeNull();
+    expect(document.querySelector('[name="markupPercent"]')).toBeNull();
+    expect(
+      screen.getByText(
+        /Fulfilment and margin are shares of the result: price without VAT = buying price ÷ \(1 − fulfilment\) ÷ \(1 − margin\)\./,
+      ),
+    ).toBeInTheDocument();
 
-    // The example of the documentation: 1.38 at 7 % gives 2.19.
+    // The owner's example: 100.00 → 111.11 → 185.18 → 198.14 at 7 %.
     const example = screen.getByLabelText("Example of a calculated price");
-    expect(valueOf(example, "Buying price")).toBe("€1.38");
-    expect(valueOf(example, "Fulfilment cost (10 %)")).toBe("€0.138");
-    expect(valueOf(example, "Markup (35 %)")).toBe("€0.5313");
-    expect(valueOf(example, "Price before VAT")).toBe("€2.0493");
-    expect(valueOf(example, "VAT (7 %)")).toBe("€0.1435");
-    expect(valueOf(example, "Selling price")).toBe("€2.19");
-    expect(within(example).queryByText("Other expenses")).toBeNull();
+    expect(
+      [...example.querySelectorAll("dt")].map((term) => [
+        term.textContent,
+        term.closest("div")?.querySelector("dd")?.textContent,
+      ]),
+    ).toEqual([
+      ["Buying price", "€100.00"],
+      ["Fulfilment (10 %)", "€11.11"],
+      ["Buying cost without VAT", "€111.11"],
+      ["VAT of the supplier (7 %)", "€7.78"],
+      ["Paid to the supplier", "€118.89"],
+      ["Margin (40 %)", "€74.07"],
+      ["Price without VAT", "€185.18"],
+      ["VAT (7 %)", "€12.96"],
+      ["Selling price", "€198.14"],
+      ["VAT to pay", "€5.18"],
+    ]);
 
-    await user.clear(field("markupPercent"));
-    await user.type(field("markupPercent"), "50");
-    await user.clear(field("extraAmount"));
-    await user.type(field("extraAmount"), "0.10");
-    const typed = mockPrice(
-      138,
-      { ...SHOP, markupPercent: 50, extraAmount: 10 },
-      700,
-    );
+    await user.clear(field("marginPercent"));
+    await user.type(field("marginPercent"), "50");
+    const typed = mockPrice(10_000, { ...SHOP, marginPercent: 50 }, 700);
     const now = screen.getByLabelText("Example of a calculated price");
-    expect(valueOf(now, "Markup (50 %)")).toBe("€0.809");
-    expect(valueOf(now, "Other expenses")).toBe("€0.10");
+    // Half of the price without VAT is the margin.
+    expect(valueOf(now, "Margin (50 %)")).toBe("€111.11");
+    expect(valueOf(now, "Price without VAT")).toBe("€222.22");
     expect(valueOf(now, "Selling price")).toBe(formatMoney(typed.price));
     expect(writes()).toEqual([]);
   });
@@ -127,8 +135,8 @@ describe("Settings: pricing and supplier", () => {
     const save = await screen.findByRole("button", {
       name: "Save the pricing",
     });
-    await user.clear(field("markupPercent"));
-    await user.type(field("markupPercent"), "40");
+    await user.clear(field("marginPercent"));
+    await user.type(field("marginPercent"), "45");
     await user.click(save);
 
     const dialog = await screen.findByRole("alertdialog");
@@ -137,11 +145,11 @@ describe("Settings: pricing and supplier", () => {
         name: "Change the price rule of the shop?",
       }),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText("Markup").nextSibling).toHaveTextContent(
-      "35 % → 40 %",
+    expect(within(dialog).getByText("Margin").nextSibling).toHaveTextContent(
+      "40 % → 45 %",
     );
     // Only what changed is listed.
-    expect(within(dialog).queryByText("Fulfilment cost")).toBeNull();
+    expect(within(dialog).queryByText("Fulfilment")).toBeNull();
     expect(writes()).toEqual([]);
 
     await user.click(
@@ -156,7 +164,7 @@ describe("Settings: pricing and supplier", () => {
       path: "/v1/admin/supply/settings",
       body: {
         safetyUnits: 5,
-        pricing: { ...SHOP, markupPercent: 40 },
+        pricing: { fulfilmentPercent: 10, marginPercent: 45 },
         publishCheck: true,
       },
     });
@@ -165,7 +173,7 @@ describe("Settings: pricing and supplier", () => {
       await screen.findByText("3 calculated prices changed."),
     ).toBeInTheDocument();
     expect(masala.regularPrice).toBe(
-      mockPrice(masala.cost!, { ...SHOP, markupPercent: 40 }, 700).price,
+      mockPrice(masala.cost!, { ...SHOP, marginPercent: 45 }, 700).price,
     );
     expect(masala.regularPrice).not.toBe(before);
     // A price set by hand stays.
@@ -204,17 +212,24 @@ describe("Settings: pricing and supplier", () => {
     const save = await screen.findByRole("button", {
       name: "Save the pricing",
     });
-    await user.clear(field("markupPercent"));
-    await user.type(field("markupPercent"), "1001");
+    // A share of 100 % has no price.
+    await user.clear(field("marginPercent"));
+    await user.type(field("marginPercent"), "100");
+    await user.click(save);
+    expect(
+      await screen.findByText("A margin must be below 100 %."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("The example follows once both values are complete."),
+    ).toBeInTheDocument();
+    expect(writes()).toEqual([]);
+
+    await user.clear(field("marginPercent"));
+    await user.type(field("marginPercent"), "40.123");
     await user.click(save);
     expect(
       await screen.findByText(
-        "A percentage from 0 to 1000 with at most two decimals. Example: 35",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "The example follows once the four values are complete.",
+        "A percentage from 0 to 99.99 with at most two decimals. Example: 40",
       ),
     ).toBeInTheDocument();
     expect(writes()).toEqual([]);
@@ -271,7 +286,7 @@ describe("Settings: pricing and supplier", () => {
       name: "Save the pricing",
     });
     expect(save).toBeDisabled();
-    expect(field("markupPercent")).toBeDisabled();
+    expect(field("marginPercent")).toBeDisabled();
     expect(
       screen.getAllByLabelText(
         'Your role does not include "Catalogue: manage".',
@@ -334,27 +349,37 @@ describe("the pricing of a product", () => {
     expect(
       within(panel).getByText("Follows the buying price"),
     ).toBeInTheDocument();
-    expect(valueOf(calculation, "Fulfilment cost (10 %, the shop)")).not.toBe(
-      "",
-    );
-    expect(valueOf(calculation, "Markup (35 %, the shop)")).not.toBe("");
-    expect(valueOf(calculation, "VAT (7 %)")).not.toBe("");
-    expect(valueOf(calculation, "Calculated price")).toBe(
-      formatMoney(masala.regularPrice),
-    );
+    // Every step in its order, with the figures the API answers.
+    expect(
+      [...calculation.querySelectorAll("dt")].map((term) => [
+        term.textContent,
+        term.closest("div")?.querySelector("dd")?.textContent,
+      ]),
+    ).toEqual([
+      ["Buying price", formatExact(steps.cost)],
+      ["Fulfilment (10 %, the shop)", formatExact(steps.fulfilment)],
+      ["Buying cost without VAT", formatExact(steps.buyingTotal)],
+      [
+        "VAT of the supplier (7 %, the rate of the product)",
+        formatExact(steps.supplierVat),
+      ],
+      ["Paid to the supplier", formatExact(steps.supplierPayment)],
+      ["Margin (40 %, the shop)", formatExact(steps.margin)],
+      ["Price without VAT", formatExact(steps.net)],
+      ["VAT (7 %)", formatExact(steps.vat)],
+      ["Calculated price", formatMoney(masala.regularPrice)],
+    ]);
     const earns = within(panel).getByLabelText(
       "What customers pay and what it earns",
     );
     expect(valueOf(earns, "Customers pay now")).toBe(
       formatMoney(masala.regularPrice),
     );
-    // 35 % on the costs, give or take the rounding to the cent.
-    expect(valueOf(earns, "As a markup on the costs")).toMatch(
-      /^3[45](\.\d+)? %$/,
-    );
-    expect(valueOf(earns, "As a margin of the price")).toMatch(
-      /^2[56](\.\d+)? %$/,
-    );
+    // 40 % of the price without VAT, give or take the rounding to the cent.
+    expect(valueOf(earns, "Margin really made")).toMatch(/^(39|40)(\.\d+)? %$/);
+    expect(valueOf(earns, "VAT to pay")).toBe(formatFine(steps.netVat));
+    // The markup on the costs is not shown any more.
+    expect(within(earns).queryByText(/markup/i)).toBeNull();
     expect(writes()).toEqual([]);
   });
 
@@ -376,7 +401,7 @@ describe("the pricing of a product", () => {
     ).toBeNull();
   });
 
-  it("lets a product set its own markup, and the calculated price follows", async () => {
+  it("lets a product set its own margin, and the calculated price follows", async () => {
     const product = record("Garam Masala");
     const masala = product.variants[0]!;
     const { user } = renderProduct("Garam Masala");
@@ -386,24 +411,24 @@ describe("the pricing of a product", () => {
     });
     // Under an empty field: what counts instead, and who sets it.
     expect(
-      await within(form).findByText("Empty: 35 % from the shop."),
+      await within(form).findByText("Empty: 40 % from the shop."),
     ).toBeInTheDocument();
     const save = within(form).getByRole("button", {
       name: "Save the price rule",
     });
     expect(save).toBeDisabled();
 
-    await user.type(field("markupPercent"), "50");
+    await user.type(field("marginPercent"), "50");
     await user.click(save);
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]).toEqual({
       method: "PATCH",
       path: `/v1/admin/products/${product.id}`,
-      body: { pricing: { markupPercent: 50 } },
+      body: { pricing: { marginPercent: 50 } },
     });
     const price = mockPrice(
       masala.cost!,
-      { ...SHOP, markupPercent: 50 },
+      { ...SHOP, marginPercent: 50 },
       700,
     ).price;
     expect(masala.regularPrice).toBe(price);
@@ -412,7 +437,7 @@ describe("the pricing of a product", () => {
       expect(
         valueOf(
           within(panel).getByLabelText("How the price is calculated"),
-          "Markup (50 %, this product)",
+          "Margin (50 %, this product)",
         ),
       ).not.toBe(""),
     );
@@ -425,11 +450,46 @@ describe("the pricing of a product", () => {
 
     // Emptied again: the override is removed with `null`.
     api.calls.length = 0;
-    await user.clear(field("markupPercent"));
+    await user.clear(field("marginPercent"));
     await user.click(save);
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]?.body).toEqual({ pricing: null });
     expect(product.pricing).toBeNull();
+  });
+
+  it("does not store a value that only repeats the shop", async () => {
+    const product = record("Garam Masala");
+    const { user } = renderProduct("Garam Masala");
+    const panel = await screen.findByRole("region", { name: "Pricing" });
+    const form = await within(panel).findByRole("form", {
+      name: "Price rule of this product",
+    });
+    await within(form).findByText("Empty: 40 % from the shop.");
+    const save = within(form).getByRole("button", {
+      name: "Save the price rule",
+    });
+
+    // The value of the shop, typed: the field says that it is not kept.
+    await user.type(field("marginPercent"), "40");
+    expect(
+      await within(form).findByText(
+        "The same as the shop: it is not stored, and the value keeps following.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(save);
+    expect(await screen.findByText("Nothing to save")).toBeInTheDocument();
+    expect(writes()).toEqual([]);
+    expect(product.pricing).toBeNull();
+
+    // With a value of its own next to it, only that one is sent.
+    await user.type(field("marginPercent"), "40");
+    await user.type(field("fulfilmentPercent"), "12");
+    await user.click(save);
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({
+      pricing: { fulfilmentPercent: 12 },
+    });
+    expect(product.pricing).toEqual({ fulfilmentPercent: 12 });
   });
 });
 
@@ -541,9 +601,9 @@ describe("the buying price and the price mode of a pack size", () => {
     await user.click(
       screen.getByRole("switch", { name: "Price follows the buying price" }),
     );
-    // The rule of the shop: 1.38 at 7 % gives 2.19.
+    // The rule of the shop: 1.38 at 7 % gives 1.53, then 2.55, then 2.73.
     await waitFor(() =>
-      expect(field("variants.0.regularPrice")).toHaveValue("2.19"),
+      expect(field("variants.0.regularPrice")).toHaveValue("2.73"),
     );
     expect(field("variants.0.regularPrice")).toHaveAttribute("readonly");
 
@@ -555,7 +615,7 @@ describe("the buying price and the price mode of a pack size", () => {
     expect(body.variants).toEqual([
       {
         packSize: { value: 100, unit: "g" },
-        regularPrice: 219,
+        regularPrice: 273,
         cost: 138,
         priceMode: "auto",
       },
@@ -563,12 +623,12 @@ describe("the buying price and the price mode of a pack size", () => {
     const created = record("Fennel Seeds").variants[0]!;
     expect(created.priceMode).toBe("auto");
     expect(created.cost).toBe(138);
-    expect(created.regularPrice).toBe(219);
+    expect(created.regularPrice).toBe(273);
   });
 });
 
 describe("the price rule of a category", () => {
-  it("sets a markup and the kind of goods for a category, and the prices below follow", async () => {
+  it("sets a margin and the kind of goods for a category, and the prices below follow", async () => {
     const category = api.mock
       .db()
       .categories.find((entry) => entry.name.en === "Ground Spices");
@@ -586,9 +646,9 @@ describe("the price rule of a category", () => {
       name: "Prices and kind of goods",
     });
     expect(
-      await within(section).findByText("Empty: 35 % from the shop."),
+      await within(section).findByText("Empty: 40 % from the shop."),
     ).toBeInTheDocument();
-    await user.type(field("pricing.markupPercent"), "40");
+    await user.type(field("pricing.marginPercent"), "45");
     await user.click(
       within(section).getByRole("switch", { name: "Goods that are not food" }),
     );
@@ -600,12 +660,12 @@ describe("the price rule of a category", () => {
     expect(writes()[0]).toEqual({
       method: "PATCH",
       path: `/v1/admin/categories/${category.id}`,
-      body: { nonFood: true, pricing: { markupPercent: 40 } },
+      body: { nonFood: true, pricing: { marginPercent: 45 } },
     });
     expect(category.nonFood).toBe(true);
-    expect(category.pricing).toEqual({ markupPercent: 40 });
+    expect(category.pricing).toEqual({ marginPercent: 45 });
     expect(masala.regularPrice).toBe(
-      mockPrice(masala.cost!, { ...SHOP, markupPercent: 40 }, 700).price,
+      mockPrice(masala.cost!, { ...SHOP, marginPercent: 45 }, 700).price,
     );
     expect(
       await screen.findByText(
@@ -628,16 +688,16 @@ describe("the price rule of a pack size", () => {
     return found;
   }
 
-  it("lets a pack size set its own fulfilment cost and markup, and its price follows", async () => {
+  it("lets a pack size set its own fulfilment and margin, and its price follows", async () => {
     const product = record("Garam Masala");
     const masala = product.variants[0]!;
     expect(masala.priceRule).toBeNull();
     const { user } = renderProduct("Garam Masala");
-    await waitFor(() => field("variants.0.priceRule.markupPercent"));
+    await waitFor(() => field("variants.0.priceRule.marginPercent"));
     const row = packRow(masala.packSize.label);
     // Under an empty field: what the pack size follows, and who sets it.
     expect(
-      await within(row).findByText("Empty: 35 % from the shop."),
+      await within(row).findByText("Empty: 40 % from the shop."),
     ).toBeInTheDocument();
     expect(
       within(row).getByText("Empty: 10 % from the shop."),
@@ -648,8 +708,8 @@ describe("the price rule of a pack size", () => {
     ).toBeNull();
 
     await user.type(ruleField(row, "fulfilmentPercent"), "12");
-    await user.type(ruleField(row, "markupPercent"), "40");
-    const own = { ...SHOP, fulfilmentPercent: 12, markupPercent: 40 };
+    await user.type(ruleField(row, "marginPercent"), "30");
+    const own = { fulfilmentPercent: 12, marginPercent: 30 };
     const price = mockPrice(masala.cost!, own, 700).price;
     expect(price).not.toBe(masala.regularPrice);
     // The price is still the calculation's: shown, with what it will be.
@@ -667,11 +727,11 @@ describe("the price rule of a pack size", () => {
     expect(writes()[0]).toEqual({
       method: "PATCH",
       path: `/v1/admin/products/${product.id}/variants/${masala.id}`,
-      body: { priceRule: { fulfilmentPercent: 12, markupPercent: 40 } },
+      body: { priceRule: { fulfilmentPercent: 12, marginPercent: 30 } },
     });
     expect(masala.priceRule).toEqual({
       fulfilmentPercent: 12,
-      markupPercent: 40,
+      marginPercent: 30,
     });
     expect(masala.regularPrice).toBe(price);
     await waitFor(() =>
@@ -689,20 +749,20 @@ describe("the price rule of a pack size", () => {
       expect(
         valueOf(
           within(panel).getByLabelText("How the price is calculated"),
-          "Markup (40 %, this pack size)",
+          "Margin (30 %, this pack size)",
         ),
       ).not.toBe(""),
     );
     const calculation = within(panel).getByLabelText(
       "How the price is calculated",
     );
-    expect(
-      valueOf(calculation, "Fulfilment cost (12 %, this pack size)"),
-    ).not.toBe("");
+    expect(valueOf(calculation, "Fulfilment (12 %, this pack size)")).not.toBe(
+      "",
+    );
     expect(valueOf(calculation, "Calculated price")).toBe(formatMoney(price));
     expect(within(panel).getByText("Own price rule")).toBeInTheDocument();
 
-    // "Follow the product" empties the four fields; saving removes the rule.
+    // "Follow the product" empties the two fields; saving removes the rule.
     api.calls.length = 0;
     await user.click(
       within(packRow(masala.packSize.label)).getByRole("button", {
@@ -710,7 +770,7 @@ describe("the price rule of a pack size", () => {
       }),
     );
     expect(field("variants.0.priceRule.fulfilmentPercent")).toHaveValue("");
-    expect(field("variants.0.priceRule.markupPercent")).toHaveValue("");
+    expect(field("variants.0.priceRule.marginPercent")).toHaveValue("");
     await user.click(saveButton());
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]?.body).toEqual({ priceRule: null });
@@ -729,16 +789,18 @@ describe("the price rule of a pack size", () => {
       (entry) => entry.packSize.label === "10 kg",
     )!;
     expect(big.priceMode).toBe("manual");
-    expect(big.priceRule).toEqual({ fulfilmentPercent: 12, markupPercent: 40 });
+    expect(big.priceRule).toEqual({ fulfilmentPercent: 12, marginPercent: 30 });
     const priceBefore = big.regularPrice;
 
     const { user } = renderProduct("Basmati Rice");
-    await waitFor(() => field("variants.0.priceRule.markupPercent"));
+    await waitFor(() => field("variants.0.priceRule.marginPercent"));
     const row = packRow("10 kg");
     expect(within(row).getByText("Own price rule")).toBeInTheDocument();
     expect(ruleField(row, "fulfilmentPercent")).toHaveValue("12");
-    expect(ruleField(row, "markupPercent")).toHaveValue("40");
-    expect(ruleField(row, "extraPercent")).toHaveValue("");
+    expect(ruleField(row, "marginPercent")).toHaveValue("30");
+    // The fields of the rule of before are gone from the row.
+    expect(row.querySelector('[name$=".priceRule.extraPercent"]')).toBeNull();
+    expect(row.querySelector('[name$=".priceRule.extraAmount"]')).toBeNull();
     expect(
       within(row).getByText(
         "The price of this pack size is set by hand. Its rule does not change the price, only the profit shown.",
@@ -758,17 +820,17 @@ describe("the price rule of a pack size", () => {
     const calculation = await within(panel).findByLabelText(
       "How the price is calculated",
     );
-    expect(
-      valueOf(calculation, "Fulfilment cost (12 %, this pack size)"),
-    ).not.toBe("");
-    expect(valueOf(calculation, "Markup (40 %, this pack size)")).not.toBe("");
+    expect(valueOf(calculation, "Fulfilment (12 %, this pack size)")).not.toBe(
+      "",
+    );
+    expect(valueOf(calculation, "Margin (30 %, this pack size)")).not.toBe("");
     expect(within(panel).getByText("Own price rule")).toBeInTheDocument();
     expect(
       within(panel).getByText(/its price is set by\s+hand/),
     ).toBeInTheDocument();
 
     // One value emptied: the value the pack size keeps is sent, the price stays.
-    await user.clear(ruleField(row, "markupPercent"));
+    await user.clear(ruleField(row, "marginPercent"));
     await user.click(saveButton());
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]).toEqual({
@@ -800,10 +862,10 @@ describe("the price rule of a pack size", () => {
       screen.getByRole("switch", { name: "Price follows the buying price" }),
     );
     await waitFor(() =>
-      expect(field("variants.0.regularPrice")).toHaveValue("2.19"),
+      expect(field("variants.0.regularPrice")).toHaveValue("2.73"),
     );
-    await user.type(field("variants.0.priceRule.markupPercent"), "40");
-    const price = mockPrice(138, { ...SHOP, markupPercent: 40 }, 700).price;
+    await user.type(field("variants.0.priceRule.marginPercent"), "45");
+    const price = mockPrice(138, { ...SHOP, marginPercent: 45 }, 700).price;
     await waitFor(() =>
       expect(field("variants.0.regularPrice")).toHaveValue(
         (price / 100).toFixed(2),
@@ -821,25 +883,105 @@ describe("the price rule of a pack size", () => {
         regularPrice: price,
         cost: 138,
         priceMode: "auto",
-        priceRule: { markupPercent: 40 },
+        priceRule: { marginPercent: 45 },
       },
     ]);
     const created = record("Fennel Seeds").variants[0]!;
-    expect(created.priceRule).toEqual({ markupPercent: 40 });
+    expect(created.priceRule).toEqual({ marginPercent: 45 });
     expect(created.regularPrice).toBe(price);
   });
 
   it("does not send a value the API would refuse", async () => {
     const { user } = renderProduct("Garam Masala");
-    await waitFor(() => field("variants.0.priceRule.markupPercent"));
-    await user.type(field("variants.0.priceRule.markupPercent"), "1001");
+    await waitFor(() => field("variants.0.priceRule.marginPercent"));
+    await user.type(field("variants.0.priceRule.marginPercent"), "100");
     await user.click(saveButton());
     expect(
-      await screen.findByText(
-        "A percentage from 0 to 1000 with at most two decimals, or empty. Example: 35",
-      ),
+      await screen.findByText("A margin must be below 100 %."),
     ).toBeInTheDocument();
     expect(writes()).toEqual([]);
+  });
+
+  it("does not store a value that only repeats the product", async () => {
+    const product = record("Garam Masala");
+    const masala = product.variants[0]!;
+    const { user } = renderProduct("Garam Masala");
+    await waitFor(() => field("variants.0.priceRule.marginPercent"));
+    const row = packRow(masala.packSize.label);
+    await within(row).findByText("Empty: 40 % from the shop.");
+
+    // The margin of the shop, typed into the row: said, and not sent.
+    await user.type(ruleField(row, "marginPercent"), "40");
+    expect(
+      await within(row).findByText(
+        "The same as the shop: it is not stored, and the value keeps following.",
+      ),
+    ).toBeInTheDocument();
+    await user.type(ruleField(row, "fulfilmentPercent"), "12");
+    await user.click(saveButton());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toEqual({
+      method: "PATCH",
+      path: `/v1/admin/products/${product.id}/variants/${masala.id}`,
+      body: { priceRule: { fulfilmentPercent: 12 } },
+    });
+    expect(masala.priceRule).toEqual({ fulfilmentPercent: 12 });
+  });
+
+  it("takes the VAT rate of the supplier next to the buying price, and removes it again", async () => {
+    const product = record("Garam Masala");
+    const masala = product.variants[0]!;
+    const priceBefore = masala.regularPrice;
+    const { user } = renderProduct("Garam Masala");
+    await waitFor(() => field("variants.0.costVatRate"));
+    const row = packRow(masala.packSize.label);
+    const rate = within(row).getByRole("textbox", {
+      name: /VAT of the supplier/,
+    });
+    // None on record: empty, and the rate of the product counts.
+    expect(rate).toHaveValue("");
+    const panel = screen.getByRole("region", { name: "Pricing" });
+    await within(panel).findByText(
+      "VAT of the supplier (7 %, the rate of the product)",
+    );
+
+    await user.type(rate, "19");
+    await user.click(saveButton());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toEqual({
+      method: "PATCH",
+      path: `/v1/admin/products/${product.id}/variants/${masala.id}`,
+      body: { costVatRate: 1900 },
+    });
+    expect(masala.costVatRate).toBe(1900);
+    // It changes no price: only what the supplier is paid and the VAT to pay.
+    expect(masala.regularPrice).toBe(priceBefore);
+    const steps = mockPrice(masala.cost!, SHOP, 700, 1900);
+    await waitFor(() =>
+      expect(
+        valueOf(
+          within(panel).getByLabelText("How the price is calculated"),
+          "VAT of the supplier (19 %)",
+        ),
+      ).toBe(formatExact(steps.supplierVat)),
+    );
+    expect(
+      valueOf(
+        within(panel).getByLabelText("How the price is calculated"),
+        "Paid to the supplier",
+      ),
+    ).toBe(formatExact(steps.supplierPayment));
+
+    // Emptied again: removed with `null`.
+    api.calls.length = 0;
+    await waitFor(() =>
+      expect(field("variants.0.costVatRate")).toHaveValue("19"),
+    );
+    await user.clear(field("variants.0.costVatRate"));
+    await user.click(saveButton());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({ costVatRate: null });
+    expect(masala.costVatRate).toBeNull();
   });
 
   it("is read-only for a role that may only read the catalogue", async () => {
@@ -849,10 +991,10 @@ describe("the price rule of a pack size", () => {
       params: { id },
       permissions: ["catalog.read"],
     });
-    await waitFor(() => field("variants.0.priceRule.markupPercent"));
+    await waitFor(() => field("variants.0.priceRule.marginPercent"));
     const row = packRow("10 kg");
-    expect(ruleField(row, "markupPercent")).toHaveValue("40");
-    expect(ruleField(row, "markupPercent")).toBeDisabled();
+    expect(ruleField(row, "marginPercent")).toHaveValue("30");
+    expect(ruleField(row, "marginPercent")).toBeDisabled();
     expect(
       within(row).queryByRole("button", { name: /Follow the product/ }),
     ).toBeNull();

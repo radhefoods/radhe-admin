@@ -420,7 +420,10 @@ export function ProductForm({
       setNotices({});
       if (!baseline.current) {
         try {
-          await onCreate?.(toProductInput(values), rowPictures(values));
+          await onCreate?.(
+            toProductInput(values, productRule?.rule),
+            rowPictures(values),
+          );
         } catch (error) {
           // A documented refusal that belongs to a field is shown there; one
           // about a pack size at its row, when the row can be told.
@@ -447,7 +450,7 @@ export function ProductForm({
         }
         return;
       }
-      const plan = planOf(values, baseline.current);
+      const plan = planOf(values, baseline.current, productRule?.rule);
       if (planIsEmpty(plan)) {
         form.reset(productDefaults(baseline.current));
         notify.info("Nothing to save", "The product already has these values.");

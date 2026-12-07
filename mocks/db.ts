@@ -126,6 +126,8 @@ export interface VariantRecord {
   salePrice: number | null;
   /** The buying price in cents, up to four decimals (31); `null`: not known. */
   cost: number | null;
+  /** The VAT rate of the supplier in hundredths of a percent (31); absent or `null`: that of the product counts. */
+  costVatRate?: number | null;
   /** `auto`: the regular price follows the buying price and the price rule. */
   priceMode: "auto" | "manual";
   /** The values of the price rule the pack size sets itself (31); `null`: it follows its product. */
@@ -410,15 +412,13 @@ export function emptyDb(config: MockConfig): Db {
     referrals: [],
     reviews: [],
     issues: [],
-    // The owner's values: five units held back, 10 % fulfilment and 35 %
-    // markup on the buying price (31).
+    // The owner's values: five units held back, 10 % fulfilment and 40 %
+    // margin, both shares of the result (31).
     supplySettings: {
       safetyUnits: 5,
       pricing: {
         fulfilmentPercent: 10,
-        extraPercent: 0,
-        extraAmount: 0,
-        markupPercent: 35,
+        marginPercent: 40,
       },
       brands: [
         { prefix: "AB", name: "AliBaba" },

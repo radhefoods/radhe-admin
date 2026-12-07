@@ -9,12 +9,7 @@ import {
   ActionButton,
   RequirePermission,
 } from "@/components/domain/permission";
-import {
-  MoneyField,
-  SwitchField,
-  UnitField,
-  UnsavedGuard,
-} from "@/components/form/fields";
+import { SwitchField, UnitField, UnsavedGuard } from "@/components/form/fields";
 import { useSubmit, useZodForm } from "@/components/form/form";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -29,6 +24,7 @@ import {
 import { notify } from "@/components/ui/toast";
 import { formatExact, formatPercent } from "@/features/finance/profit-format";
 import {
+  RULE_EXPLANATION,
   RULE_FIELD_LABEL,
   priceFromCost,
   priceRuleDefaults,
@@ -78,8 +74,8 @@ function pricingDefaults(settings: SupplySettings): PricingFormValues {
   };
 }
 
-/** The buying price and the VAT rate of the example: €1.38 at 7 %. */
-const EXAMPLE = { cost: 138, vatRate: 700 } as const;
+/** The buying price and the VAT rate of the example: €100.00 at 7 % on both sides. */
+const EXAMPLE = { cost: 10_000, vatRate: 700 } as const;
 
 /** "5 prices changed", for the message after a save. */
 export function repricedText(repriced: number): string {
@@ -93,7 +89,7 @@ function Example({ rule }: { rule: PriceRule | null }) {
   if (!rule) {
     return (
       <p className="text-13 text-ink-muted">
-        The example follows once the four values are complete.
+        The example follows once both values are complete.
       </p>
     );
   }
@@ -101,23 +97,33 @@ function Example({ rule }: { rule: PriceRule | null }) {
   const rows: { label: string; value: string; strong?: boolean }[] = [
     { label: "Buying price", value: formatExact(steps.cost) },
     {
-      label: `Fulfilment cost (${formatPercent(rule.fulfilmentPercent)})`,
+      label: `Fulfilment (${formatPercent(rule.fulfilmentPercent)})`,
       value: formatExact(steps.fulfilment),
     },
-    ...(steps.extra !== 0
-      ? [{ label: "Other expenses", value: formatExact(steps.extra) }]
-      : []),
     {
-      label: `Markup (${formatPercent(rule.markupPercent)})`,
-      value: formatExact(steps.markup),
+      label: "Buying cost without VAT",
+      value: formatExact(steps.buyingTotal),
     },
-    { label: "Price before VAT", value: formatExact(steps.net) },
+    {
+      label: "VAT of the supplier (7 %)",
+      value: formatExact(steps.supplierVat),
+    },
+    {
+      label: "Paid to the supplier",
+      value: formatExact(steps.supplierPayment),
+    },
+    {
+      label: `Margin (${formatPercent(rule.marginPercent)})`,
+      value: formatExact(steps.margin),
+    },
+    { label: "Price without VAT", value: formatExact(steps.net) },
     { label: "VAT (7 %)", value: formatExact(steps.vat) },
     {
       label: "Selling price",
       value: formatMoney(steps.price),
       strong: true,
     },
+    { label: "VAT to pay", value: formatExact(steps.netVat) },
   ];
   return (
     <dl
@@ -191,7 +197,7 @@ function PriceRuleForm({ saved }: { saved: SupplySettings }) {
     <>
       <SettingsFormCard
         title="Price rule"
-        description="How a selling price comes from a buying price: the buying price, plus the fulfilment cost on it, plus other expenses, then the markup on all of that, then the VAT of the product. Rounded to the cent at the end only."
+        description={`How a selling price comes from a buying price. ${RULE_EXPLANATION} Then the VAT of the product. Every step is rounded to the cent.`}
         onSubmit={onSubmit}
         state={state}
         pending={pending || save.isPending}
@@ -201,49 +207,31 @@ function PriceRuleForm({ saved }: { saved: SupplySettings }) {
         className="max-w-3xl"
       >
         <UnsavedGuard when={form.formState.isDirty} />
-        <SettingRow explanation="What handling an order costs, as a percentage of the buying price.">
+        <SettingRow explanation="What handling an order costs, as a share of the buying cost it leads to: at 10 %, a pack bought for €100.00 costs €111.11.">
           <UnitField
             form={form}
             name="fulfilmentPercent"
-            label="Fulfilment cost"
+            label="Fulfilment"
             unit="%"
             decimal
             required
-            hint="0 to 1000, two decimals."
+            hint="0 to 99.99, two decimals."
           />
         </SettingRow>
-        <SettingRow explanation="Further costs as a percentage of the buying price. 0 for none.">
+        <SettingRow explanation="The profit as a share of the price without VAT. A margin, not a markup: at 40 %, a pack that costs €111.11 is sold for €185.18 before VAT.">
           <UnitField
             form={form}
-            name="extraPercent"
-            label="Other expenses"
+            name="marginPercent"
+            label="Margin"
             unit="%"
             decimal
             required
-          />
-        </SettingRow>
-        <SettingRow explanation="A fixed amount added per pack. 0 for none.">
-          <MoneyField
-            form={form}
-            name="extraAmount"
-            label="Other expenses per pack"
-            required
-            hint="Up to €1,000.00."
-          />
-        </SettingRow>
-        <SettingRow explanation="The profit added on the buying price and all charges. A markup, not a margin: 35 % on top of the costs leaves 25.9 % of the price before VAT.">
-          <UnitField
-            form={form}
-            name="markupPercent"
-            label="Markup"
-            unit="%"
-            decimal
-            required
+            hint="0 to 99.99, two decimals."
           />
         </SettingRow>
         <div className="flex flex-col gap-2">
           <p className="text-13 font-semibold text-ink">
-            Example: a pack bought for €1.38, at 7 % VAT
+            Example: a pack bought for €100.00, at 7 % VAT
           </p>
           <div className="sm:max-w-sm">
             <Example rule={typed} />
@@ -312,7 +300,7 @@ function PriceRuleForm({ saved }: { saved: SupplySettings }) {
         facts={changed.map((field) => ({
           label: RULE_FIELD_LABEL[field],
           value: confirming
-            ? `${ruleValueText(field, saved.pricing[field])} → ${ruleValueText(field, confirming.rule[field])}`
+            ? `${ruleValueText(saved.pricing[field])} → ${ruleValueText(confirming.rule[field])}`
             : "",
         }))}
         confirmLabel="Save and recalculate the prices"

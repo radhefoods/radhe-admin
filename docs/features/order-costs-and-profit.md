@@ -34,7 +34,7 @@ The backend specification names two calculations ([`reference/backend/order-prof
 
 | Name in the specification | What it is | Where the panel shows it |
 | ------------------------- | ---------- | ------------------------ |
-| **Model A**, the price of a product | Buying price, plus the fulfilment cost on it, plus other expenses, plus the markup on all of that, plus VAT. It sets the selling price in the catalogue. | (1) Settings → Pricing & supplier, as a live example. (2) The block "Pricing" on a product page, per pack size. (3) Inside "Cost & profit": the row of a product opens to "How the price of one pack comes about", with the rule as it was when the order was placed. Screens 1 and 2 belong to [`pricing-and-supplier.md`](pricing-and-supplier.md). |
+| **Model A**, the price of a product | Buying price ÷ (1 − fulfilment) gives the buying cost; buying cost ÷ (1 − margin) gives the price without VAT; plus VAT. Fulfilment and margin are shares of the result. It sets the selling price in the catalogue. | (1) Settings → Pricing & supplier, as a live example. (2) The block "Pricing" on a product page, per pack size. (3) Inside "Cost & profit": the row of a product opens to "How the price of one pack comes about", with the rule as it was when the order was placed. Screens 1 and 2 belong to [`pricing-and-supplier.md`](pricing-and-supplier.md). |
 | **Model B**, the profit of an order | Revenue without VAT, less the costs of the goods (Model A, per pack and quantity), less delivery, packaging, the payment fee and other costs, and with what refunds changed. | The card "Cost & profit" on the order page, and nowhere else. Its inputs are the page "Order costs". |
 
 There is no screen that shows Model B for more than one order: no profit report, no list column, no figure on the start page. The API offers the breakdown per order only. How the two models work is explained in [`business-logic/pricing-and-profit.md`](../business-logic/pricing-and-profit.md).
@@ -61,7 +61,7 @@ Saving sends the whole document with `PUT /finance/settings`, puts the answer in
 
 ### Read the cost and profit of an order
 
-The card loads `GET /finance/orders/{id}/profit` when the order page opens. It has five parts.
+The card loads `GET /finance/orders/{id}/profit` when the order page opens. It has six parts.
 
 1. **Notes** before the figures:
 
@@ -73,18 +73,49 @@ The card loads `GET /finance/orders/{id}/profit` when the order page opens. It h
    | `costs: null` | "Placed before order costs were recorded." |
    | `paymentFee.source: "estimate"` | "The payment fee is an estimate until Stripe reports it." |
 
-2. **The products**, one row per pack size: quantity ("2", or "2 ordered, 1 kept"), buying price and selling price of one pack, discount, revenue, buying cost, fulfilment, profit and margin. The figures are those of `final`; where the `ordered` figure prints differently it stands crossed out under it. A line without a buying price says "buying price not known" and shows dashes.
-3. **The calculation of one pack**, opened from a row that has `unit.calculation`: supplier buying price, fulfilment cost with its percentage, other expenses (only when not 0), cost after fulfilment, markup with its percentage, selling price before VAT, VAT, final customer selling price. When the price charged differs from the calculated one, a row "Charged" follows with the reason ("price set by hand", "reduced").
-4. **Order summary** from `summary`: product revenue, buying costs, fulfilment costs, other product costs (only when not 0), delivery revenue, delivery cost, packaging cost, Stripe processing fee with a badge "actual" or "estimate", other operational costs, profit as ordered, refund adjustments (only when not 0), final net profit, actual profit margin. Costs print as negative amounts; the net profit is green or red by its sign.
-5. **Refunds** (only when `refunds.profit` is not 0): revenue given back, costs recovered, goodwill. **What the customer paid** (VAT included): agreed, paid, refunded, kept, of which VAT, and "Still to refund" when `customer.pendingRefund` is above 0.
+2. **The products**, one row per pack size, for all its units, in the owner's order:
+
+   | Column | Field of the line (`final`) |
+   | ------ | --------------------------- |
+   | Quantity | `quantity` ("2", or "2 ordered, 1 kept") |
+   | Discount | `discount` |
+   | Buying price | `buyingCost` |
+   | Fulfilment cost | `fulfilmentCost` |
+   | Total buying cost excl. VAT | `buyingTotal` |
+   | Supplier VAT (Vorsteuer) | `supplierVat` |
+   | Total supplier payment | `supplierPayment` |
+   | Selling price excl. VAT | `netRevenue` |
+   | Customer VAT (Umsatzsteuer) | `vat` |
+   | Final price incl. VAT | `gross` |
+   | Gross profit | `profit` |
+   | Actual margin % | `marginPercent` |
+   | Net VAT (Zahllast) | `netVat` |
+
+   The figures are those of `final`; where the `ordered` figure prints differently it stands crossed out under it. A line without a buying price says "buying price not known" and shows dashes for everything that follows from it. The buying price and the selling price of **one** pack are no columns any more (owner, 7 December 2026): they are in the opened calculation.
+3. **The calculation of one pack**, opened from a row that has `unit.calculation`: supplier buying price, fulfilment with its percentage, buying cost without VAT, VAT of the supplier with its rate, paid to the supplier, margin with its percentage, selling price before VAT, VAT, final customer selling price. When the price charged differs from the calculated one, a row "Charged" follows with the reason ("price set by hand", "reduced").
+4. **Order summary** from `summary`: product revenue, buying costs, fulfilment costs, delivery revenue, delivery cost, packaging cost, Stripe processing fee with a badge "actual" or "estimate", other operational costs, profit as ordered, refund adjustments (only when not 0), final net profit, actual profit margin. Costs print as negative amounts; the net profit is green or red by its sign.
+5. **Goods and VAT** from `final.goods` and `final.vat`, under the summary: total buying cost, total supplier payment, gross profit of the goods, margin of the goods, customer VAT (Umsatzsteuer), supplier VAT (Vorsteuer), net VAT (Zahllast). VAT is neither revenue nor cost; it is shown beside the profit.
+6. **Refunds** (only when `refunds.profit` is not 0): revenue given back, costs recovered, goodwill. **What the customer paid** (VAT included): agreed, paid, refunded, kept, of which VAT, and "Still to refund" when `customer.pendingRefund` is above 0.
 
 The breakdown is loaded again with the order: after a correction, a return, a cancellation, a refund or a status change.
 
+### Orders from before the margin formula
+
+An order placed before 7 December 2026 was priced by percentages on top of the buying price. The API answers it with `unit.basis: "markup"`, the rule of then (`fulfilmentPercent`, `extraPercent`, `extraAmount`, `markupPercent`) and figures with up to four decimals of a cent. The panel **converts and recalculates nothing**: it prints the figures as they come, and `ruleLabels` (`profit-format.ts`) names the two percentages in the words of their time:
+
+| `unit.basis` | Row of the fulfilment | Row of the profit |
+| ------------ | --------------------- | ----------------- |
+| `margin` | "Fulfilment (10 %)" | "Margin (40 %)" |
+| `markup` | "Fulfilment (on top, 10 %)", with "+ other expenses 2.5 % + €0.10 per pack" when the rule had some | "Markup (35 %)" |
+| `null` (no rule on record) | "Fulfilment" | "Margin" |
+
+The opened calculation of such an order carries the note "Ordered before the margin formula: priced by percentages on top of the buying price, and shown as it was worked out then." The API counts its other expenses inside the fulfilment cost.
+
 ## Rules and calculations
 
-- **The panel adds no figures up.** Every total is the API's, because adding rounded figures gives other totals. The one exception is the row "Cost after fulfilment" of the one-pack calculation: it is `cost + fulfilment + extra` from the unrounded steps, as the specification defines the row and the API does not name it. Reason: [`DECISIONS.md`](../../DECISIONS.md) ("Cost & profit of an order").
+- **The panel adds no figures up.** Every total is the API's, because adding rounded figures gives other totals. Since 7 December 2026 this has no exception: the row the panel used to add up itself ("Cost after fulfilment") is the API's `buyingTotal`, shown as "Buying cost without VAT".
 - **Units.** Amounts are cents. Buying prices and what follows from them may have up to four decimals of a cent (`FineCents`); what the customer pays is whole cents. Everything is without VAT unless a row says otherwise.
-- **Printing** (`src/features/finance/profit-format.ts`): two decimals in the tables (`formatFine`), a cost as a negative amount (`formatCost`), up to four decimals of a euro in the calculation of one pack (`formatExact`: 13.8 cents is `€0.138`), a percentage without needless zeros (`formatPercent`), and a dash for a figure that is not known.
+- **Printing** (`src/features/finance/profit-format.ts`): two decimals in the tables (`formatFine`), a cost of the summary and a discount as a negative amount (`formatCost`; the cost columns of the product table are plain amounts, as their headings name them), up to four decimals of a euro in the calculation of one pack (`formatExact`: 13.8 cents is `€0.138`), a percentage without needless zeros (`formatPercent`), and a dash for a figure that is not known.
 - The percentage of the fee is read with the VAT reader (0 to 100, two decimals) and sent as a plain percentage (`1.5`).
 - A change of the settings counts for orders placed afterwards. Each order keeps a copy of the costs, buying prices and price rules it was placed with; this is the API's rule.
 
@@ -105,7 +136,7 @@ Query keys: `finance.settings` and `orders.profit(id)`. The second is a key of t
 | `src/features/settings/order-costs-section.tsx` | `OrderCostsSection`, the form. |
 | `src/features/finance/order-costs.ts` | Schema, defaults, `feeExample`, `feeExampleText`. |
 | `src/features/finance/queries.ts` | `useOrderCostSettings`, `useSaveOrderCostSettings`, `useOrderProfit`. |
-| `src/features/finance/profit-format.ts` | How the figures are printed. |
+| `src/features/finance/profit-format.ts` | How the figures are printed; `ruleLabels` for the two ways of pricing. |
 | `src/features/orders/order-profit.tsx` | `OrderProfitCard` and its parts. |
 | `src/lib/api/types/finance.ts` | `OrderCostSettings`, `OrderProfit` and their parts. |
 | `src/features/finance/order-costs.test.ts`, `profit-format.test.ts` | The conversions, the limits, the example, the printing. |
@@ -116,6 +147,6 @@ Query keys: `finance.settings` and `orders.profit(id)`. The second is a key of t
 ## Not built, limits and known gaps
 
 - **No profit beyond one order.** No report, export or list of orders by profit; the API has none.
-- **Not shown although the answer has it:** `paymentFee.estimate`, `actual`, `percent`, `fixed` and `reportedAt` (only `source` and the amount in the summary are shown), `customer.bill`, the `markupPercent` of a line, `costUnits` and `handledUnits`, `quantity.delivered`, `returned` and `restocked`, and the snapshot `costs` of the order (only whether it is `null`).
+- **Not shown although the answer has it:** `paymentFee.estimate`, `actual`, `percent`, `fixed` and `reportedAt` (only `source` and the amount in the summary are shown), `customer.bill`, `unit.supplierVatRate` (its percentage is shown), `costUnits` and `handledUnits`, `quantity.delivered`, `returned` and `restocked`, and the snapshot `costs` of the order (only whether it is `null`).
 - **Boxes, not parcels.** Under the box rules the delivery cost counts the calculated boxes. If the order leaves in another number of parcels the profit is not corrected (limit 3 of [`reference/backend/box-based-shipping.md`](../reference/backend/box-based-shipping.md)).
-- The mock derives buying prices, rules and fees for the demo orders from their numbers; a real order carries them from the day it was placed ([`DECISIONS.md`](../../DECISIONS.md)).
+- The mock derives buying prices, rules and fees for the demo orders from their numbers, and prices every seventh order by the markup rule of before (`pricedByMarkup`) so that both ways of pricing are in the demo data; a real order carries them from the day it was placed ([`DECISIONS.md`](../../DECISIONS.md)).

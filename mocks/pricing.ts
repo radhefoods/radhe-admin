@@ -1,8 +1,10 @@
-// The price rule (section 31, doc/SUPPLIER_IMPORT.md), as `cost-pricing.ts`
-// of the API works it out: from a buying price to a selling price, value by
-// value from the shop, the categories and the product.
+// The price rule (section 31, docs/reference/backend/supplier-import.md),
+// as `cost-pricing.ts` of the API works it out: from a buying price to a
+// selling price by two margins, value by value from the shop, the
+// categories, the product and the pack size.
 
 import type {
+  MarkupRule,
   PriceCalculation,
   PriceProfit,
   PriceRule,
@@ -15,10 +17,11 @@ import { vatOf } from "./domain.ts";
 
 export const RULE_FIELDS: readonly PriceRuleField[] = [
   "fulfilmentPercent",
-  "extraPercent",
-  "extraAmount",
-  "markupPercent",
+  "marginPercent",
 ];
+
+/** A share of 100 % has no price: the highest value of a rule. */
+export const MAX_RULE_PERCENT = 99.99;
 
 /** Four decimals of a cent. */
 export function fineCents(amount: number): number {
@@ -116,25 +119,85 @@ export function ruleOf(
   );
 }
 
-/** With 10 % fulfilment and 35 % markup at 7 % VAT, 138 gives 219. */
+/**
+ * The whole of which `amount` is what remains when `percent` of the whole
+ * is taken away: 100 at 10 % is 111.11. Not rounded.
+ */
+function grossedUp(amount: number, percent: number): number {
+  const share = Math.min(Math.max(percent, 0), MAX_RULE_PERCENT);
+  return (amount * 100) / (100 - share);
+}
+
+/** What one pack costs the shop, to the cent; never less than the buying price. */
+export function buyingCostOf(cost: number, fulfilmentPercent: number): number {
+  return Math.max(
+    roundCents(grossedUp(cost, fulfilmentPercent)),
+    fineCents(cost),
+  );
+}
+
+/** With 10 % fulfilment and 40 % margin at 7 % VAT, 10000 gives 19814. */
 export function priceFromCost(
   cost: number,
   rule: PriceRule,
   vatRate: number,
+  supplierVatRate: number = vatRate,
 ): PriceCalculation {
-  const fulfilment = (cost * rule.fulfilmentPercent) / 100;
-  const extra = (cost * rule.extraPercent) / 100 + rule.extraAmount;
-  const markup = ((cost + fulfilment + extra) * rule.markupPercent) / 100;
-  const net = cost + fulfilment + extra + markup;
+  const buyingTotal = buyingCostOf(cost, rule.fulfilmentPercent);
+  const net = roundCents(grossedUp(buyingTotal, rule.marginPercent));
+  const vat = roundCents((net * vatRate) / 10_000);
+  const supplierVat = roundCents((buyingTotal * supplierVatRate) / 10_000);
+  return {
+    cost: fineCents(cost),
+    fulfilment: fineCents(buyingTotal - cost),
+    buyingTotal,
+    supplierVat,
+    supplierPayment: fineCents(buyingTotal + supplierVat),
+    margin: fineCents(net - buyingTotal),
+    net,
+    vat,
+    price: net + vat,
+    netVat: vat - supplierVat,
+  };
+}
+
+/** What a rule of before added to the buying price of one pack, the markup aside. */
+export function markupChargesOf(cost: number, rule: MarkupRule): number {
+  return (
+    (cost * rule.fulfilmentPercent) / 100 +
+    (cost * rule.extraPercent) / 100 +
+    rule.extraAmount
+  );
+}
+
+/**
+ * The calculation of before 2026-12-07, for the orders placed then:
+ * percentages on top of the buying price, rounded at the end only. The
+ * other expenses of that time are part of `fulfilment`.
+ */
+export function priceFromMarkup(
+  cost: number,
+  rule: MarkupRule,
+  vatRate: number,
+  supplierVatRate: number = vatRate,
+): PriceCalculation {
+  const fulfilment = markupChargesOf(cost, rule);
+  const buyingTotal = cost + fulfilment;
+  const margin = (buyingTotal * rule.markupPercent) / 100;
+  const net = buyingTotal + margin;
   const vat = (net * vatRate) / 10_000;
+  const supplierVat = (buyingTotal * supplierVatRate) / 10_000;
   return {
     cost: fineCents(cost),
     fulfilment: fineCents(fulfilment),
-    extra: fineCents(extra),
-    markup: fineCents(markup),
+    buyingTotal: fineCents(buyingTotal),
+    supplierVat: fineCents(supplierVat),
+    supplierPayment: fineCents(buyingTotal + supplierVat),
+    margin: fineCents(margin),
     net: fineCents(net),
     vat: fineCents(vat),
     price: roundCents(net + vat),
+    netVat: fineCents(vat - supplierVat),
   };
 }
 
@@ -143,22 +206,21 @@ export function profitOf(
   price: number,
   vatRate: number,
   cost: number,
-  rule: PriceRule,
+  rule: Pick<PriceRule, "fulfilmentPercent">,
+  supplierVatRate: number = vatRate,
 ): PriceProfit {
-  const net = price - vatOf(price, vatRate);
-  const costs =
-    cost +
-    (cost * rule.fulfilmentPercent) / 100 +
-    (cost * rule.extraPercent) / 100 +
-    rule.extraAmount;
-  const profit = net - costs;
-  const percent = (part: number, whole: number) =>
-    whole > 0 ? Number(((part * 100) / whole).toFixed(2)) : null;
+  const vat = vatOf(price, vatRate);
+  const net = price - vat;
+  const costs = buyingCostOf(cost, rule.fulfilmentPercent);
+  const profit = fineCents(net - costs);
+  const supplierVat = roundCents((costs * supplierVatRate) / 10_000);
   return {
     net,
-    costs: fineCents(costs),
-    profit: fineCents(profit),
-    markupPercent: percent(profit, costs),
-    marginPercent: percent(profit, net),
+    costs,
+    profit,
+    marginPercent: net > 0 ? Number(((profit * 100) / net).toFixed(2)) : null,
+    vat,
+    supplierVat,
+    netVat: vat - supplierVat,
   };
 }

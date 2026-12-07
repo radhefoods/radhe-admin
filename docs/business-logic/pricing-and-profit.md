@@ -7,45 +7,60 @@ The backend calls the first calculation **Model A** (the price of a product) and
 ## From a buying price to a selling price (Model A)
 
 ```text
-buying price
-+ fulfilmentPercent of the buying price
-+ extraPercent of the buying price + extraAmount      (other expenses)
-+ markupPercent of all of the above
-+ VAT of the product
-= price, rounded to the cent at the end only
+buying price      ÷ (1 − fulfilmentPercent / 100) = buying cost (what the pack costs, without VAT)
+buying cost       ÷ (1 − marginPercent / 100)     = price without VAT
+price without VAT × VAT rate of the product       = VAT
+price without VAT + VAT                           = price
 ```
 
-With 10 % fulfilment, 35 % markup and 7 % VAT, a pack bought for 138 cents: fulfilment 13.8, markup 53.13, price before VAT 204.93, VAT 14.3451, price **219 cents**.
+Fulfilment and margin are **shares of the result**, not percentages on top: a fulfilment of 10 % means that the fulfilment is 10 % of the buying cost, and a margin of 40 % that the profit is 40 % of the price without VAT. Every step is rounded to the cent (half up), and the buying cost is never below the buying price.
+
+The owner's example, a pack bought for €100.00 with 10 % fulfilment, 40 % margin and 7 % VAT on both sides:
+
+| Step | Amount |
+| ---- | ------ |
+| Buying price | 100.00 |
+| Fulfilment (10 % of the buying cost) | 11.11 |
+| Buying cost without VAT | 111.11 |
+| VAT of the supplier (7 %, Vorsteuer) | 7.78 |
+| Paid to the supplier | 118.89 |
+| Margin (40 % of the price without VAT) | 74.07 |
+| Price without VAT | 185.18 |
+| VAT of the customer (7 %, Umsatzsteuer) | 12.96 |
+| Price | **198.14** |
+| VAT to pay (12.96 − 7.78, Zahllast) | 5.18 |
 
 | Value of the rule | Meaning | Limit |
 | ----------------- | ------- | ----- |
-| `fulfilmentPercent` | What handling an order costs, in percent of the buying price. | 0 to 1000, two decimals |
-| `extraPercent` | Further costs, in percent of the buying price. | 0 to 1000, two decimals |
-| `extraAmount` | A fixed amount per pack, whole cents. | 0 to 100,000 cents |
-| `markupPercent` | The profit added on the buying price and all charges. | 0 to 1000, two decimals |
+| `fulfilmentPercent` | What handling an order costs, as a share of the buying cost. | 0 to 99.99, two decimals |
+| `marginPercent` | The profit, as a share of the price without VAT. | 0 to 99.99, two decimals |
 
-- The buying price (`cost` on a pack size) is in cents with up to four decimals and is taken as it is. Nothing is rounded before the end.
-- **A markup is not a margin.** 35 % on top of the costs leaves 25.9 % of the price before VAT. The pricing answer of the API gives both figures.
-- VAT is not part of the rule: it is the `vatRate` of the product.
+- The buying price (`cost` on a pack size) is in cents with up to four decimals and is taken as it is.
+- **A margin is not a markup.** 40 % of the price is two thirds on top of the costs. 100 % and more has no price and is refused ("A margin must be below 100 %.").
+- VAT is not part of the rule: the price uses the `vatRate` of the product.
+- **The VAT of the supplier** is a rate of its own (`costVatRate` on a pack size, hundredths of a percent; without one, the rate of the product). It changes no price: it says what the supplier is paid and what VAT is left to pay.
+- Until 7 December 2026 the rule added percentages on top (fulfilment, other expenses, markup) and rounded once at the end. The fields `markupPercent`, `extraPercent` and `extraAmount` are gone and refused by the API. Orders of before keep that rule; see "Orders from before the margin formula" below.
 
 The panel has the same arithmetic in `priceFromCost` (`src/features/supply/pricing.ts`) and the mock API in `mocks/pricing.ts`. In the panel it is used for previews only; see [`money-vat-and-units.md`](money-vat-and-units.md).
 
 ### Four levels set the rule
 
-Each of the four values is taken from the nearest level that sets it:
+Each of the two values is taken from the nearest level that sets it:
 
 1. the pack size (`priceRule` on the pack size),
 2. its product (`pricing` on the product),
 3. the category, the nearest one going up the tree that sets the value (`pricing` on a category),
 4. the shop (`pricing` in the supply settings).
 
-The levels are resolved value by value, so a pack size can set its own markup and still follow the shop's fulfilment cost. A level that sets nothing is not stored as zeros: an override holds only the values that are set, is replaced as a whole on every write, and `null` removes it. A value of 0 is a value.
+The levels are resolved value by value, so a pack size can set its own margin and still follow the shop's fulfilment. A level that sets nothing is not stored as zeros: an override holds only the values that are set, is replaced as a whole on every write, and `null` removes it. A value of 0 is a value.
+
+**A copy is not a rule.** A product or a pack size that stores the same value as the level above stops following it: a later change above would not reach it. The forms of a product and of a pack size therefore send nothing for a rule the admin did not touch, leave out a value that equals the level above (compared at two decimals), and send `null` when nothing of its own is left (`overrideChange` in `src/features/supply/pricing.ts`). A category is saved as typed.
 
 The API reports who set each value (`sources`: `shop`, `category`, `product`, `variant`), and the block "Pricing" prints it. The panel resolves the same chain itself (`resolveRule`, `categoryOverrides`, `inheritedRule`) for one purpose: to show under an empty field what counts instead, and to preview a price.
 
-### Fulfilment and markup per pack size (SKU)
+### Fulfilment and margin per pack size (SKU)
 
-A pack size is one article number. Since 11 November 2026 it can set values of the rule itself, below its product. The backend's example: a 5 kg bag of rice sets nothing and follows the shop (10 % and 35 %): 8.00 → 8.80 → 11.88 → **12.71** euros. The 10 kg bag has `priceRule: { fulfilmentPercent: 12, markupPercent: 40 }`: 15.00 → 16.80 → 23.52 → **25.17** euros; by the rule of the shop it would be 23.83. In the panel the four optional fields stand in every pack-size row of the product form ([`DECISIONS.md`](../../DECISIONS.md), "A price rule per pack size").
+A pack size is one article number. Since 11 November 2026 it can set values of the rule itself, below its product. The backend's example: a 5 kg bag of rice sets nothing and follows the shop (10 % and 40 %): 8.00 → 8.89 → 14.82 → **15.86** euros. The 10 kg bag has `priceRule: { fulfilmentPercent: 12, marginPercent: 30 }`: 15.00 → 17.05 → 24.36 → **26.07** euros; by the rule of the shop it would be 29.72. In the panel the two optional fields stand in every pack-size row of the product form ([`DECISIONS.md`](../../DECISIONS.md), "A price rule per pack size").
 
 ### Price mode: `auto` or `manual`
 
@@ -71,12 +86,12 @@ For every pack size the API answers what the price customers pay now earns (`pro
 | Figure | Meaning |
 | ------ | ------- |
 | `net` | The selling price without its VAT, whole cents. |
-| `costs` | Buying price plus the fulfilment charge and the other expenses of the rule. |
+| `costs` | The buying cost: buying price plus the fulfilment of the rule. |
 | `profit` | `net` less `costs`; negative for a loss. |
-| `markupPercent` | The profit in percent of the costs. |
-| `marginPercent` | The profit in percent of the net price. |
+| `marginPercent` | The margin really made: the profit in percent of the net price. |
+| `vat`, `supplierVat`, `netVat` | The VAT of the customer in the price, the VAT of the supplier on the buying cost, and the first less the second (the VAT to pay). |
 
-For the example pack: net 205, costs 151.8, profit 53.2 cents, a markup of 35.05 % and a margin of 25.95 %.
+For a pack bought for 138 cents and sold by the rule for 273: net 255, costs 153, profit 102 cents, a margin of 40 %; VAT 18, VAT of the supplier 11, VAT to pay 7.
 
 This is profit **per pack, before anything an order costs**: no delivery, no packaging, no payment fee, no discount code. It uses the current price (the sale price when the pack is on sale) and the rule as it is today. The panel shows it in the block "Pricing" of a product, and warns when it is negative ("This price is below what the pack costs"), which can happen with a price set by hand or a sale. There is no list or report of products by profit.
 
@@ -88,8 +103,7 @@ Worked out by the API per order (`GET /finance/orders/{id}/profit`) and shown in
 revenue   = selling prices of the lines before VAT, after discounts
           + the delivery fee the customer paid, without its VAT
 costs     = buying price x units that are not back on the shelf
-          + fulfilment percentage of the buying price x units that were packed
-          + other expenses of the rule x units that were packed
+          + fulfilment of one pack (buying cost less buying price) x units that were packed
           + delivery cost + packaging cost + other costs of the order
           + payment fee
           + goodwill (money given back beyond the bill)
@@ -97,9 +111,18 @@ profit    = revenue - costs
 margin    = profit in percent of the revenue
 ```
 
+Beside the profit the answer shows two more groups, per line and for the order, and the card prints them as "Goods and VAT":
+
+- **The goods alone** (`goods`): what they cost without VAT (`buyingTotal`), what the supplier is paid for them (`supplierPayment`), and what they earn before the costs of the order itself (`grossProfit`, `marginPercent`).
+- **The VAT of both sides** (`vat`): `customer` (Umsatzsteuer, at the rate of the product, delivery fee included), `supplier` (Vorsteuer, on the buying cost at the supplier's rate) and `net`, the first less the second (Zahllast). The VAT in what delivery and packaging cost the shop is not on record and not in it.
+
 ### A snapshot per order
 
-When an order is placed the API copies into it: the buying price of every pack, the price rule of its pack size put together from all four levels, whether the price followed the rule, and the costs of an order from the settings. The profit is worked out from these copies only. A later change of a buying price, a rule or a cost setting changes the orders that follow and never an earlier one. An order from before the costs were kept has `costs: null` and counts 0 for them; the card says so.
+When an order is placed the API copies into it: the buying price of every pack, the price rule of its pack size put together from all four levels, whether the price followed the rule, the VAT rate of the supplier for it, and the costs of an order from the settings. The profit is worked out from these copies only. A later change of a buying price, a rule or a cost setting changes the orders that follow and never an earlier one. An order from before the costs were kept has `costs: null` and counts 0 for them; the card says so.
+
+### Orders from before the margin formula
+
+An order placed before 7 December 2026 was priced by a markup: percentages on top of the buying price, with other expenses in between. It keeps that rule. The API marks each of its lines with `unit.basis: "markup"` and works it out exactly as it was then; its other expenses are counted inside the fulfilment cost. The panel never converts or recalculates such an order: it prints the figures of the API and names the percentages "Fulfilment (on top, …)" and "Markup (…)" ([`features/order-costs-and-profit.md`](../features/order-costs-and-profit.md)).
 
 ### Costs of the order: per order or per box
 
@@ -136,12 +159,12 @@ The card prints the final figures, with the ordered figure crossed out where it 
 | API call | `GET /supply/products/{id}/pricing` | `GET /finance/orders/{id}/profit` |
 | Screen | Block "Pricing" on the product page | Card "Cost & profit" on the order page |
 | Permission | `catalog.read` | `finance.read` |
-| Costs counted | Buying price, fulfilment, other expenses of the rule | The same per unit, plus delivery, packaging, other costs, the payment fee, goodwill |
+| Costs counted | Buying price and fulfilment of the rule | The same per unit, plus delivery, packaging, other costs, the payment fee, goodwill |
 | Rule and buying price used | Today's | The snapshot of the day the order was placed |
 | Discounts and refunds | Not counted (the current price only) | Counted |
 | Panel code | `src/features/catalogue/pricing-panel.tsx` | `src/features/orders/order-profit.tsx` |
 
-The panel computes neither. It adds nothing up in either screen, with the one exception named in [`money-vat-and-units.md`](money-vat-and-units.md).
+The panel computes neither, and adds nothing up in either screen. Where it calculates a price itself it is a preview; see [`money-vat-and-units.md`](money-vat-and-units.md).
 
 ## What the panel does not have
 

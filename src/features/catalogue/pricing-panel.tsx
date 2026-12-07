@@ -33,9 +33,9 @@ import { translated } from "@/lib/format/names";
 import { humanize } from "@/lib/status";
 import {
   RULE_SOURCE_LABEL,
+  overrideChange,
   overrideDefaults,
   overrideFields,
-  sameOverride,
   toOverride,
 } from "../supply/pricing";
 import {
@@ -47,12 +47,13 @@ import { RuleOverrideFields } from "../supply/rule-fields";
 import { useCategories, useUpdateProduct } from "./queries";
 import { usePackSizeChoice } from "./stock-panel";
 
-// The pricing of a product (documentation, 31; doc/SUPPLIER_IMPORT.md):
+// The pricing of a product (documentation, 31;
+// docs/reference/backend/supplier-import.md):
 // how the price of each pack size comes about (by its own rule: its own
 // values first, then those of the product), what it earns, and the values
 // of the price rule the product sets itself. The values of a pack size
 // are typed in its row of the form. Every figure is the
-// API's. Buying prices and markups need `catalog.read`, which the page of
+// API's. Buying prices and margins need `catalog.read`, which the page of
 // a product needs anyway.
 
 interface Line {
@@ -104,6 +105,11 @@ function VariantBreakdown({
   const profit = variant.profit;
   const from = (field: PriceRuleField) =>
     `${formatPercent(rule[field])}, ${RULE_SOURCE_LABEL[sources[field]]}`;
+  // The rate of the supplier, or that of the product where none is on record.
+  const supplierRate =
+    variant.costVatRate === null
+      ? `${formatPercent(pricing.vatPercent)}, the rate of the product`
+      : formatPercent(variant.costVatRate / 100);
   const auto = variant.priceMode === "auto";
   const loss = profit !== null && Math.round(profit.profit) < 0;
 
@@ -125,26 +131,26 @@ function VariantBreakdown({
           rows={[
             { label: "Buying price", value: formatExact(steps.cost) },
             {
-              label: `Fulfilment cost (${from("fulfilmentPercent")})`,
+              label: `Fulfilment (${from("fulfilmentPercent")})`,
               value: formatExact(steps.fulfilment),
             },
-            ...(steps.extra !== 0
-              ? [
-                  {
-                    label:
-                      sources.extraPercent === "variant" ||
-                      sources.extraAmount === "variant"
-                        ? `Other expenses (${RULE_SOURCE_LABEL.variant})`
-                        : "Other expenses",
-                    value: formatExact(steps.extra),
-                  },
-                ]
-              : []),
             {
-              label: `Markup (${from("markupPercent")})`,
-              value: formatExact(steps.markup),
+              label: "Buying cost without VAT",
+              value: formatExact(steps.buyingTotal),
             },
-            { label: "Price before VAT", value: formatExact(steps.net) },
+            {
+              label: `VAT of the supplier (${supplierRate})`,
+              value: formatExact(steps.supplierVat),
+            },
+            {
+              label: "Paid to the supplier",
+              value: formatExact(steps.supplierPayment),
+            },
+            {
+              label: `Margin (${from("marginPercent")})`,
+              value: formatExact(steps.margin),
+            },
+            { label: "Price without VAT", value: formatExact(steps.net) },
             {
               label: `VAT (${formatPercent(pricing.vatPercent)})`,
               value: formatExact(steps.vat),
@@ -196,12 +202,12 @@ function VariantBreakdown({
                       : undefined,
                 },
                 {
-                  label: "As a markup on the costs",
-                  value: formatPercent(profit.markupPercent),
+                  label: "Margin really made",
+                  value: formatPercent(profit.marginPercent),
                 },
                 {
-                  label: "As a margin of the price",
-                  value: formatPercent(profit.marginPercent),
+                  label: "VAT to pay",
+                  value: formatFine(profit.netVat),
                 },
               ]
             : []),
@@ -268,10 +274,19 @@ function ProductRuleForm({ product }: { product: ProductDetail }) {
   const inherited = inheritedRule(shop, categories, product.categoryId);
 
   const { onSubmit, state, pending } = useSubmit(form, async (values) => {
-    const pricing = toOverride(values);
-    if (sameOverride(pricing, product.pricing)) {
+    // A value that only repeats the category or the shop is not stored: a
+    // copy would cut the product off from later changes of their rule.
+    const pricing = overrideChange(
+      toOverride(values),
+      product.pricing,
+      inherited?.rule,
+    );
+    if (pricing === undefined) {
       form.reset(overrideDefaults(product.pricing));
-      notify.info("Nothing to save", "The product already has these values.");
+      notify.info(
+        "Nothing to save",
+        "The product has these values already, or follows them anyway.",
+      );
       return;
     }
     // Replaced as a whole; `null` removes it. The calculated prices of the
@@ -317,6 +332,7 @@ function ProductRuleForm({ product }: { product: ProductDetail }) {
             ) as Record<PriceRuleField, PriceRuleField>
           }
           inherited={inherited}
+          dropsRepeats
         />
       </fieldset>
       <FormError state={state} />

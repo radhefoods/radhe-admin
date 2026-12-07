@@ -331,7 +331,7 @@ export const NAVIGATION: NavGroup[] = [
         orWith: ["catalog.read", "finance.read"],
         except: [routes.legal, routes.team, routes.roles],
         keywords:
-          "company delivery fee shipping rules boxes free delivery threshold box weight estimate returns payment page pricing markup fulfilment price rule safety buffer brands supplier order costs packaging payment fee profit",
+          "company delivery fee shipping rules boxes free delivery threshold box weight estimate returns payment page pricing margin fulfilment price rule safety buffer brands supplier order costs packaging payment fee profit",
       },
       {
         label: "Legal texts",

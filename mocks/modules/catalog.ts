@@ -44,6 +44,7 @@ import {
 import { readImage, storeImage, uploadedFiles } from "../media.ts";
 import {
   cleanOverride,
+  MAX_RULE_PERCENT,
   priceFromCost,
   ruleOf,
   sameOverride,
@@ -78,22 +79,24 @@ export function slugify(text: string): string {
     .slice(0, 120);
 }
 
-/** A percentage of the price rule (31): 0 to 1000 with two decimals. */
+/** A value of the price rule (31): a share of the result, 0 to 99.99 with two decimals. */
 const zRulePercent = z
   .number()
   .min(0)
-  .max(1000)
+  .max(MAX_RULE_PERCENT)
   .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-9, {
     message: "must have at most 2 decimal places",
   });
 
-/** The values of the price rule a category, a product or a pack size sets itself; `null` removes one. */
+/**
+ * The values of the price rule a category, a product or a pack size sets
+ * itself; `null` removes one. The fields of before (`markupPercent`,
+ * `extraPercent`, `extraAmount`) are unknown keys and refused.
+ */
 const zPricing = z
   .strictObject({
     fulfilmentPercent: zRulePercent.nullish(),
-    extraPercent: zRulePercent.nullish(),
-    extraAmount: z.number().int().min(0).max(100_000).nullish(),
-    markupPercent: zRulePercent.nullish(),
+    marginPercent: zRulePercent.nullish(),
   })
   .nullish();
 
@@ -241,6 +244,8 @@ const variantFields = {
       { message: "cost must have at most 4 decimal places" },
     )
     .nullish(),
+  /** The VAT rate of the supplier in hundredths of a percent; `null` removes it (31). */
+  costVatRate: z.number().int().min(0).max(10_000).nullish(),
   priceMode: z.enum(["auto", "manual"]).optional(),
   /** The price rule of the pack size itself: replaced as a whole, `null` removes it (31). */
   priceRule: zPricing,
@@ -609,6 +614,7 @@ export function createVariant(
     regularPrice: input.regularPrice,
     salePrice,
     cost: input.cost ?? null,
+    costVatRate: input.costVatRate ?? null,
     // Left out: only the admin changes the price.
     priceMode: input.priceMode ?? "manual",
     priceRule: cleanOverride(input.priceRule),
@@ -685,6 +691,8 @@ export function applyVariantPatch(
   if (input.lowStockThreshold !== undefined)
     variant.stock.lowStockThreshold = input.lowStockThreshold;
   if (input.cost !== undefined) variant.cost = input.cost;
+  // `null` removes the rate: that of the product counts again (31).
+  if (input.costVatRate !== undefined) variant.costVatRate = input.costVatRate;
   // `null` removes the weight: it is estimated from the pack size again (34).
   if (input.shippingWeight !== undefined) {
     variant.shippingWeight = input.shippingWeight;

@@ -1,9 +1,11 @@
-// Section 32: costs and profit of an order (doc/ORDER_PROFIT.md).
+// Section 32: costs and profit of an order
+// (docs/reference/backend/order-profit.md).
 //
 // Amounts are cents. Everything is without VAT unless a field says
-// otherwise. Buying prices and what follows from them have up to four
-// decimals of a cent; what the customer pays is whole cents. Nothing is
-// added up in the panel: every total comes from the API.
+// otherwise. A buying price can have up to four decimals; everything
+// worked out from it is rounded to the cent (an order from before the
+// margin formula keeps its four decimals). Nothing is added up in the
+// panel: every total comes from the API.
 
 import type { Cents, Id, IsoDateTime, Translated, VatRate } from "./common";
 import type { PackUnit } from "./catalog";
@@ -11,6 +13,7 @@ import type { OrderStatus } from "./orders";
 import type { PaymentStatus } from "./payments";
 import type {
   FineCents,
+  MarkupRule,
   PriceCalculation,
   PriceMode,
   PriceRule,
@@ -63,16 +66,30 @@ export interface ProfitLineFigures {
   costUnits: number;
   /** Units that were picked and packed. */
   handledUnits: number;
-  /** `null` (as the four below): the buying price was not known. */
+  /** The buying price times `costUnits`. `null` (as the costs, the profit and the VAT of the supplier below): the buying price was not known. */
   buyingCost: FineCents | null;
+  /** The fulfilment of one pack times `handledUnits`. */
   fulfilmentCost: FineCents | null;
-  extraCost: FineCents | null;
+  /** `buyingCost` and `fulfilmentCost`: what the goods cost without VAT. */
+  buyingTotal: FineCents | null;
+  /** `buyingTotal` at the VAT rate of the supplier (Vorsteuer). */
+  supplierVat: FineCents | null;
+  /** `buyingTotal` and `supplierVat`: what the supplier is paid. */
+  supplierPayment: FineCents | null;
+  /** The gross profit: `netRevenue` less `buyingTotal`. */
   profit: FineCents | null;
-  /** The profit in percent of the revenue. */
+  /** The profit in percent of the revenue: the margin really made. */
   marginPercent: number | null;
-  /** The profit in percent of the costs. */
-  markupPercent: number | null;
+  /** The VAT left to pay (Zahllast): `vat` less `supplierVat`. */
+  netVat: FineCents | null;
 }
+
+/**
+ * How a pack was priced. `margin`: by the margin formula. `markup`: an
+ * order from before 2026-12-07, priced by percentages on top; it keeps
+ * that rule and is worked out as it was then.
+ */
+export type PriceBasis = "margin" | "markup";
 
 export interface ProfitLine {
   productId: Id;
@@ -87,7 +104,13 @@ export interface ProfitLine {
   unit: {
     /** The buying price when the order was placed. `null`: not known. */
     cost: FineCents | null;
-    rule: PriceRule | null;
+    /** `null` without a recorded rule. */
+    basis: PriceBasis | null;
+    /** The rule of the pack size when it was ordered; the old one for `markup`. */
+    rule: PriceRule | MarkupRule | null;
+    /** The VAT rate of the supplier when it was ordered; where none was recorded, the rate of the product. */
+    supplierVatRate: VatRate;
+    supplierVatPercent: number;
     /** `auto`: the price followed the rule. `manual`: the admin set it. */
     priceMode: PriceMode | null;
     /** `null` without a buying price. */
@@ -124,7 +147,6 @@ export interface OrderFigures {
   costs: {
     buying: FineCents;
     fulfilment: FineCents;
-    extra: FineCents;
     delivery: Cents;
     packaging: Cents;
     paymentFee: FineCents;
@@ -132,6 +154,24 @@ export interface OrderFigures {
     /** Money given back beyond the bill. Only in `final`. */
     goodwill: Cents;
     total: FineCents;
+  };
+  /** The goods alone: what they cost, what the supplier is paid, what they earn before the costs of the order. */
+  goods: {
+    buyingTotal: FineCents;
+    supplierPayment: FineCents;
+    /** `revenue.products` less `buyingTotal`. */
+    grossProfit: FineCents;
+    /** In percent of `revenue.products`; `null` without revenue. */
+    marginPercent: number | null;
+  };
+  /** The VAT of both sides. */
+  vat: {
+    /** The VAT of the bill, delivery fee included. */
+    customer: Cents;
+    /** The VAT of the supplier on the goods; that of delivery and packaging is not on record. */
+    supplier: FineCents;
+    /** `customer` less `supplier`. */
+    net: FineCents;
   };
   netProfit: FineCents;
   /** `null` without revenue. */
@@ -143,7 +183,6 @@ export interface ProfitSummary {
   productRevenue: Cents;
   buyingCosts: FineCents;
   fulfilmentCosts: FineCents;
-  extraCosts: FineCents;
   deliveryRevenue: Cents;
   deliveryCost: Cents;
   packagingCost: Cents;

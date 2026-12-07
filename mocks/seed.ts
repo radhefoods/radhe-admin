@@ -37,6 +37,7 @@ import {
   vatOf,
 } from "./domain.ts";
 import { newId } from "./http.ts";
+import { priceFromCost } from "./pricing.ts";
 import { seedAccounts } from "./modules/accounts.ts";
 import { seedBlog } from "./modules/blog.ts";
 import { seedFaq } from "./modules/faq.ts";
@@ -243,7 +244,7 @@ const PRODUCTS: ProductSeed[] = [
       [10, "kg", 4599],
     ],
     // The big bag is handled and priced differently from the others.
-    ownRule: [2, { fulfilmentPercent: 12, markupPercent: 40 }],
+    ownRule: [2, { fulfilmentPercent: 12, marginPercent: 30 }],
     hue: 42,
     origin: "India",
     ingredients: ["Basmati rice", "Basmatireis"],
@@ -945,6 +946,15 @@ export function seed(options: SeedOptions): Db {
     item.packs.forEach(([value, unit, regularPrice, salePrice], index) => {
       if (index > 0) db.counters.sku += 1;
       const sku = `RF-${String(db.counters.sku).padStart(5, "0")}`;
+      // The rule of the shop takes 10 % of the buying cost for fulfilment
+      // and 40 % of the price without VAT as margin. A price set by hand
+      // earns a little more or less, by the article number.
+      const margin =
+        item.pricing === "auto" ? 0.4 : 0.34 + (db.counters.sku % 5) * 0.03;
+      const cost =
+        item.pricing === "unknown"
+          ? null
+          : Number(((regularPrice / 1.07) * 0.9 * (1 - margin)).toFixed(4));
       const variant: VariantRecord = {
         id: newId(at + index + 10),
         sku,
@@ -952,23 +962,15 @@ export function seed(options: SeedOptions): Db {
           ? `890${String(1000000000 + db.counters.sku * 7919).slice(0, 10)}`
           : null,
         packSize: { value, unit, label: packLabel(value, unit) },
-        regularPrice,
+        // A price in `auto` is what the rule of the shop gives for its
+        // buying price, to the cent, so it can differ from the listed one
+        // by a cent.
+        regularPrice:
+          cost !== null && item.pricing === "auto"
+            ? priceFromCost(cost, db.supplySettings.pricing, 700).price
+            : regularPrice,
         salePrice: salePrice ?? null,
-        // The rule of the shop is cost × 1.10 × 1.35 before VAT: a price
-        // in `auto` is exactly that; one set by hand earns a little more
-        // or less, by the article number.
-        cost:
-          item.pricing === "unknown"
-            ? null
-            : Number(
-                (
-                  regularPrice /
-                  1.07 /
-                  (item.pricing === "auto"
-                    ? 1.485
-                    : 1.1 * (1.25 + (db.counters.sku % 5) * 0.05))
-                ).toFixed(4),
-              ),
+        cost,
         priceMode: item.pricing === "auto" ? "auto" : "manual",
         priceRule: item.ownRule?.[0] === index ? item.ownRule[1] : null,
         isEnabled: true,

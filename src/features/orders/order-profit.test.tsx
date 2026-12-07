@@ -2,7 +2,10 @@
 import { configure, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrderRecord } from "../../../mocks/db.ts";
-import { orderProfitOf } from "../../../mocks/modules/finance.ts";
+import {
+  orderProfitOf,
+  pricedByMarkup,
+} from "../../../mocks/modules/finance.ts";
 import {
   formatCost,
   formatExact,
@@ -46,8 +49,12 @@ const settled = (entry: OrderRecord) =>
   entry.payment.refundedAmount === 0 &&
   entry.adjustments.length === 0 &&
   entry.items.every((item) => item.returnedQuantity === 0);
+/** Such an order, placed since the margin formula. */
 const complete = (entry: OrderRecord) =>
-  settled(entry) && breakdown(entry).complete;
+  settled(entry) && !pricedByMarkup(entry) && breakdown(entry).complete;
+/** Such an order from before it: priced by percentages on top. */
+const earlier = (entry: OrderRecord) =>
+  settled(entry) && pricedByMarkup(entry) && breakdown(entry).complete;
 
 const profitCalls = () =>
   api.calls.filter((call) => call.path.startsWith("/v1/admin/finance"));
@@ -106,6 +113,48 @@ describe("the mock breakdown", () => {
     for (const line of lines) {
       expect(line.unit.calculation?.price).toBe(line.unit.price);
     }
+    // Both ways of pricing are in the demo data.
+    expect(new Set(lines.map((line) => line.unit.basis))).toEqual(
+      new Set(["margin", "markup"]),
+    );
+  });
+
+  it("adds the goods and the VAT of both sides up from the lines", () => {
+    const near = (a: number, b: number) =>
+      expect(Math.abs(a - b)).toBeLessThan(0.001);
+    for (const order of api.mock.db().orders) {
+      const profit = breakdown(order);
+      for (const which of ["ordered", "final"] as const) {
+        const { goods, vat, revenue } = profit[which];
+        const sum = (pick: (line: (typeof profit.lines)[number]) => number) =>
+          profit.lines.reduce((total, line) => total + pick(line), 0);
+        near(
+          goods.buyingTotal,
+          sum((line) => line[which].buyingTotal ?? 0),
+        );
+        near(
+          vat.supplier,
+          sum((line) => line[which].supplierVat ?? 0),
+        );
+        near(goods.supplierPayment, goods.buyingTotal + vat.supplier);
+        near(goods.grossProfit, revenue.products - goods.buyingTotal);
+        near(vat.net, vat.customer - vat.supplier);
+      }
+      for (const line of profit.lines) {
+        const { final } = line;
+        if (final.buyingTotal === null) {
+          expect(final.supplierVat).toBeNull();
+          expect(final.netVat).toBeNull();
+          continue;
+        }
+        near(
+          final.buyingTotal,
+          (final.buyingCost ?? 0) + (final.fulfilmentCost ?? 0),
+        );
+        near(final.profit ?? 0, final.netRevenue - final.buyingTotal);
+        near(final.netVat ?? 0, final.vat - (final.supplierVat ?? 0));
+      }
+    }
   });
 });
 
@@ -125,16 +174,41 @@ describe("cost and profit of an order", () => {
       `${line.packSize.value} ${line.packSize.unit}`,
     );
     const cells = within(row).getAllByRole("cell");
+    // Quantity and discount, then the figures in the owner's order.
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      "Product",
+      "Quantity",
+      "Discount",
+      "Buying price",
+      "Fulfilment cost",
+      "Total buying cost excl. VAT",
+      "Supplier VAT (Vorsteuer)",
+      "Total supplier payment",
+      "Selling price excl. VAT",
+      "Customer VAT (Umsatzsteuer)",
+      "Final price incl. VAT",
+      "Gross profit",
+      "Actual margin %",
+      "Net VAT (Zahllast)",
+    ]);
     expect(cells.map((cell) => cell.textContent)).toEqual([
       String(line.quantity.ordered),
-      formatFine(line.unit.cost),
-      formatMoney(line.unit.price),
       formatCost(line.final.discount),
+      formatFine(line.final.buyingCost),
+      formatFine(line.final.fulfilmentCost),
+      formatFine(line.final.buyingTotal),
+      formatFine(line.final.supplierVat),
+      formatFine(line.final.supplierPayment),
       formatFine(line.final.netRevenue),
-      formatCost(line.final.buyingCost),
-      formatCost(line.final.fulfilmentCost),
+      formatFine(line.final.vat),
+      formatFine(line.final.gross),
       formatFine(line.final.profit),
       formatPercent(line.final.marginPercent),
+      formatFine(line.final.netVat),
     ]);
 
     const summary = within(card).getByRole("region", { name: "Order summary" });
@@ -172,12 +246,40 @@ describe("cost and profit of an order", () => {
     expect(valueOf(list, "Actual profit margin")).toBe(
       formatPercent(profit.summary.marginPercent),
     );
+    // The other expenses of the rule of before have no row any more.
+    expect(within(list).queryByText("Other product costs")).toBeNull();
     // Nothing was refunded: no row and no block for it.
     expect(within(list).queryByText("Refund adjustments")).toBeNull();
     expect(within(card).queryByRole("region", { name: "Refunds" })).toBeNull();
     expect(
       within(summary).getByText("All amounts without VAT."),
     ).toBeInTheDocument();
+
+    // The goods alone and the VAT of both sides, as the order ended.
+    const goods = within(
+      within(card).getByRole("region", { name: "Goods and VAT" }),
+    ).getByLabelText("Goods and VAT");
+    expect(valueOf(goods, "Total buying cost")).toBe(
+      formatFine(profit.final.goods.buyingTotal),
+    );
+    expect(valueOf(goods, "Total supplier payment")).toBe(
+      formatFine(profit.final.goods.supplierPayment),
+    );
+    expect(valueOf(goods, "Gross profit of the goods")).toBe(
+      formatFine(profit.final.goods.grossProfit),
+    );
+    expect(valueOf(goods, "Margin of the goods")).toBe(
+      formatPercent(profit.final.goods.marginPercent),
+    );
+    expect(valueOf(goods, "Customer VAT (Umsatzsteuer)")).toBe(
+      formatFine(profit.final.vat.customer),
+    );
+    expect(valueOf(goods, "Supplier VAT (Vorsteuer)")).toBe(
+      formatFine(profit.final.vat.supplier),
+    );
+    expect(valueOf(goods, "Net VAT (Zahllast)")).toBe(
+      formatFine(profit.final.vat.net),
+    );
 
     const paid = within(
       within(card).getByRole("region", { name: "What the customer paid" }),
@@ -229,13 +331,23 @@ describe("cost and profit of an order", () => {
     expect(valueOf(panel, "Supplier buying price")).toBe(
       formatExact(steps.cost),
     );
-    expect(valueOf(panel, "Fulfilment cost (10 %)")).toBe(
+    expect(line.unit.basis).toBe("margin");
+    expect(valueOf(panel, "Fulfilment (10 %)")).toBe(
       formatExact(steps.fulfilment),
     );
-    expect(valueOf(panel, "Cost after fulfilment")).toBe(
-      formatExact(steps.cost + steps.fulfilment + steps.extra),
+    expect(valueOf(panel, "Buying cost without VAT")).toBe(
+      formatExact(steps.buyingTotal),
     );
-    expect(valueOf(panel, "Markup (35 %)")).toBe(formatExact(steps.markup));
+    expect(
+      valueOf(
+        panel,
+        `VAT of the supplier (${formatPercent(line.unit.supplierVatPercent)})`,
+      ),
+    ).toBe(formatExact(steps.supplierVat));
+    expect(valueOf(panel, "Paid to the supplier")).toBe(
+      formatExact(steps.supplierPayment),
+    );
+    expect(valueOf(panel, "Margin (40 %)")).toBe(formatExact(steps.margin));
     expect(valueOf(panel, "Selling price before VAT")).toBe(
       formatExact(steps.net),
     );
@@ -245,11 +357,62 @@ describe("cost and profit of an order", () => {
     expect(valueOf(panel, "Final customer selling price")).toBe(
       formatMoney(steps.price),
     );
-    // No other expenses in the rule: no row for them.
-    expect(within(panel).queryByText("Other expenses")).toBeNull();
+    // The rows in the order of the documentation.
+    expect(
+      [...panel.querySelectorAll("dt")].map((term) => term.textContent),
+    ).toEqual([
+      "Supplier buying price",
+      "Fulfilment (10 %)",
+      "Buying cost without VAT",
+      `VAT of the supplier (${formatPercent(line.unit.supplierVatPercent)})`,
+      "Paid to the supplier",
+      "Margin (40 %)",
+      "Selling price before VAT",
+      `VAT (${formatPercent(line.vatPercent)})`,
+      "Final customer selling price",
+    ]);
+    // Priced by the margin: nothing says "markup" or "on top".
+    expect(within(panel).queryByText(/Markup|on top/)).toBeNull();
 
     await user.click(toggle);
     expect(within(card).queryByText("Supplier buying price")).toBeNull();
+  });
+
+  it("shows an order from before the margin formula as it was priced then", async () => {
+    const order = find(
+      earlier,
+      "delivered order from before the margin formula",
+    );
+    const line = breakdown(order).lines[0]!;
+    const steps = line.unit.calculation!;
+    expect(line.unit.basis).toBe("markup");
+    const { user } = await open(order);
+    const card = await section();
+    await user.click(
+      within(card).getAllByRole("button", {
+        name: /^Show the calculation of one pack of /,
+      })[0]!,
+    );
+    const panel = within(card)
+      .getByText("How the price of one pack comes about")
+      .closest("div") as HTMLElement;
+    expect(
+      within(panel).getByText(/Ordered before the margin formula/),
+    ).toBeInTheDocument();
+    // Its percentages were added on top, and are named so: nothing is converted.
+    expect(valueOf(panel, "Fulfilment (on top, 10 %)")).toBe(
+      formatExact(steps.fulfilment),
+    );
+    expect(valueOf(panel, "Markup (35 %)")).toBe(formatExact(steps.margin));
+    expect(within(panel).queryByText(/^Margin \(/)).toBeNull();
+    expect(valueOf(panel, "Buying cost without VAT")).toBe(
+      formatExact(steps.buyingTotal),
+    );
+    expect(valueOf(panel, "Final customer selling price")).toBe(
+      formatMoney(steps.price),
+    );
+    // 10 % on top of the buying price, not 10 % of the result.
+    expect(steps.fulfilment).toBeCloseTo(steps.cost * 0.1, 3);
   });
 
   it("says when the price charged was set by hand or reduced", async () => {
@@ -298,8 +461,18 @@ describe("cost and profit of an order", () => {
     const cells = within(row)
       .getAllByRole("cell")
       .map((cell) => cell.textContent);
-    // Buying price, buying cost, fulfilment, profit, margin: not known.
-    expect([cells[1], cells[5], cells[6], cells[7], cells[8]]).toEqual([
+    // What the customer paid is known: selling price, its VAT, final price.
+    expect([cells[7], cells[8], cells[9]]).toEqual([
+      formatFine(profit.lines[0]!.final.netRevenue),
+      formatFine(profit.lines[0]!.final.vat),
+      formatFine(profit.lines[0]!.final.gross),
+    ]);
+    // Buying price, fulfilment, buying cost, supplier VAT and payment,
+    // profit, margin and net VAT: not known.
+    expect([2, 3, 4, 5, 6, 10, 11, 12].map((index) => cells[index])).toEqual([
+      "–",
+      "–",
+      "–",
       "–",
       "–",
       "–",
@@ -434,10 +607,17 @@ describe("cost and profit of an order", () => {
     const line = after.lines.find(
       (entry) => entry.variantId === item.variantId,
     )!;
-    expect(row).toHaveTextContent(formatFine(line.final.netRevenue));
-    expect(within(row).getAllByText("As ordered:").length).toBeGreaterThan(0);
-    expect(row.querySelector("s")).toHaveTextContent(
+    const revenue = within(row).getAllByRole("cell")[7]!;
+    expect(revenue).toHaveTextContent(formatFine(line.final.netRevenue));
+    expect(within(revenue).getByText("As ordered:")).toBeInTheDocument();
+    expect(revenue.querySelector("s")).toHaveTextContent(
       formatFine(line.ordered.netRevenue),
+    );
+    // The unit went back on the shelf: its buying price was not spent.
+    const buying = within(row).getAllByRole("cell")[2]!;
+    expect(buying).toHaveTextContent(formatFine(line.final.buyingCost));
+    expect(buying.querySelector("s")).toHaveTextContent(
+      formatFine(line.ordered.buyingCost),
     );
 
     const list = within(

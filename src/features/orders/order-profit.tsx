@@ -21,6 +21,7 @@ import {
   formatPercent,
   packOf,
   quantityText,
+  ruleLabels,
 } from "@/features/finance/profit-format";
 import { useOrderProfit } from "@/features/finance/queries";
 import { errorMessage } from "@/lib/api/error-text";
@@ -31,9 +32,10 @@ import { formatMoney } from "@/lib/format/money";
 import { plural, translated } from "@/lib/format/names";
 
 // The "Cost & profit" section of the order page (documentation, 32;
-// doc/ORDER_PROFIT.md). Everything is without VAT unless a row says
-// otherwise, and every figure is the API's: the panel prints them and adds
-// nothing up, because adding rounded figures gives other totals.
+// docs/reference/backend/order-profit.md). Everything is without VAT
+// unless a row or a column says otherwise, and every figure is the API's:
+// the panel prints them and adds nothing up, because adding rounded
+// figures gives other totals.
 
 const numberCell = "px-3 py-2.5 text-right whitespace-nowrap tabular";
 const headCell = "px-3 py-2 text-right font-semibold";
@@ -72,31 +74,33 @@ function gainClass(value: FineCents | null): string {
   return cents > 0 ? "text-success-fg" : cents < 0 ? "text-danger-fg" : "";
 }
 
-/** From the buying price of one pack to its price, step by step (Model A). */
+/**
+ * From the buying price of one pack to its price, step by step (Model A),
+ * by the rule the pack was priced by: an order from before the margin
+ * formula keeps its markup, and nothing of it is converted.
+ */
 function Calculation({ line }: { line: ProfitLine }) {
   const { unit } = line;
   const steps = unit.calculation;
   if (!steps) return null;
   const note = chargedNote(unit);
+  const labels = ruleLabels(unit);
   const rows: { label: string; value: string; strong?: boolean }[] = [
     { label: "Supplier buying price", value: formatExact(steps.cost) },
+    { label: labels.fulfilment, value: formatExact(steps.fulfilment) },
     {
-      label: `Fulfilment cost (${formatPercent(unit.rule?.fulfilmentPercent)})`,
-      value: formatExact(steps.fulfilment),
-    },
-    ...(steps.extra !== 0
-      ? [{ label: "Other expenses", value: formatExact(steps.extra) }]
-      : []),
-    {
-      label: "Cost after fulfilment",
-      // The one figure the API does not name: the three steps before it,
-      // unrounded, as the documentation defines the row.
-      value: formatExact(steps.cost + steps.fulfilment + steps.extra),
+      label: "Buying cost without VAT",
+      value: formatExact(steps.buyingTotal),
     },
     {
-      label: `Markup (${formatPercent(unit.rule?.markupPercent)})`,
-      value: formatExact(steps.markup),
+      label: `VAT of the supplier (${formatPercent(unit.supplierVatPercent)})`,
+      value: formatExact(steps.supplierVat),
     },
+    {
+      label: "Paid to the supplier",
+      value: formatExact(steps.supplierPayment),
+    },
+    { label: labels.margin, value: formatExact(steps.margin) },
     { label: "Selling price before VAT", value: formatExact(steps.net) },
     {
       label: `VAT (${formatPercent(line.vatPercent)})`,
@@ -113,6 +117,12 @@ function Calculation({ line }: { line: ProfitLine }) {
       <p className="text-13 font-semibold text-ink">
         How the price of one pack comes about
       </p>
+      {unit.basis === "markup" ? (
+        <p className="text-13 text-ink-muted">
+          Ordered before the margin formula: priced by percentages on top of the
+          buying price, and shown as it was worked out then.
+        </p>
+      ) : null}
       <dl className="glass-inset divide-y divide-line overflow-hidden rounded-lg text-13">
         {rows.map((row) => (
           <div
@@ -144,6 +154,26 @@ function Calculation({ line }: { line: ProfitLine }) {
     </div>
   );
 }
+
+/**
+ * The columns after the product: quantity and discount, then the figures
+ * of a line in the owner's order (32).
+ */
+const COLUMNS = [
+  "Quantity",
+  "Discount",
+  "Buying price",
+  "Fulfilment cost",
+  "Total buying cost excl. VAT",
+  "Supplier VAT (Vorsteuer)",
+  "Total supplier payment",
+  "Selling price excl. VAT",
+  "Customer VAT (Umsatzsteuer)",
+  "Final price incl. VAT",
+  "Gross profit",
+  "Actual margin %",
+  "Net VAT (Zahllast)",
+] as const;
 
 function LineRow({ line }: { line: ProfitLine }) {
   const [open, setOpen] = useState(false);
@@ -190,23 +220,38 @@ function LineRow({ line }: { line: ProfitLine }) {
           </span>
         </th>
         <td className={numberCell}>{quantityText(line.quantity)}</td>
-        <td className={numberCell}>{formatFine(line.unit.cost)}</td>
-        <td className={numberCell}>{formatMoney(line.unit.price)}</td>
         <td className={numberCell}>
           <Figure final={final.discount} ordered={ordered.discount} cost />
         </td>
         <td className={numberCell}>
-          <Figure final={final.netRevenue} ordered={ordered.netRevenue} />
-        </td>
-        <td className={numberCell}>
-          <Figure final={final.buyingCost} ordered={ordered.buyingCost} cost />
+          <Figure final={final.buyingCost} ordered={ordered.buyingCost} />
         </td>
         <td className={numberCell}>
           <Figure
             final={final.fulfilmentCost}
             ordered={ordered.fulfilmentCost}
-            cost
           />
+        </td>
+        <td className={numberCell}>
+          <Figure final={final.buyingTotal} ordered={ordered.buyingTotal} />
+        </td>
+        <td className={numberCell}>
+          <Figure final={final.supplierVat} ordered={ordered.supplierVat} />
+        </td>
+        <td className={numberCell}>
+          <Figure
+            final={final.supplierPayment}
+            ordered={ordered.supplierPayment}
+          />
+        </td>
+        <td className={numberCell}>
+          <Figure final={final.netRevenue} ordered={ordered.netRevenue} />
+        </td>
+        <td className={numberCell}>
+          <Figure final={final.vat} ordered={ordered.vat} />
+        </td>
+        <td className={numberCell}>
+          <Figure final={final.gross} ordered={ordered.gross} />
         </td>
         <td className={numberCell}>
           <Figure
@@ -215,13 +260,14 @@ function LineRow({ line }: { line: ProfitLine }) {
             className={cn("font-medium", gainClass(final.profit))}
           />
         </td>
+        <td className={numberCell}>{formatPercent(final.marginPercent)}</td>
         <td className={cn(numberCell, "pr-4 sm:pr-5")}>
-          {formatPercent(final.marginPercent)}
+          <Figure final={final.netVat} ordered={ordered.netVat} />
         </td>
       </tr>
       {open ? (
         <tr id={panelId} className="border-b border-line">
-          <td colSpan={10} className="px-4 pt-1 pb-4 sm:px-5">
+          <td colSpan={COLUMNS.length + 1} className="px-4 pt-1 pb-4 sm:px-5">
             <Calculation line={line} />
           </td>
         </tr>
@@ -244,33 +290,18 @@ function Lines({ profit }: { profit: OrderProfit }) {
             >
               Product
             </th>
-            <th scope="col" className={headCell}>
-              Quantity
-            </th>
-            <th scope="col" className={headCell}>
-              Buying price
-            </th>
-            <th scope="col" className={headCell}>
-              Selling price
-            </th>
-            <th scope="col" className={headCell}>
-              Discount
-            </th>
-            <th scope="col" className={headCell}>
-              Revenue
-            </th>
-            <th scope="col" className={headCell}>
-              Buying cost
-            </th>
-            <th scope="col" className={headCell}>
-              Fulfilment
-            </th>
-            <th scope="col" className={headCell}>
-              Profit
-            </th>
-            <th scope="col" className={cn(headCell, "pr-4 sm:pr-5")}>
-              Margin
-            </th>
+            {COLUMNS.map((column, index) => (
+              <th
+                key={column}
+                scope="col"
+                className={cn(
+                  headCell,
+                  index === COLUMNS.length - 1 && "pr-4 sm:pr-5",
+                )}
+              >
+                {column}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody className="[&>tr:last-child]:border-b-0">
@@ -338,14 +369,6 @@ function Summary({ profit }: { profit: OrderProfit }) {
       label: "Total fulfilment costs",
       value: formatCost(summary.fulfilmentCosts),
     },
-    ...(summary.extraCosts !== 0
-      ? [
-          {
-            label: "Other product costs",
-            value: formatCost(summary.extraCosts),
-          },
-        ]
-      : []),
     { label: "Delivery revenue", value: formatFine(summary.deliveryRevenue) },
     { label: "Delivery cost", value: formatCost(summary.deliveryCost) },
     { label: "Packaging cost", value: formatCost(summary.packagingCost) },
@@ -394,6 +417,49 @@ function Summary({ profit }: { profit: OrderProfit }) {
       <h3 className="text-xs font-semibold text-ink-muted">Order summary</h3>
       <Rows label="Order summary" rows={rows} />
       <p className="text-13 text-ink-subtle">All amounts without VAT.</p>
+    </section>
+  );
+}
+
+/** The goods alone, and the VAT of both sides, as the order ended. */
+function GoodsAndVat({ profit }: { profit: OrderProfit }) {
+  const { goods, vat } = profit.final;
+  const rows: Row[] = [
+    { label: "Total buying cost", value: formatFine(goods.buyingTotal) },
+    {
+      label: "Total supplier payment",
+      value: formatFine(goods.supplierPayment),
+    },
+    {
+      label: "Gross profit of the goods",
+      value: formatFine(goods.grossProfit),
+      className: gainClass(goods.grossProfit),
+    },
+    {
+      label: "Margin of the goods",
+      value: formatPercent(goods.marginPercent),
+    },
+    {
+      label: "Customer VAT (Umsatzsteuer)",
+      value: formatFine(vat.customer),
+      result: true,
+    },
+    { label: "Supplier VAT (Vorsteuer)", value: formatFine(vat.supplier) },
+    {
+      label: "Net VAT (Zahllast)",
+      value: formatFine(vat.net),
+      strong: true,
+    },
+  ];
+  return (
+    <section aria-label="Goods and VAT" className="flex flex-col gap-2">
+      <h3 className="text-xs font-semibold text-ink-muted">Goods and VAT</h3>
+      <Rows label="Goods and VAT" rows={rows} />
+      <p className="text-13 text-ink-subtle">
+        As the order ended. The goods without VAT, before the costs of the order
+        itself. The supplier VAT is that of the goods: the VAT in what delivery
+        and packaging cost the shop is not on record.
+      </p>
     </section>
   );
 }
@@ -504,7 +570,10 @@ function Breakdown({ orderId }: { orderId: Id }) {
           <Notes profit={data} />
           <Lines profit={data} />
           <CardBody className="grid gap-x-10 gap-y-6 border-t border-line md:grid-cols-2">
-            <Summary profit={data} />
+            <div className="flex flex-col gap-6">
+              <Summary profit={data} />
+              <GoodsAndVat profit={data} />
+            </div>
             <div className="flex flex-col gap-6">
               <Refunds profit={data} />
               <CustomerPaid profit={data} />
@@ -537,8 +606,8 @@ function Breakdown({ orderId }: { orderId: Id }) {
 
 /**
  * "Cost & profit" of an order: the products with what each cost and
- * earned, the summary of the order, what refunds changed and what the
- * customer paid. Buying prices and profit are not for everyone who works
+ * earned, the summary of the order, its goods and the VAT of both sides,
+ * what refunds changed and what the customer paid. Buying prices and profit are not for everyone who works
  * on orders: without `finance.read` there is no section, and the API is
  * not asked. The breakdown is loaded again with the order, after anything
  * that changes it.

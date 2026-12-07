@@ -218,6 +218,12 @@ export interface ProductVariant {
   /** The buying price in cents, up to four decimals (31); `null`: not known. */
   cost: number | null;
   /**
+   * The VAT rate the supplier charges on the buying price, in hundredths
+   * of a percent (31); `null`: none on record, and the rate of the product
+   * counts. An upload of the supplier's file sets it.
+   */
+  costVatRate: VatRate | null;
+  /**
    * `auto`: the regular price follows the buying price and the price rule,
    * and is calculated again whenever one of them changes. `manual`: only
    * the admin changes it.
@@ -471,6 +477,8 @@ export interface VariantInput {
   regularPrice: Cents;
   /** The buying price in cents, up to four decimals; `null` removes it (31). */
   cost?: number | null;
+  /** The VAT rate of the supplier: whole, 0 to 10000; `null` removes it (31). */
+  costVatRate?: VatRate | null;
   /** Left out: `manual`. */
   priceMode?: PriceMode;
   /**

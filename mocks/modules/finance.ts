@@ -1,10 +1,12 @@
-// Section 32: costs and profit of an order (doc/ORDER_PROFIT.md).
+// Section 32: costs and profit of an order
+// (docs/reference/backend/order-profit.md).
 
 import { z } from "zod";
 import type {
+  MarkupRule,
   OrderFigures,
   OrderProfit,
-  PriceCalculation,
+  PriceBasis,
   PriceMode,
   PriceRule,
   ProfitLine,
@@ -13,6 +15,13 @@ import type {
 import type { Db, OrderRecord } from "../db.ts";
 import { vatOf } from "../domain.ts";
 import { fail, json } from "../http.ts";
+import {
+  buyingCostOf,
+  markupChargesOf,
+  priceFromCost,
+  priceFromMarkup,
+  roundCents,
+} from "../pricing.ts";
 import type { Router } from "../router.ts";
 
 /** Percent with at most two decimals. */
@@ -46,8 +55,11 @@ const fine = (value: number) => {
   return rounded === 0 ? 0 : rounded;
 };
 
-/** The owner's rule: 10 % fulfilment and 35 % markup on the buying price. */
-const RULE: PriceRule = {
+/** The owner's rule: 10 % fulfilment and 40 % margin, both shares of the result. */
+const RULE: PriceRule = { fulfilmentPercent: 10, marginPercent: 40 };
+
+/** The rule of before 2026-12-07: 10 % and 35 % on top of the buying price. */
+const MARKUP_RULE: MarkupRule = {
   fulfilmentPercent: 10,
   extraPercent: 0,
   extraAmount: 0,
@@ -60,48 +72,75 @@ const digitsOf = (text: string) => Number(text.replace(/\D/g, "")) || 0;
 type Item = OrderRecord["items"][number];
 
 /**
- * What one pack cost and how its price was set. Most prices follow the
- * rule; every fifth article has a price set by hand, above what the rule
- * gives; every ninth has no buying price, so that the panel can be seen
- * saying so.
+ * Every seventh demo order is "from before the margin formula": it was
+ * priced by the markup and is worked out as it was then.
  */
-function costingOf(item: Item): {
+export const pricedByMarkup = (order: Pick<OrderRecord, "orderNumber">) =>
+  digitsOf(order.orderNumber) % 7 === 0;
+
+/** What one pack cost, how its price was set and what handling it cost. */
+interface Costing {
   cost: number | null;
   priceMode: PriceMode;
-} {
-  const number = digitsOf(item.sku);
-  if (number % 9 === 0) return { cost: null, priceMode: "auto" };
-  const listed = item.regularUnitPrice ?? item.unitPrice;
-  const net = listed / (1 + item.vatRate / 10_000);
-  const manual = number % 5 === 0;
-  // Rule: cost × 1.10 × 1.35 is the net price. By hand: sold dearer.
-  return {
-    cost: fine(net / (manual ? 1.75 : 1.485)),
-    priceMode: manual ? "manual" : "auto",
-  };
+  basis: PriceBasis;
+  rule: PriceRule | MarkupRule;
+  /** The fulfilment of one pack; 0 without a buying price. */
+  fulfilment: number;
 }
 
-/** Model A: from the buying price to the price the rule gives. */
-function priceFromCost(
-  unitCost: number,
-  rule: PriceRule,
-  vatRate: number,
-): PriceCalculation {
-  const fulfilment = fine((unitCost * rule.fulfilmentPercent) / 100);
-  const extra = fine((unitCost * rule.extraPercent) / 100 + rule.extraAmount);
-  const markup = fine(
-    ((unitCost + fulfilment + extra) * rule.markupPercent) / 100,
-  );
-  const net = fine(unitCost + fulfilment + extra + markup);
-  const vat = fine((net * vatRate) / 10_000);
+/**
+ * A buying price for which the margin rule gives exactly `listed`, or
+ * `null` when the rule cannot give that price: every step is rounded to
+ * the cent, so not every price is one the rule reaches.
+ */
+function costFor(listed: number, vatRate: number): number | null {
+  const net = listed / (1 + vatRate / 10_000);
+  const near = Math.round(net * (1 - RULE.marginPercent / 100));
+  for (const buyingTotal of [near, near - 1, near + 1, near - 2, near + 2]) {
+    const cost = fine(buyingTotal * (1 - RULE.fulfilmentPercent / 100));
+    if (cost > 0 && priceFromCost(cost, RULE, vatRate).price === listed) {
+      return cost;
+    }
+  }
+  return null;
+}
+
+/**
+ * What one pack cost and how its price was set. Most prices follow the
+ * rule; every fifth article has a price set by hand, above what the rule
+ * gives, and so has one whose price the rule cannot give; every ninth has
+ * no buying price, so that the panel can be seen saying so.
+ */
+function costingOf(item: Item, markup: boolean): Costing {
+  const number = digitsOf(item.sku);
+  const basis: PriceBasis = markup ? "markup" : "margin";
+  const rule = markup ? MARKUP_RULE : RULE;
+  if (number % 9 === 0) {
+    return { cost: null, priceMode: "auto", basis, rule, fulfilment: 0 };
+  }
+  const listed = item.regularUnitPrice ?? item.unitPrice;
+  const net = listed / (1 + item.vatRate / 10_000);
+  const byHand = number % 5 === 0;
+  if (markup) {
+    // Rule: cost × 1.10 × 1.35 is the net price. By hand: sold dearer.
+    const cost = fine(net / (byHand ? 1.75 : 1.485));
+    return {
+      cost,
+      priceMode: byHand ? "manual" : "auto",
+      basis,
+      rule,
+      fulfilment: markupChargesOf(cost, MARKUP_RULE),
+    };
+  }
+  // Rule: cost ÷ 0.9 ÷ 0.6 is the net price. By hand: sold dearer.
+  const exact = byHand ? null : costFor(listed, item.vatRate);
+  const cost = exact ?? fine(net * 0.45);
   return {
-    cost: unitCost,
-    fulfilment,
-    extra,
-    markup,
-    net,
-    vat,
-    price: Math.round(net + vat),
+    cost,
+    priceMode: exact === null ? "manual" : "auto",
+    basis,
+    rule,
+    fulfilment: buyingCostOf(cost, RULE.fulfilmentPercent) - cost,
   };
 }
 
@@ -161,43 +200,45 @@ function deliveryNetOf(order: OrderRecord): number {
 }
 
 function figuresOf(
-  unitCost: number | null,
+  item: Item,
+  costing: Costing,
   state: Pick<
     ProfitLineFigures,
     "units" | "gross" | "discount" | "vat" | "costUnits" | "handledUnits"
   >,
 ): ProfitLineFigures {
   const netRevenue = state.gross - state.vat;
-  const buyingCost =
-    unitCost === null ? null : fine(unitCost * state.costUnits);
-  const fulfilmentCost =
-    unitCost === null
-      ? null
-      : fine(((unitCost * RULE.fulfilmentPercent) / 100) * state.handledUnits);
-  const extraCost =
-    unitCost === null
-      ? null
-      : fine(
-          ((unitCost * RULE.extraPercent) / 100 + RULE.extraAmount) *
-            state.handledUnits,
-        );
-  const costs =
-    unitCost === null
-      ? null
-      : (buyingCost as number) +
-        (fulfilmentCost as number) +
-        (extraCost as number);
-  const profit = costs === null ? null : fine(netRevenue - costs);
+  if (costing.cost === null) {
+    return {
+      ...state,
+      netRevenue,
+      buyingCost: null,
+      fulfilmentCost: null,
+      buyingTotal: null,
+      supplierVat: null,
+      supplierPayment: null,
+      profit: null,
+      marginPercent: null,
+      netVat: null,
+    };
+  }
+  const buyingCost = fine(costing.cost * state.costUnits);
+  const fulfilmentCost = fine(costing.fulfilment * state.handledUnits);
+  const buyingTotal = fine(buyingCost + fulfilmentCost);
+  // The demo orders record no rate of the supplier: that of the line counts.
+  const supplierVat = roundCents((buyingTotal * item.vatRate) / 10_000);
+  const profit = fine(netRevenue - buyingTotal);
   return {
     ...state,
     netRevenue,
     buyingCost,
     fulfilmentCost,
-    extraCost,
+    buyingTotal,
+    supplierVat,
+    supplierPayment: fine(buyingTotal + supplierVat),
     profit,
-    marginPercent: profit === null ? null : percent(profit, netRevenue),
-    markupPercent:
-      profit === null || costs === null ? null : percent(profit, costs),
+    marginPercent: percent(profit, netRevenue),
+    netVat: state.vat - supplierVat,
   };
 }
 
@@ -209,6 +250,7 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
     ["dispatched", "delivered", "returned"].includes(order.status);
   const snapshot = snapshotOf(order);
   const restocked = restockedOf(db, order);
+  const markup = pricedByMarkup(order);
 
   const lines: ProfitLine[] = order.items.map((item) => {
     const kept = cancelled
@@ -218,7 +260,8 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
       item.returnedQuantity,
       restocked.get(item.variantId) ?? 0,
     );
-    const { cost: unitCost, priceMode } = costingOf(item);
+    const costing = costingOf(item, markup);
+    const unitCost = costing.cost;
     return {
       productId: item.productId,
       variantId: item.variantId,
@@ -229,12 +272,17 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
       vatPercent: item.vatRate / 100,
       unit: {
         cost: unitCost,
-        rule: RULE,
-        priceMode,
+        basis: costing.basis,
+        rule: costing.rule,
+        supplierVatRate: item.vatRate,
+        supplierVatPercent: item.vatRate / 100,
+        priceMode: costing.priceMode,
         calculation:
           unitCost === null
             ? null
-            : priceFromCost(unitCost, RULE, item.vatRate),
+            : markup
+              ? priceFromMarkup(unitCost, MARKUP_RULE, item.vatRate)
+              : priceFromCost(unitCost, RULE, item.vatRate),
         price: item.unitPrice,
         regularPrice: item.regularUnitPrice,
       },
@@ -245,7 +293,7 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
         restocked: back,
         kept,
       },
-      ordered: figuresOf(unitCost, {
+      ordered: figuresOf(item, costing, {
         units: item.quantity,
         gross: item.lineTotal,
         discount: item.quantity * item.unitPrice - item.lineTotal,
@@ -253,7 +301,7 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
         costUnits: item.quantity,
         handledUnits: item.quantity,
       }),
-      final: figuresOf(unitCost, {
+      final: figuresOf(item, costing, {
         units: kept,
         gross: cancelled ? 0 : item.finalLineTotal,
         discount: cancelled ? 0 : kept * item.unitPrice - item.finalLineTotal,
@@ -289,16 +337,19 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
   const figures = (
     which: "ordered" | "final",
     netTotal: number,
+    customerVat: number,
     delivery: number,
     perOrder: boolean,
     paymentFee: number,
     goodwill: number,
   ): OrderFigures => {
     const products = sum(lines.map((line) => line[which].netRevenue));
+    const buyingTotal = sum(lines.map((line) => line[which].buyingTotal));
+    const supplierVat = sum(lines.map((line) => line[which].supplierVat));
+    const grossProfit = fine(products - buyingTotal);
     const costs = {
       buying: sum(lines.map((line) => line[which].buyingCost)),
       fulfilment: sum(lines.map((line) => line[which].fulfilmentCost)),
-      extra: sum(lines.map((line) => line[which].extraCost)),
       delivery: perOrder ? (snapshot?.delivery ?? 0) : 0,
       packaging: perOrder ? (snapshot?.packaging ?? 0) : 0,
       paymentFee,
@@ -315,6 +366,17 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
         total: netTotal,
       },
       costs: { ...costs, total },
+      goods: {
+        buyingTotal,
+        supplierPayment: fine(buyingTotal + supplierVat),
+        grossProfit,
+        marginPercent: percent(grossProfit, products),
+      },
+      vat: {
+        customer: customerVat,
+        supplier: supplierVat,
+        net: fine(customerVat - supplierVat),
+      },
       netProfit,
       marginPercent: percent(netProfit, netTotal),
     };
@@ -329,6 +391,7 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
   const ordered = figures(
     "ordered",
     order.totals.netTotal,
+    order.totals.vatTotal,
     deliveryNet,
     true,
     known,
@@ -337,6 +400,7 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
   const final = figures(
     "final",
     cancelled ? 0 : order.finalTotals.netTotal,
+    cancelled ? 0 : order.finalTotals.vatTotal,
     cancelled || order.finalTotals.deliveryFee === 0 ? 0 : deliveryNet,
     // An order that was cancelled before it left was not packed or driven.
     !cancelled || dispatched,
@@ -365,7 +429,6 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
       productRevenue: ordered.revenue.products,
       buyingCosts: ordered.costs.buying,
       fulfilmentCosts: ordered.costs.fulfilment,
-      extraCosts: ordered.costs.extra,
       deliveryRevenue: ordered.revenue.delivery,
       deliveryCost: ordered.costs.delivery,
       packagingCost: ordered.costs.packaging,

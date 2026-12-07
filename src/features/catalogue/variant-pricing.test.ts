@@ -35,6 +35,7 @@ function variant(overrides: Partial<ProductVariant> = {}): ProductVariant {
       basePrice: { amount: 2190, per: "kg" },
     },
     cost: 138,
+    costVatRate: null,
     priceMode: "auto",
     priceRule: null,
     isEnabled: true,
@@ -63,30 +64,21 @@ describe("the row of a pack size", () => {
   });
 
   it("shows the values of the price rule the pack size sets itself", () => {
-    const empty = {
-      fulfilmentPercent: "",
-      extraPercent: "",
-      extraAmount: "",
-      markupPercent: "",
-    };
+    const empty = { fulfilmentPercent: "", marginPercent: "" };
     expect(variantRow(variant()).priceRule).toEqual(empty);
     expect(emptyVariantRow().priceRule).toEqual(empty);
     expect(
       variantRow(
         variant({
-          priceRule: {
-            fulfilmentPercent: 12,
-            markupPercent: 40,
-            extraAmount: 25,
-          },
+          priceRule: { fulfilmentPercent: 12, marginPercent: 30 },
         }),
       ).priceRule,
-    ).toEqual({
-      fulfilmentPercent: "12",
-      extraPercent: "",
-      extraAmount: "0.25",
-      markupPercent: "40",
-    });
+    ).toEqual({ fulfilmentPercent: "12", marginPercent: "30" });
+    // A value the API still answers with many decimals is shown with two.
+    expect(
+      variantRow(variant({ priceRule: { marginPercent: 28.571428 } }))
+        .priceRule,
+    ).toEqual({ fulfilmentPercent: "", marginPercent: "28.57" });
   });
 
   it("refuses a value of the rule the API would refuse", () => {
@@ -112,13 +104,15 @@ describe("the row of a pack size", () => {
     };
     expect(problems({})).toEqual([]);
     expect(
-      problems({ markupPercent: "40", fulfilmentPercent: "12,5" }),
+      problems({ marginPercent: "40", fulfilmentPercent: "12,5" }),
     ).toEqual([]);
-    expect(problems({ markupPercent: "1001" })).toEqual([
-      "variants.0.priceRule.markupPercent",
+    expect(problems({ marginPercent: "99.99" })).toEqual([]);
+    // A share of 100 % has no price.
+    expect(problems({ marginPercent: "100" })).toEqual([
+      "variants.0.priceRule.marginPercent",
     ]);
-    expect(problems({ extraAmount: "1000.01" })).toEqual([
-      "variants.0.priceRule.extraAmount",
+    expect(problems({ fulfilmentPercent: "1.234" })).toEqual([
+      "variants.0.priceRule.fulfilmentPercent",
     ]);
   });
 
@@ -183,19 +177,48 @@ describe("a new pack size", () => {
     expect(
       toVariantInput({
         ...typed,
-        priceRule: {
-          fulfilmentPercent: "12",
-          extraPercent: "",
-          extraAmount: "",
-          markupPercent: "40",
-        },
+        priceRule: { fulfilmentPercent: "12", marginPercent: "30" },
       }),
     ).toEqual({
       packSize: { value: 100, unit: "g" },
       regularPrice: 219,
-      priceRule: { fulfilmentPercent: 12, markupPercent: 40 },
+      priceRule: { fulfilmentPercent: 12, marginPercent: 30 },
     });
     expect(toVariantInput(typed)).not.toHaveProperty("priceRule");
+  });
+
+  it("does not store a value that only repeats its product", () => {
+    const product = { fulfilmentPercent: 10, marginPercent: 40 };
+    expect(
+      toVariantInput(
+        {
+          ...typed,
+          priceRule: { fulfilmentPercent: "10", marginPercent: "30" },
+        },
+        product,
+      ).priceRule,
+    ).toEqual({ marginPercent: 30 });
+    // A copy of the rule of the product is no rule of its own.
+    expect(
+      toVariantInput(
+        {
+          ...typed,
+          priceRule: { fulfilmentPercent: "10", marginPercent: "40" },
+        },
+        product,
+      ),
+    ).not.toHaveProperty("priceRule");
+  });
+
+  it("sends the VAT rate of the supplier in hundredths of a percent, when one is typed", () => {
+    expect(toVariantInput({ ...typed, costVatRate: "7" }).costVatRate).toBe(
+      700,
+    );
+    expect(toVariantInput({ ...typed, costVatRate: "19 %" }).costVatRate).toBe(
+      1900,
+    );
+    expect(toVariantInput({ ...typed, costVatRate: "0" }).costVatRate).toBe(0);
+    expect(toVariantInput(typed)).not.toHaveProperty("costVatRate");
   });
 });
 
@@ -213,6 +236,55 @@ describe("a change of a pack size", () => {
     expect(toVariantPatch({ ...row, regularPrice: "2.38" }, variant())).toEqual(
       { cost: 150 },
     );
+  });
+
+  it("sends the VAT rate of the supplier when it changed, and null to remove it", () => {
+    // None on record: the field is empty and nothing is sent.
+    expect(variantRow(variant()).costVatRate).toBe("");
+    expect(toVariantPatch(variantRow(variant()), variant())).toEqual({});
+    expect(
+      toVariantPatch(
+        { ...variantRow(variant()), costVatRate: "19" },
+        variant(),
+      ),
+    ).toEqual({ costVatRate: 1900 });
+    const known = variant({ costVatRate: 700 });
+    expect(variantRow(known).costVatRate).toBe("7");
+    expect(toVariantPatch(variantRow(known), known)).toEqual({});
+    expect(
+      toVariantPatch({ ...variantRow(known), costVatRate: "" }, known),
+    ).toEqual({ costVatRate: null });
+    expect(
+      toVariantPatch({ ...variantRow(known), costVatRate: "0" }, known),
+    ).toEqual({ costVatRate: 0 });
+  });
+
+  it("refuses a VAT rate of the supplier the API would refuse", () => {
+    const schema = productSchema({ creating: true });
+    const problems = (costVatRate: string) => {
+      const values = productDefaults();
+      values.name.en = "Black Pepper";
+      values.categoryId = "66f000000000000000000001";
+      values.vatRate = "7";
+      values.variants = [
+        {
+          ...emptyVariantRow(),
+          packSize: { value: "100", unit: "g" },
+          regularPrice: "2.19",
+          costVatRate,
+        },
+      ];
+      const result = schema.safeParse(values);
+      return result.success
+        ? []
+        : result.error.issues.map((issue) => issue.path.join("."));
+    };
+    expect(problems("")).toEqual([]);
+    expect(problems("7")).toEqual([]);
+    expect(problems("100")).toEqual([]);
+    expect(problems("101")).toEqual(["variants.0.costVatRate"]);
+    expect(problems("7.123")).toEqual(["variants.0.costVatRate"]);
+    expect(problems("abc")).toEqual(["variants.0.costVatRate"]);
   });
 
   it("removes a buying price with null", () => {
@@ -250,29 +322,29 @@ describe("a change of a pack size", () => {
           priceRule: {
             ...row.priceRule,
             fulfilmentPercent: "12",
-            markupPercent: "40",
+            marginPercent: "40",
           },
         },
         variant(),
       ),
-    ).toEqual({ priceRule: { fulfilmentPercent: 12, markupPercent: 40 } });
+    ).toEqual({ priceRule: { fulfilmentPercent: 12, marginPercent: 40 } });
 
     // One value changed: every value the pack size keeps is sent along.
     const own = variant({
-      priceRule: { fulfilmentPercent: 12, markupPercent: 40 },
+      priceRule: { fulfilmentPercent: 12, marginPercent: 40 },
     });
     const ownRow = variantRow(own);
     expect(toVariantPatch(ownRow, own)).toEqual({});
     expect(
       toVariantPatch(
-        { ...ownRow, priceRule: { ...ownRow.priceRule, markupPercent: "45" } },
+        { ...ownRow, priceRule: { ...ownRow.priceRule, marginPercent: "45" } },
         own,
       ),
-    ).toEqual({ priceRule: { fulfilmentPercent: 12, markupPercent: 45 } });
+    ).toEqual({ priceRule: { fulfilmentPercent: 12, marginPercent: 45 } });
     // One value emptied: it follows the product again, the other stays.
     expect(
       toVariantPatch(
-        { ...ownRow, priceRule: { ...ownRow.priceRule, markupPercent: "" } },
+        { ...ownRow, priceRule: { ...ownRow.priceRule, marginPercent: "" } },
         own,
       ),
     ).toEqual({ priceRule: { fulfilmentPercent: 12 } });
@@ -285,12 +357,56 @@ describe("a change of a pack size", () => {
         },
         own,
       ),
-    ).toEqual({ priceRule: { fulfilmentPercent: 0, markupPercent: 40 } });
+    ).toEqual({ priceRule: { fulfilmentPercent: 0, marginPercent: 40 } });
+  });
+
+  it("does not send a stored rule nobody touched, and drops what repeats the product", () => {
+    const product = { fulfilmentPercent: 10, marginPercent: 40 };
+    // A copy of the rule above, stored before: opening and saving the
+    // product sends nothing for it.
+    const copy = variant({
+      priceRule: { fulfilmentPercent: 10, marginPercent: 40 },
+    });
+    expect(toVariantPatch(variantRow(copy), copy, product)).toEqual({});
+    // A value with many decimals is not sent back because it is shown shorter.
+    const long = variant({ priceRule: { marginPercent: 28.571428 } });
+    expect(toVariantPatch(variantRow(long), long, product)).toEqual({});
+    // Changed: the value that only repeats the product goes.
+    const copyRow = variantRow(copy);
+    expect(
+      toVariantPatch(
+        {
+          ...copyRow,
+          priceRule: { ...copyRow.priceRule, marginPercent: "35" },
+        },
+        copy,
+        product,
+      ),
+    ).toEqual({ priceRule: { marginPercent: 35 } });
+    // Typing what the product gives anyway stores nothing.
+    const row = variantRow(variant());
+    expect(
+      toVariantPatch(
+        { ...row, priceRule: { ...row.priceRule, marginPercent: "40" } },
+        variant(),
+        product,
+      ),
+    ).toEqual({});
+    // Brought back to the value of the product: the rule is removed.
+    const own = variant({ priceRule: { marginPercent: 30 } });
+    const ownRow = variantRow(own);
+    expect(
+      toVariantPatch(
+        { ...ownRow, priceRule: { ...ownRow.priceRule, marginPercent: "40" } },
+        own,
+        product,
+      ),
+    ).toEqual({ priceRule: null });
   });
 
   it("removes the rule of the pack size with null", () => {
     const own = variant({
-      priceRule: { fulfilmentPercent: 12, markupPercent: 40 },
+      priceRule: { fulfilmentPercent: 12, marginPercent: 40 },
     });
     expect(
       toVariantPatch(
@@ -307,11 +423,11 @@ describe("a change of a pack size", () => {
         {
           ...row,
           regularPrice: "2.38",
-          priceRule: { ...row.priceRule, markupPercent: "40" },
+          priceRule: { ...row.priceRule, marginPercent: "40" },
         },
         variant(),
       ),
-    ).toEqual({ priceRule: { markupPercent: 40 } });
+    ).toEqual({ priceRule: { marginPercent: 40 } });
   });
 
   it("sends a price typed for a pack size that was the admin's already", () => {

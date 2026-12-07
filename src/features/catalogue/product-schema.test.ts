@@ -60,6 +60,7 @@ function variant(overrides: Partial<ProductVariant> = {}): ProductVariant {
     displayName: { en: "Basmati Rice (5 kg)", de: "Basmati Reis (5 kg)" },
     pricing: pricing(2499, 1999),
     cost: null,
+    costVatRate: null,
     priceMode: "manual",
     priceRule: null,
     isEnabled: true,

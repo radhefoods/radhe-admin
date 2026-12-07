@@ -9,7 +9,7 @@ How the panel holds, reads and prints amounts, VAT rates, weights and moments, a
 | Money | whole cents, EUR (`Cents`) | euros: `19.99`, `19,99`, `1.234,56` | `€19.99`, `−€4.99`, `€5,842.60` | `src/lib/format/money.ts` |
 | Buying prices and the steps of a price | cents with up to four decimals (`FineCents`) | euros with up to six decimals | two to four decimals of a euro | `src/features/supply/pricing.ts`, `src/features/finance/profit-format.ts` |
 | VAT rate | hundredths of a percent: `700` is 7 % (`VatRate`) | percent: `7`, `10,7` | `7 %`, `10.7 %` | `money.ts` |
-| Percentages of the price rule and of fees | plain numbers with up to two decimals: `35` is 35 % | percent | `35 %` | `pricing.ts`, `src/features/finance/order-costs.ts` |
+| Percentages of the price rule and of fees | plain numbers with up to two decimals: `40` is 40 % | percent | `40 %` | `pricing.ts`, `src/features/finance/order-costs.ts` |
 | Weight | whole grams (`Grams`) | kilograms with up to three decimals: `5.1`, `5,1` | `5.1 kg`, `2,000 kg` | `src/lib/format/weight.ts` |
 | Moments | ISO 8601 in UTC (`IsoDateTime`) | German wall-clock time | German time (Europe/Berlin) | `src/lib/format/dates.ts` |
 
@@ -86,16 +86,17 @@ The panel does calculate in the places below. Each is a **preview**: it is shown
 | Where | What is calculated | Code | Why it is only a preview |
 | ----- | ------------------ | ---- | ------------------------ |
 | Sale of a pack size | "Customers will pay about €x" for a percentage, or "about n % less" for a sale price | `salePreview` in `src/features/catalogue/product-schema.ts` | The API sets the exact sale price of a percentage; the form then shows what the API saved. |
-| Price from the price rule | The example on Settings → Pricing & supplier; "Calculated. After saving: about €2.19." under a regular price; the regular price a new pack size in `auto` is sent with | `priceFromCost`, `resolveRule` in `src/features/supply/pricing.ts` | The API calculates every price that counts, and calculates over the price sent for a new pack size. The panel's rule and category list may be older than the server's. |
+| Price from the price rule | The example on Settings → Pricing & supplier; "Calculated. After saving: about €2.73." under a regular price; the regular price a new pack size in `auto` is sent with | `priceFromCost`, `resolveRule` in `src/features/supply/pricing.ts` | The API calculates every price that counts, and calculates over the price sent for a new pack size. The panel's rule and category list may be older than the server's. |
 | Payment fee example | "An order of €50.00 would cost €0.75 + €0.25 = €1.00 in payment fees." | `feeExample` in `src/features/finance/order-costs.ts` | An illustration of the two inputs for a made-up order; no order is involved. |
 | Credit before a correction, a completed return or a refunded problem report | What the units are worth that will be credited, less their part of a discount code and of redeemed coins | `keptLineTotal`, `creditForUnits` in `src/features/orders/bill.ts` | The confirmation must restate the amount the credit note will carry. It repeats the API's arithmetic; the credit note and the new totals are the API's. |
 | Shipping rules in words | What a box holds (maximum weight less the empty box); the threshold for two and three boxes | `boxCapacity`, `thresholdText` in `src/features/shipping/rules.ts` | Helper texts of the form. Fees and boxes are asked of `POST /shipping/preview`. |
 | Flat delivery fee in words | "Below €50.00 delivery costs €4.99." | `tierSentences` in `src/features/settings/delivery-fee.ts` | A reading of the tiers as typed; no fee of an order is computed. |
 
-Two smaller cases are display only:
+One smaller case is display only:
 
 - A credit note is shown with a minus (`-total`) in lists.
-- The row "Cost after fulfilment" in the calculation of one pack on an order is `cost + fulfilment + extra` from the unrounded steps of the API, because the API does not name that row ([`../features/order-costs-and-profit.md`](../features/order-costs-and-profit.md)).
+
+The calculation of one pack on an order no longer has a row the panel adds up: since 7 December 2026 the API names the buying cost itself (`buyingTotal`), and the card prints it ([`../features/order-costs-and-profit.md`](../features/order-costs-and-profit.md)).
 
 ## Tests
 

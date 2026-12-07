@@ -269,9 +269,7 @@ function CategoryForm({
               form={form}
               names={{
                 fulfilmentPercent: "pricing.fulfilmentPercent",
-                extraPercent: "pricing.extraPercent",
-                extraAmount: "pricing.extraAmount",
-                markupPercent: "pricing.markupPercent",
+                marginPercent: "pricing.marginPercent",
               }}
               inherited={inherited}
             />

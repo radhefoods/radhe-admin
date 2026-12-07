@@ -73,7 +73,7 @@ Three cards, three endpoints, three save buttons:
 
 **Delivery fee.** The flat fee by the value of the goods (VAT included), in 1 to 10 tiers, with a preview of what customers pay. While box-based shipping is on, a notice says these tiers are not charged; they stay saved and apply again when it is switched off. See [`shipping.md`](shipping.md).
 
-**Pricing & supplier.** The price rule of the shop (fulfilment cost, other expenses in percent and per pack, markup) with a worked example, the safety buffer of the supplier's stock, the check before a product is activated, and the brand list that maps the supplier's prefixes to brands. Changing the rule is confirmed because prices are calculated again at once. It reads and writes `/v1/admin/supply/settings`. See [`pricing-and-supplier.md`](pricing-and-supplier.md).
+**Pricing & supplier.** The price rule of the shop (fulfilment and margin, each a share of the result) with a worked example, the safety buffer of the supplier's stock, the check before a product is activated, and the brand list that maps the supplier's prefixes to brands. Changing the rule is confirmed because prices are calculated again at once. It reads and writes `/v1/admin/supply/settings`. See [`pricing-and-supplier.md`](pricing-and-supplier.md).
 
 **Order costs.** Delivery cost, packaging cost and other costs of one order, and the estimate of the payment fee (a percentage plus an amount per payment), all without VAT; the profit of an order is worked out with them. It reads and writes `/v1/admin/finance/settings`. See [`order-costs-and-profit.md`](order-costs-and-profit.md).
 
@@ -90,7 +90,7 @@ Three cards, three endpoints, three save buttons:
 | Minutes a payment page stays open | Payments | `PUT /v1/admin/settings/payments` |
 | Flat delivery fee by goods value | Delivery fee | `PUT /v1/admin/settings/delivery-fee` |
 | Box-based shipping on or off, free box threshold, box weights, fee per paid box, weight estimates | Shipping rules | `PUT /v1/admin/settings/shipping` |
-| Price rule (fulfilment cost, other expenses, markup), safety buffer, check before activation, brand list | Pricing & supplier | `PUT /v1/admin/supply/settings` |
+| Price rule (fulfilment, margin), safety buffer, check before activation, brand list | Pricing & supplier | `PUT /v1/admin/supply/settings` |
 | Delivery, packaging and other costs per order, payment fee estimate | Order costs | `PUT /v1/admin/finance/settings` |
 | Stripe keys, WhatsApp credentials | Not in the panel: on the server; shown under Payments | none |
 

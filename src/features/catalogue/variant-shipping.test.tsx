@@ -46,6 +46,7 @@ function variant(overrides: Partial<ProductVariant> = {}): ProductVariant {
       basePrice: { amount: 500, per: "kg" },
     },
     cost: null,
+    costVatRate: null,
     priceMode: "manual",
     priceRule: null,
     isEnabled: true,

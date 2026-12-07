@@ -3,6 +3,7 @@ import { hasErrorCode } from "@/lib/api/errors";
 import type {
   Cents,
   PackUnit,
+  PriceRule,
   ProductDetail,
   ProductFoodInput,
   ProductInput,
@@ -33,11 +34,12 @@ import {
 import { weightProblem } from "../shipping/weights";
 import {
   costToInput,
+  overrideChange,
   overrideDefaults,
   overrideFields,
   parseCost,
-  sameOverride,
   toOverride,
+  withoutRepeats,
 } from "../supply/pricing";
 import { VARIANTS_MAX, packLabelOf, rowProblems } from "./variants";
 
@@ -286,6 +288,16 @@ const variantRowFields = z.object({
       (value) => value.trim() === "" || parseCost(value) !== null,
       "A buying price in euros, up to 100,000 with at most six decimals, or empty. Example: 1.38",
     ),
+  /**
+   * The VAT rate the supplier charges on the buying price, in percent;
+   * empty: none on record, and the rate of the product counts (31).
+   */
+  costVatRate: z
+    .string()
+    .refine(
+      (value) => value.trim() === "" || parseVatRate(value) !== null,
+      "The rate in percent, 0 to 100, or empty. Example: 7",
+    ),
   /** The regular price follows the buying price and the price rule (`priceMode: "auto"`). */
   auto: z.boolean(),
   /**
@@ -461,6 +473,7 @@ export function variantRow(variant: ProductVariant): VariantRowValues {
     salePrice: centsToInput(sale),
     discountPercent: "",
     cost: costToInput(variant.cost),
+    costVatRate: rateToInput(variant.costVatRate),
     auto: variant.priceMode === "auto",
     priceRule: overrideDefaults(variant.priceRule),
     isEnabled: variant.isEnabled,
@@ -488,6 +501,7 @@ export function emptyVariantRow(unit: PackUnit = "g"): VariantRowValues {
     salePrice: "",
     discountPercent: "",
     cost: "",
+    costVatRate: "",
     // A price typed here is the admin's until the switch says otherwise.
     auto: false,
     // Nothing of its own: the pack size follows its product.
@@ -684,7 +698,11 @@ export function saleOf(
 }
 
 /** A row as `POST /products` and `POST …/variants` take it: what is empty is left out. */
-export function toVariantInput(row: VariantRowValues): VariantInput {
+export function toVariantInput(
+  row: VariantRowValues,
+  /** The rule of the product, which the pack size follows; not known: `null`. */
+  inherited?: PriceRule | null,
+): VariantInput {
   const input: VariantInput = {
     packSize: {
       value: parsePackValue(row.packSize.value) ?? Number.NaN,
@@ -701,9 +719,12 @@ export function toVariantInput(row: VariantRowValues): VariantInput {
   // `auto` with a buying price, calculates over it at once (31).
   const cost = parseCost(row.cost);
   if (cost !== null) input.cost = cost;
+  const costVatRate = parseVatRate(row.costVatRate);
+  if (costVatRate !== null) input.costVatRate = costVatRate;
   if (row.auto) input.priceMode = "auto";
-  // Only the values that are set; a pack size that sets none follows its product.
-  const priceRule = toOverride(row.priceRule);
+  // Only the values that are its own: one that repeats the product is not
+  // stored, and a pack size that sets none follows its product.
+  const priceRule = withoutRepeats(toOverride(row.priceRule), inherited);
   if (priceRule) input.priceRule = priceRule;
   if (!row.isEnabled) input.isEnabled = false;
   // The opening stock (default 0) and the threshold, where the API takes them.
@@ -722,6 +743,8 @@ export function toVariantInput(row: VariantRowValues): VariantInput {
 export function toVariantPatch(
   row: VariantRowValues,
   variant: ProductVariant,
+  /** The rule of the product, which the pack size follows; not known: `null`. */
+  inherited?: PriceRule | null,
 ): VariantPatch {
   const patch: VariantPatch = {};
   const sku = row.sku.trim().toUpperCase();
@@ -738,6 +761,12 @@ export function toVariantPatch(
   // The buying price: `null` removes it.
   const cost = row.cost.trim() === "" ? null : parseCost(row.cost);
   if (cost !== variant.cost) patch.cost = cost;
+  // The VAT rate of the supplier: `null` removes it.
+  const costVatRate =
+    row.costVatRate.trim() === "" ? null : parseVatRate(row.costVatRate);
+  if (costVatRate !== (variant.costVatRate ?? null)) {
+    patch.costVatRate = costVatRate;
+  }
   if (row.auto !== (variant.priceMode === "auto")) {
     patch.priceMode = row.auto ? "auto" : "manual";
   }
@@ -747,10 +776,16 @@ export function toVariantPatch(
   if (!row.auto && regularPrice !== variant.pricing.regularPrice) {
     patch.regularPrice = regularPrice;
   }
-  // The rule of the pack size is replaced as a whole: every value it keeps
-  // is sent, and `null` when it keeps none, which removes the rule (31).
-  const priceRule = toOverride(row.priceRule);
-  if (!sameOverride(priceRule, variant.priceRule)) patch.priceRule = priceRule;
+  // The rule of the pack size is replaced as a whole: every value of its
+  // own is sent, and `null` when it keeps none, which removes the rule. A
+  // value that only repeats the product is not stored, and a rule nobody
+  // touched is not sent (31).
+  const priceRule = overrideChange(
+    toOverride(row.priceRule),
+    variant.priceRule,
+    inherited,
+  );
+  if (priceRule !== undefined) patch.priceRule = priceRule;
   if (row.isEnabled !== variant.isEnabled) patch.isEnabled = row.isEnabled;
   // `null` removes the threshold; the count itself is not part of a patch.
   const threshold =
@@ -793,12 +828,18 @@ export function rowPictures(
 }
 
 /** What `POST /products` gets: the product with its pack sizes; what is empty is left out. */
-export function toProductInput(values: ProductFormValues): ProductInput {
+export function toProductInput(
+  values: ProductFormValues,
+  /** The rule of the product as the form stands: what its pack sizes follow. */
+  inherited?: PriceRule | null,
+): ProductInput {
   const all = complete(values);
   const input: ProductInput = {
     name: all.name,
     categoryId: all.categoryId,
-    variants: values.variants.filter((row) => !row.removed).map(toVariantInput),
+    variants: values.variants
+      .filter((row) => !row.removed)
+      .map((row) => toVariantInput(row, inherited)),
     vatRate: all.vatRate,
     status: all.status,
     isAvailable: all.isAvailable,
@@ -910,6 +951,8 @@ export interface ProductPlan {
 export function planOf(
   values: ProductFormValues,
   product: ProductDetail,
+  /** The rule of the product as the form stands: what its pack sizes follow. */
+  inherited?: PriceRule | null,
 ): ProductPlan {
   const byId = new Map(product.variants.map((entry) => [entry.id, entry]));
   const plan: ProductPlan = {
@@ -925,7 +968,7 @@ export function planOf(
         plan.add.push({
           row: index,
           label: rowLabel(row),
-          input: toVariantInput(row),
+          input: toVariantInput(row, inherited),
         });
       }
       return;
@@ -934,7 +977,7 @@ export function planOf(
       plan.remove.push(variant);
       return;
     }
-    const patch = toVariantPatch(row, variant);
+    const patch = toVariantPatch(row, variant, inherited);
     if (Object.keys(patch).length > 0) plan.change.push({ variant, patch });
   });
   return plan;
@@ -1104,10 +1147,9 @@ export function variantFieldAliases(row: number): Record<string, string> {
     "salePrice",
     "discountPercent",
     "cost",
+    "costVatRate",
     "priceRule.fulfilmentPercent",
-    "priceRule.extraPercent",
-    "priceRule.extraAmount",
-    "priceRule.markupPercent",
+    "priceRule.marginPercent",
     "isEnabled",
     "stockQuantity",
     "lowStockThreshold",

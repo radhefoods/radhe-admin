@@ -319,7 +319,7 @@ function Row({
                 : "."}
             </p>
           ) : null}
-          <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
             <MoneyField
               form={form}
               name={name("cost")}
@@ -328,13 +328,22 @@ function Row({
               placeholder="Not known"
               hint="What one pack costs the shop, without VAT."
             />
+            <UnitField
+              form={form}
+              name={name("costVatRate")}
+              label="VAT of the supplier"
+              unit="%"
+              decimal
+              optional
+              hint="What the supplier adds to the buying price. Empty: the VAT rate of the product counts. It changes no price."
+            />
             <SwitchField
               form={form}
               name={name("auto")}
               label="Price follows the buying price"
               disabled={!manage}
               hint="On: the regular price is calculated from the buying price by the price rule, and again whenever one of them changes. Off: only you change the price."
-              className="sm:pt-[26px]"
+              className="sm:col-span-2 xl:col-span-1 xl:pt-[26px]"
             />
           </div>
           {/* The price rule of the pack size (31): saved with the row, as
@@ -379,7 +388,7 @@ function Row({
               names={ruleNames}
               inherited={inherited}
               unknown="Empty: the value of the product, its category or the shop counts."
-              className="xl:grid-cols-4"
+              dropsRepeats
             />
             {ownRule && !row.auto ? (
               <p className="text-13 text-ink-muted">

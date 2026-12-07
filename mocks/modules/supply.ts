@@ -1,5 +1,5 @@
 // Section 31: the price rule of the shop and the pricing of a product
-// (doc/SUPPLIER_IMPORT.md). The upload of the supplier's file and the
+// (docs/reference/backend/supplier-import.md). The upload of the supplier's file and the
 // review list are not part of the mock yet.
 
 import { z } from "zod";
@@ -10,24 +10,32 @@ import type {
 import type { Db, ProductRecord } from "../db.ts";
 import { sortedVariants } from "../domain.ts";
 import { fail, json } from "../http.ts";
-import { priceFromCost, profitOf, ruleOf } from "../pricing.ts";
+import {
+  MAX_RULE_PERCENT,
+  priceFromCost,
+  profitOf,
+  ruleOf,
+} from "../pricing.ts";
 import type { Router } from "../router.ts";
 import { repriceProducts } from "./catalog.ts";
 
 const twoDecimals = (value: number) =>
   Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
-const percent = z.number().min(0).max(1000).refine(twoDecimals, {
+/** A share of the result: below 100. */
+const percent = z.number().min(0).max(MAX_RULE_PERCENT).refine(twoDecimals, {
   message: "must have at most 2 decimal places",
 });
 
-/** `safetyUnits` and `pricing` every time; `brands` and `publishCheck` left out stay as they are. */
+/**
+ * `safetyUnits` and `pricing` every time; `brands` and `publishCheck` left
+ * out stay as they are. The fields of before (`markupPercent`,
+ * `extraPercent`, `extraAmount`) are unknown keys and refused.
+ */
 const settingsBody = z.strictObject({
   safetyUnits: z.number().int().min(0).max(1000),
   pricing: z.strictObject({
     fulfilmentPercent: percent,
-    extraPercent: percent,
-    extraAmount: z.number().int().min(0).max(100_000),
-    markupPercent: percent,
+    marginPercent: percent,
   }),
   brands: z
     .array(
@@ -60,6 +68,8 @@ export function pricingOf(db: Db, product: ProductRecord): ProductPricing {
     const price = variant.salePrice ?? variant.regularPrice;
     // Its own values, and those of the product where it has none.
     const own = ruleOf(db, product, variant);
+    // The rate of the supplier, or that of the product where none is on record.
+    const supplierVatRate = variant.costVatRate ?? product.vatRate;
     return {
       variantId: variant.id,
       sku: variant.sku,
@@ -69,17 +79,22 @@ export function pricingOf(db: Db, product: ProductRecord): ProductPricing {
       },
       priceMode: variant.priceMode,
       cost,
+      costVatRate: variant.costVatRate ?? null,
       rule: own.rule,
       sources: own.sources,
       override: variant.priceRule,
       // What the rule of the pack size gives, whatever the price mode.
       calculated:
-        cost === null ? null : priceFromCost(cost, own.rule, product.vatRate),
+        cost === null
+          ? null
+          : priceFromCost(cost, own.rule, product.vatRate, supplierVatRate),
       regularPrice: variant.regularPrice,
       salePrice: variant.salePrice,
       price,
       profit:
-        cost === null ? null : profitOf(price, product.vatRate, cost, own.rule),
+        cost === null
+          ? null
+          : profitOf(price, product.vatRate, cost, own.rule, supplierVatRate),
       stock: variant.stock.quantity,
       // The mock has no supplier's file yet: no pack size follows a line.
       supplier: null,

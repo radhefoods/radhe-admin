@@ -235,6 +235,7 @@ export function variantView(
     },
     pricing: priceView(variant, product.vatRate),
     cost: variant.cost,
+    costVatRate: variant.costVatRate ?? null,
     priceMode: variant.priceMode,
     priceRule: variant.priceRule,
     isEnabled: variant.isEnabled,

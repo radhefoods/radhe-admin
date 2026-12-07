@@ -1,30 +1,42 @@
-# Supplier file: import, stock and prices
+# Supplier import and pricing
 
-The buying centre's daily CSV is the source of the retail catalogue. This document is for the owner and for whoever builds the screens in the admin panel. Everything here is admin-only; no customer endpoint answers a buying price, a markup or a supplier's line.
+The buying centre's daily CSV is the source of the retail catalogue: an upload creates products as drafts, keeps their stock in step and calculates their prices from the buying prices. Everything here is admin-only; no customer endpoint answers a buying price, a margin or a supplier's line.
+
+| | |
+| --- | --- |
+| **Status** | Implemented |
+| **Since** | 2026-11-10; a price rule per pack size since 2026-11-11 |
+| **Code** | `src/modules/supply`; prices in `src/modules/catalog/products/cost-pricing.ts` and `src/modules/catalog/products/product-bulk.service.ts`; the check before a product is shown in `src/modules/catalog/products/product-readiness.ts` |
+| **Collections** | `supplierItems`, `supplierImports`; the setting `supply`; `cost`, `priceMode` and `priceRule` on pack sizes, `pricing` on products and categories |
+| **Permissions** | `catalog.read`, `catalog.manage` |
+| **Admin panel** | Built |
+| **Tests** | `test/supply.e2e-spec.ts`, `test/supply-merge.e2e-spec.ts`, `test/sku-price-rule.e2e-spec.ts`, `test/price-rule-migration.e2e-spec.ts`, `test/product-readiness.e2e-spec.ts`, `src/modules/supply/supplier-name.spec.ts`, `src/modules/supply/supply-stock.spec.ts`, `src/modules/catalog/products/cost-pricing.spec.ts`, `src/modules/catalog/products/price-rule-migration.spec.ts` |
 
 - [What an upload does](#what-an-upload-does)
 - [Stock](#stock)
 - [Prices](#prices)
 - [Lines that wait for a person](#lines-that-wait-for-a-person)
 - [API](#api)
+- [The same article twice](#the-same-article-twice)
 - [Before a product is shown](#before-a-product-is-shown)
-- [Changes to existing endpoints](#changes-to-existing-endpoints)
-- [Screens for the admin panel](#screens-for-the-admin-panel)
+- [Prices and costs on other endpoints](#prices-and-costs-on-other-endpoints)
+- [Admin panel](#admin-panel)
 - [Limits](#limits)
 - [Starting from zero](#starting-from-zero)
+- [Uploading from the terminal](#uploading-from-the-terminal)
 
 ## What an upload does
 
 The file has five columns: `Cost`, `Name`, `Quantity On Hand`, `Sales Taxes`, `Unit of Measure`. It has no article number, barcode or category, so a line is recognised by its **name**. Upper and lower case, spaces and punctuation do not matter; any other change of the name makes it a different line.
 
-| The line …                                                            | … does this                                                                                     |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| has the name of a pack size the shop has                              | sets its stock and buying price; sets its price too if the price is calculated                  |
+| The line … | … does this |
+| --- | --- |
+| has the name of a pack size the shop has | sets its stock and buying price; sets its price too if the price is calculated |
 | is new and complete (brand and pack size readable, buying price, VAT) | becomes a pack size of a **draft** product; lines with the same brand and title are one product |
-| is new and incomplete                                                 | is kept in the review list with the reason                                                      |
-| is new but resembles a line that just disappeared from the file       | is kept in the review list as a possible rename, so that no second product appears              |
-| was in earlier files and is not in this one                           | its pack size goes to stock 0; nothing is deleted                                               |
-| cannot be read (no name, quantity not a number)                       | is reported as an error and skipped                                                             |
+| is new and incomplete | is kept in the review list with the reason |
+| is new but resembles a line that just disappeared from the file | is kept in the review list as a possible rename, so that no second product appears |
+| was in earlier files and is not in this one | its pack size goes to stock 0; nothing is deleted |
+| cannot be read (no name, quantity not a number) | is reported as an error and skipped |
 
 An upload never publishes anything: new products are drafts in the hidden category **Unsorted** (`unsorted`), created on the first upload. It never changes what the admin wrote on a product: name, texts, images, category, URLs, VAT rate, status.
 
@@ -54,18 +66,37 @@ A new safety buffer applies from the next upload.
 
 ## Prices
 
+Two margins and the VAT, since 2026-12-07 (before that the rule added percentages on top; see [From markup to margin](#from-markup-to-margin)):
+
 ```
-buying price
-+ fulfilmentPercent of the buying price
-+ extraPercent of the buying price + extraAmount   (other expenses, 0 by default)
-+ markupPercent of all of the above
-+ VAT of the product
-= price, rounded to the cent at the end only
+buying price ÷ (1 − fulfilmentPercent / 100)   = what the pack costs (buying cost, without VAT)
+buying cost  ÷ (1 − marginPercent / 100)       = price without VAT
+price without VAT × VAT rate of the product     = VAT
+price without VAT + VAT                         = price
 ```
 
-With 10 % fulfilment and 35 % markup at 7 % VAT: 1.38 → 1.518 → 2.0493 → 2.192751 → **2.19**.
+A margin is a share of the result, not a percentage on top: a fulfilment of 10 % means that the fulfilment is 10 % of the buying cost, and a margin of 40 % that the profit is 40 % of the price without VAT. Every step is rounded to the cent, so that the figures add up on the screen as they do on paper.
 
-The buying price is the `Cost` cell exactly as the file states it, with all its decimals. Nothing is added to it.
+The owner's example, bought for 100.00 at 7 % VAT on both sides, with 10 % fulfilment and 40 % margin:
+
+| Step | Amount |
+| --- | --- |
+| Buying price | 100.00 |
+| Fulfilment (10 % of the buying cost) | 11.11 |
+| Buying cost without VAT | 111.11 |
+| VAT of the supplier (7 %, Vorsteuer) | 7.78 |
+| Paid to the supplier | 118.89 |
+| Price without VAT (111.11 ÷ 0.6) | 185.18 |
+| VAT of the customer (7 %, Umsatzsteuer) | 12.96 |
+| Price | **198.14** |
+| Gross profit (185.18 − 111.11) | 74.07 |
+| VAT to pay (12.96 − 7.78, Zahllast) | 5.18 |
+
+Both values go from 0 to 99.99 with two decimals. 100 % and more is refused (`400 VALIDATION_FAILED`): a margin of 100 % has no price.
+
+The buying price is the `Cost` cell exactly as the file states it, with all its decimals. The buying cost is never below it: with a fulfilment of 0 a buying price of 0.662258 € stays 0.662258 €.
+
+**The VAT of the supplier** is a rate of its own (`costVatRate` on the pack size, hundredths of a percent). An upload sets it from the `Sales Taxes` cell of the line; the admin can set it on a pack size; without it the rate the product is sold with is used. It changes no price: it says what the supplier is paid and what VAT is left to pay.
 
 **Four levels set the rule**, value by value:
 
@@ -74,9 +105,9 @@ The buying price is the `Cost` cell exactly as the file states it, with all its 
 3. a product (`pricing` on the product);
 4. a pack size, which is one article number (`priceRule` on the pack size).
 
-The nearest level that sets a value wins for that value. A product can set its own markup and still follow the shop's fulfilment charge, and so can one pack size of it.
+The nearest level that sets a value wins for that value. A product can set its own margin and still follow the shop's fulfilment charge, and so can one pack size of it.
 
-An example with one rice at 7 % VAT. The 5 kg bag sets nothing and follows the shop: 8.00 → 8.80 → 11.88 → **12.71**. The 10 kg bag has `priceRule: { "fulfilmentPercent": 12, "markupPercent": 40 }`: 15.00 → 16.80 → 23.52 → **25.17** (by the rule of the shop it would be 23.83). Every pack size follows its product until the admin sets something on it.
+An example with one rice at 7 % VAT, the shop at 10 % and 40 %. The 5 kg bag sets nothing and follows the shop: 8.00 → 8.89 → 14.82 → **15.86**. The 10 kg bag has `priceRule: { "fulfilmentPercent": 12, "marginPercent": 30 }`: 15.00 → 17.05 → 24.36 → **26.07** (by the rule of the shop it would be 29.72). Every pack size follows its product until the admin sets something on it.
 
 **Each pack size has a price mode:**
 
@@ -85,31 +116,57 @@ An example with one rice at 7 % VAT. The 5 kg bag sets nothing and follows the s
 
 A sale price stays while it is below the regular price; if a new regular price falls to or below it, the sale ends. Every price change is in the price history.
 
-A markup is not a margin: 35 % on the costs leaves 25.9 % of the net price. The pricing endpoint returns both.
+### From markup to margin
+
+Until 2026-12-07 the rule added its percentages on top (buying price + 10 % + 40 % of that, with other expenses in between) and rounded once at the end. What changed:
+
+- `markupPercent` is `marginPercent`; `extraPercent` and `extraAmount` (other expenses) are gone. A request that still sends one of the three is refused with `400 VALIDATION_FAILED`.
+- **Stored rules of before** are read as the margins that give the same price (10 % on top is 9.09 % of the result, 40 % markup a margin of 28.57 %), so a deployment changes no price by itself.
+- **`npm run db:price-rules`** rewrites them for good, once, after the new API is live: the rule of the shop, of categories, products and pack sizes as margins with two decimals; a value on a product or a pack size that only repeats the level above is removed (every product and pack size carried a copy of the shop's rule, which is why a change of the shop's rule reached nothing); pack sizes get `costVatRate` from their line of the supplier; then the calculated prices are worked out again. A pack size that had values of its own was priced on purpose, so its margin is the one nearest to the converted value that gives the price it has. Without `--apply` it only reports, among other things how many prices would move and by how many cents: rounding at every step moves about four in ten calculated prices by a cent, a few by two. What was stored goes to a file under `backups/`. Never run it with `--apply` while the API of before is still running: that code does not know the new values.
+- **Orders of before** keep the rule they were priced by and are worked out as they were ([order-profit.md](order-profit.md)).
+- Prices set by hand (`manual`) are not touched by any of this.
 
 ## Lines that wait for a person
 
 `problems` on a line says why it did not become a product:
 
-| Problem                 | Meaning                                                                                | What the admin does                                           |
-| ----------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `no_size`               | no pack size in the name (`Bakul: Topi`)                                               | types the pack size                                           |
-| `size_guessed`          | a size was found, but not right after the brand (`Barley (JAV) - 200g`)                | confirms or corrects the pack size                            |
-| `multipack`             | several packs in one (`5x100g`, `6er Pack`)                                            | types the pack size                                           |
-| `size_unit_unsupported` | a unit the shop does not have (`15oz`)                                                 | types the pack size in g, kg, ml, l or pieces                 |
-| `weight_mismatch`       | the row is counted in kg, the name states another weight                               | types the pack size the price is for                          |
-| `uom_unknown`           | a unit of measure the import does not know                                             | types the pack size                                           |
-| `no_cost`               | the file states no buying price (0 or empty)                                           | types a buying price, or waits for the file to have one       |
-| `no_vat`                | the file states no VAT rate                                                            | types the VAT rate                                            |
-| `duplicate_name`        | the same name is in the file twice                                                     | nothing can be done here; the supplier's file is ambiguous    |
-| `possible_rename`       | a similar line disappeared from the file as this one appeared                          | decides: the same pack size, or a new product                 |
-| `product_removed`       | the admin deleted the product this line belonged to                                    | decides: create it again, or leave it                         |
-| `conflict`              | the product of this brand and title has this pack size already                         | says which pack size the line is                              |
-| `duplicate_listing`     | the supplier lists a pack size twice, and the shop follows the other line (`renameOf`) | nothing, or follows this line instead (`resolve` with `same`) |
+| Problem | Meaning | What the admin does |
+| --- | --- | --- |
+| `no_size` | no pack size in the name (`Bakul: Topi`) | types the pack size |
+| `size_guessed` | a size was found, but not right after the brand (`Barley (JAV) - 200g`) | confirms or corrects the pack size |
+| `multipack` | several packs in one (`5x100g`, `6er Pack`) | types the pack size |
+| `size_unit_unsupported` | a unit the shop does not have (`15oz`) | types the pack size in g, kg, ml, l or pieces |
+| `weight_mismatch` | the row is counted in kg, the name states another weight | types the pack size the price is for |
+| `uom_unknown` | a unit of measure the import does not know | types the pack size |
+| `no_cost` | the file states no buying price (0 or empty) | types a buying price, or waits for the file to have one |
+| `no_vat` | the file states no VAT rate | types the VAT rate |
+| `duplicate_name` | the same name is in the file twice | nothing can be done here; the supplier's file is ambiguous |
+| `possible_rename` | a similar line disappeared from the file as this one appeared | decides: the same pack size, or a new product |
+| `product_removed` | the admin deleted the product this line belonged to | decides: create it again, or leave it |
+| `conflict` | the product of this brand and title has this pack size already | says which pack size the line is |
+| `duplicate_listing` | the supplier lists a pack size twice, and the shop follows the other line (`renameOf`) | nothing, or follows this line instead (`resolve` with `same`) |
 
 `hints` mark goods that may need special handling. They are read from words in the name and can be wrong or missing: `alcohol`, `tobacco`, `deposit` (Pfand), `frozen`, `per_kilogram`. A hint holds nothing up; such products are drafts like all others and are for the admin to check before publishing.
 
 ## API
+
+<!-- docs:routes /v1/admin/supply -->
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/v1/admin/supply/settings` | Admin: `catalog.read` | The safety buffer, the price rule of the shop and the brands |
+| PUT | `/v1/admin/supply/settings` | Admin: `catalog.manage` | Set the safety buffer, the price rule of the shop and the brands |
+| POST | `/v1/admin/supply/import/preview` | Admin: `catalog.manage` | What an upload of the supplier's file would do |
+| POST | `/v1/admin/supply/import` | Admin: `catalog.manage` | Upload the supplier's file |
+| GET | `/v1/admin/supply/imports` | Admin: `catalog.read` | The uploads, newest first |
+| GET | `/v1/admin/supply/items/counts` | Admin: `catalog.read` | How many lines of the supplier's file wait, and why |
+| GET | `/v1/admin/supply/items` | Admin: `catalog.read` | The lines of the supplier's file |
+| PATCH | `/v1/admin/supply/items/{id}` | Admin: `catalog.manage` | Fill in what a line of the supplier's file does not say |
+| POST | `/v1/admin/supply/items/{id}/resolve` | Admin: `catalog.manage` | Decide what a waiting line is |
+| GET | `/v1/admin/supply/products/{id}/pricing` | Admin: `catalog.read` | How the price of each pack size of a product comes about |
+| POST | `/v1/admin/supply/products/{id}/merge` | Admin: `catalog.manage` | Make one product of two that are the same article |
+
+<!-- docs:end -->
 
 All paths are under `/v1/admin/supply`. Reading needs `catalog.read`, writing `catalog.manage`. Money is in cents; buying prices and the steps of a calculation may have decimals.
 
@@ -262,9 +319,7 @@ Fills in what the line does not say. Every field is optional; null removes a val
   "safetyUnits": 5,
   "pricing": {
     "fulfilmentPercent": 10,
-    "extraPercent": 0,
-    "extraAmount": 0,
-    "markupPercent": 35
+    "marginPercent": 40
   },
   "brands": [
     { "prefix": "AB", "name": "AliBaba" },
@@ -276,7 +331,7 @@ Fills in what the line does not say. Every field is optional; null removes a val
 
 `brands` maps the prefixes of the supplier's names to brand names; upper and lower case and punctuation of a prefix do not matter. An **empty name** says the prefix is not a brand: `NW Pooja: 100g Kumkum` becomes the product "Kumkum" without a brand. The shop starts with a list of the prefixes that are known for certain (`src/modules/settings/supplier-brands.ts`); a prefix that is not in the list is used as written. `publishCheck` switches the check before activation on and off (see below); left out, it stays as it is.
 
-`PUT` takes this body (`brands` may be left out to keep the list) and answers `{ settings, repriced }`: every calculated price is calculated again at once, and `repriced` is how many changed. Percentages take two decimals; `extraAmount` is whole cents per pack.
+`PUT` takes this body (`brands` may be left out to keep the list) and answers `{ settings, repriced }`: every calculated price is calculated again at once, and `repriced` is how many changed. Both values of `pricing` are required, from 0 to 99.99 with two decimals.
 
 ### `GET /products/{id}/pricing`
 
@@ -289,15 +344,11 @@ How the price of each pack size of a product comes about. This is the breakdown 
   "vatPercent": 7,
   "rule": {
     "fulfilmentPercent": 10,
-    "extraPercent": 0,
-    "extraAmount": 0,
-    "markupPercent": 35
+    "marginPercent": 40
   },
   "sources": {
     "fulfilmentPercent": "shop",
-    "extraPercent": "shop",
-    "extraAmount": "shop",
-    "markupPercent": "category"
+    "marginPercent": "category"
   },
   "override": null,
   "variants": [
@@ -307,37 +358,39 @@ How the price of each pack size of a product comes about. This is the breakdown 
       "packSize": { "value": 100, "unit": "g" },
       "priceMode": "auto",
       "cost": 138,
+      "costVatRate": 700,
       "rule": {
         "fulfilmentPercent": 10,
-        "extraPercent": 0,
-        "extraAmount": 0,
-        "markupPercent": 35
+        "marginPercent": 40
       },
       "sources": {
         "fulfilmentPercent": "shop",
-        "extraPercent": "shop",
-        "extraAmount": "shop",
-        "markupPercent": "category"
+        "marginPercent": "category"
       },
       "override": null,
       "calculated": {
         "cost": 138,
-        "fulfilment": 13.8,
-        "extra": 0,
-        "markup": 53.13,
-        "net": 204.93,
-        "vat": 14.3451,
-        "price": 219
+        "fulfilment": 15,
+        "buyingTotal": 153,
+        "supplierVat": 11,
+        "supplierPayment": 164,
+        "margin": 102,
+        "net": 255,
+        "vat": 18,
+        "price": 273,
+        "netVat": 7
       },
-      "regularPrice": 219,
+      "regularPrice": 273,
       "salePrice": null,
-      "price": 219,
+      "price": 273,
       "profit": {
-        "net": 205,
-        "costs": 151.8,
-        "profit": 53.2,
-        "markupPercent": 35.05,
-        "marginPercent": 25.95
+        "net": 255,
+        "costs": 153,
+        "profit": 102,
+        "marginPercent": 40,
+        "vat": 18,
+        "supplierVat": 11,
+        "netVat": 7
       },
       "stock": 8,
       "supplier": {
@@ -357,8 +410,9 @@ How the price of each pack size of a product comes about. This is the breakdown 
 
 - The top-level `rule`, `sources` and `override` are those of the product: what its pack sizes follow where they set nothing themselves. `sources` says where each value is set: `shop`, `category` or `product`.
 - Each pack size has its own `rule` (what it is calculated by), `sources` (the same, plus `variant` for a value the pack size sets itself) and `override` (what the pack size sets itself, the stored `priceRule`, or null).
-- `calculated` is what the rule of the pack size gives, whatever the price mode; null without a buying price.
-- `price` is what customers pay now, and `profit` what that earns: `profit.markupPercent` in percent of the costs, `profit.marginPercent` in percent of the net price. For a `manual` price this is where a price below cost shows (`profit.profit` negative).
+- `costVatRate` is the VAT rate of the supplier for this pack size, or null when none is on record (the rate of the product is then used).
+- `calculated` is what the rule of the pack size gives, whatever the price mode; null without a buying price. `fulfilment` is the fulfilment charge, `buyingTotal` what the pack costs without VAT, `supplierVat` and `supplierPayment` what the supplier adds and is paid, `margin` the profit in the price, `net` the price without VAT, `vat` the VAT of the customer, `price` their sum, `netVat` the VAT left to pay (`vat` less `supplierVat`).
+- `price` is what customers pay now, and `profit` what that earns: `net` (without VAT), `costs` (the buying cost), `profit`, `marginPercent` (the profit in percent of `net`: the margin really made, which differs from the rule for a price set by hand or reduced), and the VAT of both sides. For a `manual` price this is where a price below cost shows (`profit.profit` negative).
 
 ### `POST /products/{id}/merge`
 
@@ -417,22 +471,22 @@ A merge cannot be undone. The product that goes must be one that could be delete
 
 A draft is activated (`PATCH /v1/admin/products/{id}` with `status: "active"`) only when it is complete. Otherwise the answer is `409 PRODUCT_NOT_READY` with `details: { missing, warnings }`, and the product stays a draft. The check looks at the product as it will be after the request, so one request can fill in the last fields and activate.
 
-| `missing`                                 | The product needs                                                                                               |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `category`                                | a category other than "Unsorted"                                                                                |
-| `name_de`                                 | food: the German name                                                                                           |
-| `ingredients_de`                          | food: the ingredients in German (`food.ingredients.de`)                                                         |
-| `allergens_de`                            | food: the allergens in German (`food.allergens.de`), "Keine" where there are none                               |
-| `responsible_business`                    | food: name and address of the business responsible in the EU, from the label (`food.manufacturer`)              |
-| `alcohol`, `tobacco`                      | a decision: the supplier's line looks like alcohol or tobacco, which need age checks the shop does not have yet |
-| `deposit`                                 | a decision: the supplier's line names a deposit (Pfand), which the checkout cannot charge yet                   |
-| `fireworks`, `hair_dye`, `health_product` | a decision: goods with rules of their own                                                                       |
+| `missing` | The product needs |
+| --- | --- |
+| `category` | a category other than "Unsorted" |
+| `name_de` | food: the German name |
+| `ingredients_de` | food: the ingredients in German (`food.ingredients.de`) |
+| `allergens_de` | food: the allergens in German (`food.allergens.de`), "Keine" where there are none |
+| `responsible_business` | food: name and address of the business responsible in the EU, from the label (`food.manufacturer`) |
+| `alcohol`, `tobacco` | a decision: the supplier's line looks like alcohol or tobacco, which need age checks the shop does not have yet |
+| `deposit` | a decision: the supplier's line names a deposit (Pfand), which the checkout cannot charge yet |
+| `fireworks`, `hair_dye`, `health_product` | a decision: goods with rules of their own |
 
 Food is every product that is not in a category marked `nonFood` (the flag of a category counts for the categories below it). The ingredients, allergens and the responsible business cannot be researched; they are read from the label of the pack.
 
 `warnings` hold nothing up: `nutrition_de`, `origin`, `storage_instructions_de` (chilled and frozen goods), `description`, `image` (a pack size that is switched on has no picture), and for goods that are not food `responsible_business`.
 
-Pictures are optional. They belong to the pack sizes, and a pack size without any is shown in the shop with the placeholder; see `VARIANT_IMAGES.md`.
+Pictures are optional. They belong to the pack sizes, and a pack size without any is shown in the shop with the placeholder; see [product-images.md](product-images.md).
 
 A check that does not apply to a product is **waived** on that product: `PATCH /v1/admin/products/{id}` with `publishWaivers: ["ingredients_de"]` (the whole list is replaced). This is how loose vegetables without a list of ingredients, or a "wine vinegar" that is not alcohol, are activated. Waiving `alcohol`, `tobacco` and the other decisions is the admin saying: this is cleared.
 
@@ -440,36 +494,37 @@ A check that does not apply to a product is **waived** on that product: `PATCH /
 
 The check applies when a draft or an archived product is activated. A product created by hand with `status: "active"` in one step is not checked.
 
-## Changes to existing endpoints
+## Prices and costs on other endpoints
 
-- **Pack sizes** (`POST`/`PATCH /v1/admin/products/{id}/variants…`) accept `cost` (cents, decimals allowed, null removes it) and `priceMode` (`auto` or `manual`). Sending `regularPrice` without `priceMode` makes the pack size `manual`. The admin answers of a pack size include `cost` and `priceMode`.
-- **Pack sizes** also accept `priceRule`: `{ fulfilmentPercent?, extraPercent?, extraAmount?, markupPercent? }`, the values of the rule this pack size sets itself (added 2026-11-11). A value left out or null follows the product; what is sent replaces what was there; `priceRule: null` removes it. Percentages from 0 to 1000 with two decimals, `extraAmount` whole cents. The admin answers of a pack size include `priceRule` (the object, or null). Changing it calculates the price of an `auto` pack size again in the same request.
-- **Products** (`POST`/`PATCH /v1/admin/products…`) accept `pricing`: `{ fulfilmentPercent?, extraPercent?, extraAmount?, markupPercent? }`, null to remove. The detail answer includes `pricing`.
-- **Categories** (`POST`/`PATCH /v1/admin/categories…`) accept the same `pricing`; the answer includes it. They also accept and answer `nonFood` (default false), and the category spreadsheet has the column `non_food`.
+- **Pack sizes** (`POST /v1/admin/products/{id}/variants`, `PATCH /v1/admin/products/{id}/variants/{variantId}`) accept `cost` (cents, decimals allowed, null removes it) and `priceMode` (`auto` or `manual`). Sending `regularPrice` without `priceMode` makes the pack size `manual`. The admin answers of a pack size include `cost` and `priceMode`.
+- **Pack sizes** accept `costVatRate` (the VAT rate of the supplier in hundredths of a percent, 0 to 10000; null removes it); the admin answers of a pack size include it. An upload sets it from the supplier's file, and the report of an upload shows it in `changes.costVatRate`.
+- **Pack sizes** also accept `priceRule`: `{ fulfilmentPercent?, marginPercent? }`, the values of the rule this pack size sets itself. A value left out or null follows the product; what is sent replaces what was there; `priceRule: null` removes it. Both from 0 to 99.99 with two decimals. The admin answers of a pack size include `priceRule` (the object, or null). Changing it calculates the price of an `auto` pack size again in the same request.
+- **Products** (`POST /v1/admin/products`, `PATCH /v1/admin/products/{id}`) accept `pricing`: `{ fulfilmentPercent?, marginPercent? }`, null to remove. The detail answer includes `pricing`.
+- **Categories** (`POST /v1/admin/categories`, `PATCH /v1/admin/categories/{id}`) accept the same `pricing`; the answer includes it. They also accept and answer `nonFood` (default false), and the category spreadsheet has the column `non_food`.
 - **Products** accept and answer `publishWaivers`, and `PATCH` with `status: "active"` can answer `409 PRODUCT_NOT_READY`.
 - Changing `pricing`, the category or the VAT rate of a product, or the `pricing` or the parent of a category, calculates the `auto` prices under it again in the same request.
-- **Orders** remember what one pack cost when the order was placed and the price rule of its pack size, put together from all four levels (`unitCost` and `costing` on the order item, internal). The cost and profit breakdown of an order is in `ORDER_PROFIT.md`.
+- **Orders** remember what one pack cost when the order was placed, the price rule of its pack size, put together from all four levels, and the VAT rate of the supplier (`unitCost` and `costing` on the order item, internal). The cost and profit breakdown of an order is in [order-profit.md](order-profit.md).
 
-## Screens for the admin panel
+## Admin panel
 
 1. **Upload**: choose the CSV, parse it in the browser, call the preview. Show the summary as tiles and the rows in tabs by `action`. For `update` rows show `changes` as before → after. A button "Import" sends the same rows to `POST /import`. On `SUPPLY_FILE_INCOMPLETE`, a confirmation with the two numbers. Below, the history from `GET /imports`.
 2. **Review list**: tabs from `GET /items/counts` (by problem, plus "missing" and one per hint), rows from `GET /items`. A row opens a small form: pack size (value and unit), brand, title, buying price, VAT, saved with `PATCH`. When `ready`, the button "Create as draft" (`resolve` with `new`). For `possible_rename`, two buttons: "Same product as `renameOf.name`" (`same`) and "New product" (`new`). For `duplicate_listing`, show "Second listing of `renameOf.name`; the shop follows that line" and one button "Follow this line instead" (`same`); these rows need nothing done and belong in a tab of their own.
-3. **Pricing settings**: safety buffer, the four values of the rule, the brand list (a row with an empty brand name means "not a brand"), and the switch for the check before activation. Saving shows "`repriced` prices changed". Say next to the buffer that it applies from the next upload.
-4. **On the product page**: a block from `GET /products/{id}/pricing`. Per pack size: buying price, fulfilment, other expenses, markup, net, VAT, calculated price; the price customers pay; profit with markup and margin; a switch auto/manual; the supplier's line with its quantity and hints. A small form for the product's own `pricing`, with the source of each value shown (`shop` / `category` / `product`). The same small form per pack size for its `priceRule` (`ADMIN_PANEL_SKU_PRICE_RULE_AGENT_PROMPT.md`).
+3. **Pricing settings**: safety buffer, the two values of the rule (fulfilment and margin, each below 100 %), the brand list (a row with an empty brand name means "not a brand"), and the switch for the check before activation. Saving shows "`repriced` prices changed". Say next to the buffer that it applies from the next upload.
+4. **On the product page**: a block from `GET /products/{id}/pricing`. Per pack size: buying price, fulfilment, buying cost, VAT of the supplier, paid to the supplier, margin, price without VAT, VAT, calculated price; the price customers pay; profit with the margin really made and the VAT left to pay; a switch auto/manual; the supplier's line with its quantity and hints. A small form for the product's own `pricing`, with the source of each value shown (`shop` / `category` / `product`). The same small form per pack size for its `priceRule` (`ADMIN_PANEL_SKU_PRICE_RULE_AGENT_PROMPT.md`).
 5. **On the category page**: the same small form for the category's `pricing`, and a switch "goods that are not food".
 6. **Merge on the product page**: an action "Merge another product into this one". The admin searches the other product; a confirmation shows both side by side with their pack sizes and says what happens: the pack sizes of the other move here with their pictures, a pack size both have stays as this product has it, the other product is removed with its texts, and it cannot be undone. Then `POST /products/{id}/merge`, and the page is loaded again. Show `duplicates` and `waiting` of the answer in the success message.
 7. **Readiness on the product page**: a checklist from `GET /v1/admin/products/{id}/readiness`. Each entry of `missing` links to the field that fills it; entries can be waived with a confirmation ("does not apply to this product"); `waived` entries are shown as such and can be taken back. The "Activate" button shows the list instead of failing silently when the answer is `PRODUCT_NOT_READY`.
 
-Buying prices, markups and supplier lines must not be shown to roles without `catalog.read`.
+Buying prices, margins and supplier lines must not be shown to roles without `catalog.read`.
 
 ## Limits
 
 - **The name is the key.** A renamed product is offered for confirmation when it resembles a line that disappeared in the same file; otherwise it becomes a new draft and the old pack size goes to stock 0. The admin then deletes the draft and uses "same product" on the review list, or keeps both.
-- **Categories.** The file has none. New drafts go to "Unsorted"; the admin sorts them in the panel or with the catalogue import (see `PRODUCT_ENRICHMENT_PROMPT.md`).
+- **Categories.** The file has none. New drafts go to "Unsorted"; the admin sorts them in the panel or with the [catalogue import](catalogue-import-export.md).
 - **Goods sold by weight** are 1 kg packs with whole kilograms in stock. Packs of 250 g or 500 g cut from them cannot be kept in step by the file: they are separate rows without price and quantity.
 - **Prices move with the supplier's average.** A buying price that changes by a fraction of a cent can move a calculated price by a cent from one day to the next.
 - **A product has one VAT rate.** If the pack sizes of one product come with different rates in the file, the first decides and the others get the note `vat_differs`.
-- **Profit per order** (delivery, packaging and payment fees against the buying prices) is in `ORDER_PROFIT.md`.
+- **Profit per order** (delivery, packaging and payment fees against the buying prices) is in [order-profit.md](order-profit.md).
 
 ## Starting from zero
 
@@ -492,3 +547,21 @@ Products that are the same article can be merged from a list:
 - `npm run supply:merge -- "path/to/pairs.csv" --apply` does it.
 
 The CSV has the columns `keep` and `remove`: the URL names (`slug_en`) of the product that stays and of the one merged into it. Other columns are ignored. A pair that cannot be merged is reported and left as it is.
+
+## Code map
+
+<!-- docs:files src/modules/supply -->
+
+| File | Kind | What it holds |
+| --- | --- | --- |
+| `src/modules/supply/admin-supply.controller.ts` | Controller | The buying centre's file. |
+| `src/modules/supply/supplier-item.schema.ts` | Schema | review. |
+| `src/modules/supply/supplier-name.spec.ts` | Unit tests | 14 tests |
+| `src/modules/supply/supplier-name.ts` | Rules and helpers | The buying centre describes a product in one line, "AB. |
+| `src/modules/supply/supply-stock.spec.ts` | Unit tests | 6 tests |
+| `src/modules/supply/supply-stock.ts` | Rules and helpers | How many units the shop offers of what the supplier reports. |
+| `src/modules/supply/supply.module.ts` | Module | The buying centre's file as the source of the retail catalogue. |
+| `src/modules/supply/supply.service.ts` | Service | The buying centre's file is the source of the retail catalogue. |
+| `src/modules/supply/dto/supply.dto.ts` | Requests | The rows of the supplier's CSV, as the panel read them. |
+
+<!-- docs:end -->

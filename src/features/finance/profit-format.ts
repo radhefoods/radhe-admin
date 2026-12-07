@@ -90,3 +90,37 @@ export function chargedNote(unit: ProfitLine["unit"]): string | null {
   ];
   return reasons.length > 0 ? reasons.join(", ") : "";
 }
+
+/**
+ * The two rows of the calculation of one pack that name a percentage, in
+ * the words of the rule the pack was priced by. An order from before the
+ * margin formula (`basis: "markup"`) added its percentages on top of the
+ * buying price: they are named as they were, with the other expenses of
+ * that time, which the API counts inside the fulfilment.
+ */
+export function ruleLabels(unit: ProfitLine["unit"]): {
+  fulfilment: string;
+  margin: string;
+} {
+  const { rule } = unit;
+  if (!rule) return { fulfilment: "Fulfilment", margin: "Margin" };
+  if ("markupPercent" in rule) {
+    const parts = [
+      formatPercent(rule.fulfilmentPercent),
+      ...(rule.extraPercent
+        ? [`other expenses ${formatPercent(rule.extraPercent)}`]
+        : []),
+      ...(rule.extraAmount
+        ? [`${formatMoney(rule.extraAmount)} per pack`]
+        : []),
+    ];
+    return {
+      fulfilment: `Fulfilment (on top, ${parts.join(" + ")})`,
+      margin: `Markup (${formatPercent(rule.markupPercent)})`,
+    };
+  }
+  return {
+    fulfilment: `Fulfilment (${formatPercent(rule.fulfilmentPercent)})`,
+    margin: `Margin (${formatPercent(rule.marginPercent)})`,
+  };
+}

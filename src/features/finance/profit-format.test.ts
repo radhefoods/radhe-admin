@@ -9,6 +9,7 @@ import {
   formatPercent,
   packOf,
   quantityText,
+  ruleLabels,
 } from "./profit-format";
 
 describe("the figures of costs and profit", () => {
@@ -63,27 +64,82 @@ describe("the figures of costs and profit", () => {
 });
 
 describe("a line of the products", () => {
+  // The example of the documentation: 1.38 → 1.53 → 2.55 → 2.73 at 7 %.
   const unit: ProfitLine["unit"] = {
     cost: 138,
+    basis: "margin",
+    rule: { fulfilmentPercent: 10, marginPercent: 40 },
+    supplierVatRate: 700,
+    supplierVatPercent: 7,
+    priceMode: "auto",
+    calculation: {
+      cost: 138,
+      fulfilment: 15,
+      buyingTotal: 153,
+      supplierVat: 11,
+      supplierPayment: 164,
+      margin: 102,
+      net: 255,
+      vat: 18,
+      price: 273,
+      netVat: 7,
+    },
+    price: 273,
+    regularPrice: null,
+  };
+  /** The same pack on an order from before the margin formula. */
+  const before: ProfitLine["unit"] = {
+    ...unit,
+    basis: "markup",
     rule: {
       fulfilmentPercent: 10,
       extraPercent: 0,
       extraAmount: 0,
       markupPercent: 35,
     },
-    priceMode: "auto",
     calculation: {
       cost: 138,
       fulfilment: 13.8,
-      extra: 0,
-      markup: 53.13,
+      buyingTotal: 151.8,
+      supplierVat: 10.626,
+      supplierPayment: 162.426,
+      margin: 53.13,
       net: 204.93,
       vat: 14.3451,
       price: 219,
+      netVat: 3.7191,
     },
     price: 219,
-    regularPrice: null,
   };
+
+  it("names the percentages of a rule in the words of its time", () => {
+    expect(ruleLabels(unit)).toEqual({
+      fulfilment: "Fulfilment (10 %)",
+      margin: "Margin (40 %)",
+    });
+    // An order from before 2026-12-07: percentages on top, shown as they are.
+    expect(ruleLabels(before)).toEqual({
+      fulfilment: "Fulfilment (on top, 10 %)",
+      margin: "Markup (35 %)",
+    });
+    // The other expenses of that time are part of the fulfilment the API answers.
+    expect(
+      ruleLabels({
+        ...before,
+        rule: {
+          fulfilmentPercent: 10,
+          extraPercent: 2.5,
+          extraAmount: 10,
+          markupPercent: 35,
+        },
+      }).fulfilment,
+    ).toBe("Fulfilment (on top, 10 % + other expenses 2.5 % + €0.10 per pack)");
+    // Without a recorded rule there is no percentage to name.
+    expect(ruleLabels({ ...unit, basis: null, rule: null })).toEqual({
+      fulfilment: "Fulfilment",
+      margin: "Margin",
+    });
+  });
 
   it("names the pack and the quantity", () => {
     expect(packOf({ packSize: { value: 100, unit: "g" } })).toBe("100 g");
@@ -106,10 +162,10 @@ describe("a line of the products", () => {
 
   it("says why the price charged is not the calculated one", () => {
     expect(chargedNote(unit)).toBeNull();
-    expect(chargedNote({ ...unit, price: 249, priceMode: "manual" })).toBe(
+    expect(chargedNote({ ...unit, price: 299, priceMode: "manual" })).toBe(
       "price set by hand",
     );
-    expect(chargedNote({ ...unit, price: 199, regularPrice: 219 })).toBe(
+    expect(chargedNote({ ...unit, price: 199, regularPrice: 273 })).toBe(
       "reduced",
     );
     expect(
@@ -121,7 +177,7 @@ describe("a line of the products", () => {
       }),
     ).toBe("price set by hand, reduced");
     // Another price without a reason the API names: shown, not explained.
-    expect(chargedNote({ ...unit, price: 220 })).toBe("");
+    expect(chargedNote({ ...unit, price: 274 })).toBe("");
     // Without a buying price there is no calculation to compare with.
     expect(chargedNote({ ...unit, cost: null, calculation: null })).toBeNull();
   });
