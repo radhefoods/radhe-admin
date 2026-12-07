@@ -6,7 +6,7 @@ The buying centre's daily CSV is the source of the retail catalogue: an upload c
 | --- | --- |
 | **Status** | Implemented |
 | **Since** | 2026-11-10; a price rule per pack size since 2026-11-11 |
-| **Code** | `src/modules/supply`; prices in `src/modules/catalog/products/cost-pricing.ts` and `src/modules/catalog/products/product-bulk.service.ts`; the check before a product is shown in `src/modules/catalog/products/product-readiness.ts` |
+| **Code** | `src/modules/supply`; prices in `src/modules/catalog/products/cost-pricing.ts` and `src/modules/catalog/products/product-bulk.service.ts`; the check before a product is sold in `src/modules/catalog/products/product-readiness.ts` |
 | **Collections** | `supplierItems`, `supplierImports`; the setting `supply`; `cost`, `priceMode` and `priceRule` on pack sizes, `pricing` on products and categories |
 | **Permissions** | `catalog.read`, `catalog.manage` |
 | **Admin panel** | Built |
@@ -18,7 +18,7 @@ The buying centre's daily CSV is the source of the retail catalogue: an upload c
 - [Lines that wait for a person](#lines-that-wait-for-a-person)
 - [API](#api)
 - [The same article twice](#the-same-article-twice)
-- [Before a product is shown](#before-a-product-is-shown)
+- [Before a product is sold](#before-a-product-is-sold)
 - [Prices and costs on other endpoints](#prices-and-costs-on-other-endpoints)
 - [Admin panel](#admin-panel)
 - [Limits](#limits)
@@ -325,11 +325,12 @@ Fills in what the line does not say. Every field is optional; null removes a val
     { "prefix": "AB", "name": "AliBaba" },
     { "prefix": "NW Pooja", "name": "" }
   ],
-  "publishCheck": true
+  "publishCheck": true,
+  "purchaseCheck": false
 }
 ```
 
-`brands` maps the prefixes of the supplier's names to brand names; upper and lower case and punctuation of a prefix do not matter. An **empty name** says the prefix is not a brand: `NW Pooja: 100g Kumkum` becomes the product "Kumkum" without a brand. The shop starts with a list of the prefixes that are known for certain (`src/modules/settings/supplier-brands.ts`); a prefix that is not in the list is used as written. `publishCheck` switches the check before activation on and off (see below); left out, it stays as it is.
+`brands` maps the prefixes of the supplier's names to brand names; upper and lower case and punctuation of a prefix do not matter. An **empty name** says the prefix is not a brand: `NW Pooja: 100g Kumkum` becomes the product "Kumkum" without a brand. The shop starts with a list of the prefixes that are known for certain (`src/modules/settings/supplier-brands.ts`); a prefix that is not in the list is used as written. `purchaseCheck` says whether customers can buy only complete products ([before a product is sold](#before-a-product-is-sold)); left out, it stays as it is. `publishCheck` is out of use: still taken and answered, without effect.
 
 `PUT` takes this body (`brands` may be left out to keep the list) and answers `{ settings, repriced }`: every calculated price is calculated again at once, and `repriced` is how many changed. Both values of `pricing` are required, from 0 to 99.99 with two decimals.
 
@@ -467,9 +468,18 @@ The supplier sometimes writes one article in two ways. Two spellings of a brand 
 
 A merge cannot be undone. The product that goes must be one that could be deleted: not shown in the shop (archive it first) and in no order.
 
-## Before a product is shown
+## Before a product is sold
 
-A draft is activated (`PATCH /v1/admin/products/{id}` with `status: "active"`) only when it is complete. Otherwise the answer is `409 PRODUCT_NOT_READY` with `details: { missing, warnings }`, and the product stays a draft. The check looks at the product as it will be after the request, so one request can fill in the last fields and activate.
+Since 2026-12-07 nothing keeps a product from being **saved or activated**. A product can be created as active, a draft or an archived product can be set to `active`, and the spreadsheet can do the same, whatever the product lacks. What it lacks is answered with every product in the admin API as `readiness`, for the panel to show as a warning, and is completed later. The API never fills any of it in: the label is typed by a person.
+
+What a product lacks counts where it is **sold**. The supply settings have the switch `purchaseCheck` (default `false`). While it is on, an active product with an entry in `missing` is shown in the shop as before and cannot be ordered:
+
+- its pack sizes answer `ordering: { canOrder: false, reason: "product_unavailable" }` in every list, on the product page, in wish lists and in the list of back-in-stock requests;
+- a cart line of it has `issue: "product_unavailable"`, the cart answers `canOrder: false`, and the checkout answers `409 ORDER_ITEMS_NOT_ORDERABLE`;
+- the filter `orderable=true` and the facet `orderable` of the shop leave it out;
+- a customer can ask to be told ("Notify me"), and nobody is told while it is held.
+
+Switching it off sells everything again in the same moment. Nothing is stored on a product for this: the answer is worked out from the product as it is now, in the database, by `src/modules/catalog/products/product-readiness.service.ts`.
 
 | `missing` | The product needs |
 | --- | --- |
@@ -484,15 +494,25 @@ A draft is activated (`PATCH /v1/admin/products/{id}` with `status: "active"`) o
 
 Food is every product that is not in a category marked `nonFood` (the flag of a category counts for the categories below it). The ingredients, allergens and the responsible business cannot be researched; they are read from the label of the pack.
 
-`warnings` hold nothing up: `nutrition_de`, `origin`, `storage_instructions_de` (chilled and frozen goods), `description`, `image` (a pack size that is switched on has no picture), and for goods that are not food `responsible_business`.
+`warnings` never hold anything up: `nutrition_de`, `origin`, `storage_instructions_de` (chilled and frozen goods), `description`, `image` (a pack size that is switched on has no picture), and for goods that are not food `responsible_business`.
 
 Pictures are optional. They belong to the pack sizes, and a pack size without any is shown in the shop with the placeholder; see [product-images.md](product-images.md).
 
-A check that does not apply to a product is **waived** on that product: `PATCH /v1/admin/products/{id}` with `publishWaivers: ["ingredients_de"]` (the whole list is replaced). This is how loose vegetables without a list of ingredients, or a "wine vinegar" that is not alcohol, are activated. Waiving `alcohol`, `tobacco` and the other decisions is the admin saying: this is cleared.
+A check that does not apply to a product is **waived** on that product: `PATCH /v1/admin/products/{id}` with `publishWaivers: ["ingredients_de"]` (the whole list is replaced). This is how loose vegetables without a list of ingredients, or a "wine vinegar" that is not alcohol, are sold while the check is on. Waiving `alcohol`, `tobacco` and the other decisions is the admin saying: this is cleared.
 
-`GET /v1/admin/products/{id}/readiness` answers `{ readiness: { ready, missing, waived, warnings }, enforced }` for the product page. `enforced` is false when `publishCheck` is off in the supply settings.
+**Where the panel reads it**
 
-The check applies when a draft or an archived product is activated. A product created by hand with `status: "active"` in one step is not checked.
+- Every product in the admin API (`GET /v1/admin/products`, `GET /v1/admin/products/{id}`, and the answers of `POST` and `PATCH`) has `readiness: { ready, missing, waived, warnings, held }`. `held` is true when customers cannot buy the product now: the check is on and `missing` is not empty.
+- `GET /v1/admin/products?incomplete=true` lists the products with something in `missing`, `incomplete=false` the complete ones. It combines with `status` and the other filters.
+- `GET /v1/admin/products/{id}/readiness` answers `{ readiness, enforced }`; `enforced` is the switch.
+- After a spreadsheet import, a product row that left its product active and incomplete has `missing: [...]` in the report. The row is written; it is a warning.
+- `PUT /v1/admin/supply/settings` takes `purchaseCheck` (left out: unchanged) and `GET` answers it. `publishCheck`, the switch of the check before activation, is still taken and answered and has no effect.
+
+The error code `PRODUCT_NOT_READY` no longer exists.
+
+**Switching it on.** On 2026-12-07 the shop had 1,690 active products, and 1,521 of them lacked ingredients, allergens or the responsible business in German. Switched on, the check stops the sale of every one of them at once. The list `incomplete=true&status=active` says how many are left.
+
+**Indexes.** The check reads the supplier's lines by their hints; `npm run db:indexes` creates the index for it (`supplierItems: { hints: 1 }`). Without it the check works and reads the whole collection.
 
 ## Prices and costs on other endpoints
 
@@ -501,7 +521,7 @@ The check applies when a draft or an archived product is activated. A product cr
 - **Pack sizes** also accept `priceRule`: `{ fulfilmentPercent?, marginPercent? }`, the values of the rule this pack size sets itself. A value left out or null follows the product; what is sent replaces what was there; `priceRule: null` removes it. Both from 0 to 99.99 with two decimals. The admin answers of a pack size include `priceRule` (the object, or null). Changing it calculates the price of an `auto` pack size again in the same request.
 - **Products** (`POST /v1/admin/products`, `PATCH /v1/admin/products/{id}`) accept `pricing`: `{ fulfilmentPercent?, marginPercent? }`, null to remove. The detail answer includes `pricing`.
 - **Categories** (`POST /v1/admin/categories`, `PATCH /v1/admin/categories/{id}`) accept the same `pricing`; the answer includes it. They also accept and answer `nonFood` (default false), and the category spreadsheet has the column `non_food`.
-- **Products** accept and answer `publishWaivers`, and `PATCH` with `status: "active"` can answer `409 PRODUCT_NOT_READY`.
+- **Products** accept and answer `publishWaivers` and answer `readiness`; `status: "active"` is never refused for what a product lacks ([before a product is sold](#before-a-product-is-sold)).
 - Changing `pricing`, the category or the VAT rate of a product, or the `pricing` or the parent of a category, calculates the `auto` prices under it again in the same request.
 - **Orders** remember what one pack cost when the order was placed, the price rule of its pack size, put together from all four levels, and the VAT rate of the supplier (`unitCost` and `costing` on the order item, internal). The cost and profit breakdown of an order is in [order-profit.md](order-profit.md).
 
@@ -509,11 +529,11 @@ The check applies when a draft or an archived product is activated. A product cr
 
 1. **Upload**: choose the CSV, parse it in the browser, call the preview. Show the summary as tiles and the rows in tabs by `action`. For `update` rows show `changes` as before → after. A button "Import" sends the same rows to `POST /import`. On `SUPPLY_FILE_INCOMPLETE`, a confirmation with the two numbers. Below, the history from `GET /imports`.
 2. **Review list**: tabs from `GET /items/counts` (by problem, plus "missing" and one per hint), rows from `GET /items`. A row opens a small form: pack size (value and unit), brand, title, buying price, VAT, saved with `PATCH`. When `ready`, the button "Create as draft" (`resolve` with `new`). For `possible_rename`, two buttons: "Same product as `renameOf.name`" (`same`) and "New product" (`new`). For `duplicate_listing`, show "Second listing of `renameOf.name`; the shop follows that line" and one button "Follow this line instead" (`same`); these rows need nothing done and belong in a tab of their own.
-3. **Pricing settings**: safety buffer, the two values of the rule (fulfilment and margin, each below 100 %), the brand list (a row with an empty brand name means "not a brand"), and the switch for the check before activation. Saving shows "`repriced` prices changed". Say next to the buffer that it applies from the next upload.
+3. **Pricing settings**: safety buffer, the two values of the rule (fulfilment and margin, each below 100 %), the brand list (a row with an empty brand name means "not a brand"), and the switch "Sell only complete products" (`purchaseCheck`), with the number of active products it would stop (`GET /v1/admin/products?incomplete=true&status=active`, `total`) and a confirmation before it is switched on. The switch for the check before activation (`publishCheck`) is gone. Saving shows "`repriced` prices changed". Say next to the buffer that it applies from the next upload.
 4. **On the product page**: a block from `GET /products/{id}/pricing`. Per pack size: buying price, fulfilment, buying cost, VAT of the supplier, paid to the supplier, margin, price without VAT, VAT, calculated price; the price customers pay; profit with the margin really made and the VAT left to pay; a switch auto/manual; the supplier's line with its quantity and hints. A small form for the product's own `pricing`, with the source of each value shown (`shop` / `category` / `product`). The same small form per pack size for its `priceRule` (`ADMIN_PANEL_SKU_PRICE_RULE_AGENT_PROMPT.md`).
 5. **On the category page**: the same small form for the category's `pricing`, and a switch "goods that are not food".
 6. **Merge on the product page**: an action "Merge another product into this one". The admin searches the other product; a confirmation shows both side by side with their pack sizes and says what happens: the pack sizes of the other move here with their pictures, a pack size both have stays as this product has it, the other product is removed with its texts, and it cannot be undone. Then `POST /products/{id}/merge`, and the page is loaded again. Show `duplicates` and `waiting` of the answer in the success message.
-7. **Readiness on the product page**: a checklist from `GET /v1/admin/products/{id}/readiness`. Each entry of `missing` links to the field that fills it; entries can be waived with a confirmation ("does not apply to this product"); `waived` entries are shown as such and can be taken back. The "Activate" button shows the list instead of failing silently when the answer is `PRODUCT_NOT_READY`.
+7. **What a product lacks**: a warning on the product page from `readiness` of the product answer, never a refusal: the form saves and activates whatever is missing. Each entry of `missing` links to the field that fills it and can be waived with a confirmation ("does not apply to this product"); `waived` entries are shown as such and can be taken back; `warnings` are listed more quietly. When `held` is true, say that customers cannot buy the product until it is complete. In the product list, a mark on incomplete products and a filter (`incomplete=true`). The prompt for the panel is in `docs/integration/prompts/admin-panel-product-readiness.md`.
 
 Buying prices, margins and supplier lines must not be shown to roles without `catalog.read`.
 

@@ -30,7 +30,7 @@ When a pack size can be ordered is the rule of [stock](stock.md); how an email i
 
 **When the email goes out**
 
-- A pack size is **back** when the shop shows it, it can be ordered by the rule the cart uses, and it has at least `minStock` units (default 1).
+- A pack size is **back** when the shop shows it, it can be ordered by the rule the cart uses, and it has at least `minStock` units (default 1). A product that is held back until its information is complete (the purchase check, [supplier import and pricing](supplier-import-and-pricing.md#before-a-product-is-sold)) counts like one that is switched off: a customer can ask, and nobody is told while it is held.
 - Nothing in the stock code calls this feature. A run **every five minutes** (`STOCK_ALERT_INTERVAL_MS`, and with every `POST /v1/jobs/run`) reads the pack sizes somebody waits for and tells the customers of those that are back. So it does not matter what brought the stock back: the admin panel, a spreadsheet import, the supplier's file, a cancelled order or a return.
 - **One email per request.** The email is queued under a key of its own (`back_in_stock:<request>:<round>`) before the request is marked as told, so a run that stops half way, or two runs at the same moment, cannot send a second one. Customers are told in the order they asked.
 - **Waves.** With `perUnit: 0` (the default) everybody who waits is told at once. With `perUnit` above 0 one run tells `max(1, stock × perUnit)` customers per pack size, the ones who asked first; the rest follow in later runs while the pack size is still back. Example, confirmed by `stock-alert-rules.spec.ts`: 3 units in stock and `perUnit: 5` tell 15 customers in this run.
@@ -198,7 +198,7 @@ A page "Back in stock" under Communication, for `notifications.read`; the action
 | File | Kind | What it holds |
 | --- | --- | --- |
 | `src/modules/stock-alerts/admin-stock-alerts.controller.ts` | Controller | "Tell me when it is back", for the admin. |
-| `src/modules/stock-alerts/stock-alert-rules.spec.ts` | Unit tests | 17 tests |
+| `src/modules/stock-alerts/stock-alert-rules.spec.ts` | Unit tests | 18 tests |
 | `src/modules/stock-alerts/stock-alert-rules.ts` | Rules and helpers | The rules of "tell me when it is back", without a database. |
 | `src/modules/stock-alerts/stock-alert-view.service.ts` | Service | Turns requests into what the API answers. |
 | `src/modules/stock-alerts/stock-alert.schema.ts` | Schema | A request to be told when a pack size can be ordered again. |

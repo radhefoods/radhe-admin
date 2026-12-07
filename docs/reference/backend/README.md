@@ -35,6 +35,7 @@ The API reference itself is [`../../api/admin-api-reference.md`](../../api/admin
 ## How current the copies are
 
 - The backend reorganised its documents on 20 November 2026 (`doc/` became `docs/`, files were renamed and partly rewritten). The copies here keep the text from before that reorganisation.
+- `admin-api-reference.md`, `supplier-import.md` and `stock-alerts.md` were copied again from `radhe-api` commit `01e0828` on 7 December 2026: a product is saved and activated whatever it lacks, what is missing is `readiness` on every product, and the sale of incomplete products is the switch `purchaseCheck` (`supplier-import.md`, section "Before a product is sold"). `variant-images.md` still speaks of a check before activation; that section replaces it.
 - `admin-api-reference.md`, `stock-alerts.md`, `trustpilot.md` and `trustpilot-setup.md` were copied from `radhe-api` commit `4049ff0` (25 November 2026) on 29 November 2026. The backend confirmed that the section numbers 0 to 34 of the reference did not change (the titles of 18 and 19 did; 35 and 36 are new).
 - `csv-import-export.md`, `discount-codes.md` and `order-profit.md` were last copied from `radhe-api` commit `84d27b9` (20 November 2026). The dates of the other copies were not recorded.
 - The three newest copies and the API reference link to their neighbours by the backend's paths (`../features/…`, `../architecture/…`, `../setup/…`). Those links do not resolve here: the files are in `radhe-api`.
