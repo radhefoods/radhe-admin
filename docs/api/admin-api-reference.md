@@ -42,7 +42,7 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 31. Supplier file: import, stock and calculated prices
 32. Costs and profit of an order
 33. Fulfilment & Returns tracker
-34. Box-based shipping (rules, shipping weights, calculator)
+34. Box-based shipping (rules, calculator)
 35. Back-in-stock emails (rules, demand, requests, "notify now")
 36. Trustpilot (connection, settings, figures, review invitations)
 
@@ -540,7 +540,7 @@ The business rules the admin can change. `GET` returns all of them; each `PUT` r
 ```json
 {
   "deliveryFee": { "tiers": [ { "minOrderValue": 0, "fee": 499 }, { "minOrderValue": 5000, "fee": 0 } ] },
-  "shipping": { "enabled": false, "freeThresholdPerBox": 3900, "maxBoxWeight": 25000, "boxTareWeight": 0, "feeTiers": [ { "upTo": 2000, "fee": 699 }, { "upTo": null, "fee": 499 } ], "countries": ["DE"], "estimate": { "packagingPercent": 5, "defaultWeight": 500 }, "overweight": "own_parcel" },
+  "shipping": { "enabled": false, "freeThresholdPerBox": 3900, "maxBoxWeight": 25000, "boxTareWeight": 0, "feeTiers": [ { "upTo": 2000, "fee": 699 }, { "upTo": null, "fee": 499 } ], "countries": ["DE"], "estimate": { "packagingPercent": 0, "defaultWeight": 500 }, "overweight": "own_parcel" },
   "orderPolicy": { "customerCancellation": "until_dispatched" },
   "delivery": { "defaultMethod": "radhe_delivery", "estimate": { "en": "2 to 4 working days", "de": "2 bis 4 Werktage" } },
   "returnPolicy": { "windowDays": 14 },
@@ -585,21 +585,21 @@ The business rules the admin can change. `GET` returns all of them; each `PUT` r
 **Request Body:** the whole document. Amounts in cents with VAT included, weights in grams.
 
 ```json
-{ "enabled": true, "freeThresholdPerBox": 3900, "maxBoxWeight": 25000, "boxTareWeight": 0, "feeTiers": [ { "upTo": 2000, "fee": 699 }, { "upTo": null, "fee": 499 } ], "countries": ["DE"], "estimate": { "packagingPercent": 5, "defaultWeight": 500 }, "overweight": "own_parcel" }
+{ "enabled": true, "freeThresholdPerBox": 3900, "maxBoxWeight": 25000, "feeTiers": [ { "upTo": 2000, "fee": 699 }, { "upTo": null, "fee": 499 } ], "countries": ["DE"], "estimate": { "defaultWeight": 500 }, "overweight": "own_parcel" }
 ```
 
 | Field | Type | Required | Validation |
 | --- | --- | --- | --- |
 | `enabled` | boolean | yes | |
 | `freeThresholdPerBox` | int or `null` | yes | 1–10 000 000 cents of goods per free box; `null`: no box is free by value |
-| `maxBoxWeight` | int | yes | 100–1 000 000 grams one box may weigh |
+| `maxBoxWeight` | int | yes | 100–1 000 000 grams of goods one box may hold |
 | `feeTiers` | array | yes | 1–10 tiers `{ upTo, fee }`: the fee of one paid box for goods up to `upTo` cents, that value included; exactly one tier has `upTo: null` (every value above the others); no two tiers end at the same value; `fee` 0–10 000 000 |
-| `boxTareWeight` | int | no | 0–1 000 000 grams of the empty box, below `maxBoxWeight`; a box holds `maxBoxWeight − boxTareWeight` of goods |
+| `boxTareWeight` | int | no | out of use since 2026-12-08: accepted (0–1 000 000), not used, answered as `0` |
 | `countries` | string[] | no | at least one of `DE` |
-| `estimate` | object | no | for pack sizes without a shipping weight: `packagingPercent` (0–100, two decimals) added to the stated pack size, `defaultWeight` (1–1 000 000 grams) for a pack sold by the piece |
+| `estimate` | object | no | `defaultWeight` (1–1 000 000 grams, required in the object): what one pack sold by the piece weighs. `packagingPercent` is out of use since 2026-12-08: accepted (0–100), not used, answered as `0` |
 | `overweight` | string | no | a pack heavier than a box may be: `own_parcel` (sent as a parcel of its own, counts as one box) or `not_orderable` |
 
-What is optional and left out keeps its value.
+What is optional and left out keeps its value. The weight of a pack is its pack size (section 34): grams and kilograms as stated, a millilitre as a gram; nothing is added for packaging and the box itself is not weighed.
 
 **Success Response (200):** `{ "shipping": { …the rules, tiers in rising order… } }`
 
@@ -996,14 +996,13 @@ Images are stored as WebP in three sizes (320 / 800 / 1600 px longest side, neve
   "isEnabled": true,
   "isDefault": true,
   "stock": { "quantity": 40, "lowStockThreshold": null, "isLow": false },
-  "shippingWeight": 1050,
   "shipsSeparately": false,
   "images": [ { "…admin image…": "", "isPrimary": true } ],
   "createdAt": "2026-09-01T08:00:00.000Z"
 }
 ```
 
-`slug` is the URL of this pack size in each language; `displayName` the name customers see for it. `images` are the pictures of this pack size, in the admin's order, at most 8; a pack size without any is shown in the shop with the placeholder, never with the picture of another pack size (see [product-images.md](../features/product-images.md)). `isDefault` marks the pack size that stands for the product. `stock.isLow` is true when a threshold is set and the quantity is at or below it; `lowStockThreshold` is `null` when none is set, and a pack size without a threshold is never low. `shippingWeight` is what one pack weighs as it is shipped, in grams with its own packaging, or `null` when none is on record (the weight is then estimated from the pack size); `shipsSeparately` says that every pack travels as a parcel of its own. Both matter for delivery by the box (section 34).
+`slug` is the URL of this pack size in each language; `displayName` the name customers see for it. `images` are the pictures of this pack size, in the admin's order, at most 8; a pack size without any is shown in the shop with the placeholder, never with the picture of another pack size (see [product-images.md](../features/product-images.md)). `isDefault` marks the pack size that stands for the product. `stock.isLow` is true when a threshold is set and the quantity is at or below it; `lowStockThreshold` is `null` when none is set, and a pack size without a threshold is never low. `shipsSeparately` says that every pack travels as a parcel of its own; the weight of a pack is its pack size, and no weight is kept per pack size (`shippingWeight` is no longer answered). Both matter for delivery by the box (section 34).
 
 **Product summary** (list entries):
 
@@ -1163,7 +1162,7 @@ A pack size (an entry of `variants`; the same fields for `POST …/{id}/variants
 | `isEnabled` | boolean | no | default `true`; `false` takes the pack size out of the shop |
 | `stockQuantity` | int 0–1 000 000 | no | the opening stock (default 0); recorded as a `restock` movement. **Only when the pack size is created**: `PATCH …/variants/{variantId}` rejects it (`400 VALIDATION_FAILED`); later changes go through `POST …/variants/{variantId}/stock` |
 | `lowStockThreshold` | int 0–1 000 000 or `null` | no | the admin is warned at or below this count; `null` removes it |
-| `shippingWeight` | int 1–1 000 000 or `null` | no | whole grams of one pack as it is shipped, its own packaging included (5100 for a 5 kg bag); `null` removes it and the weight is estimated from the pack size. 0, a negative number or decimals are refused |
+| `shippingWeight` | int 1–1 000 000 or `null` | no | out of use since 2026-12-08: a pack weighs what its pack size says. Accepted, so that a panel from before keeps saving; not stored and not answered |
 | `shipsSeparately` | boolean | no | `true`: every pack travels as a parcel of its own and shares no box with other goods; default `false` |
 
 **Success Response (201):** `{ "product": { …detail… } }`
@@ -1204,7 +1203,7 @@ A pack size (an entry of `variants`; the same fields for `POST …/{id}/variants
 
 **Permission:** `catalog.manage`.
 
-**Request Body:** one pack size as in create: `{ "sku"?, "gtin"?, "packSize": { "value", "unit" }, "regularPrice", "salePrice"? | "discountPercent"?, "isEnabled"?, "stockQuantity"?, "lowStockThreshold"?, "shippingWeight"?, "shipsSeparately"? }`. Also `cost`, `priceMode` and `priceRule` (buying price, price mode and the price rule of the pack size itself: section 31).
+**Request Body:** one pack size as in create: `{ "sku"?, "gtin"?, "packSize": { "value", "unit" }, "regularPrice", "salePrice"? | "discountPercent"?, "isEnabled"?, "stockQuantity"?, "lowStockThreshold"?, "shipsSeparately"? }`. Also `cost`, `priceMode` and `priceRule` (buying price, price mode and the price rule of the pack size itself: section 31).
 
 **Success Response (201):** `{ "product": { …detail with the new pack size… } }`
 
@@ -1216,7 +1215,7 @@ A pack size (an entry of `variants`; the same fields for `POST …/{id}/variants
 
 **Permission:** `catalog.manage`.
 
-**Request Body:** `{ "sku"?: string, "gtin"?: string | null, "packSize"?: { "value", "unit" }, "regularPrice"?: int, "salePrice"?: int | null, "discountPercent"?: int | null, "isEnabled"?: boolean, "lowStockThreshold"?: int | null, "shippingWeight"?: int | null, "shipsSeparately"?: boolean }`. Also `cost`, `priceMode` and `priceRule` (buying price, price mode and the price rule of the pack size itself: section 31).
+**Request Body:** `{ "sku"?: string, "gtin"?: string | null, "packSize"?: { "value", "unit" }, "regularPrice"?: int, "salePrice"?: int | null, "discountPercent"?: int | null, "isEnabled"?: boolean, "lowStockThreshold"?: int | null, "shipsSeparately"?: boolean }`. Also `cost`, `priceMode` and `priceRule` (buying price, price mode and the price rule of the pack size itself: section 31).
 
 **Success Response (200):** `{ "product": { …detail… } }`
 
@@ -1321,11 +1320,11 @@ All of these need `catalog.manage` and answer `{ "product": { … } }`, the whol
 
 The panel reads a spreadsheet and sends its rows; the API checks them, previews what would happen, and writes them once the admin confirms. The export gives the same columns back, so a file can be edited and imported again. The columns, the rules and the flow for the panel are in [catalogue-import-export.md](../features/catalogue-import-export.md); [categories-example.csv](../examples/categories-example.csv) and [products-example.csv](../examples/products-example.csv) hold every column with sample rows.
 
-The product sheet has **one row per pack size**. Rows with the same `slug_en` (or, without a slug, the same `name_en`) belong to one product; the columns of the product (name, slug, texts, brand, category, VAT rate, status, switches, sort order, order quantities, storage type, food information, tags, keywords, SEO) are read from its first row in the file, and the later rows contribute only the columns of their pack size: `sku`, `gtin`, `pack_value`, `pack_unit`, `variant_enabled` (yes/no, default yes), `regular_price`, `sale_price`, `discount_percent`, `stock_quantity`, `low_stock_threshold`, `shipping_weight_kg`, `ships_separately`. The first row of a new product creates it with that pack size; the other rows add theirs (a further pack size needs an article number). A row whose article number exists updates that pack size, and the product columns too when it is the first row of its product in the file. A row without an article number on a product that exists names its pack size by the pack (or the only pack size there is). A sheet of single-size products imports unchanged.
+The product sheet has **one row per pack size**. Rows with the same `slug_en` (or, without a slug, the same `name_en`) belong to one product; the columns of the product (name, slug, texts, brand, category, VAT rate, status, switches, sort order, order quantities, storage type, food information, tags, keywords, SEO) are read from its first row in the file, and the later rows contribute only the columns of their pack size: `sku`, `gtin`, `pack_value`, `pack_unit`, `variant_enabled` (yes/no, default yes), `regular_price`, `sale_price`, `discount_percent`, `stock_quantity`, `low_stock_threshold`, `ships_separately`. The first row of a new product creates it with that pack size; the other rows add theirs (a further pack size needs an article number). A row whose article number exists updates that pack size, and the product columns too when it is the first row of its product in the file. A row without an article number on a product that exists names its pack size by the pack (or the only pack size there is). A sheet of single-size products imports unchanged.
 
 The stock columns: `stock_quantity` (the exact count of the pack size) and `low_stock_threshold` (empty or `0` removes the threshold). A changed count is recorded as an `import` movement with the note "CSV import"; a new pack size with a count starts its history with a `restock` movement.
 
-The shipping columns: `shipping_weight_kg` (what one pack weighs as it is shipped, in kilograms with up to three decimals, point or comma: `5.1`; `0` removes the weight, which is then estimated from the pack size) and `ships_separately` (`yes` / `no`: every pack travels as a parcel of its own). Changes are reported as `shippingWeight` and `shipsSeparately`.
+The shipping column: `ships_separately` (`yes` / `no`: every pack travels as a parcel of its own); a change is reported as `shipsSeparately`. The column `shipping_weight_kg` is gone since 2026-12-08 (a pack weighs what its pack size says): the export does not write it, and a file that still has it imports with the column ignored and named in `unknownColumns`.
 
 ### `POST /v1/admin/catalog/import/preview`
 
@@ -1536,6 +1535,23 @@ Customers can cancel by the rule in `settings.orderPolicy.customerCancellation`:
 ### `GET /v1/admin/orders/{id}`
 
 **Permission:** `orders.read`. **Success Response (200):** `{ "order": { …detail… } }`. **Possible Errors:** `404 ORDER_NOT_FOUND`.
+
+### `GET /v1/admin/orders/{id}/packing-list`
+
+**Purpose:** The packing list of an order as a PDF, for the warehouse and for fulfilment partners: the logo of the shop, the order number and date, the name and email of the customer, the delivery address, and one row per pack size with its picture, its name with the pack size, brand and article number, and the number of packs. **No price, discount, VAT, delivery fee, payment or total.** Drawn from the order as it was placed. [orders](../features/orders.md), section 3.1.
+
+**Permission:** `orders.read`.
+
+| Query | Values | Meaning |
+| --- | --- | --- |
+| `download` | `true` \| `false` (default) | `true`: the browser saves the file (`Content-Disposition: attachment`); otherwise it shows it (`inline`) |
+| `locale` | `en` (default) \| `de` | the language of the labels, the product names, the date and the country |
+
+**Success Response (200):** the file itself, not JSON. Headers: `Content-Type: application/pdf`, `Content-Disposition: inline; filename="packing-list-RF-1042.pdf"` (or `attachment; …`), `Cache-Control: private, no-store`. A4, one or more pages. A row whose picture is not there shows an empty frame. The number of packs is `deliveredQuantity`: what was ordered, or what the shop corrected it to (the ordered number is then printed beside it).
+
+**Possible Errors** (JSON, as everywhere): `401` without a session, `403 ADMIN_PERMISSION_DENIED` without `orders.read`, `400 VALIDATION_FAILED` (an id that is none, an unknown `locale`, a `download` that is not a boolean), `404 ORDER_NOT_FOUND`, `409 ORDER_NOT_PACKABLE` with `details.status` for an order that waits for its payment (`pending_payment`) or was cancelled.
+
+**In the panel:** the request needs the admin session, like the PDF of an invoice (section 12) or of a quotation: fetch it with the session and `Accept: application/pdf`, show the file in the panel's PDF viewer for "Packing list", and save the same file for "Download" (or ask for it with `download=true`). Show the action only for orders in `confirmed`, `processing`, `dispatched`, `delivered` or `returned`.
 
 ### `POST /v1/admin/orders/{id}/status`
 
@@ -2098,7 +2114,7 @@ The files of a picture that was replaced or removed stay in the storage for 24 h
 **Success Response (200):**
 
 ```json
-{ "startedAt": "…", "finishedAt": "…", "checkout": { "expired": 1, "settled": 0 }, "notifications": { "sent": 5, "retried": 0, "failed": 0, "skipped": 0, "recovered": 0 }, "rewards": { "expired": 0 }, "storage": { "deleted": 3 }, "stockAlerts": { "checked": 4, "back": 1, "queued": 12, "expired": 0, "removed": 0 }, "trustpilot": { "sent": 2, "retried": 0, "failed": 0, "cancelled": 0, "refreshed": false } }
+{ "startedAt": "…", "finishedAt": "…", "checkout": { "expired": 1, "settled": 0, "purged": 0, "released": 0 }, "notifications": { "sent": 5, "retried": 0, "failed": 0, "skipped": 0, "recovered": 0 }, "rewards": { "expired": 0 }, "storage": { "deleted": 3 }, "stockAlerts": { "checked": 4, "back": 1, "queued": 12, "expired": 0, "removed": 0 }, "trustpilot": { "sent": 2, "retried": 0, "failed": 0, "cancelled": 0, "refreshed": false } }
 ```
 
 **Possible Errors:** `403 JOBS_TOKEN_INVALID`.
@@ -2173,7 +2189,7 @@ Auth endpoints (`me`, `change-password`, `logout-all`) need any signed-in admin.
 - **401**: `UNAUTHENTICATED` (generic), `AUTH_TOKEN_INVALID`, `AUTH_REFRESH_INVALID`, `AUTH_SESSION_REVOKED`, `ADMIN_CREDENTIALS_INVALID`, `ADMIN_MFA_TOKEN_INVALID`, `ADMIN_MFA_CODE_INVALID`, `CUSTOMER_CREDENTIALS_INVALID` (store).
 - **403**: `FORBIDDEN` (generic), `ADMIN_PERMISSION_DENIED`, `ADMIN_PASSWORD_CHANGE_REQUIRED`, `ADMIN_ACCOUNT_DISABLED`, `ADMIN_SELF_MODIFICATION`, `ROLE_IS_SYSTEM`, `ORIGIN_NOT_ALLOWED`, `CUSTOMER_BLOCKED`, `JOBS_TOKEN_INVALID`.
 - **404**: `NOT_FOUND`, `ADMIN_NOT_FOUND`, `ROLE_NOT_FOUND`, `CUSTOMER_NOT_FOUND`, `ADDRESS_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `PRODUCT_VARIANT_NOT_FOUND`, `IMAGE_NOT_FOUND`, `BANNER_NOT_FOUND`, `CART_PRODUCT_NOT_FOUND`, `ORDER_NOT_FOUND`, `ORDER_ITEM_NOT_FOUND` (orders), `RETURN_NOT_FOUND`, `INVOICE_NOT_FOUND`, `REFUND_NOT_FOUND`, `LEGAL_DOCUMENT_NOT_FOUND`, `NOTIFICATION_NOT_FOUND`, `ANNOUNCEMENT_NOT_FOUND`, `FAQ_NOT_FOUND`, `FAQ_GROUP_NOT_FOUND`, `BLOG_POST_NOT_FOUND`, `BLOG_CATEGORY_NOT_FOUND`, `QUOTATION_NOT_FOUND`, `QUOTATION_ITEM_NOT_FOUND`, `WHOLESALE_CATEGORY_NOT_FOUND`, `WHOLESALE_PRODUCT_NOT_FOUND`, `WHOLESALE_SKU_NOT_FOUND`, `DISCOUNT_NOT_FOUND`.
-- **409**: `CONFLICT`, `FULFILMENT_ADJUSTMENT_INVALID`, `ADMIN_EMAIL_TAKEN`, `ADMIN_SELF_MODIFICATION` (last super admin), `ROLE_KEY_TAKEN`, `ROLE_IN_USE`, `LEGAL_SLUG_TAKEN`, `CATEGORY_SLUG_TAKEN`, `CATEGORY_HAS_CHILDREN`, `CATEGORY_HAS_PRODUCTS`, `PRODUCT_SKU_TAKEN`, `PRODUCT_SLUG_TAKEN`, `PRODUCT_IS_ACTIVE`, `PRODUCT_IN_USE`, `PRODUCT_VARIANT_LAST`, `PRODUCT_VARIANT_IN_USE`, `STOCK_INSUFFICIENT`, `IMAGE_ORDER_INVALID` (changed meanwhile), `CART_EMPTY`, `ORDER_ITEMS_NOT_ORDERABLE`, `ORDER_TOTAL_CHANGED`, `DELIVERY_COUNTRY_NOT_SERVED` (store, at checkout), `ORDER_NOT_PAYABLE`, `ORDER_CANNOT_BE_CANCELLED`, `ORDER_TRANSITION_NOT_ALLOWED`, `ORDER_CANNOT_BE_CHANGED`, `ORDER_CHANGED_MEANWHILE`, `RETURN_NOT_POSSIBLE`, `RETURN_WINDOW_CLOSED`, `RETURN_QUANTITY_INVALID` (request/complete), `RETURN_TRANSITION_NOT_ALLOWED`, `LEGAL_DOCUMENT_PUBLISHED`, `LEGAL_DOCUMENTS_MISSING`, `LEGAL_VERSION_CHANGED`, `COMPANY_DETAILS_MISSING`, `REFUND_AMOUNT_INVALID` (nothing paid), `REFUND_TRANSITION_NOT_ALLOWED`, `NOTIFICATION_TRANSITION_NOT_ALLOWED`, `ANNOUNCEMENT_NO_RECIPIENTS`, `FAQ_GROUP_HAS_FAQS`, `BLOG_POST_SLUG_TAKEN`, `BLOG_CATEGORY_SLUG_TAKEN`, `BLOG_CATEGORY_HAS_POSTS`, `QUOTATION_STATUS_INVALID`, `WHOLESALE_CATEGORY_SLUG_TAKEN`, `WHOLESALE_PRODUCT_SLUG_TAKEN`, `WHOLESALE_SKU_TAKEN`, `WHOLESALE_CATEGORY_HAS_PRODUCTS`, `WHOLESALE_SKU_LAST`, `DISCOUNT_CODE_TAKEN`, `DISCOUNT_IN_USE`, `DISCOUNT_NOT_APPLICABLE` (store, at checkout).
+- **409**: `CONFLICT`, `FULFILMENT_ADJUSTMENT_INVALID`, `ADMIN_EMAIL_TAKEN`, `ADMIN_SELF_MODIFICATION` (last super admin), `ROLE_KEY_TAKEN`, `ROLE_IN_USE`, `LEGAL_SLUG_TAKEN`, `CATEGORY_SLUG_TAKEN`, `CATEGORY_HAS_CHILDREN`, `CATEGORY_HAS_PRODUCTS`, `PRODUCT_SKU_TAKEN`, `PRODUCT_SLUG_TAKEN`, `PRODUCT_IS_ACTIVE`, `PRODUCT_IN_USE`, `PRODUCT_VARIANT_LAST`, `PRODUCT_VARIANT_IN_USE`, `STOCK_INSUFFICIENT`, `IMAGE_ORDER_INVALID` (changed meanwhile), `CART_EMPTY`, `ORDER_ITEMS_NOT_ORDERABLE`, `ORDER_TOTAL_CHANGED`, `DELIVERY_COUNTRY_NOT_SERVED` (store, at checkout), `ORDER_NOT_PAYABLE`, `ORDER_CANNOT_BE_CANCELLED`, `ORDER_TRANSITION_NOT_ALLOWED`, `ORDER_CANNOT_BE_CHANGED`, `ORDER_CHANGED_MEANWHILE`, `ORDER_NOT_PACKABLE`, `RETURN_NOT_POSSIBLE`, `RETURN_WINDOW_CLOSED`, `RETURN_QUANTITY_INVALID` (request/complete), `RETURN_TRANSITION_NOT_ALLOWED`, `LEGAL_DOCUMENT_PUBLISHED`, `LEGAL_DOCUMENTS_MISSING`, `LEGAL_VERSION_CHANGED`, `COMPANY_DETAILS_MISSING`, `REFUND_AMOUNT_INVALID` (nothing paid), `REFUND_TRANSITION_NOT_ALLOWED`, `NOTIFICATION_TRANSITION_NOT_ALLOWED`, `ANNOUNCEMENT_NO_RECIPIENTS`, `FAQ_GROUP_HAS_FAQS`, `BLOG_POST_SLUG_TAKEN`, `BLOG_CATEGORY_SLUG_TAKEN`, `BLOG_CATEGORY_HAS_POSTS`, `QUOTATION_STATUS_INVALID`, `WHOLESALE_CATEGORY_SLUG_TAKEN`, `WHOLESALE_PRODUCT_SLUG_TAKEN`, `WHOLESALE_SKU_TAKEN`, `WHOLESALE_CATEGORY_HAS_PRODUCTS`, `WHOLESALE_SKU_LAST`, `DISCOUNT_CODE_TAKEN`, `DISCOUNT_IN_USE`, `DISCOUNT_NOT_APPLICABLE` (store, at checkout).
 - **413**: `FILE_TOO_LARGE`. **429**: `RATE_LIMITED`, `ADMIN_ACCOUNT_LOCKED`. **502**: `PAYMENT_PROVIDER_ERROR`. **503**: `SERVICE_UNAVAILABLE`, `PAYMENTS_NOT_CONFIGURED`, `STORAGE_UNAVAILABLE`. **500**: `INTERNAL_ERROR`.
 
 ---
@@ -2388,7 +2404,7 @@ The products the wholesale site (`radhefoods.de`) shows, apart from the retail c
 
 ## 26. Discount codes (retail shop)
 
-Promotional codes for the retail shop: percentage, fixed-amount or free delivery, with an optional minimum, period, usage limit and once-per-customer rule; the customer applies one on the checkout page, the order reserves a use and the payment counts it. [discount-codes.md](../features/discount-codes.md) has the rules, the arithmetic and the full objects. The wholesale site is not involved.
+Promotional codes for the retail shop: percentage, fixed-amount or free delivery, with an optional minimum, period, usage limit and once-per-customer rule; the customer applies one on the checkout page, the order holds a use while its payment page is open, and only the payment counts it (since 2026-12-08 an unpaid, abandoned, cancelled or expired checkout leaves the code free for the same customer). [discount-codes.md](../features/discount-codes.md) has the rules, the arithmetic and the full objects. The wholesale site is not involved.
 
 | Endpoint | Body / query | Answer |
 |---|---|---|
@@ -2399,7 +2415,7 @@ Promotional codes for the retail shop: percentage, fixed-amount or free delivery
 | `DELETE /v1/admin/discounts/{id}` | | `204`; `409 DISCOUNT_IN_USE` once an order used or reserved it |
 | `GET /v1/admin/discounts/{id}/uses?page=&limit=` | | page of `{ id, orderId, orderNumber, customer { id, email }, amount, state: "reserved" \| "used" \| "released", at, settledAt }` |
 
-The code: `id`, `code` (upper case), `note`, `type`, `value` (whole percent, or cents), `appliesToSaleItems`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (`null` = unlimited), `oncePerCustomer`, `isActive`, `usedCount` (paid orders), `reservedCount` (orders waiting for payment), `remainingUses` (`null` when unlimited), `state`, `createdBy`, `createdAt`, `updatedAt`.
+The code: `id`, `code` (upper case), `note`, `type`, `value` (whole percent, or cents), `appliesToSaleItems`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (`null` = unlimited), `oncePerCustomer`, `isActive`, `usedCount` (paid orders: the only thing that uses a code), `reservedCount` (uses held right now by orders at the payment page; a hold is released when the page closes unpaid, the order is cancelled or the customer checks out again, and is never a redemption), `remainingUses` (`null` when unlimited), `state`, `createdBy`, `createdAt`, `updatedAt`.
 
 Orders carry the code: `discountCode` in the summary (section 9.2), and in the detail `discount { code, type, value, amount, state }`, `items[].discountAmount`, `totals.discount` and `finalTotals.discount` (0 on orders from before discount codes). Invoices and credit notes list the discount as negative lines per VAT rate (`Discount DIWALI10`) and carry `totals.discount`. Guest orders take a code too (`discountCode` of the guest checkout).
 
@@ -2579,21 +2595,19 @@ Delivery priced by the boxes an order needs: every time the goods reach a thresh
 | --- | --- | --- |
 | `GET /v1/admin/settings` | | `shipping`: the rules (section 5) |
 | `PUT /v1/admin/settings/shipping` | the rules (section 5) | `{ shipping }` |
-| `GET /v1/admin/shipping/weights` | `state?`, `status?`, `q?`, `brand?`, `sort?`, `page?`, `limit?` | `{ items, page, limit, total, totalPages, summary, box, estimate }` |
-| `PUT /v1/admin/shipping/weights` | `{ items: [{ variantId, shippingWeight?, shipsSeparately? }] }` | `{ updated }`; `404 PRODUCT_VARIANT_NOT_FOUND`, `400 VALIDATION_FAILED` |
 | `POST /v1/admin/shipping/preview` | `{ orderValue, packs: [{ weight, quantity, separate? }], freeByCode?, rules? }` | `{ rules, shipping }` |
 
-**Permissions:** `settings.read` / `settings.manage` for the rules, `settings.read` for the calculator, `catalog.read` to list the weights, `catalog.manage` to set them. No new permission.
+**Permissions:** `settings.read` / `settings.manage` for the rules, `settings.read` for the calculator. No new permission.
 
-**The calculation.** `orderValue` is what is paid for the goods after a discount code and redeemed coins. `requiredBoxes`: the packs are put into boxes of `maxBoxWeight − boxTareWeight` grams, heaviest first, never divided; a pack marked `shipsSeparately`, or heavier than a box holds, is a parcel of its own and counts as one box. `unlockedFreeBoxes = floor(orderValue / freeThresholdPerBox)`, `freeBoxes = min(requiredBoxes, unlockedFreeBoxes)`, `paidBoxes = requiredBoxes − freeBoxes`, `fee = paidBoxes × feePerPaidBox`, where `feePerPaidBox` is the fee of the first tier with `orderValue <= upTo`.
+**The weight of a pack is its pack size** (since 2026-12-08). Grams and kilograms count as stated (500 g → 500, 5 kg → 5000), a millilitre counts as a gram (250 ml → 250), and a pack sold by the piece counts with `estimate.defaultWeight` of the rules (flagged `estimated`). A line weighs that times its quantity. Nothing is added for packaging and the box itself is not weighed. Example: 4 × 500 g + 3 × 5 kg + 3 × 1 kg = 20 kg, one box of 25 kg with 5 kg of room.
 
-**The weights.** A row of `GET …/weights`: `productId`, `variantId`, `sku`, `name { en, de? }`, `brand`, `status` (of the product), `isEnabled`, `packSize { value, unit }`, `shippingWeight` (on record, or `null`), `estimatedWeight` (what the pack size suggests under the rules), `weight` (the one the delivery is calculated with), `source` (`recorded` or `estimated`), `shipsSeparately`, `overweight` (heavier than a box may be). `state`: `all`, `missing` (estimated), `recorded`, `overweight`, `separate`. `sort`: `name` (default: product name, then pack size), `sku`, `weight_desc`, `weight_asc`. `summary { total, recorded, estimated, overweight, separate }` counts the pack sizes under `status`, `q` and `brand`, whatever `state` says. `box { maxWeight, tareWeight, capacity }` and `estimate` are the rules the figures were worked out with.
+**Gone with it:** the list and the bulk update of shipping weights (the two routes under `/v1/admin/shipping/weights` answer `404`), `shippingWeight` of a pack size (accepted, not stored, not answered), `boxTareWeight` and `estimate.packagingPercent` of the rules (accepted, not used, answered as `0`) and the spreadsheet column `shipping_weight_kg` (ignored, named in `unknownColumns`). What a pack size still has for shipping is `shipsSeparately`, set through the product calls (section 8) and the catalogue spreadsheet (section 8.2).
 
-**Setting weights.** 1 to 500 entries, each pack size once; an entry needs `shippingWeight` (whole grams 1 to 1,000,000, or `null` to remove it) or `shipsSeparately`, or both. All are written or none: `404 PRODUCT_VARIANT_NOT_FOUND` names unknown ids in `details.variantIds`. The `updatedAt` of the products does not move. Single pack sizes are also set through the product calls (section 8) and the catalogue spreadsheet (section 8.2).
+**The calculation.** `orderValue` is what is paid for the goods after a discount code and redeemed coins. `requiredBoxes`: the packs are put into boxes of `maxBoxWeight` grams, heaviest first, never divided; a pack marked `shipsSeparately`, or heavier than a box holds, is a parcel of its own and counts as one box (or cannot be ordered, with `overweight: "not_orderable"`). `unlockedFreeBoxes = floor(orderValue / freeThresholdPerBox)`, `freeBoxes = min(requiredBoxes, unlockedFreeBoxes)`, `paidBoxes = requiredBoxes − freeBoxes`, `fee = paidBoxes × feePerPaidBox`, where `feePerPaidBox` is the fee of the first tier with `orderValue <= upTo`.
 
-**The calculator.** `orderValue` in cents; `packs`: 1 to 100 entries with `weight` (grams of one pack) and `quantity` (1 to 10,000); `rules`: the document of `PUT /v1/admin/settings/shipping`, to try rules that are not saved. `shipping` in the answer is what a cart gets: `orderValue`, `weight { goods, packaging, total, estimated }`, `box { maxWeight, tareWeight, capacity }`, `boxes[] { number, weight, remaining, utilization, separate, overweight, free, fee }` (the first 50), `requiredBoxes`, `unlockedFreeBoxes`, `freeBoxes`, `paidBoxes`, `freeThresholdPerBox`, `missingForNextFreeBox`, `missingForFreeDelivery`, `feePerPaidBox`, `regularFee`, `fee`, `freeByCode`, `currentBox`.
+**The calculator.** `orderValue` in cents; `packs`: 1 to 100 entries with `weight` (grams of one pack: its pack size) and `quantity` (1 to 10,000); `rules`: the document of `PUT /v1/admin/settings/shipping`, to try rules that are not saved. `shipping` in the answer is what a cart gets: `orderValue`, `weight { goods, packaging, total, estimated }`, `box { maxWeight, tareWeight, capacity }`, `boxes[] { number, weight, remaining, utilization, separate, overweight, free, fee }` (the first 50), `requiredBoxes`, `unlockedFreeBoxes`, `freeBoxes`, `paidBoxes`, `freeThresholdPerBox`, `missingForNextFreeBox`, `missingForFreeDelivery`, `feePerPaidBox`, `regularFee`, `fee`, `freeByCode`, `currentBox`. `weight.packaging` and `box.tareWeight` are always `0`; `weight.total` equals `weight.goods` and `box.capacity` equals `box.maxWeight`.
 
-**Orders.** The detail of an order placed under the box rules has `shipping`: `orderValue`, `weight { goods, packaging, total, estimated }`, `requiredBoxes`, `unlockedFreeBoxes`, `freeBoxes`, `paidBoxes`, `feePerPaidBox`, `regularFee`, `fee`, `freeByCode`, `boxes[] { number, weight, separate, overweight, free, fee }` and `rules` (the rules it was placed with); its lines have `unitWeight` and `weightEstimated`. `shipping` is `null` and `unitWeight` is `null` on every other order. Nothing of it changes when the rules or a weight change later.
+**Orders.** The detail of an order placed under the box rules has `shipping`: `orderValue`, `weight { goods, packaging, total, estimated }`, `requiredBoxes`, `unlockedFreeBoxes`, `freeBoxes`, `paidBoxes`, `feePerPaidBox`, `regularFee`, `fee`, `freeByCode`, `boxes[] { number, weight, separate, overweight, free, fee }` and `rules` (the rules it was placed with); its lines have `unitWeight` and `weightEstimated` (true for a pack sold by the piece). `shipping` is `null` and `unitWeight` is `null` on every other order. Nothing of it changes when the rules change later. An order placed before 2026-12-08 keeps what it was placed with: a packaging weight, a tare weight and a packaging percent can be above 0 there.
 
 **Free-delivery codes.** The discount type `free_delivery` (section 26) takes nothing off the goods (`value` 0, `amount` 0) and makes the delivery of the order free: every box under the box rules (`freeByCode: true`, `regularFee` says what it saved), the flat fee otherwise. `percent` and `fixed` need a value of at least 1 (`400 DISCOUNT_VALUE_INVALID`).
 

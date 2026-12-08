@@ -1,6 +1,17 @@
-# CSV import and Excel export of the catalogue
+# Catalogue import and export (spreadsheets)
 
-How categories and products get into Radhe Foods from a spreadsheet, and out again. Written for the admin panel (which owns the files and the screens) and for whoever prepares the spreadsheets.
+How categories and products get into the retail catalogue from a spreadsheet, and out again. The admin panel owns the files and the screens; the API checks and writes the rows.
+
+| | |
+| --- | --- |
+| **Status** | Implemented |
+| **Since** | The first version of the shop; one row per pack size since 2026-10-16; shipping columns since 2026-11-20 |
+| **Code** | `src/modules/catalog/import-export` |
+| **Data** | Writes `categories` and `products` through their services; no collection of its own |
+| **Permissions** | `catalog.read` to export, `catalog.manage` to import |
+| **Admin panel** | Built; the two shipping columns are part of the open [box-based shipping](shipping/README.md) work |
+| **Tests** | `test/catalog-import.e2e-spec.ts`, `test/inventory.e2e-spec.ts` |
+| **Example sheets** | [categories-example.csv](../examples/categories-example.csv), [products-example.csv](../examples/products-example.csv) |
 
 ## 1. Who does what
 
@@ -15,15 +26,15 @@ How categories and products get into Radhe Foods from a spreadsheet, and out aga
 
 The panel never writes a category or product itself during an import, and the API never sees a file: the panel sends the rows of the CSV as JSON, one object per row, the column names as keys, the cells as text. Numbers and booleans are accepted too, so rows from an Excel sheet can be sent as read.
 
-Files: `doc/examples/categories-example.csv` and `doc/examples/products-example.csv` hold every column with realistic rows. The wholesale catalogue has sheets of its own with the same flow under `/v1/admin/wholesale/import` and `…/export`: columns and examples in `doc/WHOLESALE_CATALOG.md` section 7 (its `stock` column sets the cartons on hand through the wholesale stock ledger; a blank cell leaves the stock alone). UTF-8, comma separated, a header line, quotes around cells that contain commas or line breaks (what every spreadsheet writes).
+The two example sheets hold every column with realistic rows; two tests import them, so they always match the code. The wholesale catalogue has sheets of its own with the same flow under `/v1/admin/wholesale/import` and `…/export`: columns and examples in [wholesale-catalogue.md](wholesale-catalogue.md) section 7 (its `stock` column sets the cartons on hand through the wholesale stock ledger; a blank cell leaves the stock alone). UTF-8, comma separated, a header line, quotes around cells that contain commas or line breaks (what every spreadsheet writes).
 
-A product row is one pack size. A product with several sizes takes several rows, one per size, tied together by the same `slug_en` (Basmati Rice in 1 kg and 5 kg are two rows with `slug_en` `basmati-rice` in the example sheet); a product with one size is one row, as before. The columns that belong to the pack size are `sku`, `gtin`, `pack_value`, `pack_unit`, `variant_enabled`, `regular_price`, `sale_price`, `discount_percent`, `stock_quantity`, `low_stock_threshold`, `shipping_weight_kg` and `ships_separately`; every other column belongs to the product and is read from the first row of the product in the file. The later rows of a product need only their pack-size columns and the `slug_en` (or `name_en`) that ties them to it.
+A product row is one pack size. A product with several sizes takes several rows, one per size, tied together by the same `slug_en` (Basmati Rice in 1 kg and 5 kg are two rows with `slug_en` `basmati-rice` in the example sheet); a product with one size is one row, as before. The columns that belong to the pack size are `sku`, `gtin`, `pack_value`, `pack_unit`, `variant_enabled`, `regular_price`, `sale_price`, `discount_percent`, `stock_quantity`, `low_stock_threshold` and `ships_separately`; every other column belongs to the product and is read from the first row of the product in the file. The later rows of a product need only their pack-size columns and the `slug_en` (or `name_en`) that ties them to it.
 
 ## 2. The rules
 
 - **No duplicates.** A category row is matched by `slug_en`; without a slug, by the slug the name would get (`Rice & Grains` → `rice-and-grains`). A product row is matched by `sku` to a pack size, and through it to the product. A row without a SKU is matched to a product by `slug_en`, and without that by the slug its name would get (`Basmati Rice` → `basmati-rice`); on a product that exists, such a row names its pack size by `pack_value` and `pack_unit`, or the only pack size the product has. Rows with the same `slug_en` (or, without a slug, the same `name_en`) belong to one product. A row that matches is never created again; a SKU that belongs to another product than the row's `slug_en` is a problem of the row.
 - **Nothing is overwritten without asking.** `existing` in the request says what happens to a row that matches: `skip` (the default) leaves the record as it is; `update` changes the fields the row provides. The panel shows the preview and asks before it sends `update`. A row whose pack size does not exist yet on a product that does is a `create` in both modes: `skip` skips existing pack sizes and still adds new ones.
-- **An empty cell means "leave it as it is"** on an update, and "the default" on a create. To remove a value, write what the column says: `sale_price` `0` or `discount_percent` `0` ends a sale, `max_order_quantity` `0` removes the limit, `low_stock_threshold` `0` removes the threshold, `shipping_weight_kg` `0` removes the shipping weight, `parent_slug` `none` makes a main category.
+- **An empty cell means "leave it as it is"** on an update, and "the default" on a create. To remove a value, write what the column says: `sale_price` `0` or `discount_percent` `0` ends a sale, `max_order_quantity` `0` removes the limit, `low_stock_threshold` `0` removes the threshold, `parent_slug` `none` makes a main category.
 - **Images are never touched**, nor the SKU of an existing pack size (the SKU is the key), nor the links to orders, nor the price history (a changed price is recorded there like a change made in the form).
 - **Order of the rows does not matter.** Parents are created before their children, and the first row of a product before the rows that add its other pack sizes, wherever they stand in the file. The first row of a product in the file is the one its product columns are read from. A row may refer to a category or a product that another row of the same import creates.
 - **At most 2,000 rows** per type and request.
@@ -47,7 +58,7 @@ Both sheets: `*_en` is required where the field is required, `*_de` is optional.
 | `description_en`, `description_de` | no | |
 | `sort_order` | no | 0–100000; the position among its siblings. Default: last. |
 | `is_visible` | no | Default yes. A hidden category hides everything below it in the shop. |
-| `listing_view` | no | `product`, `variants_by_product` or `variants_by_size` (default): how the shop lists the pack sizes of the category's products. See `doc/PRODUCT_DISPLAY_ORDER.md`. |
+| `listing_view` | no | `product`, `variants_by_product` or `variants_by_size` (default): how the shop lists the pack sizes of the category's products. See [product-display-order.md](product-display-order.md). |
 | `seo_title_en`, `seo_title_de`, `seo_description_en`, `seo_description_de` | no | |
 
 The category image is not part of the sheet: upload it in the panel.
@@ -81,8 +92,7 @@ One row per pack size. "Pack size" in the table marks the columns that are read 
 | `max_order_quantity` | no | `0` removes the limit. |
 | `stock_quantity` | no | Pack size. Units in stock. On a create the opening stock (default 0); on an update the new count, written to the stock history of the pack size as an import. |
 | `low_stock_threshold` | no | Pack size. The admin is warned at this count or below. `0` removes the threshold. |
-| `shipping_weight_kg` | no | Pack size. What one pack weighs as it is shipped, its own packaging included, in kilograms with up to three decimals, point or comma: `5.1`. Decides how many boxes an order needs (`BOX_BASED_SHIPPING.md`). Empty on a new pack size: the weight is estimated from the pack size. `0` removes the weight. |
-| `ships_separately` | no | Pack size. `yes`: every pack travels as a parcel of its own and shares no box with other goods. Default `no`. |
+| `ships_separately` | no | Pack size. `yes`: every pack travels as a parcel of its own and shares no box with other goods. Default `no`. The weight of a pack needs no column: it is the pack size (`pack_value` and `pack_unit`, [shipping](shipping/README.md)). A file from before 2026-12-08 with a column `shipping_weight_kg` still imports: that column is ignored and named in `unknownColumns`. |
 | `storage_type` | no | `ambient` (default), `chilled`, `frozen`. |
 | `ingredients_en`, `ingredients_de`, `allergens_en`, `allergens_de`, `nutrition_en`, `nutrition_de`, `storage_instructions_en`, `storage_instructions_de`, `origin`, `manufacturer` | no | The food information, free text. |
 | `tags` | no | `\|` separated, lower-case letters, digits and hyphens, at most 20. |
@@ -100,6 +110,16 @@ What a product row does, in the order the import decides it:
 A row without a `sku` on a product that exists is matched to the pack size with the same `pack_value` and `pack_unit`, or to the only pack size of the product; without a match it adds a pack size, which then needs a `sku`.
 
 ## 4. The endpoints
+
+<!-- docs:routes /v1/admin/catalog -->
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| POST | `/v1/admin/catalog/import/preview` | Admin: `catalog.manage` | What an import would do, row by row |
+| POST | `/v1/admin/catalog/import` | Admin: `catalog.manage` | Import the rows |
+| GET | `/v1/admin/catalog/export` | Admin: `catalog.read` | Every category or product as flat rows |
+
+<!-- docs:end -->
 
 Permissions: `catalog.manage` for the two import routes, `catalog.read` for the export.
 
@@ -153,6 +173,7 @@ Answer (200), nothing written:
 - `action`: `create` (a product with its first pack size, or a further pack size, in which case `changes` is `["variant"]`); `update` (with `existing: update`, and `changes` names the fields of the pack size and, from the first row of the product, of the product: `regularPrice`, `isEnabled`, `stock`, `name`, `category`, `slug`, …); `skip` (matches a record and `existing` is `skip`); `unchanged` (`existing: update`, nothing differs); `error` (`problems` says what, nothing would be written for this row).
 - `id`: the record the row matched, or after an import the record it created: the category, or the product the pack size belongs to.
 - `variantId` (product rows only): the pack size the row matched, or after an import the one it created.
+- `missing` (product rows, after an import, only when there is something): what the product of the row still lacks while it is active, for example `["ingredients_de", "allergens_de"]`. The row was written; it is a warning ([before a product is sold](supplier-import-and-pricing.md#before-a-product-is-sold)).
 - `unknownColumns`: columns of the file the import does not know; they are ignored. Show them so a typo in a header is noticed.
 - `400 VALIDATION_FAILED`: more than 2,000 rows, or a body that is not rows.
 
@@ -164,7 +185,7 @@ The same body. Answer (200): the same shape with `applied: true`, the ids of cre
 
 Answer (200): `{ "type": "products", "columns": [ "sku", "gtin", … ], "rows": [ { "sku": "RF-00001", "gtin": "", … } ] }`. Every value is a string in the writing of the import (`19.99`, `7`, `yes`, `a|b`), categories in display order, products by `slug_en` and then by pack size, smallest first: one row per pack size, with the product columns repeated on every row of the product. A sale is written as its `sale_price`, and `discount_percent` stays empty, since the import takes one or the other. The rows import again as `unchanged`.
 
-## 5. The admin panel
+## 5. Admin panel
 
 Suggested flow, in one screen per sheet:
 
@@ -174,3 +195,17 @@ Suggested flow, in one screen per sheet:
 4. **Export.** A button per sheet calls `/export` and writes an `.xlsx` (SheetJS `XLSX.utils.json_to_sheet(rows, { header: columns })`) or `.csv`. The file imports again as is.
 
 Both sheets of one import can be sent in one request; the products may refer to categories of the same request by `category_slug`.
+
+## 6. Code map
+
+<!-- docs:files src/modules/catalog/import-export -->
+
+| File | Kind | What it holds |
+| --- | --- | --- |
+| `src/modules/catalog/import-export/admin-catalog-import.controller.ts` | Controller | Spreadsheets in, spreadsheets out. |
+| `src/modules/catalog/import-export/catalog-columns.ts` | Rules and helpers | The columns of the spreadsheets. |
+| `src/modules/catalog/import-export/catalog-export.service.ts` | Service | Every category as one flat row, and every pack size of a product as one row with the columns of the product repeated, in the columns of the import, so that an exported file can be edited and imported again. |
+| `src/modules/catalog/import-export/catalog-import.service.ts` | Service | An import in two steps. |
+| `src/modules/catalog/import-export/dto/catalog-import.dto.ts` | Requests | The rows of a CSV, as the panel read them. |
+
+<!-- docs:end -->

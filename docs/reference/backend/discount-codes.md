@@ -1,20 +1,17 @@
 # Discount codes (retail shop)
 
-Promotional codes for the retail shop (`shop.radhefoods.de`): the admin creates them in the panel, a customer enters one on the checkout page, and the bill, the order, the invoice and any credit note carry the discount. The wholesale site and its quotations are not involved.
+Promotional codes of the retail shop: the admin creates them in the panel, a customer enters one on the checkout page, and the bill, the order, the invoice and any credit note carry the discount. A code takes a percentage or an amount off the goods, or makes the delivery free. The wholesale site and its quotations are not involved.
 
-## Contents
-
-1. How it works
-2. The rules of a code
-3. The arithmetic: VAT, lines, returns
-4. Data model
-5. Store API (checkout page)
-6. Admin API
-7. Validation and errors
-8. Permissions
-9. Workflows for the admin panel and the shop
-
----
+| | |
+| --- | --- |
+| **Status** | Implemented |
+| **Since** | 2026-10-28; guests 2026-11-01; free-delivery codes 2026-11-20; a code is used only by a paid order, and an unpaid checkout no longer blocks it, since 2026-12-08 (section 1.1) |
+| **Code** | `src/modules/discounts`; the arithmetic in `src/modules/discounts/discount-rules.ts`; priced into a bill by `src/modules/cart/quote.service.ts` |
+| **Collections** | `discountCodes`, `discountUses` |
+| **Permissions** | `discounts.read`, `discounts.manage` |
+| **Admin panel** | Built for percentage and fixed codes; the type `free_delivery` is part of the open [box-based shipping](shipping/README.md) work |
+| **Retail website** | Built for percentage and fixed codes; `free_delivery` as above |
+| **Tests** | `test/discounts.e2e-spec.ts`, `test/discount-redemption.e2e-spec.ts`, `test/shipping.e2e-spec.ts`, `src/modules/discounts/discount-rules.spec.ts` |
 
 ## 1. How it works
 
@@ -27,27 +24,60 @@ PUT /v1/store/checkout/discount ─────► the code is checked against t
                                        answers with the discount taken off
 GET /v1/store/cart ───────────────────► the same bill, until the code is removed or the order paid
 POST /v1/store/checkout ─────────────► the order is made with the discount;
-                                       one use of the code is RESERVED (reservedCount + 1)
+                                       one use of the code is HELD while the
+                                       payment page is open (reservedCount + 1)
    payment succeeds (Stripe webhook) ► the use is COUNTED (usedCount + 1, reservedCount − 1)
-   payment never comes, order given up► the use is RELEASED (reservedCount − 1)
+   the page closes unpaid, the order
+   is cancelled, given up or replaced ► the use is RELEASED (reservedCount − 1)
 ```
 
 - **One code per order.** Applying another code replaces the first.
 - **The checkout page only.** The cart page shows no code field; the bill of every cart endpoint still carries the discount once applied, so the totals are the same everywhere.
-- **Nothing is counted before the payment.** Two orders at the same moment cannot both take the last use: the reservation is one atomic step in the database with the limit in its condition.
+- **A code is used when an order is paid with it, and by nothing else.** Applying it to the cart, making an order or opening the payment page uses nothing. A checkout that was abandoned, cancelled, expired or failed leaves the code free for the same customer (section 1.1).
+- **Nothing is counted before the payment.** Two orders at the same moment cannot both take the last use: the hold is one atomic step in the database with the limit in its condition.
 - **A paid order keeps its use** even if it is cancelled or refunded later. A use is given back only when the order was never paid.
 - **Old orders are untouched.** Orders from before this feature have no `discount` and answer `totals.discount: 0`.
+
+## 1.1 When a code counts as used
+
+The only event that uses a code is the **confirmed payment** of an order: Stripe's signed webhook (or the question the API asks Stripe itself) settles the order, and in the same database transaction that marks the order paid the use becomes `used` and `usedCount` goes up. Stripe sending the event twice, or the webhook and the customer's return arriving together, counts one use: the event id is kept, and the use changes state once.
+
+Before that an order only **holds** a use, so that the last use of a limited code cannot be promised to two people who are both at the payment page. A hold is temporary, and it never stands in the customer's own way:
+
+| What happens | The use of the code |
+| --- | --- |
+| The customer applies the code to the cart | Nothing is held. The cart only remembers the text of the code. |
+| Checkout: the order is made, the payment page opens | Held (`reserved`) |
+| The customer pays | Used (`used`), with the payment, in one transaction |
+| The customer leaves the payment page, comes back and applies the code again | Accepted. Their own held use does not make the code `already_used` or `exhausted` for them. |
+| The customer checks out again with the same limited code (changed cart, or the same) | The earlier unpaid order with that code is **replaced**: its payment page is closed at Stripe, its use released, the order removed. The new order holds the use. If the earlier order turns out to be paid at that very moment, it is settled and keeps the code; the new checkout is then refused with `already_used` or `exhausted`, as it must be. |
+| The payment page expires, or the payment fails (`checkout.session.expired`, `checkout.session.async_payment_failed`) | Released. The order stays and can still be paid ("pay again"). |
+| The customer or an admin cancels the unpaid order | Released |
+| An unpaid order sits without an open payment page | Released by the cleanup job within minutes (`DISCOUNT_RELEASE_GRACE_MS`, five minutes without a change), whatever happened to the webhook |
+| The customer asks to pay an order whose use was released ("pay again") | The use is taken again before a new payment page opens. If the code is gone by then (someone else took the last use, or the customer paid another order with it), the order is cancelled and the call answers `409 ORDER_NOT_PAYABLE` with `details.reason: "discount_unavailable"` and `details.discount { code, reason }`: the customer orders again at the price that applies now. |
+| A payment arrives for an order whose use was released (a page that was still open in another tab) | The use is taken again before any money is captured. If that is not possible, the bank's approval is let go: **no money is taken**, the order is cancelled, and the customer is told the payment did not go through. |
+| An order of 72 hours without payment | Removed with its hold, as before |
+
+"Limited" is a code with `oncePerCustomer` or `maxUses`. A code without either has nothing to run out of: an earlier unpaid order with it is left alone and can still be paid.
+
+A paid order keeps its use, also when it is cancelled or refunded later.
+
+**Why this changed (2026-12-08).** Before, the hold of an unpaid order counted against the customer for as long as the order existed: up to 72 hours. A customer who went to Stripe, came back without paying and changed the cart was told the code had "already been used" (once per customer) or was "exhausted" (the last use), although nobody had paid with it.
+
+**Checking the records.** `npm run discounts:reconcile` reports, without writing, every held use whose order is gone, cancelled, already paid or has let it go, and every code whose `usedCount` or `reservedCount` differs from its uses. `npm run discounts:reconcile -- --apply` releases what is held for nothing, counts what was paid, and corrects the counters by the difference. It is safe to run at any time and more than once; holds of orders with a payment in progress are left alone, and an order whose page simply closed is left to the cleanup job. The same logic is `DiscountReconciliationService` (`src/modules/orders/discount-reconciliation.service.ts`).
+
+**The cleanup job** (`POST /v1/jobs/run`, and by the API itself) answers `checkout: { expired, settled, purged, released }`; `released` counts the holds it let go in that run.
 
 ## 2. The rules of a code
 
 | Rule | Field | Meaning |
-|---|---|---|
-| Kind and size | `type`, `value` | `percent` with a whole percent (1–100), or `fixed` with cents (up to 1,000,000 = 10,000 €). A fixed amount never exceeds the value of the goods it applies to. Since 2026-11-20 also `free_delivery` with the value 0: nothing off the goods, and the order is delivered free (`BOX_BASED_SHIPPING.md`, section 6). |
+| --- | --- | --- |
+| Kind and size | `type`, `value` | `percent` with a whole percent (1–100), or `fixed` with cents (up to 1,000,000 = 10,000 €). A fixed amount never exceeds the value of the goods it applies to. Since 2026-11-20 also `free_delivery` with the value 0: nothing off the goods, and the order is delivered free ([shipping](shipping/README.md), section 6). |
 | Products on sale | `appliesToSaleItems` | `true` (default): every product gets the discount, on its sale price where there is one. `false`: lines whose unit price is a reduced one are left out. |
 | Minimum | `minOrderValue` | Cents the goods in the cart must be worth **before** the discount (all lines that can be ordered, delivery not counted). |
 | Period | `startsAt`, `expiresAt` | Optional instants. Before `startsAt` the code is `scheduled`; from `expiresAt` on it is `expired`. |
-| Limit | `maxUses` | How often the code may be used in all; nothing means without limit. `usedCount + reservedCount` counts against it. |
-| One per customer | `oncePerCustomer` | The customer may pay one order with it. An order that was given up unpaid does not count. |
+| Limit | `maxUses` | How often the code may be used in all; nothing means without limit. `usedCount + reservedCount` counts against it: paid orders, and orders at the payment page right now. A customer's own held use does not count against that customer. |
+| One per customer | `oncePerCustomer` | The customer may pay one order with it. Only a paid order counts: an order that waits for its payment, was abandoned, cancelled or expired does not. |
 | Switch | `isActive` | Off: the code cannot be applied, whatever else. Orders that used it are not affected. |
 
 **State** (derived, in this order): `inactive` → `scheduled` → `expired` → `exhausted` → `active`.
@@ -69,7 +99,7 @@ The discount comes off the **goods**, never off the delivery fee, and is spread 
 Example (10 % on 2 × 3.99 at 7 % and 1 × 9.99 at 19 %, delivery 4.99):
 
 | | before | discount | paid |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Atta 2 × 3.99 | 7.98 | 0.80 | 7.18 |
 | Ghee 1 × 9.99 | 9.99 | 1.00 | 8.99 |
 | Goods | 17.97 | 1.80 | 16.17 |
@@ -83,7 +113,7 @@ One bag of atta returned: refund 3.99 − 0.40 = **3.59**; the credit note shows
 **`discountCodes`**
 
 | Field | Type | Notes |
-|---|---|---|
+| --- | --- | --- |
 | `code` | string | upper case, unique |
 | `note` | string? | internal, ≤ 200 |
 | `type` | `percent` \| `fixed` \| `free_delivery` | `free_delivery`: `value` and `amount` are 0; the delivery fee of the bill is 0 |
@@ -95,7 +125,7 @@ One bag of atta returned: refund 3.99 − 0.40 = **3.59**; the credit note shows
 | `oncePerCustomer` | boolean | default false |
 | `isActive` | boolean | default true |
 | `usedCount` | int | orders paid with the code |
-| `reservedCount` | int | orders made with the code that wait for their payment |
+| `reservedCount` | int | uses held right now: orders with the code whose payment is under way |
 | `createdBy` | ObjectId | admin |
 | `createdAt`, `updatedAt` | Date | |
 
@@ -104,15 +134,15 @@ Indexes: unique `code`; `(isActive, _id)`.
 **`discountUses`** — one record per order made with a code.
 
 | Field | Type | Notes |
-|---|---|---|
+| --- | --- | --- |
 | `codeId`, `code` | | |
 | `customerId`, `customerEmail` | | |
 | `orderId`, `orderNumber` | | |
 | `amount` | int | cents taken off the order |
-| `state` | `reserved` \| `used` \| `released` | |
+| `state` | `reserved` \| `used` \| `released` | held for an order at the payment page; paid; let go. A released use of an order that still waits is taken again (`reserved`) when the customer pays after all |
 | `counts` | boolean | true while reserved or used |
 | `perCustomer` | boolean | copied from the code |
-| `settledAt` | Date? | paid, or given up |
+| `settledAt` | Date? | paid, or let go; absent while held |
 
 Indexes: unique `orderId`; unique `(codeId, customerId)` **partial on `perCustomer: true, counts: true`** (this is what holds a customer to one order, whatever arrives at the same moment); `(codeId, _id)`.
 
@@ -122,11 +152,20 @@ Indexes: unique `orderId`; unique `(codeId, customerId)` **partial on `perCustom
 
 **`invoices`**: the discount lines (negative, per VAT rate) and `totals.discount`.
 
-Run `npm run db:indexes` after deploying: the two collections and their indexes are new.
+Run `npm run db:indexes` after deploying: the two collections and their indexes are new. The change of 2026-12-08 needs no new index and no migration.
 
 ## 5. Store API (checkout page)
 
-All with the customer session. The answer of every call below is **the full bill** of section 8.1 of `doc/CUSTOMER_WEB_API_DOCUMENTATION.md`, which now carries:
+<!-- docs:routes /v1/store/checkout/discount -->
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| PUT | `/v1/store/checkout/discount` | Customer | Apply a discount code to the cart |
+| DELETE | `/v1/store/checkout/discount` | Customer | Remove the discount code from the cart |
+
+<!-- docs:end -->
+
+All with the customer session. The answer of every call below is **the full bill** of section 8.1 of [store-api.md](../api/store-api.md), which now carries:
 
 ```json
 {
@@ -144,7 +183,7 @@ All with the customer session. The answer of every call below is **the full bill
 Body `{ "code": "diwali10" }` (any case, ≤ 40 characters). Checks the code against the current cart and keeps it with the cart. Rate limit 20 per minute.
 
 - `200`: the bill with the discount.
-- `400 DISCOUNT_NOT_APPLICABLE` with `details: { code, reason }`; nothing is kept. `reason` is one of `not_found`, `inactive`, `not_started`, `expired`, `exhausted`, `already_used`, `below_minimum`, `nothing_eligible` (every product in the cart is on sale and the code excludes those).
+- `400 DISCOUNT_NOT_APPLICABLE` with `details: { code, reason }`; nothing is kept. `reason` is one of `not_found`, `inactive`, `not_started`, `expired`, `exhausted`, `already_used`, `below_minimum`, `nothing_eligible` (every product in the cart is on sale and the code excludes those). `already_used` means the customer **paid** an order with a once-per-customer code; an unpaid order of theirs never causes it. `exhausted` does not count the customer's own unpaid order either.
 
 ### `DELETE /v1/store/checkout/discount`
 
@@ -152,11 +191,26 @@ Removes the code. `200` with the bill.
 
 ### `POST /v1/store/checkout`
 
-Unchanged request. The order is made with the code kept on the cart; `expectedTotal` is the `totals.total` of the bill with the discount. New refusal: `409 DISCOUNT_NOT_APPLICABLE` with `details: { code, reason }` when the code stopped applying; the code is removed from the cart, and the page should load the bill again. The answer's `order` carries `discount { code, type, value, amount, state }` (`state: "reserved"`), `items[].discountAmount` and `totals.discount`.
+The request carries no code: the order is made with the code kept on the cart, and `expectedTotal` is the `totals.total` of the bill with the discount. Refusal of its own: `409 DISCOUNT_NOT_APPLICABLE` with `details: { code, reason }` when the code stopped applying; the code is removed from the cart, and the page should load the bill again. The answer's `order` carries `discount { code, type, value, amount, state }` (`state: "reserved"`), `items[].discountAmount` and `totals.discount`. With a limited code, an earlier unpaid order of the customer with the same code is replaced by this one (section 1.1); the website has nothing to do for it.
 
-The order (`GET /v1/store/orders/{orderNumber}`) carries the same `discount` block with `state` `reserved`, `used` or `released`, plus `finalTotals.discount`. Invoices and credit notes (`GET /v1/store/invoices/{number}`) list the discount lines and `totals.discount`.
+The order (`GET /v1/store/orders/{orderNumber}`) carries the same `discount` block with `state` `reserved`, `used` or `released`, plus `finalTotals.discount`. `released` on an order that still waits for its payment means only that no payment page is open; the price of the order is unchanged and "pay again" takes the code back.
+
+**Pay again** (`POST /v1/store/orders/{orderNumber}/pay`, `POST /v1/store/guest/orders/{orderNumber}/pay`): besides its other refusals, `409 ORDER_NOT_PAYABLE` with `details: { status: "cancelled", paymentStatus, reason: "discount_unavailable", discount: { code, reason } }` when the code of the order is no longer available. The order is cancelled by then. The website should say so ("The discount code of this order is no longer available. Please order again.") and lead back to the cart. Invoices and credit notes (`GET /v1/store/invoices/{number}`) list the discount lines and `totals.discount`.
 
 ## 6. Admin API
+
+<!-- docs:routes /v1/admin/discounts -->
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/v1/admin/discounts` | Admin: `discounts.read` | Discount codes, newest first |
+| POST | `/v1/admin/discounts` | Admin: `discounts.manage` | Create a discount code |
+| GET | `/v1/admin/discounts/{id}` | Admin: `discounts.read` | One discount code with its counts |
+| PATCH | `/v1/admin/discounts/{id}` | Admin: `discounts.manage` | Change a discount code, switch it on or off |
+| DELETE | `/v1/admin/discounts/{id}` | Admin: `discounts.manage` | Delete a discount code nobody has used |
+| GET | `/v1/admin/discounts/{id}/uses` | Admin: `discounts.read` | The orders made with the code, newest first |
+
+<!-- docs:end -->
 
 Base `/v1/admin/discounts`. The code object:
 
@@ -172,11 +226,11 @@ Base `/v1/admin/discounts`. The code object:
 ```
 
 | Endpoint | Permission | Body / query | Answer |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `GET /v1/admin/discounts?q=&status=&page=&limit=` | `discounts.read` | `q` searches code and note; `status` one of `active`, `inactive`, `scheduled`, `expired`, `exhausted` | page `{ items, page, limit, total, totalPages }`, newest first |
 | `POST /v1/admin/discounts` | `discounts.manage` | `{ code?, note?, type, value, appliesToSaleItems?, minOrderValue?, startsAt?, expiresAt?, maxUses?, oncePerCustomer?, isActive? }`; without `code` one is generated | `201 { discount }` |
 | `GET /v1/admin/discounts/{id}` | `discounts.read` | | `{ discount }` |
-| `PATCH /v1/admin/discounts/{id}` | `discounts.manage` | any field of the create body; `null` removes `minOrderValue`, `startsAt`, `expiresAt`, `maxUses`; `isActive` switches the code on or off | `{ discount }` |
+| `PATCH /v1/admin/discounts/{id}` | `discounts.manage` | any field of the create body; a field that is left out stays as it is; `null` removes `note`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (an empty `note` removes it too); `isActive` switches the code on or off | `{ discount }` |
 | `DELETE /v1/admin/discounts/{id}` | `discounts.manage` | | `204`; `409 DISCOUNT_IN_USE` once an order used or reserved it (switch it off instead) |
 | `GET /v1/admin/discounts/{id}/uses?page=&limit=` | `discounts.read` | | page of `{ id, orderId, orderNumber, customer { id, email }, amount, state, at, settledAt }`, newest first |
 
@@ -185,7 +239,7 @@ Orders (`GET /v1/admin/orders`, `…/{id}`) carry `discountCode` in the summary 
 ## 7. Validation and errors
 
 | Rule | Error |
-|---|---|
+| --- | --- |
 | `code` 4–20 characters of `A–Z 0–9 -`, starting and ending with a letter or digit | `400 VALIDATION_FAILED` |
 | `value` 1–1,000,000 for `percent` and `fixed` (0 is refused with `400 DISCOUNT_VALUE_INVALID`); a `percent` value at most 100; `free_delivery` is stored with 0 whatever is sent | `400 VALIDATION_FAILED` / `400 DISCOUNT_VALUE_INVALID` |
 | `expiresAt` after `startsAt` | `400 DISCOUNT_SCHEDULE_INVALID` |
@@ -198,12 +252,29 @@ Orders (`GET /v1/admin/orders`, `…/{id}`) carry `discountCode` in the summary 
 
 `discounts.read` to see codes and their uses, `discounts.manage` to create, change, switch and delete. Super admins have everything. Grant them to the roles that run promotions.
 
-## 8.1 Guests
+## 9. Guests
 
-Since 2026-11-01 a visitor can order without an account (`doc/CUSTOMER_ACCOUNTS.md`, section 2). `POST /v1/store/cart/preview` takes `discountCode` and answers the bill with `discount`, and `POST /v1/store/guest/checkout` takes `discountCode` too; the use is reserved for the guest record of the email, so "once per customer" counts per email address. Nothing else changes.
+A visitor can order without an account ([customer accounts](customer-accounts.md)). `POST /v1/store/cart/preview` takes `discountCode` and answers the bill with `discount`, and `POST /v1/store/guest/checkout` takes `discountCode` too; the use is reserved for the guest record of the email, so "once per customer" counts per email address. Nothing else changes.
 
-## 9. Workflows for the admin panel and the shop
+## 10. Admin panel and retail website
 
-**Admin panel** (`doc/ADMIN_PANEL_DISCOUNTS_AGENT_PROMPT.md`): a "Discount codes" page under the shop's marketing or catalogue area with the list (code, kind and value, state badge, uses "12 of 100 · 1 pending", period, switch), a form (code with "Generate" button, kind, value, applies to sale items, minimum, period, limit, once per customer, note, active), and a detail with the uses table. Delete only when `usedCount + reservedCount === 0`; otherwise offer "Switch off". Add `discounts.read` / `discounts.manage` to the roles form. On the order detail show the code and the discount row.
+**Admin panel:** a "Discount codes" page under the shop's marketing or catalogue area with the list (code, kind and value, state badge, uses "12 of 100 · 1 at checkout" (`usedCount`, `maxUses`, `reservedCount`: a held use is a customer at the payment page, not a redemption, and goes away by itself), period, switch), a form (code with "Generate" button, kind, value, applies to sale items, minimum, period, limit, once per customer, note, active), and a detail with the uses table. Delete only when `usedCount + reservedCount === 0`; otherwise offer "Switch off". Add `discounts.read` / `discounts.manage` to the roles form. On the order detail show the code and the discount row.
 
-**Shop** (`doc/CUSTOMER_WEB_DISCOUNTS_AGENT_PROMPT.md`): on the checkout page a "Discount code" field with Apply, calling `PUT /v1/store/checkout/discount`; on success render the bill it answers (a "Discount DIWALI10 −€1.80" row between goods and delivery, the per-line amounts optional) and a "Remove" link calling `DELETE`; on `400` show a message by `reason`. Send `expectedTotal` from that bill. On `409 DISCOUNT_NOT_APPLICABLE` at checkout, reload the bill and tell the customer the code was removed. The cart page shows no field, but may show the applied code and the discount row since the bill carries them. Order and invoice pages show the discount row.
+**Retail website:** on the checkout page a "Discount code" field with Apply, calling `PUT /v1/store/checkout/discount`; on success render the bill it answers (a "Discount DIWALI10 −€1.80" row between goods and delivery, the per-line amounts optional) and a "Remove" link calling `DELETE`; on `400` show a message by `reason`. Send `expectedTotal` from that bill. On `409 DISCOUNT_NOT_APPLICABLE` at checkout, reload the bill and tell the customer the code was removed. The cart page shows no field, but may show the applied code and the discount row since the bill carries them. Order and invoice pages show the discount row.
+
+## 11. Code map
+
+<!-- docs:files src/modules/discounts -->
+
+| File | Kind | What it holds |
+| --- | --- | --- |
+| `src/modules/discounts/admin-discounts.controller.ts` | Controller | 6 routes under `/v1/admin/discounts`. |
+| `src/modules/discounts/discount-code.schema.ts` | Schema | A discount code of the retail shop. |
+| `src/modules/discounts/discount-rules.spec.ts` | Unit tests | 8 tests |
+| `src/modules/discounts/discount-rules.ts` | Rules and helpers | The arithmetic and the rules of a discount code, with no database in sight. |
+| `src/modules/discounts/discount-use.schema.ts` | Schema | One order made with a discount code. |
+| `src/modules/discounts/discounts.module.ts` | Module | Discount codes of the retail shop. |
+| `src/modules/discounts/discounts.service.ts` | Service | Discount codes of the retail shop. |
+| `src/modules/discounts/dto/discount.dto.ts` | Requests | Everything may change; `null` removes a minimum, a date or the limit. |
+
+<!-- docs:end -->
