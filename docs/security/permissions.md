@@ -22,7 +22,7 @@ The permission model is the API's (sections 0.5 and 3 of the [API reference](../
 | `payments`      | Payments               | The payment of an order, refunds, invoices and credit notes                                          | `/payments/*` |
 | `finance`       | Costs and profit       | Read: costs and profit, with the buying prices, of every order and the order costs in the settings. Manage: change order costs | `/settings/order-costs`, the "Cost & profit" card of an order |
 | `customers`     | Customers              | Customer accounts and blocking, the referrals                                                        | `/customers`, `/referrals` |
-| `catalog`       | Catalogue              | Categories, products, stock, pictures, import and export, the homepage banners                       | `/catalogue/products`, `/categories`, `/shipping-weights`, `/banners`, `/settings/pricing` |
+| `catalog`       | Catalogue              | Categories, products, stock, pictures, import and export, the homepage banners                       | `/catalogue/products`, `/categories`, `/banners`, `/settings/pricing` |
 | `discounts`     | Discount codes         | The promotional codes of the retail shop and their uses                                              | `/catalogue/discounts` |
 | `reviews`       | Order reviews          | What customers wrote about delivered orders: publish, reject, answer in public, delete. Also Trustpilot: its settings, the test of the connection, the figures and the invitations (the role editor's text does not say so)               | `/reviews`, `/trustpilot` |
 | `rewards`       | Points and rewards     | The loyalty coins: rules, accounts, ledger; adjustments by hand                                      | `/rewards` |
@@ -36,7 +36,7 @@ The permission model is the API's (sections 0.5 and 3 of the [API reference](../
 
 `/profile` and `/styleguide` need a session and no permission.
 
-Some screens need a permission of another resource than their place in the navigation suggests, because the API says so: the shipping weights page and the pricing settings are `catalog`, the order costs are `finance`, the shipping calculator asks `settings.read`. Each feature document lists the permission of every action.
+Some screens need a permission of another resource than their place in the navigation suggests, because the API says so: the pricing settings are `catalog`, the order costs are `finance`, the shipping calculator asks `settings.read`. Each feature document lists the permission of every action.
 
 ## Sensitive figures
 

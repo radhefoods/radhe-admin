@@ -12,7 +12,9 @@ import { renderPanel } from "@/test/render";
 import { OrderView } from "./order-view";
 
 // The boxes of an order (34): the record of how its delivery fee came
-// about, shown as the API has it and never calculated again.
+// about, shown as the API has it and never calculated again. Since
+// 2026-12-08 a pack weighs what its pack size says; an order from before
+// keeps the figures it was placed with.
 
 vi.setConfig({ testTimeout: 40_000 });
 
@@ -30,16 +32,17 @@ function find(
 const RULES = { ...DEFAULT_SHIPPING, enabled: true };
 
 /**
- * Makes an order of the demo one that was placed under the box rules:
- * 64 euros of goods in two boxes, 21.05 kg and 20 kg, the first pack size
- * without a shipping weight on record.
+ * Makes an order of the demo one that was placed under the box rules of
+ * today: 64 euros of goods in two boxes, 25 kg and 16 kg. The first line is
+ * sold by the piece and counts with the weight of the rules (0.5 kg a
+ * pack); the second weighs what its pack size says.
  */
 function placedByTheBox(order: OrderRecord, freeByCode = false): void {
   const quote = shippingOf(
     {
       lines: [
-        { quantity: 1, unitWeight: 21050, estimated: true },
-        { quantity: 4, unitWeight: 5000 },
+        { quantity: 2, unitWeight: 500, estimated: true },
+        { quantity: 8, unitWeight: 5000 },
       ],
       orderValue: 6400,
       freeByCode,
@@ -47,9 +50,45 @@ function placedByTheBox(order: OrderRecord, freeByCode = false): void {
     RULES,
   );
   order.shipping = orderShippingOf(quote, RULES);
+  order.items[0]!.packSize = { value: 6, unit: "pcs", label: "6 pcs" };
+  order.items[0]!.unitWeight = 500;
+  order.items[0]!.weightEstimated = true;
+  if (order.items[1]) {
+    order.items[1].packSize = { value: 5, unit: "kg", label: "5 kg" };
+    order.items[1].unitWeight = 5000;
+    order.items[1].weightEstimated = false;
+  }
+}
+
+/** The rules of a shop before 2026-12-08: the box itself weighed 500 g. */
+const RULES_BEFORE = {
+  ...RULES,
+  boxTareWeight: 500,
+  estimate: { packagingPercent: 5, defaultWeight: 500 },
+};
+
+/**
+ * Makes an order of the demo one from before 2026-12-08: two boxes of
+ * 21.55 kg and 20.5 kg, a kilogram of it the boxes themselves, the first
+ * pack size without a shipping weight on record then.
+ */
+function placedBefore(order: OrderRecord): void {
+  const quote = shippingOf(
+    {
+      lines: [
+        { quantity: 1, unitWeight: 21050, estimated: true },
+        { quantity: 4, unitWeight: 5000 },
+      ],
+      orderValue: 6400,
+    },
+    RULES_BEFORE,
+  );
+  order.shipping = orderShippingOf(quote, RULES_BEFORE);
+  order.items[0]!.packSize = { value: 20, unit: "kg", label: "20 kg" };
   order.items[0]!.unitWeight = 21050;
   order.items[0]!.weightEstimated = true;
   if (order.items[1]) {
+    order.items[1].packSize = { value: 5, unit: "kg", label: "5 kg" };
     order.items[1].unitWeight = 5000;
     order.items[1].weightEstimated = false;
   }
@@ -80,7 +119,7 @@ describe("the boxes of an order", () => {
 
     const boxes = screen.getByRole("region", { name: "Boxes" });
     expect(boxes).toHaveTextContent(
-      "2 boxes · 41.05 kg · 1 free, 1 paid at €4.99",
+      "2 boxes · 41 kg · 1 free, 1 paid at €4.99",
     );
     expect(boxes).toHaveTextContent(
       "Delivery fee €4.99, for goods worth €64.00 after discount code and coins.",
@@ -90,8 +129,17 @@ describe("the boxes of an order", () => {
         .getAllByRole("listitem")
         .filter((item) => /^(Box|Parcel) \d/.test(item.textContent ?? ""))
         .map((item) => item.textContent),
-    ).toEqual(["Box 121.05 kgFree", "Box 220 kg€4.99"]);
+    ).toEqual(["Box 125 kgFree", "Box 216 kg€4.99"]);
+    // "Estimated" is a pack sold by the piece today, counted with the
+    // weight of the order's own rules.
     expect(within(boxes).getByText("Weight partly estimated")).toBeVisible();
+    expect(boxes).toHaveTextContent(
+      "Includes packs sold by the piece, counted with 0.5 kg each.",
+    );
+    expect(boxes).not.toHaveTextContent("no shipping weight");
+    // Packaging is not added: no row for it, and no weight of the box itself.
+    expect(boxes).not.toHaveTextContent(/packaging/i);
+    expect(boxes).not.toHaveTextContent("the box itself");
     expect(
       within(boxes).queryByText("Free delivery by code"),
     ).not.toBeInTheDocument();
@@ -106,11 +154,72 @@ describe("the boxes of an order", () => {
     );
     // The article number is still found by itself, with the weight after it.
     expect(items.getByText(order.items[0]!.sku)).toHaveTextContent(
-      `${order.items[0]!.sku} · 21.05 kg each (estimated)`,
+      `${order.items[0]!.sku} · 0.5 kg each (sold by the piece)`,
     );
     expect(items.getByText(order.items[1]!.sku).textContent).toBe(
       `${order.items[1]!.sku} · 5 kg each`,
     );
+  });
+
+  it("shows an order from before 2026-12-08 as it was stored, packaging included", async () => {
+    const order = find(
+      (entry) => entry.discount === null && entry.items.length >= 2,
+      "order of two lines without a code",
+    );
+    placedBefore(order);
+    await open(order);
+
+    const boxes = screen.getByRole("region", { name: "Boxes" });
+    // The weights of then: the goods and the boxes themselves.
+    expect(boxes).toHaveTextContent(
+      "2 boxes · 42.05 kg · 1 free, 1 paid at €4.99",
+    );
+    expect(boxes).toHaveTextContent(
+      "Of the weight, 41.05 kg are goods and 1 kg packaging.",
+    );
+    expect(
+      within(boxes)
+        .getAllByRole("listitem")
+        .filter((item) => /^(Box|Parcel) \d/.test(item.textContent ?? ""))
+        .map((item) => item.textContent),
+    ).toEqual(["Box 121.55 kgFree", "Box 220.5 kg€4.99"]);
+    // The rules are those of the order, the box itself included.
+    expect(boxes).toHaveTextContent(
+      "One box free per €39.00 of goods; a box up to 25 kg, 0.5 kg of it the box itself.",
+    );
+    // "Estimated" meant "no shipping weight on record" then.
+    expect(within(boxes).getByText("Weight partly estimated")).toBeVisible();
+    expect(boxes).toHaveTextContent(
+      "A pack size had no shipping weight on record when the order was placed.",
+    );
+    expect(boxes).not.toHaveTextContent("sold by the piece");
+    const items = within(
+      screen.getByRole("table", { name: `Items of ${order.orderNumber}` }),
+    );
+    expect(items.getByText(order.items[0]!.sku)).toHaveTextContent(
+      `${order.items[0]!.sku} · 21.05 kg each (estimated)`,
+    );
+  });
+
+  it("has both kinds in the demo: an order of today and one from before", () => {
+    const recorded = api.mock
+      .db()
+      .orders.filter((entry) => entry.shipping != null);
+    const today = recorded.filter(
+      (entry) => entry.shipping!.weight.packaging === 0,
+    );
+    const before = recorded.filter(
+      (entry) => entry.shipping!.weight.packaging > 0,
+    );
+    expect(today).toHaveLength(1);
+    expect(before).toHaveLength(1);
+    expect(today[0]!.shipping!.weight.total).toBe(
+      today[0]!.shipping!.weight.goods,
+    );
+    expect(today[0]!.shipping!.rules.boxTareWeight).toBe(0);
+    expect(before[0]!.shipping!.rules.boxTareWeight).toBe(500);
+    expect(before[0]!.shipping!.rules.estimate.packagingPercent).toBe(5);
+    expect(before[0]!.items.every((item) => item.weightEstimated)).toBe(true);
   });
 
   it("is a record: today's rules and the calculator have no say in it", async () => {
@@ -129,7 +238,7 @@ describe("the boxes of an order", () => {
     await open(order);
     const boxes = screen.getByRole("region", { name: "Boxes" });
     expect(boxes).toHaveTextContent(
-      "2 boxes · 41.05 kg · 1 free, 1 paid at €4.99",
+      "2 boxes · 41 kg · 1 free, 1 paid at €4.99",
     );
     expect(boxes).toHaveTextContent("One box free per €39.00 of goods");
     expect(boxes).not.toHaveTextContent("€99.00");
@@ -159,7 +268,7 @@ describe("the boxes of an order", () => {
     await open(order);
 
     const boxes = screen.getByRole("region", { name: "Boxes" });
-    expect(boxes).toHaveTextContent("2 boxes · 41.05 kg · 2 free by code");
+    expect(boxes).toHaveTextContent("2 boxes · 41 kg · 2 free by code");
     expect(within(boxes).getByText("Free delivery by code")).toBeVisible();
     expect(boxes).toHaveTextContent(
       "Without the code the delivery would have cost €4.99.",

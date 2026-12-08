@@ -58,15 +58,10 @@ export function useSaveDeliveryFee() {
   );
 }
 
-/**
- * The rules of delivery by the box (34): the whole document. The list of
- * shipping weights follows them (what a pack size is estimated to weigh,
- * and whether it is heavier than a box), so it is read again.
- */
+/** The rules of delivery by the box (34): the whole document. */
 export function useSaveShipping() {
-  return useSaveGroup(
-    (rules: ShippingSettings) => api.settings.putShipping(rules),
-    [queryKeys.shipping.weightsAll],
+  return useSaveGroup((rules: ShippingSettings) =>
+    api.settings.putShipping(rules),
   );
 }
 

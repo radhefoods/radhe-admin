@@ -1,7 +1,10 @@
 // Sections 9 (orders) and 10 (returns).
 
 import { z } from "zod";
-import type { OrderReturn } from "../../src/lib/api/types/index.ts";
+import type {
+  OrderReturn,
+  OrderStatus,
+} from "../../src/lib/api/types/index.ts";
 import type { Db, OrderRecord } from "../db.ts";
 import {
   CANCELLABLE,
@@ -34,6 +37,7 @@ import {
   setDeliveryMethod,
   setOrderStatus,
 } from "../order-ops.ts";
+import { textPdf, type PdfLine } from "../pdf.ts";
 import type { Router } from "../router.ts";
 import { iso } from "../time.ts";
 import { reconcileOrderRewards } from "./rewards.ts";
@@ -75,6 +79,64 @@ export function orderById(db: Db, id: string): OrderRecord {
   const order = db.orders.find((entry) => entry.id === id);
   if (!order) throw fail(404, "ORDER_NOT_FOUND", "The order was not found.");
   return order;
+}
+
+/** An order that waits for its payment or was cancelled has nothing to pack (9, 3.1). */
+const NOT_PACKABLE: readonly OrderStatus[] = ["pending_payment", "cancelled"];
+
+/**
+ * The packing list of an order as the API draws it, in plain lines: where
+ * the parcel goes and what goes into it, one row per pack size with the
+ * packs that were delivered. Nothing about money.
+ */
+export function packingListPdf(
+  db: Db,
+  order: OrderRecord,
+  locale: "en" | "de",
+): Uint8Array {
+  const german = locale === "de";
+  const address = order.deliveryAddress;
+  const packs = order.items.reduce(
+    (sum, item) => sum + item.deliveredQuantity,
+    0,
+  );
+  const lines: PdfLine[] = [
+    { text: db.settings.company?.name || "Radhe Foods", size: 18, bold: true },
+    {
+      text: `${german ? "Packliste" : "Packing list"} ${order.orderNumber}`,
+      size: 15,
+      bold: true,
+      gap: 22,
+    },
+    {
+      text: german ? "Lieferadresse" : "Delivery address",
+      bold: true,
+      gap: 14,
+    },
+    { text: `${address.firstName} ${address.lastName}` },
+    ...(address.company ? [{ text: address.company }] : []),
+    { text: `${address.street} ${address.houseNumber}` },
+    ...(address.additionalLine ? [{ text: address.additionalLine }] : []),
+    { text: `${address.postalCode} ${address.city}` },
+    { text: address.countryCode },
+    ...(address.phone ? [{ text: address.phone }] : []),
+    {
+      text: `${german ? "Bestellung" : "Order"}: ${order.orderNumber}    ${german ? "Datum" : "Date"}: ${order.placedAt.slice(0, 10)}`,
+      gap: 14,
+    },
+    { text: german ? "Artikel" : "Items", bold: true, gap: 14 },
+    ...order.items.map((item) => ({
+      text: `${item.deliveredQuantity} x  ${(german && item.name.de) || item.name.en} ${item.packSize.label}  (${item.sku})`,
+    })),
+    {
+      text: german
+        ? `${order.items.length} Artikel · ${packs} Packungen insgesamt`
+        : `${order.items.length} products · ${packs} packs in total`,
+      bold: true,
+      gap: 14,
+    },
+  ];
+  return textPdf(lines);
 }
 
 function assertChangeable(order: OrderRecord): void {
@@ -330,6 +392,38 @@ export function registerOrders(router: Router): void {
         ctx.now,
       ),
     }),
+  );
+
+  // The packing list (9, 3.1): a PDF for the people who pack the order.
+  router.get(
+    `${base}/:id/packing-list`,
+    { permission: "orders.read" },
+    (ctx) => {
+      const download = enumParam(ctx.query, "download", ["true"] as const);
+      const locale =
+        enumParam(ctx.query, "locale", ["en", "de"] as const) ?? "en";
+      const order = orderById(ctx.db, ctx.params.id ?? "");
+      if (NOT_PACKABLE.includes(order.status)) {
+        throw fail(
+          409,
+          "ORDER_NOT_PACKABLE",
+          "The order has nothing to pack: it waits for its payment or was cancelled.",
+          { status: order.status },
+        );
+      }
+      const file = `packing-list-${order.orderNumber}.pdf`;
+      return new Response(
+        packingListPdf(ctx.db, order, locale) as unknown as BodyInit,
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/pdf",
+            "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${file}"`,
+            "Cache-Control": "private, no-store",
+          },
+        },
+      );
+    },
   );
 
   router.post(

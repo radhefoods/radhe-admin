@@ -72,11 +72,14 @@ describe("the list of discount codes", () => {
     expect(diwali.getByText("10 %")).toBeInTheDocument();
     expect(diwali.getByText("Active")).toBeInTheDocument();
     const live = code("DIWALI10");
+    // Paid orders of the limit, and the uses held at the payment page now.
+    expect(live.reservedCount).toBeGreaterThan(0);
     expect(
       diwali.getByText(
-        `${live.usedCount} of ${live.maxUses}${live.reservedCount > 0 ? ` · ${live.reservedCount} pending` : ""}`,
+        `${live.usedCount} of ${live.maxUses} · ${live.reservedCount} at checkout`,
       ),
     ).toBeInTheDocument();
+    expect(diwali.queryByText(/pending/)).not.toBeInTheDocument();
     expect(diwali.getByText(/^Until /)).toBeInTheDocument();
     expect(
       diwali.getByRole("switch", { name: "DIWALI10 is switched on" }),
@@ -164,6 +167,16 @@ describe("the page of a discount code", () => {
       facts.getByText(`${diwali.remainingUses} of 100`),
     ).toBeInTheDocument();
     expect(facts.getByText("Vrushabh Vasoya")).toBeInTheDocument();
+    // Orders paid with the code, and uses held at the payment page now.
+    expect(facts.getByText("Paid orders").nextElementSibling).toHaveTextContent(
+      String(diwali.usedCount),
+    );
+    const held = facts.getByText("At checkout now").nextElementSibling;
+    expect(held).toHaveTextContent(String(diwali.reservedCount));
+    expect(held).toHaveTextContent(
+      "Held while a customer is at the payment page. Released by itself if the payment does not come.",
+    );
+    expect(facts.queryByText("Waiting for payment")).not.toBeInTheDocument();
 
     const uses = api.mock
       .db()
@@ -189,10 +202,10 @@ describe("the page of a discount code", () => {
       return within(row);
     };
     expect(
-      rowFor(reserved!.orderNumber).getByText("Waiting for payment"),
+      rowFor(reserved!.orderNumber).getByText("At checkout"),
     ).toBeInTheDocument();
     expect(
-      rowFor(released!.orderNumber).getByText("Given up unpaid"),
+      rowFor(released!.orderNumber).getByText("Not paid"),
     ).toBeInTheDocument();
     expect(rowFor(used!.orderNumber).getByText("Paid")).toBeInTheDocument();
     expect(

@@ -31,7 +31,11 @@ export const DISCOUNT_STATES: readonly DiscountState[] = [
   "exhausted",
 ];
 
-/** A use of a code by an order: reserved at checkout, used once paid, released when given up unpaid. */
+/**
+ * A use of a code by an order: `reserved` while the customer is at the
+ * payment page, `used` once the order is paid (only that uses a code),
+ * `released` when the payment did not come.
+ */
 export type DiscountUseState = "reserved" | "used" | "released";
 
 /** The limits of the API (sections 2 and 7). */
@@ -74,7 +78,10 @@ export interface DiscountCode {
   isActive: boolean;
   /** Orders paid with the code. */
   usedCount: number;
-  /** Orders made with the code that wait for their payment. */
+  /**
+   * Uses held right now by orders at the payment page. No redemption: a
+   * hold is released by itself when the payment does not come.
+   */
   reservedCount: number;
   /** `null` when unlimited. */
   remainingUses: number | null;

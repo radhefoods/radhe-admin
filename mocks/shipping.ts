@@ -1,8 +1,14 @@
-// Delivery by the box as the API works it out (34, doc/BOX_BASED_SHIPPING.md):
-// what a pack weighs, how many boxes an order needs, how many of them are
-// free and what the others cost. Ported from `shipping-rules.ts` and
-// `shipping-settings.ts` of the API, so that the mock answers what the real
-// calculator answers. Weights are whole grams, amounts whole cents.
+// Delivery by the box as the API works it out (34,
+// docs/reference/backend/box-based-shipping.md): what a pack weighs, how
+// many boxes an order needs, how many of them are free and what the others
+// cost. Ported from `shipping-rules.ts` and `shipping-settings.ts` of the
+// API, so that the mock answers what the real calculator answers. Weights
+// are whole grams, amounts whole cents.
+//
+// Since 2026-12-08 one pack weighs what its pack size says: no weight is on
+// record per pack size, no packaging is added and the box itself is not
+// weighed. `boxTareWeight` and `estimate.packagingPercent` are accepted,
+// not used, and answered as `0`.
 
 import { z } from "zod";
 import type {
@@ -40,7 +46,7 @@ export const DEFAULT_SHIPPING: ShippingSettings = {
     { upTo: null, fee: 499 },
   ],
   countries: ["DE"],
-  estimate: { packagingPercent: 5, defaultWeight: 500 },
+  estimate: { packagingPercent: 0, defaultWeight: 500 },
   overweight: "own_parcel",
 };
 
@@ -58,7 +64,8 @@ export const zShippingRules = z.strictObject({
     .array(z.strictObject({ upTo: zCents(0).nullable(), fee: zCents(0) }))
     .min(1)
     .max(10),
-  boxTareWeight: zGrams(0).optional(),
+  /** Out of use: accepted and not used. */
+  boxTareWeight: z.number().optional(),
   countries: z
     .array(z.enum(DELIVERY_COUNTRIES))
     .min(1)
@@ -68,17 +75,8 @@ export const zShippingRules = z.strictObject({
     .optional(),
   estimate: z
     .strictObject({
-      packagingPercent: z
-        .number()
-        .min(0)
-        .max(100)
-        .refine(
-          (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
-          {
-            message:
-              "packagingPercent must be a number with at most 2 decimal places",
-          },
-        ),
+      /** Out of use: accepted and not used. */
+      packagingPercent: z.number().optional(),
       defaultWeight: zGrams(1),
     })
     .optional(),
@@ -114,8 +112,9 @@ export function sortedFeeTiers(tiers: readonly BoxFeeTier[]): BoxFeeTier[] {
 
 /**
  * The rules an admin sent, checked as a whole and completed with the
- * current values of what was left out. The API answers these two checks
- * with `details` as texts ("field: message"), not as fields.
+ * current values of what was left out. The API answers this check with
+ * `details` as texts ("field: message"), not as fields. The two fields out
+ * of use are answered as `0`, whatever was sent.
  */
 export function shippingSettingsFrom(
   input: ShippingRulesInput,
@@ -127,76 +126,45 @@ export function shippingSettingsFrom(
   const problem = feeTiersProblem(input.feeTiers);
   if (problem) throw invalid(problem, "feeTiers");
 
-  const boxTareWeight = input.boxTareWeight ?? current.boxTareWeight;
-  if (boxTareWeight >= input.maxBoxWeight) {
-    throw invalid(
-      "The empty box must weigh less than a box may weigh.",
-      "boxTareWeight",
-    );
-  }
   return {
     enabled: input.enabled,
     freeThresholdPerBox: input.freeThresholdPerBox,
     maxBoxWeight: input.maxBoxWeight,
-    boxTareWeight,
+    boxTareWeight: 0,
     feeTiers: sortedFeeTiers(input.feeTiers).map(({ upTo, fee }) => ({
       upTo,
       fee,
     })),
     countries: input.countries ?? current.countries,
-    estimate: input.estimate
-      ? {
-          packagingPercent: input.estimate.packagingPercent,
-          defaultWeight: input.estimate.defaultWeight,
-        }
-      : current.estimate,
+    estimate: {
+      packagingPercent: 0,
+      defaultWeight:
+        input.estimate?.defaultWeight ?? current.estimate.defaultWeight,
+    },
     overweight: input.overweight ?? current.overweight,
   };
 }
 
 // --- The weight of a pack ------------------------------------------------------
 
-/** Whether a number can be the shipping weight of a pack. */
-export function isShippingWeight(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isFinite(value) &&
-    value > 0 &&
-    value <= MAX_SHIPPING_WEIGHT
-  );
-}
-
 /**
- * What a pack size without a shipping weight is taken to weigh: its stated
- * quantity (a gram per millilitre) plus the allowance for its packaging,
- * rounded up to the gram. A pack sold by the piece gets the default.
+ * The weight of one pack: what its pack size says. 500 g counts as 500 g,
+ * 5 kg as 5000 g, a millilitre as a gram. A pack sold by the piece states
+ * no weight: it counts with the weight of the rules, whatever the count,
+ * and is the only kind that is "estimated".
  */
-export function estimatedWeightOf(
-  packSize: { value: number; unit: PackUnit },
-  estimate: WeightEstimate,
-): number {
-  const nominal = packSize.unit === "pcs" ? 0 : baseQuantity(packSize);
-  if (!(nominal > 0)) return Math.max(1, Math.ceil(estimate.defaultWeight));
-  // In hundredths of a percent, so that 5.25 % is exact.
-  const factor = 10_000 + Math.round(estimate.packagingPercent * 100);
-  return Math.max(1, Math.ceil((nominal * factor) / 10_000 - 1e-9));
-}
-
-/** The weight of one pack: the one on record, else the estimate. */
 export function packWeightOf(
-  pack: {
-    shippingWeight?: number | null;
-    packSize: { value: number; unit: PackUnit };
-  },
-  estimate: WeightEstimate,
+  packSize: { value: number; unit: PackUnit },
+  estimate: Pick<WeightEstimate, "defaultWeight">,
 ): { weight: number; estimated: boolean } {
-  if (isShippingWeight(pack.shippingWeight)) {
-    return { weight: Math.ceil(pack.shippingWeight), estimated: false };
+  const stated = packSize.unit === "pcs" ? 0 : baseQuantity(packSize);
+  if (!(stated > 0)) {
+    return {
+      weight: Math.max(1, Math.ceil(estimate.defaultWeight)),
+      estimated: true,
+    };
   }
-  return {
-    weight: estimatedWeightOf(pack.packSize, estimate),
-    estimated: true,
-  };
+  return { weight: Math.max(1, Math.ceil(stated - 1e-9)), estimated: false };
 }
 
 // --- The boxes of an order -----------------------------------------------------
@@ -218,15 +186,19 @@ interface PackedBox {
 
 type BoxRules = Pick<ShippingSettings, "maxBoxWeight" | "boxTareWeight">;
 
-/** Grams of goods a box holds: what it may weigh, less the box itself. */
+/**
+ * Grams of goods a box holds. Today that is what it may weigh: the box
+ * itself is not weighed. Rules from before 2026-12-08 had a weight of the
+ * empty box, and the record of an order of that time is drawn with it.
+ */
 export function boxCapacityOf(rules: BoxRules): number {
-  return Math.max(1, rules.maxBoxWeight - rules.boxTareWeight);
+  return Math.max(1, rules.maxBoxWeight - (rules.boxTareWeight ?? 0));
 }
 
 export function boxLimitsOf(rules: BoxRules): BoxLimits {
   return {
     maxWeight: rules.maxBoxWeight,
-    tareWeight: rules.boxTareWeight,
+    tareWeight: rules.boxTareWeight ?? 0,
     capacity: boxCapacityOf(rules),
   };
 }
@@ -312,7 +284,8 @@ export function shippingOf(
 ): ShippingQuote {
   const orderValue = Math.max(0, input.orderValue);
   const capacity = boxCapacityOf(rules);
-  const tare = rules.boxTareWeight;
+  // 0 under today's rules; above 0 only for the record of an old order.
+  const tare = rules.boxTareWeight ?? 0;
   const packed = packBoxes(input.lines, rules);
   const required = packed.length;
 
@@ -426,9 +399,12 @@ export function orderShippingOf(
     rules: {
       freeThresholdPerBox: rules.freeThresholdPerBox,
       maxBoxWeight: rules.maxBoxWeight,
-      boxTareWeight: rules.boxTareWeight,
+      boxTareWeight: rules.boxTareWeight ?? 0,
       feeTiers: rules.feeTiers.map(({ upTo, fee }) => ({ upTo, fee })),
-      estimate: { ...rules.estimate },
+      estimate: {
+        packagingPercent: rules.estimate.packagingPercent ?? 0,
+        defaultWeight: rules.estimate.defaultWeight,
+      },
       overweight: rules.overweight,
     },
   };

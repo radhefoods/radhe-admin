@@ -1,9 +1,27 @@
 import { Badge } from "@/components/ui/badge";
 import { boxName, boxSummary, orderRulesText } from "@/features/shipping/words";
-import type { OrderShipping } from "@/lib/api/types";
+import type { OrderItem, OrderShipping } from "@/lib/api/types";
 import { formatMoney } from "@/lib/format/money";
 import { plural } from "@/lib/format/names";
 import { formatWeight } from "@/lib/format/weight";
+
+type WeighedLine = Pick<OrderItem, "packSize" | "weightEstimated">;
+
+/** A pack size in pieces states no weight: the weight of the rules was counted. */
+function soldByThePiece(item: WeighedLine): boolean {
+  return item.packSize.unit === "pcs";
+}
+
+/**
+ * What stands behind the weight of a line that was "estimated" (34).
+ * Since 2026-12-08 that is true only for a pack sold by the piece. On an
+ * order from before, it meant that the pack size had no shipping weight on
+ * record: such a line is not sold by the piece, and keeps its word.
+ */
+export function estimateNote(item: WeighedLine): string {
+  if (!item.weightEstimated) return "";
+  return soldByThePiece(item) ? " (sold by the piece)" : " (estimated)";
+}
 
 /**
  * The boxes of an order and how its delivery fee came about (documentation,
@@ -11,9 +29,22 @@ import { formatWeight } from "@/lib/format/weight";
  * was placed: every figure is the API's, nothing is calculated again, and
  * the rules shown are the order's own, not today's. An order that paid the
  * flat delivery fee has none of this and shows nothing here.
+ *
+ * An order from before 2026-12-08 is shown as it was stored: the weight of
+ * its packaging where it has one, and "estimated" in the meaning of then.
  */
-export function OrderBoxes({ shipping }: { shipping: OrderShipping }) {
+export function OrderBoxes({
+  shipping,
+  items,
+}: {
+  shipping: OrderShipping;
+  items: readonly WeighedLine[];
+}) {
   const hidden = shipping.requiredBoxes - shipping.boxes.length;
+  const estimated = items.filter((item) => item.weightEstimated);
+  /** Only an order from before 2026-12-08 has such a line. */
+  const withoutRecord = estimated.some((item) => !soldByThePiece(item));
+  const byThePiece = estimated.some(soldByThePiece) || !withoutRecord;
   return (
     <div
       role="region"
@@ -32,6 +63,20 @@ export function OrderBoxes({ shipping }: { shipping: OrderShipping }) {
           <span className="tabular">{formatMoney(shipping.orderValue)}</span>{" "}
           after discount code and coins.
         </p>
+        {/* Only an order from before 2026-12-08 has a weight of its packaging. */}
+        {shipping.weight.packaging > 0 ? (
+          <p className="text-13 text-ink-muted">
+            Of the weight,{" "}
+            <span className="tabular">
+              {formatWeight(shipping.weight.goods)}
+            </span>{" "}
+            are goods and{" "}
+            <span className="tabular">
+              {formatWeight(shipping.weight.packaging)}
+            </span>{" "}
+            packaging.
+          </p>
+        ) : null}
       </div>
       {shipping.freeByCode || shipping.weight.estimated ? (
         <ul className="flex flex-col gap-1.5 text-13 text-ink-muted">
@@ -51,7 +96,13 @@ export function OrderBoxes({ shipping }: { shipping: OrderShipping }) {
             <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <Badge tone="attention">Weight partly estimated</Badge>
               <span>
-                A pack size had no shipping weight when the order was placed.
+                {byThePiece
+                  ? `Includes packs sold by the piece, counted with ${formatWeight(shipping.rules.estimate.defaultWeight)} each.`
+                  : ""}
+                {byThePiece && withoutRecord ? " " : ""}
+                {withoutRecord
+                  ? "A pack size had no shipping weight on record when the order was placed."
+                  : ""}
               </span>
             </li>
           ) : null}

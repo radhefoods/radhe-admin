@@ -59,6 +59,8 @@ The Export tab says what the file holds, offers Excel (`.xlsx`, the default) or 
 
 What a row does (matching by article number, slug or pack; an empty cell leaves a field as it is; `0` removes some values; lists use `|`; prices in euros, VAT in percent; the stock count goes to the ledger as an import), and every column: [`csv-import-export.md`](../reference/backend/csv-import-export.md), sections 2 and 3. The panel repeats the most important rules as text in `KINDS` (`import-export-dialog.tsx`) and `WHOLESALE_SHEETS` (`src/features/wholesale/sheets.ts`); it does not check columns itself.
 
+**Shipping in the product sheet.** One column: `ships_separately` (`yes` or `no`; an empty cell changes nothing). What a pack weighs for the delivery is its pack size, so there is no column for it. The column `shipping_weight_kg` was removed on 8 December 2026: an export no longer has it, the template no longer has it, and a file that still carries it is imported as before with the column named under "Ignored" (the API's `unknownColumns`); its values change nothing.
+
 ### Templates
 
 Static files served from `public/templates`, linked from the Import tab.

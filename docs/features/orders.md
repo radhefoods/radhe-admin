@@ -52,6 +52,17 @@ The API answers every order. When all changed, a toast says so and the choice is
 
 The header buttons are `order.allowedStatuses`, sorted by `sortTransitions`: the next step is the primary button, further forward steps are secondary buttons, steps back and "Cancel the order" (when `order.canCancel`) are in the "More actions" menu. A pending order has no button and the line "Waiting for the payment: it confirms the order."
 
+### Print the packing list (`packing-list.tsx`)
+
+The button "Packing list" stands first among the header buttons (`PackingListButton`). It fetches `GET /orders/{id}/packing-list` with the session, as a file, and opens it in the PDF viewer of the panel (`PdfDialog`, `usePdfFile`), the same viewer an invoice and a quotation use: the PDF in the page, "Open in a new tab" and "Download".
+
+- **What the PDF holds** is the API's: the logo, "Packing list" and the order number, the delivery address, the order date, the customer, one row per pack size with picture, product name, pack size, brand, article number and number of packs, and the count of products and packs. No prices. The panel draws nothing of it.
+- **Title and file.** The viewer is titled "Packing list RF-1042" with the line "What goes into the parcel. No prices."; the download is named `packing-list-RF-1042.pdf`.
+- **Which orders.** `confirmed`, `processing`, `dispatched`, `delivered` and `returned` (`hasPackingList`). An order that waits for its payment and a cancelled one have no button, because the API answers `409 ORDER_NOT_PACKABLE`: nothing is packed that was not paid. If an order is cancelled while its page is open, the click is answered with that refusal and the panel says "This order has nothing to pack: it waits for its payment or was cancelled."
+- **Permission.** `orders.read`, like the order itself: a role that cannot move an order still gets its packing list.
+- **Language.** English, the default of the API. The API also answers German (`locale=de`); the panel offers no choice.
+- **Pictures.** The PDF shows the picture the order kept when it was placed. A product that got its picture later prints "No picture" on that order; the items table of the order page shows the same empty frame.
+
 `OrderStatusDialog` restates customer, destination, delivery method and the paid amount, says whether the customer is told (dispatched and delivered: yes; processing and every step back: no), and takes an optional note. When the target is `dispatched` and the method is a carrier (not `radhe_delivery`), it asks for an optional tracking number, prefilled with the current one.
 
 ### Delivery method and tracking
@@ -60,7 +71,9 @@ The header buttons are `order.allowedStatuses`, sorted by `sortTransitions`: the
 
 ### The boxes of an order (`order-shipping.tsx`)
 
-When the order was priced by the box (`order.shipping`), the "Delivery" card ends with `OrderBoxes`: the summary (boxes, weight, free and paid), the fee and the order value it was worked out for, "Free delivery by code" with the regular fee, "Weight partly estimated", each box with its weight and fee ("travels alone", "Heavier than a box"), and the rules as they were when the order was placed. Every figure is the API's record; nothing is calculated again. An order that paid the flat fee shows none of this. See [`shipping.md`](shipping.md) and [`business-logic/delivery-and-shipping.md`](../business-logic/delivery-and-shipping.md).
+When the order was priced by the box (`order.shipping`), the "Delivery" card ends with `OrderBoxes`: the summary (boxes, weight, free and paid), the fee and the order value it was worked out for, "Free delivery by code" with the regular fee, "Weight partly estimated", each box with its weight and fee ("travels alone", "Heavier than a box"), and the rules as they were when the order was placed. Every figure is the API's record; nothing is calculated again. An order that paid the flat fee shows none of this.
+
+Since 8 December 2026 a pack weighs what its pack size says. "Weight partly estimated" now means that a pack sold by the piece is in the order ("Includes packs sold by the piece, counted with 0.5 kg each."), and such a line of the items table reads "(sold by the piece)". **An order placed before that day is shown as it was stored**: its packaging weight ("Of the weight, 41.05 kg are goods and 1 kg packaging.") when `weight.packaging` is above 0, "… of it the box itself" in the rules when the order has a `boxTareWeight` above 0, and "(estimated)" on a line whose pack size had no shipping weight on record then. An order of today has none of these three. See [`shipping.md`](shipping.md) and [`business-logic/delivery-and-shipping.md`](../business-logic/delivery-and-shipping.md).
 
 ### Correct what was delivered (`order-items.tsx`, `OrderItemDialog`)
 
@@ -117,6 +130,7 @@ The card reads the payment block of the order and, with `payments.read`, documen
 | `PATCH /v1/admin/orders/{id}/delivery`      | Method and tracking                 | `api.orders.setDelivery`        |
 | `PATCH /v1/admin/orders/{id}/items/{variantId}` | Quantity correction             | `api.orders.adjustItem`         |
 | `POST /v1/admin/orders/{id}/cancel`         | Cancellation                        | `api.orders.cancel`             |
+| `GET /v1/admin/orders/{id}/packing-list`    | The packing list, a PDF             | `api.orders.packingList`        |
 | `GET /v1/admin/orders/{id}/payment`         | Documents, refunds, `refundable`    | `api.orders.payment`            |
 | `POST /v1/admin/orders/{id}/payment/refunds` | Deciding a refund                  | `api.orders.createRefund`       |
 | `GET /v1/admin/returns?orderNumber=`        | Related returns                     | `api.returns.list`              |
@@ -125,7 +139,7 @@ The card reads the payment block of the order and, with `payments.read`, documen
 
 Query keys: `queryKeys.orders.list` (with `"pages"` appended for the cursor list), `.count`, `.detail`, `.payment`, `.profit`. Status, delivery and bulk writes invalidate `invalidation.order` (orders, products, attention, notifications, rewards, referrals); corrections, cancellations and refunds invalidate `invalidation.payment` (the same plus invoices and refunds).
 
-Errors are shown inside the confirmation dialog (`ConfirmDialog`, sentences from `src/lib/api/error-text.ts`). On `ORDER_TRANSITION_NOT_ALLOWED`, `ORDER_CHANGED_MEANWHILE`, `ORDER_CANNOT_BE_CANCELLED`, `ORDER_CANNOT_BE_CHANGED`, `ORDER_QUANTITY_INVALID` and `REFUND_AMOUNT_INVALID` every orders query is read again, so the buttons are the true ones. `ORDER_NOT_FOUND` or a malformed id shows "This order does not exist".
+Errors are shown inside the confirmation dialog (`ConfirmDialog`, sentences from `src/lib/api/error-text.ts`). On `ORDER_TRANSITION_NOT_ALLOWED`, `ORDER_CHANGED_MEANWHILE`, `ORDER_CANNOT_BE_CANCELLED`, `ORDER_CANNOT_BE_CHANGED`, `ORDER_QUANTITY_INVALID` and `REFUND_AMOUNT_INVALID` every orders query is read again, so the buttons are the true ones. `ORDER_NOT_FOUND` or a malformed id shows "This order does not exist". `ORDER_NOT_PACKABLE` (the packing list of an order that waits for its payment or was cancelled) is reported as a notice with its sentence; no viewer opens.
 
 ## Source files
 
@@ -139,7 +153,8 @@ Errors are shown inside the confirmation dialog (`ConfirmDialog`, sentences from
 | `src/features/orders/order-dialogs.tsx`      | Status, delivery, cancel and correction dialogs, `billAfterCorrection`. |
 | `src/features/orders/order-items.tsx`        | Items, discount and coins blocks, totals, corrections.            |
 | `src/features/orders/order-payment.tsx`      | Payment card and refund dialog.                                   |
-| `src/features/orders/order-shipping.tsx`     | The boxes of an order.                                            |
+| `src/features/orders/order-shipping.tsx`     | The boxes of an order, `estimateNote`.                            |
+| `src/features/orders/packing-list.tsx`       | `PackingListButton`, `hasPackingList`.                            |
 | `src/features/orders/order-profit.tsx`       | The "Cost & profit" card.                                         |
 | `src/features/orders/bill.ts`                | `keptLineTotal`, `creditForUnits`.                                |
 | `src/features/orders/queries.ts`             | `useOrders`, `useOrderCount`, `useOrder`, `useOrderPayment`, `useOrderActions`. |
@@ -147,12 +162,14 @@ Errors are shown inside the confirmation dialog (`ConfirmDialog`, sentences from
 | `src/lib/api/endpoints/orders.ts`, `src/lib/api/types/orders.ts` | Endpoint functions and types.                 |
 | `src/features/orders/order-flows.test.tsx`   | Status steps, cancellation, refund, correction, permissions, search, bulk. |
 | `src/features/orders/order-accounts.test.tsx`, `order-discount.test.tsx`, `order-shipping.test.tsx`, `order-profit.test.tsx` | Guests and related cards, discount, boxes, profit. |
+| `src/features/orders/packing-list.test.tsx`  | The packing list: shown and hidden by status, the request, the viewer, the file name, the refusal. |
 | `src/lib/status/transitions.test.ts`         | The transition tables against the documentation.                  |
 | `e2e/orders-and-refunds.spec.ts`             | An order from confirmed to delivered, a cancellation with a manual refund, a read-only role. |
 | `mocks/modules/orders.ts`, `mocks/order-ops.ts`, `mocks/modules/payments.ts` | The mock API.                      |
 
 ## Not built, limits and known gaps
 
+- **The packing list is on the order page only.** The orders list has no row menu, and a column for it would crowd the table. There is no language choice: the PDF is English.
 - The API's `email` filter of the list is not offered; the search (`q`) covers the email.
 - There is no bulk cancellation and no bulk tracking number; the API has neither.
 - The refund request sends no `Idempotency-Key` header, which section 11 of the API reference recommends.

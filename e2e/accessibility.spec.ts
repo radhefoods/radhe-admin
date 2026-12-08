@@ -19,7 +19,6 @@ const PAGES = [
   "/catalogue/products",
   "/catalogue/products/new",
   "/catalogue/categories",
-  "/catalogue/shipping-weights",
   "/communication/notifications",
   "/communication/announcements",
   "/communication/back-in-stock",

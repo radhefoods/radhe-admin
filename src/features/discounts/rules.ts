@@ -27,7 +27,12 @@ export function valueText(code: Pick<DiscountCode, "type" | "value">): string {
   return code.type === "percent" ? `${code.value} %` : formatMoney(code.value);
 }
 
-/** "12 of 100 · 1 pending", "12 · unlimited". */
+/**
+ * "12 of 100 · 1 at checkout", "12 · unlimited". The first number is the
+ * orders paid with the code; "at checkout" are the uses held right now by
+ * orders at the payment page, which are no redemption and are released by
+ * themselves when the payment does not come.
+ */
 export function usesText(
   code: Pick<DiscountCode, "usedCount" | "maxUses" | "reservedCount">,
 ): string {
@@ -36,7 +41,7 @@ export function usesText(
       ? `${code.usedCount} · unlimited`
       : `${code.usedCount} of ${code.maxUses}`;
   return code.reservedCount > 0
-    ? `${used} · ${code.reservedCount} pending`
+    ? `${used} · ${code.reservedCount} at checkout`
     : used;
 }
 
@@ -54,7 +59,11 @@ export function periodText(
   return "Always";
 }
 
-/** Orders were made with the code: its text stays, it cannot be deleted. */
+/**
+ * An order paid with the code, or one holds a use at the payment page: its
+ * text stays, and it cannot be deleted (`usedCount + reservedCount` is 0
+ * for a code that can).
+ */
 export function inUse(
   code: Pick<DiscountCode, "usedCount" | "reservedCount">,
 ): boolean {

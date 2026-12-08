@@ -130,12 +130,6 @@ export function QuoteResult({ quote }: { quote: ShippingQuote }) {
             {formatWeight(quote.currentBox.remaining)} more.
           </li>
         ) : null}
-        {quote.box.tareWeight > 0 ? (
-          <li>
-            A box holds {formatWeight(quote.box.capacity)} of goods; the weights
-            include the box itself ({formatWeight(quote.box.tareWeight)}).
-          </li>
-        ) : null}
       </ul>
     </div>
   );
@@ -400,7 +394,7 @@ export function ShippingTrial({ rules }: { rules: ShippingSettings | null }) {
 // --- The owner's examples -----------------------------------------------------------------
 
 /**
- * The ten example orders of the owner under the rules of the form: the
+ * The example orders of the owner under the rules of the form: the
  * boxes each needs, how many are free and paid, and the delivery fee. One
  * request per row, a moment after the typing stops.
  */
@@ -420,7 +414,7 @@ export function ShippingExamples({
     <Card aria-label="Examples">
       <CardHeader
         title="Examples"
-        description="Ten orders, as the rules in the form would charge them. A weight is so many packs of one kilogram."
+        description="Eleven orders, as the rules in the form would charge them. A weight is so many packs of one kilogram; the last order is 4 × 500 g, 3 × 5 kg and 3 × 1 kg."
       />
       {rules ? (
         <ScrollX label="Example orders under the rules in the form">

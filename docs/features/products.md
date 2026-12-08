@@ -3,7 +3,7 @@
 **Status:** Partial
 **API reference:** section 8 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/variant-images.md`](../reference/backend/variant-images.md), [`reference/backend/product-display-order.md`](../reference/backend/product-display-order.md)
 
-A product holds what customers read once (name, texts, category, food information, SEO, VAT rate, order quantities) and its pack sizes. Each pack size (a `variant` in the API, "pack size" in the panel) has its own article number, barcode, prices, switch, stock, shipping weight and pictures. An admin lists and filters products here, creates and changes them in one form, corrects stock through a dialog that leaves a line in a ledger, and archives or deletes them.
+A product holds what customers read once (name, texts, category, food information, SEO, VAT rate, order quantities) and its pack sizes. Each pack size (a `variant` in the API, "pack size" in the panel) has its own article number, barcode, prices, switch, stock, the mark "Ships as a parcel of its own" and pictures. An admin lists and filters products here, creates and changes them in one form, corrects stock through a dialog that leaves a line in a ledger, and archives or deletes them.
 
 "Partial" because the panel does not handle the check before activation (`PRODUCT_NOT_READY`, the readiness endpoint, waivers) and does not use the copy endpoint; see the last section.
 
@@ -80,7 +80,7 @@ When the product changes underneath (another admin, an import, a stock change), 
 | Article number (SKU) | `sku` | 2 to 40 characters, sent upper-case. Optional on a new row (generated), required on a saved one. |
 | Barcode (GTIN) | `gtin` | 8, 12, 13 or 14 digits. |
 | Low-stock threshold | `lowStockThreshold` | 0 to 1,000,000 units; empty removes it (`null`). |
-| Shipping weight (kg), Ships as a parcel of its own | `shippingWeight`, `shipsSeparately` | Typed in kilograms, sent as whole grams; empty means estimated. See [`shipping.md`](shipping.md). |
+| Ships as a parcel of its own | `shipsSeparately` | A checkbox: every pack travels alone and shares no box. What a pack weighs for the delivery is its pack size; the field "Shipping weight (kg)" and `shippingWeight` were removed on 8 December 2026. See [`shipping.md`](shipping.md). |
 | Opening stock | `stockQuantity` | New rows only; a saved row shows its count and a "Change" button that opens the stock dialog. |
 | Offered in the shop | `isEnabled` | Off: not listed, not orderable; the product stays. |
 | Pictures | none (saved by the gallery) | See "Pictures per pack size". |

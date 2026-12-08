@@ -140,7 +140,11 @@ export interface OrderItem {
    * that paid the flat delivery fee.
    */
   unitWeight?: Grams | null;
-  /** That weight was estimated from the pack size. */
+  /**
+   * The pack is sold by the piece: its pack size states no weight, so the
+   * weight of the rules was counted. On an order from before 2026-12-08:
+   * the pack size had no shipping weight on record.
+   */
   weightEstimated?: boolean;
   unitPrice: Cents;
   /** The crossed-out price when the unit price was reduced, else `null`. */

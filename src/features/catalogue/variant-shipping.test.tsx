@@ -19,9 +19,10 @@ import {
 } from "./product-schema";
 import { ProductView } from "./product-view";
 
-// The shipping weight of a pack size and whether it ships as a parcel of
-// its own (documentation, 34): typed in kilograms on the product page,
-// sent as whole grams in the calls the form already makes.
+// Whether a pack size ships as a parcel of its own (documentation, 34):
+// the one field of a pack size that belongs to shipping. What a pack
+// weighs is its pack size since 2026-12-08: the form has no field "Shipping
+// weight", and nothing about a weight is sent.
 
 function variant(overrides: Partial<ProductVariant> = {}): ProductVariant {
   return {
@@ -52,7 +53,6 @@ function variant(overrides: Partial<ProductVariant> = {}): ProductVariant {
     isEnabled: true,
     isDefault: true,
     stock: { quantity: 40, lowStockThreshold: null, isLow: false },
-    shippingWeight: 5100,
     shipsSeparately: false,
     images: [],
     createdAt: "2026-11-10T08:00:00.000Z",
@@ -61,32 +61,37 @@ function variant(overrides: Partial<ProductVariant> = {}): ProductVariant {
 }
 
 describe("the row of a pack size", () => {
-  it("shows the weight in kilograms, and nothing while none is on record", () => {
-    expect(variantRow(variant()).shippingWeight).toBe("5.1");
+  it("holds the mark, and no weight", () => {
     expect(variantRow(variant()).shipsSeparately).toBe(false);
-    expect(variantRow(variant({ shippingWeight: null })).shippingWeight).toBe(
-      "",
-    );
     expect(variantRow(variant({ shipsSeparately: true })).shipsSeparately).toBe(
       true,
     );
-    // A new row: not weighed yet, and it travels with the other goods.
-    expect(emptyVariantRow().shippingWeight).toBe("");
+    // A new row travels with the other goods.
     expect(emptyVariantRow().shipsSeparately).toBe(false);
+    expect(Object.keys(variantRow(variant()))).not.toContain("shippingWeight");
+    expect(Object.keys(emptyVariantRow())).not.toContain("shippingWeight");
   });
 
-  it("stays whole against an API that does not send the two fields yet", () => {
+  it("stays whole against an API that does not send the mark", () => {
     const older = variant() as Partial<ProductVariant>;
-    delete older.shippingWeight;
     delete older.shipsSeparately;
     const row = variantRow(older as ProductVariant);
-    expect(row.shippingWeight).toBe("");
     expect(row.shipsSeparately).toBe(false);
     // Nothing typed, nothing sent.
     expect(toVariantPatch(row, older as ProductVariant)).toEqual({});
   });
 
-  it("sends a new pack size its weight in whole grams, and the mark only when it is set", () => {
+  it("ignores a weight an API from before still answers", () => {
+    const before = {
+      ...variant(),
+      shippingWeight: 5100,
+    } as ProductVariant;
+    const row = variantRow(before);
+    expect(Object.keys(row)).not.toContain("shippingWeight");
+    expect(toVariantPatch(row, before)).toEqual({});
+  });
+
+  it("sends a new pack size the mark only when it is set, and never a weight", () => {
     const row = {
       ...emptyVariantRow("kg"),
       packSize: { value: "5", unit: "kg" as const },
@@ -96,30 +101,17 @@ describe("the row of a pack size", () => {
       packSize: { value: 5, unit: "kg" },
       regularPrice: 2499,
     });
-    expect(
-      toVariantInput({ ...row, shippingWeight: "5,1", shipsSeparately: true }),
-    ).toEqual({
+    expect(toVariantInput({ ...row, shipsSeparately: true })).toEqual({
       packSize: { value: 5, unit: "kg" },
       regularPrice: 2499,
-      shippingWeight: 5100,
       shipsSeparately: true,
     });
   });
 
-  it("sends a change of a saved pack size, and null for an emptied weight", () => {
+  it("sends a change of the mark of a saved pack size", () => {
     const saved = variant();
     const row = variantRow(saved);
     expect(toVariantPatch(row, saved)).toEqual({});
-    expect(toVariantPatch({ ...row, shippingWeight: "5.25" }, saved)).toEqual({
-      shippingWeight: 5250,
-    });
-    // The same weight typed another way is no change.
-    expect(toVariantPatch({ ...row, shippingWeight: "5,100" }, saved)).toEqual(
-      {},
-    );
-    expect(toVariantPatch({ ...row, shippingWeight: "" }, saved)).toEqual({
-      shippingWeight: null,
-    });
     expect(toVariantPatch({ ...row, shipsSeparately: true }, saved)).toEqual({
       shipsSeparately: true,
     });
@@ -134,47 +126,32 @@ describe("the row of a pack size", () => {
     ).toEqual({ shipsSeparately: false });
   });
 
-  it("refuses a weight the API would refuse", () => {
+  it("has no weight in the schema of the form", () => {
     const schema = productSchema({ creating: true });
-    const problems = (shippingWeight: string) => {
-      const values = productDefaults();
-      values.name.en = "Basmati Rice";
-      values.categoryId = "66f000000000000000000001";
-      values.vatRate = "7";
-      values.variants = [
-        {
-          ...emptyVariantRow(),
-          packSize: { value: "5", unit: "kg" },
-          regularPrice: "24.99",
-          shippingWeight,
-        },
-      ];
-      const result = schema.safeParse(values);
-      return result.success
-        ? []
-        : result.error.issues.map(
-            (issue) => `${issue.path.join(".")}: ${issue.message}`,
-          );
-    };
-    expect(problems("")).toEqual([]);
-    expect(problems("5.1")).toEqual([]);
-    expect(problems("0")).toEqual([
-      "variants.0.shippingWeight: At least 0.001 kg. Leave the field empty for no weight.",
-    ]);
-    expect(problems("5.1234")).toEqual([
-      "variants.0.shippingWeight: Kilograms with at most three decimals. Example: 5.1",
-    ]);
-    expect(problems("1001")).toEqual([
-      "variants.0.shippingWeight: At most 1,000 kg.",
-    ]);
+    const values = productDefaults();
+    values.name.en = "Basmati Rice";
+    values.categoryId = "66f000000000000000000001";
+    values.vatRate = "7";
+    values.variants = [
+      {
+        ...emptyVariantRow(),
+        packSize: { value: "5", unit: "kg" },
+        regularPrice: "24.99",
+      },
+    ];
+    const result = schema.safeParse(values);
+    expect(result.success).toBe(true);
+    expect(
+      Object.keys(result.success ? (result.data.variants[0] ?? {}) : {}),
+    ).not.toContain("shippingWeight");
   });
 
   it("puts a refusal of the API at the field of its row", () => {
-    expect(variantFieldAliases(2)).toMatchObject({
-      shippingWeight: "variants.2.shippingWeight",
-      "variants.2.shippingWeight": "variants.2.shippingWeight",
+    const aliases = variantFieldAliases(2);
+    expect(aliases).toMatchObject({
       shipsSeparately: "variants.2.shipsSeparately",
     });
+    expect(Object.keys(aliases).join(" ")).not.toContain("shippingWeight");
   });
 });
 
@@ -185,11 +162,6 @@ describe("the product page", () => {
   // The page of a product is a long form with its panels.
   vi.setConfig({ testTimeout: 40_000 });
 
-  const field = (name: string) => {
-    const found = document.querySelector<HTMLInputElement>(`[name="${name}"]`);
-    if (!found) throw new Error(`No field "${name}" on the page`);
-    return found;
-  };
   const saveButton = () =>
     screen.getByText("Save changes", { selector: "button" });
   const writes = () => api.calls.filter((call) => call.method !== "GET");
@@ -214,7 +186,7 @@ describe("the product page", () => {
     api.calls.length = 0;
   });
 
-  it("saves the weight of a pack size in grams, the mark with it, and removes it again", async () => {
+  it("has no field for a weight, and saves the mark alone", async () => {
     const dal = products.find((entry) => entry.name.en === "Toor Dal");
     if (!dal) throw new Error('No product "Toor Dal" in the demo data');
     const kilo = dal.variants[0]!;
@@ -222,52 +194,41 @@ describe("the product page", () => {
       path: `/catalogue/products/${dal.id}`,
       params: { id: dal.id },
     });
-    const weight = await waitFor(() => field("variants.0.shippingWeight"));
-    // Not weighed yet: empty, and the hint says what counts meanwhile.
-    expect(weight).toHaveValue("");
-    expect(weight).toHaveAccessibleDescription(
-      "With its packaging. Empty: estimated from the pack size.",
-    );
-
-    // Zero is no weight: said at the field, nothing is asked.
-    await user.type(weight, "0");
-    await user.click(saveButton());
-    expect(
-      await screen.findByText(
-        "At least 0.001 kg. Leave the field empty for no weight.",
-      ),
-    ).toBeInTheDocument();
-    expect(writes()).toEqual([]);
-
-    await user.clear(weight);
-    await user.type(weight, "1,06");
-    await user.click(
+    const mark = () =>
       screen.getAllByRole("checkbox", {
         name: "Ships as a parcel of its own",
-      })[0]!,
-    );
+      })[0]!;
+    await screen.findAllByRole("checkbox", {
+      name: "Ships as a parcel of its own",
+    });
+    expect(mark()).not.toBeChecked();
+    // What a pack weighs is its pack size: nothing is entered.
+    expect(
+      document.querySelector('[name="variants.0.shippingWeight"]'),
+    ).toBeNull();
+    expect(screen.queryByText(/Shipping weight/)).not.toBeInTheDocument();
+
+    await user.click(mark());
     await user.click(saveButton());
     await waitFor(() =>
       expect(writes()).toEqual([
         {
           method: "PATCH",
           path: `/v1/admin/products/${dal.id}/variants/${kilo.id}`,
-          body: { shippingWeight: 1060, shipsSeparately: true },
+          body: { shipsSeparately: true },
         },
       ]),
     );
-    expect(stored(dal.id, kilo.id)).toMatchObject({
-      shippingWeight: 1060,
-      shipsSeparately: true,
-    });
+    expect(stored(dal.id, kilo.id).shipsSeparately).toBe(true);
+    expect(stored(dal.id, kilo.id)).not.toHaveProperty("shippingWeight");
     await waitFor(() => expect(saveButton()).toBeDisabled());
-    expect(field("variants.0.shippingWeight")).toHaveValue("1.06");
+    // It comes back as it was saved.
+    expect(mark()).toBeChecked();
 
-    // An emptied field removes the weight: it is estimated again.
-    await user.clear(field("variants.0.shippingWeight"));
+    await user.click(mark());
     await user.click(saveButton());
     await waitFor(() => expect(writes()).toHaveLength(2));
-    expect(writes()[1]?.body).toEqual({ shippingWeight: null });
-    expect(stored(dal.id, kilo.id).shippingWeight).toBeNull();
+    expect(writes()[1]?.body).toEqual({ shipsSeparately: false });
+    expect(stored(dal.id, kilo.id).shipsSeparately).toBe(false);
   });
 });

@@ -3,7 +3,6 @@ import type { ShippingSettings } from "../src/lib/api/types/index.ts";
 import { HttpError } from "./http.ts";
 import {
   DEFAULT_SHIPPING,
-  estimatedWeightOf,
   feeTiersProblem,
   orderShippingOf,
   packBoxes,
@@ -13,7 +12,9 @@ import {
 } from "./shipping.ts";
 
 // The mock answers what the API's calculator answers (34): these are the
-// figures of doc/BOX_BASED_SHIPPING.md, which the API tests itself against.
+// figures of docs/reference/backend/box-based-shipping.md, which the API
+// tests itself against. Since 2026-12-08 one pack weighs what its pack size
+// says, and the box itself is not weighed.
 
 const RULES: ShippingSettings = { ...DEFAULT_SHIPPING, enabled: true };
 
@@ -104,16 +105,49 @@ describe("the boxes of an order", () => {
     expect(boxes.map((box) => box.contents)).toEqual([25000, 25000]);
   });
 
-  it("takes the empty box off what a box holds, and adds it to what it weighs", () => {
+  it("holds what a box may weigh: the box itself is not weighed", () => {
+    const result = shippingOf({ lines: packs(25), orderValue: 1000 }, RULES);
+    expect(result.box).toEqual({
+      maxWeight: 25000,
+      tareWeight: 0,
+      capacity: 25000,
+    });
+    expect(result.requiredBoxes).toBe(1);
+    expect(result.boxes.map((box) => box.weight)).toEqual([25000]);
+    expect(result.weight).toEqual({
+      goods: 25000,
+      packaging: 0,
+      total: 25000,
+      estimated: false,
+    });
+  });
+
+  it("puts the owner's example into one box with 5 kg of room", () => {
+    // 4 × 500 g, 3 × 5 kg and 3 × 1 kg, with a box of 25 kg.
+    const result = shippingOf(
+      {
+        lines: [
+          { quantity: 4, unitWeight: 500 },
+          { quantity: 3, unitWeight: 5000 },
+          { quantity: 3, unitWeight: 1000 },
+        ],
+        orderValue: 4500,
+      },
+      RULES,
+    );
+    expect(result.weight.goods).toBe(20000);
+    expect(result.requiredBoxes).toBe(1);
+    expect(result.boxes).toHaveLength(1);
+    expect(result.boxes[0]).toMatchObject({ weight: 20000, remaining: 5000 });
+  });
+
+  it("draws the record of an order from before 2026-12-08 with the box it had", () => {
+    // Only the seed of the demo asks for this: the rules of today have no
+    // weight of an empty box.
     const result = shippingOf(
       { lines: packs(25), orderValue: 1000 },
       { ...RULES, boxTareWeight: 500 },
     );
-    expect(result.box).toEqual({
-      maxWeight: 25000,
-      tareWeight: 500,
-      capacity: 24500,
-    });
     expect(result.requiredBoxes).toBe(2);
     expect(result.boxes.map((box) => box.weight)).toEqual([24500, 1500]);
     expect(result.weight).toMatchObject({ goods: 25000, packaging: 1000 });
@@ -185,25 +219,25 @@ describe("the boxes of an order", () => {
 describe("the weight of a pack", () => {
   const estimate = DEFAULT_SHIPPING.estimate;
 
-  it("estimates a pack size without a weight on the heavy side", () => {
-    expect(estimatedWeightOf({ value: 1, unit: "kg" }, estimate)).toBe(1050);
-    expect(estimatedWeightOf({ value: 5, unit: "kg" }, estimate)).toBe(5250);
-    expect(estimatedWeightOf({ value: 250, unit: "ml" }, estimate)).toBe(263);
-    expect(estimatedWeightOf({ value: 20, unit: "pcs" }, estimate)).toBe(500);
+  it("is what the pack size says: nothing is added", () => {
+    const weight = (value: number, unit: "g" | "kg" | "ml" | "l") =>
+      packWeightOf({ value, unit }, estimate);
+    expect(weight(500, "g")).toEqual({ weight: 500, estimated: false });
+    expect(weight(5, "kg")).toEqual({ weight: 5000, estimated: false });
+    expect(weight(1.5, "kg")).toEqual({ weight: 1500, estimated: false });
+    // A millilitre counts as a gram.
+    expect(weight(250, "ml")).toEqual({ weight: 250, estimated: false });
+    expect(weight(1, "l")).toEqual({ weight: 1000, estimated: false });
   });
 
-  it("believes a weight on record, and only one that can be a weight", () => {
-    const pack = { packSize: { value: 5, unit: "kg" as const } };
-    expect(packWeightOf({ ...pack, shippingWeight: 5100 }, estimate)).toEqual({
-      weight: 5100,
-      estimated: false,
+  it("counts a pack sold by the piece with the weight of the rules, whatever the count", () => {
+    expect(packWeightOf({ value: 1, unit: "pcs" }, estimate)).toEqual({
+      weight: 500,
+      estimated: true,
     });
-    for (const shippingWeight of [null, undefined, 0, -5, 2_000_000]) {
-      expect(packWeightOf({ ...pack, shippingWeight }, estimate)).toEqual({
-        weight: 5250,
-        estimated: true,
-      });
-    }
+    expect(
+      packWeightOf({ value: 20, unit: "pcs" }, { defaultWeight: 750 }),
+    ).toEqual({ weight: 750, estimated: true });
   });
 });
 
@@ -220,12 +254,35 @@ describe("the rules as a whole", () => {
 
   it("completes what was left out with the current values and sorts the tiers", () => {
     expect(
-      shippingSettingsFrom(input, { ...DEFAULT_SHIPPING, boxTareWeight: 400 }),
+      shippingSettingsFrom(input, {
+        ...DEFAULT_SHIPPING,
+        estimate: { packagingPercent: 0, defaultWeight: 650 },
+        overweight: "not_orderable",
+      }),
     ).toEqual({
       ...DEFAULT_SHIPPING,
       enabled: true,
-      boxTareWeight: 400,
+      estimate: { packagingPercent: 0, defaultWeight: 650 },
+      overweight: "not_orderable",
     });
+  });
+
+  it("accepts the two fields out of use, uses neither and answers 0", () => {
+    const saved = shippingSettingsFrom(
+      {
+        ...input,
+        boxTareWeight: 450,
+        estimate: { packagingPercent: 7.25, defaultWeight: 750 },
+      },
+      DEFAULT_SHIPPING,
+    );
+    expect(saved.boxTareWeight).toBe(0);
+    expect(saved.estimate).toEqual({ packagingPercent: 0, defaultWeight: 750 });
+    // A weight of the empty box as heavy as a full one is no refusal any more.
+    expect(
+      shippingSettingsFrom({ ...input, boxTareWeight: 25000 }, DEFAULT_SHIPPING)
+        .boxTareWeight,
+    ).toBe(0);
   });
 
   it("names why tiers cannot be used", () => {
@@ -261,15 +318,6 @@ describe("the rules as a whole", () => {
     expect(tiers.details).toEqual([
       "feeTiers: Exactly one tier must have no upper limit (upTo: null): the fee for every value above the others.",
     ]);
-    const box = refusal(() =>
-      shippingSettingsFrom(
-        { ...input, boxTareWeight: 25000 },
-        DEFAULT_SHIPPING,
-      ),
-    );
-    expect(box.details).toEqual([
-      "boxTareWeight: The empty box must weigh less than a box may weigh.",
-    ]);
   });
 });
 
@@ -289,8 +337,15 @@ describe("what an order keeps", () => {
         freeThresholdPerBox: 3900,
         maxBoxWeight: 25000,
         boxTareWeight: 0,
+        estimate: { packagingPercent: 0, defaultWeight: 500 },
         overweight: "own_parcel",
       },
+    });
+    expect(record.weight).toEqual({
+      goods: 41000,
+      packaging: 0,
+      total: 41000,
+      estimated: false,
     });
     // A box of the record has no "remaining" and no "utilization".
     expect(record.boxes[0]).toEqual({

@@ -1,65 +1,15 @@
 "use client";
 
-import {
-  keepPreviousData,
-  useMutation,
-  useQueries,
-  useQuery,
-} from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
-import { invalidation, queryKeys } from "@/lib/api/query-keys";
-import type {
-  ShippingPreviewInput,
-  ShippingSettings,
-  ShippingWeightInput,
-  ShippingWeightQuery,
-} from "@/lib/api/types";
+import { queryKeys } from "@/lib/api/query-keys";
+import type { ShippingPreviewInput, ShippingSettings } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
 import { EXAMPLE_ORDERS, exampleInput } from "./rules";
 
-// Box-based shipping (documentation, 34): the weights of the pack sizes
-// and the calculator. The rules themselves are a group of the shop
-// settings (`features/settings/queries.ts`).
-
-/** Every pack size with its weight, by page, with the counts. Needs `catalog.read`. */
-export function useShippingWeights(query: ShippingWeightQuery) {
-  const can = useCan();
-  return useQuery({
-    queryKey: queryKeys.shipping.weights(query),
-    queryFn: ({ signal }) => api.shipping.weights(query, signal),
-    enabled: can("catalog.read"),
-    // The rows of the page before stay, dimmed, until the next ones are there.
-    placeholderData: keepPreviousData,
-  });
-}
-
-/** One row is asked for: the counts are what matters. */
-const SUMMARY_QUERY: ShippingWeightQuery = { limit: 1 };
-
-/**
- * How many pack sizes have no shipping weight and how many are heavier
- * than a box, for the settings page. Without `catalog.read` the API is not
- * asked and nothing is shown.
- */
-export function useShippingWeightSummary() {
-  const can = useCan();
-  return useQuery({
-    queryKey: queryKeys.shipping.weights(SUMMARY_QUERY),
-    queryFn: ({ signal }) => api.shipping.weights(SUMMARY_QUERY, signal),
-    enabled: can("catalog.read"),
-    select: (list) => list.summary,
-  });
-}
-
-/** Sets the weight, the "own parcel" mark, or both, of the changed rows: all or none. */
-export function useSaveShippingWeights() {
-  return useMutation({
-    mutationFn: (items: ShippingWeightInput[]) =>
-      api.shipping.setWeights(items),
-    // The page says what the API refused, next to its Save button.
-    meta: { invalidates: invalidation.shippingWeights, silent: true },
-  });
-}
+// Box-based shipping (documentation, 34): the calculator. The rules
+// themselves are a group of the shop settings
+// (`features/settings/queries.ts`).
 
 /**
  * The calculator answers for an order and a set of rules, and for nothing

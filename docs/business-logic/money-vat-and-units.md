@@ -50,7 +50,7 @@ The rule for code is in [`CONTRIBUTING.md`](../../CONTRIBUTING.md) ("Forms"): mo
 - A VAT rate is an integer in hundredths of a percent. `parseVatRate` reads a percentage with up to two decimals (`7`, `19`, `10,7`) and refuses anything above 100 %; `rateToInput` and `formatVatRate` print it without needless zeros.
 - The API's amounts for customers are VAT included (prices, the delivery fee, totals). The VAT of a bill is given by the API per rate (`totals.vat[]`); the panel prints it and does not derive it.
 - Cost and profit figures are without VAT unless a row says otherwise; see [`pricing-and-profit.md`](pricing-and-profit.md).
-- The same reader is reused for other percentages from 0 to 100 with two decimals: the estimated payment fee (`parseFeePercent`) and the packaging allowance of the shipping rules. There the result is divided by 100 before it is sent, because those fields are plain percentages.
+- The same reader is reused for other percentages from 0 to 100 with two decimals: the estimated payment fee (`parseFeePercent`). There the result is divided by 100 before it is sent, because that field is a plain percentage.
 - `vatInside(gross, rate)` in `money.ts` computes the VAT inside a gross amount as the API does. No screen calls it; only its test does.
 
 ## Buying prices and steps of a price
@@ -89,7 +89,7 @@ The panel does calculate in the places below. Each is a **preview**: it is shown
 | Price from the price rule | The example on Settings → Pricing & supplier; "Calculated. After saving: about €2.73." under a regular price; the regular price a new pack size in `auto` is sent with | `priceFromCost`, `resolveRule` in `src/features/supply/pricing.ts` | The API calculates every price that counts, and calculates over the price sent for a new pack size. The panel's rule and category list may be older than the server's. |
 | Payment fee example | "An order of €50.00 would cost €0.75 + €0.25 = €1.00 in payment fees." | `feeExample` in `src/features/finance/order-costs.ts` | An illustration of the two inputs for a made-up order; no order is involved. |
 | Credit before a correction, a completed return or a refunded problem report | What the units are worth that will be credited, less their part of a discount code and of redeemed coins | `keptLineTotal`, `creditForUnits` in `src/features/orders/bill.ts` | The confirmation must restate the amount the credit note will carry. It repeats the API's arithmetic; the credit note and the new totals are the API's. |
-| Shipping rules in words | What a box holds (maximum weight less the empty box); the threshold for two and three boxes | `boxCapacity`, `thresholdText` in `src/features/shipping/rules.ts` | Helper texts of the form. Fees and boxes are asked of `POST /shipping/preview`. |
+| Shipping rules in words | The threshold for two and three boxes | `thresholdText` in `src/features/shipping/rules.ts` | Helper texts of the form. Fees and boxes are asked of `POST /shipping/preview`. |
 | Flat delivery fee in words | "Below €50.00 delivery costs €4.99." | `tierSentences` in `src/features/settings/delivery-fee.ts` | A reading of the tiers as typed; no fee of an order is computed. |
 
 One smaller case is display only:

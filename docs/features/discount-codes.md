@@ -28,7 +28,7 @@ The list is only asked of the API with `discounts.read`. Without `discounts.mana
 
 ### Find a code
 
-The list state lives in the address: `q` (searches the code and the note), `status` (the API's state: active, inactive, scheduled, expired, exhausted) and `page`; 24 codes per page (`DISCOUNT_RULES.pageLimit`). Columns: Code (with a copy button) and note, Discount (`valueText`: "10 %", "€5.00" or "Free delivery") with its kind, State, Uses (`usesText`: "12 of 100 · 1 pending", "12 · unlimited"), Period (German time), Once per customer, and the switch.
+The list state lives in the address: `q` (searches the code and the note), `status` (the API's state: active, inactive, scheduled, expired, exhausted) and `page`; 24 codes per page (`DISCOUNT_RULES.pageLimit`). Columns: Code (with a copy button) and note, Discount (`valueText`: "10 %", "€5.00" or "Free delivery") with its kind, State, Uses (`usesText`: "12 of 100 · 1 at checkout", "12 · unlimited": the orders paid with the code, and the uses held right now by orders at the payment page), Period (German time), Once per customer, and the switch.
 
 ### Switch a code
 
@@ -63,7 +63,16 @@ The same form on the page of the code. "Save changes" sends `PATCH /discounts/{i
 
 Once orders were made with a code (`usedCount + reservedCount > 0`, `inUse`), its text is locked: the field is disabled and says how many orders.
 
-Beside the form: "Uses and state" (state, discount, period, paid orders, orders waiting for payment, remaining uses, who created it and when) and "Uses", every order made with the code, newest first, 25 per page: order number as a link, customer email, amount taken off, state of the use (reserved, used, released), when ordered, when settled.
+Beside the form: "Uses and state" (state, discount, period, "Paid orders", "At checkout now", remaining uses, who created it and when) and "Uses", every order made with the code, newest first, 25 per page: order number as a link, customer email, amount taken off, state of the use, when ordered, when settled.
+
+**What the two counts mean** (reworded on 8 December 2026, with the backend):
+
+| Shown as | Field | Meaning |
+| -------- | ----- | ------- |
+| Paid orders | `usedCount` | Orders paid with the code. Only a confirmed payment uses a code. |
+| At checkout now | `reservedCount` | Uses held right now by orders at the payment page. The hint under the number: "Held while a customer is at the payment page. Released by itself if the payment does not come." Never a redemption. |
+
+The state of a use (`DISCOUNT_USE_STATE` in `src/lib/status/index.ts`): `reserved` reads "At checkout", `used` "Paid", `released` "Not paid".
 
 ### Switch off or delete
 

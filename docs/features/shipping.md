@@ -1,9 +1,9 @@
-# Shipping: rules, weights and the delivery fee
+# Shipping: rules and the delivery fee
 
 **Status:** Implemented
 **API reference:** sections 5 and 34 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/box-based-shipping.md`](../reference/backend/box-based-shipping.md), [`reference/backend/box-based-shipping-admin-integration.md`](../reference/backend/box-based-shipping-admin-integration.md)
 
-The shop can charge delivery in two ways. The flat **delivery fee** is a set of tiers by the value of the goods. **Box-based shipping** prices an order by the boxes it needs: every time the goods reach a value again, one more box is delivered free, and every other box costs a fee. Box-based shipping is off until an admin switches it on; while it is on, the flat fee is not charged. An admin sets both sets of rules, tries the box rules in a calculator before saving, and records what every pack size weighs. **The panel never works out a delivery fee**: the calculator, the examples and the record on an order are the API's figures. The rule itself is explained in [`business-logic/delivery-and-shipping.md`](../business-logic/delivery-and-shipping.md).
+The shop can charge delivery in two ways. The flat **delivery fee** is a set of tiers by the value of the goods. **Box-based shipping** prices an order by the boxes it needs: every time the goods reach a value again, one more box is delivered free, and every other box costs a fee. Box-based shipping is off until an admin switches it on; while it is on, the flat fee is not charged. An admin sets both sets of rules and tries the box rules in a calculator before saving. **One pack weighs what its pack size says** (500 g counts as 500 g, 5 kg as 5 kg), so nothing about weights is entered per product. **The panel never works out a delivery fee**: the calculator, the examples and the record on an order are the API's figures. The rule itself is explained in [`business-logic/delivery-and-shipping.md`](../business-logic/delivery-and-shipping.md).
 
 ## Pages
 
@@ -11,11 +11,12 @@ The shop can charge delivery in two ways. The flat **delivery fee** is a set of 
 | ------- | --------- | ---- | ------------- |
 | `/settings/shipping` | `src/app/(panel)/settings/(shop)/shipping/page.tsx` | `ShippingSection` (`src/features/settings/shipping-section.tsx`) | The form "Shipping rules", and next to it "Try it" and "Examples". |
 | `/settings/delivery-fee` | `src/app/(panel)/settings/(shop)/delivery-fee/page.tsx` | `DeliveryFeeSection` (`src/features/settings/delivery-fee-section.tsx`) | The tiers of the flat fee, and "What customers pay" in sentences. |
-| `/catalogue/shipping-weights` | `src/app/(panel)/catalogue/shipping-weights/page.tsx` | `ShippingWeightsView` (`src/features/shipping/weights-view.tsx`) | Every pack size with its shipping weight, to work through. |
-| `/catalogue/products/{id}`, `/catalogue/products/new` | product pages | `VariantRows` (`src/features/catalogue/variant-rows.tsx`) | Two fields per pack size: "Shipping weight (kg)" and "Ships as a parcel of its own". |
+| `/catalogue/products/{id}`, `/catalogue/products/new` | product pages | `VariantRows` (`src/features/catalogue/variant-rows.tsx`) | One field per pack size: the checkbox "Ships as a parcel of its own". |
 | `/orders/{id}` (card "Delivery") | order page | `OrderBoxes` (`src/features/orders/order-shipping.tsx`) | The boxes of an order placed under the box rules. See [`orders.md`](orders.md). |
 
-"Shipping rules" and "Delivery fee" are tabs of the shop settings, in that order (`SETTINGS_SECTIONS` in `src/features/settings/settings-frame.tsx`). "Shipping weights" is an entry of the Catalogue group in the navigation.
+"Shipping rules" and "Delivery fee" are tabs of the shop settings, in that order (`SETTINGS_SECTIONS` in `src/features/settings/settings-frame.tsx`).
+
+**Changed on 8 December 2026.** Until then the panel had a page "Shipping weights" (`/catalogue/shipping-weights`), a field "Shipping weight (kg)" on every pack size, and two more fields in the rules ("Weight of the empty box", "Packaging allowance"). The API dropped all of it: the address of the page is gone, and the navigation has no such entry. See "What changed on 8 December 2026" below.
 
 ## Permissions
 
@@ -23,13 +24,10 @@ The shop can charge delivery in two ways. The flat **delivery fee** is a set of 
 | ---------- | ------ |
 | `settings.read` | Seeing both settings tabs, and using the calculator and the examples. |
 | `settings.manage` | Saving the shipping rules and the delivery fee. |
-| `catalog.read` | Opening "Shipping weights"; the counts of missing and overweight pack sizes on the rules page. |
-| `catalog.manage` | Changing a weight or the "own parcel" mark, in the list or on a product. |
+| `catalog.manage` | Setting the mark "Ships as a parcel of its own" on a pack size. |
 
 - Without `settings.manage` both forms are locked and the save button is disabled with a hint; the calculator still works.
-- Without `catalog.read` the rules page shows no counts and asks none (`useShippingWeightSummary`), and "Shipping weights" in its notes is plain text instead of a link.
-- Without `catalog.manage` the weights are read-only: "Your role can read the weights, not change them."
-- The button "Shipping rules" on the weights page is shown only with `settings.read`.
+- The rules page asks nothing of the catalogue: it needs no `catalog.read`.
 
 There is no permission of its own for shipping. See [`security/permissions.md`](../security/permissions.md).
 
@@ -45,17 +43,16 @@ The form holds the whole document `shipping` of `GET /settings` and sends it who
 | Free delivery | Goods value per free box | `freeThresholdPerBox`, whole cents | €0.01 to €100,000.00 |
 | Free delivery | No free delivery by order value (switch) | `freeThresholdPerBox: null` | |
 | Box | Maximum weight per box | `maxBoxWeight`, whole grams | 0.1 kg to 1,000 kg |
-| Box | Weight of the empty box | `boxTareWeight`, whole grams | 0 to 1,000 kg, below the maximum weight |
 | Fee per paid box | Rows "Goods up to" with a fee, and a last row "Goods above" | `feeTiers` (`upTo`, `fee`; the last has `upTo: null`) | at most 10 tiers with the last one; no two rows end at the same value; amounts up to €100,000.00 |
-| Advanced | Packaging allowance | `estimate.packagingPercent` | 0 to 100, two decimals |
 | Advanced | Weight of a pack sold by the piece | `estimate.defaultWeight`, whole grams | 0.001 kg to 1,000 kg |
 | Advanced | A pack heavier than a box may be | `overweight`: `own_parcel` or `not_orderable` | |
 | Advanced | Delivery countries | `countries`, sent back as it came | read-only; only Germany can be chosen today |
 
-- The form explains itself as it is typed: what the threshold means for one, two and three boxes (`thresholdText`), "A box holds 24.5 kg of goods" (`boxCapacity`), and the tiers in sentences (`tierTexts`).
+- **What is sent.** `enabled`, `freeThresholdPerBox`, `maxBoxWeight`, `feeTiers`, `countries`, `estimate: { defaultWeight }` and `overweight`. The API still answers `boxTareWeight` and `estimate.packagingPercent`, always `0`: the types keep them optional, the form neither shows nor sends them (`readRules`, `shippingDefaults`).
+- The hint of "Maximum weight per box": "Counted from the pack sizes of the products: 500 g counts as 500 g. Packaging is not added." The explanation of "Weight of a pack sold by the piece": "A pack size in pieces states no weight; every such pack counts with this weight."
+- The form explains itself as it is typed: what the threshold means for one, two and three boxes (`thresholdText`), and the tiers in sentences (`tierTexts`). The notes at its foot say "One pack weighs what its pack size says: 500 g counts as 500 g, 5 kg as 5 kg. Packaging is not added."
 - The last tier is not a row of the list and cannot be removed, so "exactly one tier without an upper limit" always holds.
-- **Changing the switch asks first.** "Switch box-based shipping on?" restates the threshold, the box weight and, with `catalog.read`, how many pack sizes have no shipping weight or are heavier than a box. Switching off asks as well. Other changes are saved without a question.
-- A notice under the switch warns about pack sizes without a weight and pack sizes heavier than a box, with a button to the weights list filtered to them. Neither stops the switch.
+- **Changing the switch asks first.** "Switch box-based shipping on?" restates the threshold and the box weight. There is nothing to prepare in the catalogue before the switch. Switching off asks as well. Other changes are saved without a question.
 - A refusal of the API lands on its field in both forms the API uses: `details` as fields, and as texts "field: message" (`textFieldProblems`, with `shippingAliases` translating `feeTiers.2.fee` to the third row). What fits no field is listed under "The API did not accept the rules".
 - If `GET /settings` has no `shipping` group (an older API), the page says that the API does not offer box-based shipping yet.
 
@@ -63,8 +60,8 @@ The form holds the whole document `shipping` of `GET /settings` and sends it who
 
 Both stand next to the form and follow the rules **as typed**, saved or not, 0.7 seconds after the typing stops. They wait while the form is not complete. The rules are sent as switched on (`previewRules`), so the switch itself asks nothing.
 
-- **Try it** (`ShippingTrial`): the value of the goods, one or more rows of "so many packs of this weight" with the checkbox "Each of these packs ships as a parcel of its own", and the checkbox "With a free-delivery code". It starts with €59.00 and 40 packs of 1 kg. The answer shows the boxes, weight, free and paid boxes, the delivery fee, each box with how full it is, and what is missing for the next free box (`QuoteResult`).
-- **Examples** (`ShippingExamples`): the owner's ten example orders of the backend document (`EXAMPLE_ORDERS`), one request each, a weight as so many packs of a kilogram.
+- **Try it** (`ShippingTrial`): the value of the goods, one or more rows of "so many packs of this weight" with the checkbox "Each of these packs ships as a parcel of its own", and the checkbox "With a free-delivery code". It starts with €59.00 and 40 packs of 1 kg. The answer shows the boxes, weight, free and paid boxes, the delivery fee, each box with how full it is, what is missing for the next free box, and the room left in the last box (`QuoteResult`). There is no packaging row: the weight of the goods is the weight.
+- **Examples** (`ShippingExamples`): eleven example orders (`EXAMPLE_ORDERS`), one request each. Ten are the owner's table of the backend document, a weight as so many packs of a kilogram. The eleventh is the owner's example of 8 December 2026 with mixed pack sizes: 4 × 500 g, 3 × 5 kg and 3 × 1 kg for €45.00, which is 20 kg in one box of 25 kg with 5 kg of room.
 
 An answer is kept for five minutes per order and set of rules, and a refused request is not repeated by itself. When the API answers `RATE_LIMITED`, the last figures stay and a sentence asks to wait a minute.
 
@@ -74,34 +71,25 @@ One to ten tiers "Order value from" and "Delivery fee", in euros, sent as whole 
 
 **The note on this page:** while the saved shipping rules are switched on, a notice says "Not charged while box-based shipping is on." with a link to the shipping rules. The tiers stay saved and are charged again when box-based shipping is switched off.
 
-### Record shipping weights
+### The one field on a pack size
 
-`/catalogue/shipping-weights` is a work list of 50 rows a page.
-
-- **Filter**: a segmented control by state with counts (All, Without weight, With weight, Heavier than a box, Own parcel), a search (at least two characters), the product status, and a sort (name by default; article number, heaviest first, lightest first). All of it lives in the address.
-- **Each row**: product, pack size, article number, status, a weight field in kilograms and the mark "own parcel". An empty field shows the estimate as its placeholder and the badge "estimated"; a changed row shows "Changed".
-- **One save for all changed rows**: `PUT /shipping/weights` with only what differs (`entryOf`). The API writes all of them or none. The bar at the bottom says how many changes are not saved, also those on another page; "Discard changes" drops them. At most 500 pack sizes fit into one save; the page asks to save first when the limit is reached.
-- An emptied field removes the weight (`shippingWeight: null`): the pack size is estimated again.
-- If a pack size was deleted meanwhile (`PRODUCT_VARIANT_NOT_FOUND` with `details.variantIds`), nothing was written: the changes of the missing rows are dropped, the others stay to be saved again, and the list is reloaded.
-- On a phone every row is a card with the same field.
-
-A line above the table states the rules the figures were worked out with (`rulesText`).
-
-### The two fields on a pack size
-
-In the pack-size row of the product form: "Shipping weight (kg)" (optional, placeholder "Estimated") and the checkbox "Ships as a parcel of its own". They are saved with the row as `shippingWeight` (whole grams, `null` removes it) and `shipsSeparately`. See [`products.md`](products.md). The catalogue spreadsheet has the columns `shipping_weight_kg` and `ships_separately`; see [`catalogue-import-export.md`](catalogue-import-export.md).
+In the pack-size row of the product form: the checkbox "Ships as a parcel of its own", saved with the row as `shipsSeparately`. See [`products.md`](products.md). The catalogue spreadsheet has the column `ships_separately`; see [`catalogue-import-export.md`](catalogue-import-export.md). There is no field and no column for a weight.
 
 ### On an order
 
 The card "Delivery" of an order placed under the box rules has a region "Boxes" (`OrderBoxes`): the summary line, the fee and the value of goods it was based on, the list of boxes, the badges "Free delivery by code" and "Weight partly estimated", and the rules the order was placed with (`orderRulesText`). It is a record: nothing is recalculated. An order that paid the flat fee shows none of it.
 
+- **"Weight partly estimated" today** means that a pack sold by the piece is in the order: "Includes packs sold by the piece, counted with 0.5 kg each." (the weight is `rules.estimate.defaultWeight` of the order). Such a line of the items table reads "0.5 kg each (sold by the piece)".
+- **An order placed before 8 December 2026 is shown as it was stored.** With `weight.packaging` above 0 the card adds "Of the weight, 41.05 kg are goods and 1 kg packaging."; with a `rules.boxTareWeight` above 0 the rules read "a box up to 25 kg, 0.5 kg of it the box itself". "Estimated" meant "no shipping weight on record" then: a line that is estimated and not sold by the piece keeps "(estimated)", and the note reads "A pack size had no shipping weight on record when the order was placed." The panel tells the two apart by the pack unit of the line (`estimateNote`, `soldByThePiece` in `order-shipping.tsx`), never by a date.
+- An order of today has none of these additions.
+
 ## Rules and calculations
 
 - Amounts are typed in euros and sent as whole cents; weights are typed in kilograms with up to three decimals and sent as whole grams (`src/lib/format/weight.ts`). See [`business-logic/money-vat-and-units.md`](../business-logic/money-vat-and-units.md).
 - The limits are `SHIPPING_LIMITS` in `src/lib/api/types/shipping.ts`; the reading and checking of the form is `readRules` in `src/features/shipping/rules.ts`.
-- A weight in the list or on a pack size: 0.001 kg to 1,000 kg, or empty (`weightProblem`).
+- **The weight of a pack is its pack size**, and the API counts it: grams as stated, a kilogram as 1000 g, a millilitre as a gram, a litre as 1000 g, and a pack in pieces with `estimate.defaultWeight`, whatever the count. Nothing is added for packaging and the box itself is not weighed.
 - The tiers are sent in the order of the form with the open one last; the API sorts them.
-- The panel computes only helper texts from what is typed (what a box holds, the threshold times two and three, the tier sentences). Boxes, fees, estimates and the `overweight` flag come from the API.
+- The panel computes only helper texts from what is typed (the threshold times two and three, the tier sentences). Boxes, fees, weights and the `overweight` flag come from the API; the panel only formats grams as kilograms.
 
 ## API calls
 
@@ -111,35 +99,46 @@ The card "Delivery" of an order placed under the box rules has a region "Boxes" 
 | `PUT /v1/admin/settings/shipping` | Saving the rules | `api.settings.putShipping` |
 | `PUT /v1/admin/settings/delivery-fee` | Saving the flat fee | `api.settings.putDeliveryFee` |
 | `POST /v1/admin/shipping/preview` | Calculator and examples | `api.shipping.preview` (`src/lib/api/endpoints/shipping.ts`) |
-| `GET /v1/admin/shipping/weights` | The list, and the counts (`limit=1`) | `api.shipping.weights` |
-| `PUT /v1/admin/shipping/weights` | Saving changed rows | `api.shipping.setWeights` |
 
-Query keys: `settings`, `shipping.weights(query)`, `shipping.preview(input)`. Saving the rules writes the answered group into `settings` and also invalidates `shipping.weightsAll`, because estimates and the overweight flag follow the rules. Saving weights invalidates `invalidation.shippingWeights`: the weights list and `products.all`.
+Query keys: `settings`, `shipping.preview(input)`. Saving the rules writes the answered group into `settings`. No call goes to `/v1/admin/shipping/weights`: both routes answer `404` since 8 December 2026.
 
 ## Source files
 
 | File | Role |
 | ---- | ---- |
-| `src/features/settings/shipping-section.tsx` | `ShippingSection`, the form, the confirmation of the switch, `WeightsNotice`. |
+| `src/features/settings/shipping-section.tsx` | `ShippingSection`, the form, the confirmation of the switch. |
 | `src/features/shipping/rules.ts` | `readRules`, `shippingSchema`, `shippingDefaults`, `shippingAliases`, `textFieldProblems`, the sentences, `readTrial`, `EXAMPLE_ORDERS`. |
 | `src/features/shipping/shipping-trial.tsx` | `ShippingTrial`, `ShippingExamples`, `QuoteResult`. |
 | `src/features/shipping/words.ts` | `boxSummary`, `boxSplit`, `orderRulesText`, `boxName`: how the API's figures are said. |
-| `src/features/shipping/weights-view.tsx`, `weights.ts` | The weights page; the edits not saved yet (`withEdit`, `readEdits`, `entryOf`, `weightProblem`). |
-| `src/features/shipping/queries.ts` | `useShippingWeights`, `useShippingWeightSummary`, `useSaveShippingWeights`, `useShippingPreview`, `useShippingExamples`. |
+| `src/features/shipping/queries.ts` | `previewRules`, `useShippingPreview`, `useShippingExamples`. |
 | `src/features/settings/delivery-fee-section.tsx`, `delivery-fee.ts` | The flat fee: form, `tierProblems`, `tierSentences`, the note. |
 | `src/features/settings/queries.ts` | `useSaveShipping`, `useSaveDeliveryFee`. |
-| `src/features/orders/order-shipping.tsx` | `OrderBoxes`. |
+| `src/features/orders/order-shipping.tsx` | `OrderBoxes`, `estimateNote`. |
 | `src/lib/api/types/shipping.ts`, `src/lib/format/weight.ts` | Types and limits; grams and kilograms. |
-| `src/features/shipping/rules.test.ts`, `weights.test.ts`, `weights-flows.test.tsx` | Reading the form, the edits, the weights page. |
-| `src/features/settings/shipping-flows.test.tsx`, `delivery-fee.test.ts` | The rules page with calculator, examples and permissions; the flat tiers. |
-| `src/features/orders/order-shipping.test.tsx`, `src/features/catalogue/variant-shipping.test.tsx` | The boxes of an order; the two fields of a pack size. |
-| `e2e/shipping.spec.ts` | Calculator, switch, a weight saved in the list, an order with boxes, a viewer. |
-| `mocks/shipping.ts`, `mocks/modules/shipping.ts`, `mocks/shipping.test.ts` | The mock: a port of the API's `shipping-rules.ts`, checked against the owner's table. |
+| `src/features/shipping/rules.test.ts` | Reading the form, what it sends, the examples. |
+| `src/features/settings/shipping-flows.test.tsx`, `delivery-fee.test.ts` | The rules page without the removed fields, what it sends, no request to `/shipping/weights`, calculator, examples and permissions; the flat tiers. |
+| `src/features/orders/order-shipping.test.tsx`, `src/features/catalogue/variant-shipping.test.tsx` | The boxes of an order of today and of one from before; the mark of a pack size. |
+| `e2e/shipping.spec.ts` | Calculator, switch, no weights page, an order with boxes, an order from before, a viewer. Not run since the change of 8 December 2026. |
+| `mocks/shipping.ts`, `mocks/modules/shipping.ts`, `mocks/shipping.test.ts` | The mock: a port of the API's `shipping-rules.ts`, checked against the owner's table. A pack weighs its pack size; the two fields out of use are accepted and answered as `0`; the demo has one order of today and one from before 8 December 2026 with its packaging weight. |
+
+## What changed on 8 December 2026
+
+The backend made the weight of a pack its pack size (`reference/backend/box-based-shipping-admin-integration.md`, section 0). The panel followed the same day:
+
+| Removed | Where it was |
+| ------- | ------------ |
+| The page "Shipping weights" with its navigation entry, route, hooks, query keys, endpoint calls and types | `/catalogue/shipping-weights`, `src/features/shipping/weights-view.tsx`, `weights.ts` |
+| The notice "Shipping weights of the catalogue" and the two counts in the switch-on question | `shipping-section.tsx` |
+| "Weight of the empty box" and the line "A box holds … kg" | the rules form; `boxTareWeight` |
+| "Packaging allowance" | the rules form; `estimate.packagingPercent` |
+| "Shipping weight (kg)" of a pack size | `variant-rows.tsx`, `product-schema.ts`; `shippingWeight` |
+| The column `shipping_weight_kg` | the help text of the import dialog, `public/templates/products-example.csv` |
+
+Kept as they were: the switch, the threshold, "Maximum weight per box", the fee tiers, the countries, `overweight`, the calculator and the examples, the mark "Ships as a parcel of its own" and its column, free-delivery codes, the costs per box, the delivery card of an order.
 
 ## Not built, limits and known gaps
 
 - **Delivery countries cannot be changed**; the API accepts only `DE` today.
-- **No brand filter** on the weights page, although `GET /shipping/weights` takes `brand` and `ShippingWeightQuery` types it.
 - **Calculated boxes, not shipped parcels.** There is no field for the number of parcels an order really left in; the backend lists this as an open point (section 11 of the specification).
 - Not offered by the API and therefore not in the panel: free delivery for everybody in a period without a code, products excluded from the free-delivery value, a maximum of boxes per order, volume.
 - Free-delivery discount codes are created on the discount pages; see [`discount-codes.md`](discount-codes.md).

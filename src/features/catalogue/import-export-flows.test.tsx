@@ -282,7 +282,10 @@ describe("exporting", () => {
   });
 });
 
-describe("the shipping weight in a sheet", () => {
+describe("shipping in a sheet", () => {
+  // One column of the pack size belongs to shipping (34): `ships_separately`.
+  // `shipping_weight_kg` is gone since 2026-12-08: a pack weighs what its
+  // pack size says.
   const stored = (sku: string) => {
     for (const product of api.mock.db().products) {
       const variant = product.variants.find((entry) => entry.sku === sku);
@@ -291,29 +294,25 @@ describe("the shipping weight in a sheet", () => {
     throw new Error(`No pack size ${sku} in the mock`);
   };
 
-  it("names its two columns where the columns and the file are explained", async () => {
+  it("names its one column where the columns and the file are explained", async () => {
     const { user } = open("products");
     await user.click(await screen.findByText("Columns and rules"));
     expect(
-      screen.getByText(
-        /^shipping_weight_kg is what one pack weighs as it is shipped/,
-      ),
-    ).toBeInTheDocument();
-    expect(
       screen.getByText(/^ships_separately takes yes or no/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/shipping_weight_kg 0 removes the shipping weight/),
-    ).toBeInTheDocument();
+    ).toHaveTextContent(
+      "What a pack weighs for the delivery is its pack size: there is no column for it.",
+    );
+    // Nothing explains the column that is gone.
+    expect(screen.queryByText(/shipping_weight_kg/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/shipping weight/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Export" }));
     expect(
-      screen.getByText(
-        /the shipping weight and whether the pack ships as a parcel of its own/,
-      ),
+      screen.getByText(/whether the pack ships as a parcel of its own/),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/shipping weight/)).not.toBeInTheDocument();
   });
 
-  it("sets a weight with a row of sku and shipping_weight_kg alone", async () => {
+  it("imports a file from before: the old column is named as unknown, the mark is set", async () => {
     const sku = api.mock.db().products[0]!.variants[0]!.sku;
     const { user } = open("products");
     await user.upload(
@@ -331,38 +330,37 @@ describe("the shipping weight in a sheet", () => {
       name: "Products: preview",
     });
     await waitFor(() => expect(preview).toHaveTextContent("Update 1"));
-    // The preview names the two changes, and no column is unknown.
-    expect(preview).toHaveTextContent("shippingWeight, shipsSeparately");
-    expect(preview).not.toHaveTextContent("Ignored");
+    // The preview names the one change, and the column the import ignores.
+    expect(preview).toHaveTextContent("shipsSeparately");
+    expect(preview).not.toHaveTextContent("shippingWeight");
+    expect(preview).toHaveTextContent("Ignored: shipping_weight_kg");
 
     await user.click(screen.getByRole("button", { name: /^Import: / }));
     const dialog = await screen.findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Import" }));
     await screen.findByRole("region", { name: "Products: result" });
-    // Kilograms in the cell, whole grams in the catalogue.
-    expect(stored(sku)).toMatchObject({
-      shippingWeight: 5100,
-      shipsSeparately: true,
-    });
+    expect(stored(sku).shipsSeparately).toBe(true);
+    // No weight is kept on a pack size.
+    expect(stored(sku)).not.toHaveProperty("shippingWeight");
   });
 
-  it("exports the two columns, imports them again unchanged, and removes a weight with 0", async () => {
+  it("exports the one column and imports it again unchanged", async () => {
     const sku = api.mock.db().products[0]!.variants[0]!.sku;
-    stored(sku).shippingWeight = 1060;
+    stored(sku).shipsSeparately = true;
     const sheet = await api.request<{
       columns: string[];
       rows: Record<string, string>[];
     }>("GET", "/v1/admin/catalog/export?type=products");
     const at = sheet.columns.indexOf("low_stock_threshold");
-    expect(sheet.columns.slice(at, at + 4)).toEqual([
+    expect(sheet.columns.slice(at, at + 3)).toEqual([
       "low_stock_threshold",
-      "shipping_weight_kg",
       "ships_separately",
       "storage_type",
     ]);
+    expect(sheet.columns).not.toContain("shipping_weight_kg");
     const row = sheet.rows.find((entry) => entry.sku === sku)!;
-    expect(row.shipping_weight_kg).toBe("1.06");
-    expect(row.ships_separately).toBe("no");
+    expect(row).not.toHaveProperty("shipping_weight_kg");
+    expect(row.ships_separately).toBe("yes");
 
     const again = await api.request<{
       products: { summary: { unchanged: number; update: number } };
@@ -371,11 +369,19 @@ describe("the shipping weight in a sheet", () => {
       existing: "update",
     });
     expect(again.products.summary).toMatchObject({ unchanged: 1, update: 0 });
+  });
 
-    await api.request("POST", "/v1/admin/catalog/import", {
-      products: [{ sku, shipping_weight_kg: "0" }],
-      existing: "update",
-    });
-    expect(stored(sku).shippingWeight).toBeNull();
+  it("has no such column in the example file", async () => {
+    const { readFileSync } = await import("node:fs");
+    const [header, ...rows] = readFileSync(
+      "public/templates/products-example.csv",
+      "utf8",
+    )
+      .trim()
+      .split("\n");
+    const columns = header!.split(",");
+    expect(columns).not.toContain("shipping_weight_kg");
+    expect(columns).toContain("ships_separately");
+    expect(rows.length).toBeGreaterThan(0);
   });
 });

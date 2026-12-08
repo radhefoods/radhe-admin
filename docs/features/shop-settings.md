@@ -69,7 +69,7 @@ Three cards, three endpoints, three save buttons:
 
 ### The other tabs
 
-**Shipping rules.** Delivery priced by the boxes an order needs: a switch "Box-based shipping", the goods value per free box (or no free delivery by order value), the maximum weight and the empty weight of a box, the fee per paid box in tiers, the estimate for pack sizes without a shipping weight, warnings about pack sizes without a weight or heavier than a box, and a calculator that asks the API for the delivery of a made-up order. The group belongs to `GET /settings` and is saved with `PUT /settings/shipping`. See [`shipping.md`](shipping.md).
+**Shipping rules.** Delivery priced by the boxes an order needs: a switch "Box-based shipping", the goods value per free box (or no free delivery by order value), the maximum weight of a box, the fee per paid box in tiers, the weight of a pack sold by the piece, and a calculator that asks the API for the delivery of a made-up order. The group belongs to `GET /settings` and is saved with `PUT /settings/shipping`. See [`shipping.md`](shipping.md).
 
 **Delivery fee.** The flat fee by the value of the goods (VAT included), in 1 to 10 tiers, with a preview of what customers pay. While box-based shipping is on, a notice says these tiers are not charged; they stay saved and apply again when it is switched off. See [`shipping.md`](shipping.md).
 
@@ -89,12 +89,12 @@ Three cards, three endpoints, three save buttons:
 | Days to report a problem after delivery (0 = off) | Orders and returns, "Returns and problem reports" | `PUT /v1/admin/settings/return-policy` |
 | Minutes a payment page stays open | Payments | `PUT /v1/admin/settings/payments` |
 | Flat delivery fee by goods value | Delivery fee | `PUT /v1/admin/settings/delivery-fee` |
-| Box-based shipping on or off, free box threshold, box weights, fee per paid box, weight estimates | Shipping rules | `PUT /v1/admin/settings/shipping` |
+| Box-based shipping on or off, free box threshold, maximum weight per box, fee per paid box, weight of a pack sold by the piece | Shipping rules | `PUT /v1/admin/settings/shipping` |
 | Price rule (fulfilment, margin), safety buffer, check before activation, brand list | Pricing & supplier | `PUT /v1/admin/supply/settings` |
 | Delivery, packaging and other costs per order, payment fee estimate | Order costs | `PUT /v1/admin/finance/settings` |
 | Stripe keys, WhatsApp credentials | Not in the panel: on the server; shown under Payments | none |
 
-Rules set elsewhere in the panel (shipping weights, the price rule of a category or pack size, discount codes, reward rules, legal texts, roles) are in the documents of those features.
+Rules set elsewhere in the panel (the price rule of a category or pack size, discount codes, reward rules, legal texts, roles) are in the documents of those features.
 
 ## Rules and calculations
 
@@ -130,7 +130,7 @@ Whether invoices can be issued (`missingForInvoices`: the name, the address, the
 | `PUT /v1/admin/settings/delivery-fee` | Flat fee tiers | `api.settings.putDeliveryFee` |
 | `PUT /v1/admin/settings/shipping` | Box rules | `api.settings.putShipping` |
 
-Query key: `queryKeys.settings`. Every save puts the answered group into the cached settings and invalidates the key (`useSaveGroup` in `queries.ts`); the shipping rules also invalidate `queryKeys.shipping.weightsAll`. Errors: a field the API names is shown at that field (address lines are mapped from `addressLines.1` to the form's rows); anything else in the card's `FormError`. A load failure shows "The settings could not be loaded" with the request id and "Try again".
+Query key: `queryKeys.settings`. Every save puts the answered group into the cached settings and invalidates the key (`useSaveGroup` in `queries.ts`). Errors: a field the API names is shown at that field (address lines are mapped from `addressLines.1` to the form's rows); anything else in the card's `FormError`. A load failure shows "The settings could not be loaded" with the request id and "Try again".
 
 ## Source files
 

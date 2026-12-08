@@ -387,8 +387,12 @@ function FactsCard({ code }: { code: DiscountCode }) {
           <Fact label="Paid orders">
             <span className="tabular">{code.usedCount}</span>
           </Fact>
-          <Fact label="Waiting for payment">
+          <Fact label="At checkout now">
             <span className="tabular">{code.reservedCount}</span>
+            <span className="block text-xs text-ink-subtle">
+              Held while a customer is at the payment page. Released by itself
+              if the payment does not come.
+            </span>
           </Fact>
           <Fact label="Remaining">
             <span className="tabular">

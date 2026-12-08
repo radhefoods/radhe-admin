@@ -34,7 +34,7 @@ import type {
   ReturnQuery,
 } from "../types";
 
-export function ordersApi({ request }: SessionTransport) {
+export function ordersApi({ request, raw }: SessionTransport) {
   const base = "/v1/admin/orders";
   return {
     list: (query: OrderQuery = {}, signal?: AbortSignal) =>
@@ -83,6 +83,20 @@ export function ordersApi({ request }: SessionTransport) {
         method: "POST",
         body: input,
       }),
+    /**
+     * The packing list of an order as a PDF: what goes into the parcel and
+     * where it goes, without prices. Needs `orders.read`. In English, the
+     * default of the API (`locale=de` would answer it in German). An order
+     * that waits for its payment or was cancelled answers
+     * `409 ORDER_NOT_PACKABLE`.
+     */
+    packingList: async (id: Id, signal?: AbortSignal): Promise<Blob> => {
+      const response = await raw(`${base}/${id}/packing-list`, {
+        headers: { Accept: "application/pdf" },
+        signal,
+      });
+      return pdfBlob(response);
+    },
 
     // 11 Payment of an order
     payment: (id: Id, signal?: AbortSignal) =>

@@ -126,6 +126,8 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   ORDER_CANNOT_BE_CHANGED: "The order can no longer be changed in its status.",
   ORDER_CHANGED_MEANWHILE:
     "The order changed in the meantime. It was loaded again: check and repeat.",
+  ORDER_NOT_PACKABLE:
+    "This order has nothing to pack: it waits for its payment or was cancelled.",
   // returns
   RETURN_NOT_FOUND: "This return does not exist.",
   RETURN_QUANTITY_INVALID: "The return quantities are not possible.",

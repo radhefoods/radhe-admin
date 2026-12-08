@@ -241,7 +241,6 @@ export function variantView(
     isEnabled: variant.isEnabled,
     isDefault: defaultVariantOf(product).id === variant.id,
     stock: stockView(variant.stock),
-    shippingWeight: variant.shippingWeight ?? null,
     shipsSeparately: variant.shipsSeparately ?? false,
     images: variantImages(variant),
     createdAt: variant.createdAt,

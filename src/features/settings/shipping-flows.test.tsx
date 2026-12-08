@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { configure, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ShippingWeightList } from "@/lib/api/types";
 import { installTestApi, type TestApi } from "@/test/api";
 import { renderPanel } from "@/test/render";
 import { DeliveryFeeSection } from "./delivery-fee-section";
@@ -12,6 +11,9 @@ import { ShippingSection } from "./shipping-section";
 // Settings → Shipping rules (34), against the mock API: the form sends the
 // whole document in whole cents and grams, the calculator of the API works
 // out every fee, and the switch asks before it changes what carts pay.
+// Since 2026-12-08 one pack weighs what its pack size says: the form has no
+// weight of an empty box and no packaging allowance, sends neither, and the
+// page asks nothing about the weights of the catalogue.
 
 // The machine may be busy with other work: a slow answer is not a wrong one.
 configure({ asyncUtilTimeout: 8000 });
@@ -28,20 +30,25 @@ const PREVIEW = "/v1/admin/shipping/preview";
 const puts = () => api.calls.filter((call) => call.method === "PUT");
 const previews = () => api.calls.filter((call) => call.path === PREVIEW);
 
-/** The rules of a shop that never saved them: the owner's first values, off. */
+/**
+ * The rules of a shop that never saved them (the owner's first values,
+ * off), as the form sends them: without the two fields out of use.
+ */
 const DEFAULTS = {
   enabled: false,
   freeThresholdPerBox: 3900,
   maxBoxWeight: 25000,
-  boxTareWeight: 0,
   feeTiers: [
     { upTo: 2000, fee: 699 },
     { upTo: null, fee: 499 },
   ],
   countries: ["DE"],
-  estimate: { packagingPercent: 5, defaultWeight: 500 },
+  estimate: { defaultWeight: 500 },
   overweight: "own_parcel",
 };
+
+const fieldOrNull = (name: string) =>
+  document.querySelector<HTMLInputElement>(`[name="${name}"]`);
 
 const field = (name: string) => {
   const found = document.querySelector<HTMLInputElement>(`[name="${name}"]`);
@@ -98,11 +105,9 @@ describe("the shipping rules", () => {
     ).not.toBeChecked();
     expect(field("freeThreshold")).toHaveValue("39.00");
     expect(field("maxBoxWeight")).toHaveValue("25");
-    expect(field("boxTareWeight")).toHaveValue("0");
     expect(field("tiers.0.upTo")).toHaveValue("20.00");
     expect(field("tiers.0.fee")).toHaveValue("6.99");
     expect(field("aboveFee")).toHaveValue("4.99");
-    expect(field("packagingPercent")).toHaveValue("5");
     expect(field("defaultWeight")).toHaveValue("0.5");
     expect(
       screen.getByRole("radio", { name: "Send it as a parcel of its own" }),
@@ -110,9 +115,6 @@ describe("the shipping rules", () => {
     expect(screen.getByText("Germany")).toBeInTheDocument();
     expect(save).toBeDisabled();
     // In words, as it stands.
-    expect(screen.getByText("A box holds", { exact: false })).toHaveTextContent(
-      "A box holds 25 kg of goods.",
-    );
     expect(
       screen.getByText("Goods up to €20.00: €6.99 per paid box."),
     ).toBeInTheDocument();
@@ -120,6 +122,84 @@ describe("the shipping rules", () => {
       screen.getByText("Goods above €20.00: €4.99 per paid box."),
     ).toBeInTheDocument();
     expect(puts()).toEqual([]);
+  });
+
+  it("has no weight of an empty box and no packaging allowance", async () => {
+    render();
+    await saveButton();
+    expect(fieldOrNull("boxTareWeight")).toBeNull();
+    expect(fieldOrNull("packagingPercent")).toBeNull();
+    expect(
+      screen.queryByText("Weight of the empty box"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Packaging allowance")).not.toBeInTheDocument();
+    expect(screen.queryByText(/A box holds/)).not.toBeInTheDocument();
+    // What a box may weigh is counted from the pack sizes.
+    expect(field("maxBoxWeight")).toHaveAccessibleDescription(
+      "Counted from the pack sizes of the products: 500 g counts as 500 g. Packaging is not added.",
+    );
+    expect(
+      screen.getByRole("textbox", {
+        name: /Weight of a pack sold by the piece/,
+      }),
+    ).toBe(field("defaultWeight"));
+    expect(
+      screen.getByText(
+        "A pack size in pieces states no weight; every such pack counts with this weight.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "One pack weighs what its pack size says: 500 g counts as 500 g, 5 kg as 5 kg. Packaging is not added.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("asks nothing about the weights of the catalogue", async () => {
+    // The super admin may read the catalogue: the page still has no notice
+    // and no link, and no request goes to the list that is gone.
+    const { user } = render();
+    const save = await saveButton();
+    const trial = screen.getByRole("region", { name: "Try the rules" });
+    await within(trial).findByText("2 boxes · 40 kg · 1 free, 1 paid at €4.99");
+    await user.clear(field("aboveFee"));
+    await user.type(field("aboveFee"), "5.49");
+    await user.click(save);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await screen.findByText("Shipping rules saved");
+
+    expect(
+      api.calls.filter((call) => call.path.includes("/shipping/weights")),
+    ).toEqual([]);
+    expect(
+      screen.queryByText("Shipping weights of the catalogue"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/shipping weight/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Shipping weights/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("neither shows nor sends what an answer from before still carries", async () => {
+    // The API answers both fields as 0 today; a value above 0 is shown and
+    // sent just as little.
+    api.mock.db().settings.shipping = {
+      ...api.mock.db().settings.shipping,
+      boxTareWeight: 450,
+      estimate: { packagingPercent: 5, defaultWeight: 500 },
+    };
+    const { user } = render();
+    const save = await saveButton();
+    expect(fieldOrNull("boxTareWeight")).toBeNull();
+    expect(fieldOrNull("packagingPercent")).toBeNull();
+    await user.clear(field("maxBoxWeight"));
+    await user.type(field("maxBoxWeight"), "30");
+    await user.click(save);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(puts()[0]?.body).toEqual({ ...DEFAULTS, maxBoxWeight: 30000 });
+    expect(JSON.stringify(puts()[0]?.body)).not.toMatch(
+      /boxTareWeight|packagingPercent/,
+    );
   });
 
   it("sends the whole document as whole cents and whole grams", async () => {
@@ -130,11 +210,6 @@ describe("the shipping rules", () => {
     await user.type(field("freeThreshold"), "49,50");
     await user.clear(field("maxBoxWeight"));
     await user.type(field("maxBoxWeight"), "31,5");
-    await user.clear(field("boxTareWeight"));
-    await user.type(field("boxTareWeight"), "0.45");
-    expect(screen.getByText("A box holds", { exact: false })).toHaveTextContent(
-      "A box holds 31.05 kg of goods.",
-    );
 
     await user.click(screen.getByRole("button", { name: "Add a tier" }));
     await user.type(
@@ -166,7 +241,6 @@ describe("the shipping rules", () => {
         ...DEFAULTS,
         freeThresholdPerBox: 4950,
         maxBoxWeight: 31500,
-        boxTareWeight: 450,
         feeTiers: [
           { upTo: 2000, fee: 699 },
           { upTo: 5000, fee: 549 },
@@ -198,23 +272,9 @@ describe("the shipping rules", () => {
     expect(puts()[0]?.body).toEqual({ ...DEFAULTS, freeThresholdPerBox: null });
   });
 
-  it("asks before the switch goes on, with the counts of the weights", async () => {
-    const { summary } = await api.request<ShippingWeightList>(
-      "GET",
-      "/v1/admin/shipping/weights?limit=1",
-    );
-    api.calls.length = 0;
+  it("asks before the switch goes on, with what a box is free for and may weigh", async () => {
     const { user } = render();
     const save = await saveButton();
-    // Most pack sizes of the demo were never weighed.
-    expect(
-      await screen.findByText(
-        `${summary.estimated} pack sizes have no shipping weight; their weight is estimated from the pack size.`,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Open the shipping weights" }),
-    ).toHaveAttribute("href", "/catalogue/shipping-weights?state=missing");
 
     await user.click(
       screen.getByRole("switch", { name: "Box-based shipping" }),
@@ -224,9 +284,8 @@ describe("the shipping rules", () => {
     expect(dialog).toHaveTextContent("Switch box-based shipping on?");
     expect(dialog).toHaveTextContent("One box free per€39.00");
     expect(dialog).toHaveTextContent("A box may weigh25 kg");
-    expect(dialog).toHaveTextContent(
-      `Pack sizes without a shipping weight${summary.estimated}`,
-    );
+    // There is nothing to prepare in the catalogue: no counts of weights.
+    expect(dialog).not.toHaveTextContent(/shipping weight|heavier than a box/);
     // Nothing is sent before the answer.
     expect(puts()).toEqual([]);
 
@@ -267,8 +326,8 @@ describe("the shipping rules", () => {
   it("does not send rules the API would refuse", async () => {
     const { user } = render();
     const save = await saveButton();
-    await user.clear(field("boxTareWeight"));
-    await user.type(field("boxTareWeight"), "25");
+    await user.clear(field("maxBoxWeight"));
+    await user.type(field("maxBoxWeight"), "0.05");
     await user.click(screen.getByRole("button", { name: "Add a tier" }));
     await user.type(
       screen.getByRole("textbox", { name: "Tier 2: goods up to" }),
@@ -280,11 +339,7 @@ describe("the shipping rules", () => {
     );
     await user.click(save);
 
-    expect(
-      await screen.findByText(
-        "The empty box must weigh less than a box may weigh (25 kg).",
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("At least 0.1 kg.")).toBeInTheDocument();
     expect(
       screen.getByText(
         "Tier 1 already ends at €20.00. No two tiers end at the same value.",
@@ -301,19 +356,17 @@ describe("the shipping rules", () => {
 
     // The checks of the rules as a whole name their field in a text.
     refuseTheSaveWith([
-      "boxTareWeight: The empty box must weigh less than a box may weigh.",
+      "maxBoxWeight: A box may not weigh that much.",
       "feeTiers: No two tiers may end at the same value.",
     ]);
     await user.click(save);
     expect(
-      await screen.findByText(
-        "The empty box must weigh less than a box may weigh.",
-      ),
+      await screen.findByText("A box may not weigh that much."),
     ).toBeInTheDocument();
     expect(
       screen.getByText("No two tiers may end at the same value."),
     ).toBeInTheDocument();
-    expect(field("boxTareWeight")).toHaveAttribute("aria-invalid", "true");
+    expect(field("maxBoxWeight")).toHaveAttribute("aria-invalid", "true");
 
     // Every other refusal names its fields as objects: the tier after the
     // rows is the fee "above".
@@ -396,7 +449,7 @@ describe("the calculator", () => {
     expect(puts()).toEqual([]);
   });
 
-  it("works out the owner's ten examples under the rules of the form", async () => {
+  it("works out the owner's examples under the rules of the form", async () => {
     render();
     await saveButton();
     const table = await screen.findByRole("table", {
@@ -425,7 +478,27 @@ describe("the calculator", () => {
       ["€78.00", "45 kg", "2", "2", "0", "Free"],
       ["€100.00", "60 kg", "3", "2", "1", "€4.99"],
       ["€117.00", "60 kg", "3", "3", "0", "Free"],
+      // 4 × 500 g, 3 × 5 kg and 3 × 1 kg: 20 kg in one box of 25 kg.
+      ["€45.00", "20 kg", "1", "1", "0", "Free"],
     ]);
+    // The last one goes to the calculator with its pack sizes as they are.
+    expect(
+      previews().some(
+        (call) =>
+          JSON.stringify((call.body as { packs: unknown }).packs) ===
+          JSON.stringify([
+            { weight: 500, quantity: 4 },
+            { weight: 5000, quantity: 3 },
+            { weight: 1000, quantity: 3 },
+          ]),
+      ),
+    ).toBe(true);
+    // No rules that go to the calculator carry a field out of use.
+    for (const call of previews()) {
+      expect(JSON.stringify(call.body)).not.toMatch(
+        /boxTareWeight|packagingPercent/,
+      );
+    }
   });
 
   it("waits while the rules are not complete", async () => {
@@ -469,15 +542,9 @@ describe("permissions and neighbours", () => {
         "2 boxes · 40 kg · 1 free, 1 paid at €4.99",
       ),
     ).toBeInTheDocument();
-    // Without the right to read the catalogue the weights are not asked for.
     expect(
-      api.calls.some((call) =>
-        call.path.startsWith("/v1/admin/shipping/weights"),
-      ),
+      api.calls.some((call) => call.path.includes("/shipping/weights")),
     ).toBe(false);
-    expect(
-      screen.queryByText(/have no shipping weight/),
-    ).not.toBeInTheDocument();
   });
 
   it("says on the page of the flat fee when it is not charged", async () => {

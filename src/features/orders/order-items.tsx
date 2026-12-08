@@ -16,6 +16,7 @@ import { routes, withQuery } from "@/lib/routes";
 import { ORDER_STATUS, humanize } from "@/lib/status";
 import { ORDER_CHANGEABLE_IN } from "@/lib/status/transitions";
 import { OrderItemDialog } from "./order-dialogs";
+import { estimateNote } from "./order-shipping";
 import type { OrderActions } from "./queries";
 
 function TotalsBlock({
@@ -268,7 +269,7 @@ export function OrderItemsCard({
                             <span className="tabular">
                               {" "}
                               · {formatWeight(item.unitWeight)} each
-                              {item.weightEstimated ? " (estimated)" : ""}
+                              {estimateNote(item)}
                             </span>
                           ) : null}
                         </span>

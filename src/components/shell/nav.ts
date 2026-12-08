@@ -19,7 +19,6 @@ import {
   Newspaper,
   PackageCheck,
   ReceiptText,
-  Scale,
   ScrollText,
   Settings,
   ShoppingBag,
@@ -238,14 +237,6 @@ export const NAVIGATION: NavGroup[] = [
         icon: FolderTree,
         requires: "catalog.read",
         keywords: "tree groups",
-      },
-      {
-        label: "Shipping weights",
-        href: routes.shippingWeights,
-        icon: Scale,
-        requires: "catalog.read",
-        keywords:
-          "weight kg grams box boxes parcel delivery shipping pack sizes estimated heavy",
       },
       {
         label: "Banners",

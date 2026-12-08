@@ -34,7 +34,6 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/catalogue/products`, `/new`, `/[id]` | `catalogue/products-view`, `product-new-view`, `product-view` | `catalog.read` (`new`: `catalog.manage`) | [products](../features/products.md) |
 | `/catalogue/categories`               | `catalogue/categories-view`            | `catalog.read`       | [categories](../features/categories.md) |
 | `/catalogue/categories/[id]/products` | `catalogue/category-products-view`     | `catalog.read`       | same |
-| `/catalogue/shipping-weights`         | `shipping/weights-view`                | `catalog.read`       | [shipping](../features/shipping.md) |
 | `/catalogue/banners`                  | `banners/banners-view`                 | `catalog.read`       | [banners](../features/banners.md) |
 | `/catalogue/discounts`, `/new`, `/[id]` | `discounts/discounts-view`, `discount-view` | `discounts.read` (`new`: `discounts.manage`) | [discount codes](../features/discount-codes.md) |
 | `/content/blog`, `/new`, `/[id]`, `/categories` | `blog/posts-view`, `post-new-view`, `post-view`, `categories-view` | `content.read` (`new`: `content.manage`) | [blog](../features/blog.md) |

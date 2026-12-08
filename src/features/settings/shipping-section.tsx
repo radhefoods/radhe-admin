@@ -29,15 +29,11 @@ import { RadioGroup, RadioItem } from "@/components/ui/controls";
 import { Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/surface";
 import { notify } from "@/components/ui/toast";
-import {
-  previewRules,
-  useShippingWeightSummary,
-} from "@/features/shipping/queries";
+import { previewRules } from "@/features/shipping/queries";
 import {
   OVERWEIGHT_LABEL,
   OVERWEIGHT_MEANING,
   OVERWEIGHT_RULES,
-  boxCapacity,
   countryName,
   readRules,
   shippingAliases,
@@ -52,13 +48,12 @@ import {
   ShippingExamples,
   ShippingTrial,
 } from "@/features/shipping/shipping-trial";
-import { estimatedText, overweightText } from "@/features/shipping/words";
 import { SHIPPING_LIMITS, type ShippingSettings } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
 import { formatMoney, parseEuros } from "@/lib/format/money";
 import { formatWeight } from "@/lib/format/weight";
 import { useDebounced } from "@/lib/hooks/use-debounced";
-import { routes, withQuery } from "@/lib/routes";
+import { routes } from "@/lib/routes";
 import { useFollowSaved, useSaveShipping } from "./queries";
 import { SettingRow, SettingsFormCard } from "./settings-card";
 import { useCurrentSettings } from "./settings-frame";
@@ -66,18 +61,18 @@ import { useCurrentSettings } from "./settings-frame";
 // Settings → Shipping rules (documentation, 34): delivery priced by the
 // boxes an order needs, with one free box every time the goods reach a
 // value again. Off until an admin switches it on; while it is off the
-// flat fee of the page "Delivery fee" is charged. The page never works
-// out a fee itself: the calculator of the API does.
+// flat fee of the page "Delivery fee" is charged. One pack weighs what its
+// pack size says, so nothing about weights is entered here but what a box
+// may hold. The page never works out a fee itself: the calculator of the
+// API does.
 
 /** The fields of the form a refusal of the API can be shown at. */
 const FORM_FIELDS = new Set([
   "enabled",
   "freeThreshold",
   "maxBoxWeight",
-  "boxTareWeight",
   "tiers",
   "aboveFee",
-  "packagingPercent",
   "defaultWeight",
   "overweight",
 ]);
@@ -127,51 +122,6 @@ function AmountInput({
   );
 }
 
-/**
- * How many pack sizes have no shipping weight and how many are heavier
- * than a box (`GET /shipping/weights?limit=1`). Warnings only: neither
- * blocks the switch. Asked only with the right to read the catalogue.
- */
-function WeightsNotice() {
-  const summary = useShippingWeightSummary().data;
-  if (!summary) return null;
-  if (summary.estimated === 0 && summary.overweight === 0) {
-    return summary.total > 0 ? (
-      <p className="text-13 text-ink-muted">
-        Every pack size has a shipping weight on record, and none is heavier
-        than a box.
-      </p>
-    ) : null;
-  }
-  return (
-    <Alert
-      tone="warning"
-      title="Shipping weights of the catalogue"
-      actions={
-        <Button asChild size="sm">
-          <Link
-            href={withQuery(routes.shippingWeights, {
-              state: summary.estimated > 0 ? "missing" : "overweight",
-            })}
-          >
-            Open the shipping weights
-          </Link>
-        </Button>
-      }
-    >
-      <ul className="flex list-disc flex-col gap-0.5 pl-4">
-        {summary.estimated > 0 ? (
-          <li>{estimatedText(summary.estimated)}</li>
-        ) : null}
-        {summary.overweight > 0 ? (
-          <li>{overweightText(summary.overweight)}</li>
-        ) : null}
-      </ul>
-      <p className="mt-1">Neither stops the switch from being used.</p>
-    </Alert>
-  );
-}
-
 function ShippingForm({ saved }: { saved: ShippingSettings }) {
   const can = useCan();
   const manage = can("settings.manage");
@@ -180,7 +130,6 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
   useFollowSaved(form, defaults);
   const rows = useFieldArray({ control: form.control, name: "tiers" });
   const save = useSaveShipping();
-  const weights = useShippingWeightSummary().data;
   const id = useId();
   /** A change of the switch waits here for the confirmation. */
   const [confirming, setConfirming] = useState<ShippingSettings | null>(null);
@@ -194,10 +143,8 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
     noFreeDelivery,
     freeThreshold,
     maxBoxWeight,
-    boxTareWeight,
     tiers,
     aboveFee,
-    packagingPercent,
     defaultWeight,
     overweight,
   ] = useWatch({
@@ -207,10 +154,8 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
       "noFreeDelivery",
       "freeThreshold",
       "maxBoxWeight",
-      "boxTareWeight",
       "tiers",
       "aboveFee",
-      "packagingPercent",
       "defaultWeight",
       "overweight",
     ],
@@ -220,10 +165,8 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
     noFreeDelivery,
     freeThreshold,
     maxBoxWeight,
-    boxTareWeight,
     tiers,
     aboveFee,
-    packagingPercent,
     defaultWeight,
     overweight,
   };
@@ -296,7 +239,6 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
     { aliases },
   );
 
-  const capacity = boxCapacity(maxBoxWeight, boxTareWeight);
   const threshold = noFreeDelivery ? null : parseEuros(freeThreshold);
   const highest = tiers.reduce<number | null>((max, row) => {
     const upTo = parseEuros(row.upTo);
@@ -311,9 +253,7 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
         : null;
   const aboveError = fieldMessage(form, "aboveFee");
   const advancedHasError = Boolean(
-    form.formState.errors.packagingPercent ||
-    form.formState.errors.defaultWeight ||
-    form.formState.errors.overweight,
+    form.formState.errors.defaultWeight || form.formState.errors.overweight,
   );
   const tierCount = rows.fields.length + 1;
 
@@ -348,7 +288,6 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
             </>
           }
         />
-        <WeightsNotice />
 
         <Group title="Free delivery">
           <SettingRow
@@ -385,34 +324,9 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
               unit="kg"
               decimal
               required
-              hint="What one box may weigh, its packaging included."
-            />
-            <UnitField
-              form={form}
-              name="boxTareWeight"
-              label="Weight of the empty box"
-              unit="kg"
-              decimal
-              required
-              hint="The carton with its filling. 0 for none."
+              hint="Counted from the pack sizes of the products: 500 g counts as 500 g. Packaging is not added."
             />
           </div>
-          <p
-            aria-live="polite"
-            className="glass-inset rounded-lg px-3 py-2.5 text-sm text-ink"
-          >
-            {capacity !== null ? (
-              <>
-                A box holds{" "}
-                <span className="font-semibold">{formatWeight(capacity)}</span>{" "}
-                of goods.
-              </>
-            ) : (
-              <span className="text-ink-muted">
-                What a box holds follows once the two weights fit together.
-              </span>
-            )}
-          </p>
         </Group>
 
         <Group title="Fee per paid box">
@@ -545,18 +459,7 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
             Advanced
           </summary>
           <div className="mt-4 flex flex-col gap-5">
-            <SettingRow explanation="For a pack size without a shipping weight: its stated pack size plus this percentage for its packaging, rounded up to the gram. With 5 %, a pack of 1 kg counts as 1.05 kg.">
-              <UnitField
-                form={form}
-                name="packagingPercent"
-                label="Packaging allowance"
-                unit="%"
-                decimal
-                required
-                hint="0 to 100, two decimals."
-              />
-            </SettingRow>
-            <SettingRow explanation="For a pack size sold by the piece without a shipping weight: what one pack is taken to weigh, whatever the number of pieces.">
+            <SettingRow explanation="A pack size in pieces states no weight; every such pack counts with this weight.">
               <UnitField
                 form={form}
                 name="defaultWeight"
@@ -651,21 +554,8 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
             the heaviest first.
           </li>
           <li>
-            What every pack size weighs is entered on the page{" "}
-            {can("catalog.read") ? (
-              <Link
-                href={routes.shippingWeights}
-                className="font-medium text-link hover:underline"
-              >
-                Shipping weights
-              </Link>
-            ) : (
-              <>Shipping weights</>
-            )}
-            {weights && weights.estimated > 0
-              ? ` (${weights.estimated.toLocaleString("en")} without a weight)`
-              : ""}
-            .
+            One pack weighs what its pack size says: 500 g counts as 500 g, 5 kg
+            as 5 kg. Packaging is not added.
           </li>
         </ul>
       </SettingsFormCard>
@@ -704,18 +594,6 @@ function ShippingForm({ saved }: { saved: ShippingSettings }) {
                   label: "A box may weigh",
                   value: formatWeight(confirming.maxBoxWeight),
                 },
-                ...(weights
-                  ? [
-                      {
-                        label: "Pack sizes without a shipping weight",
-                        value: weights.estimated.toLocaleString("en"),
-                      },
-                      {
-                        label: "Pack sizes heavier than a box",
-                        value: weights.overweight.toLocaleString("en"),
-                      },
-                    ]
-                  : []),
               ]
             : []
         }

@@ -76,7 +76,7 @@ All animations and transitions are cut to almost nothing under `prefers-reduced-
 | Test | Pages |
 | ---- | ----- |
 | The sign-in | `/sign-in` at the email and password step, and at the authenticator code step. |
-| The pages of the panel | `/`, `/orders`, `/orders?needsRefund=true`, `/returns`, `/payments`, `/payments/refunds`, `/payments/invoices`, `/customers`, `/catalogue/products`, `/catalogue/products/new`, `/catalogue/categories`, `/catalogue/shipping-weights`, `/communication/notifications`, `/communication/announcements`, `/settings`, `/settings/shipping`, `/settings/legal`, `/settings/team`, `/settings/roles`, `/profile`, `/styleguide`. |
+| The pages of the panel | `/`, `/orders`, `/orders?needsRefund=true`, `/returns`, `/payments`, `/payments/refunds`, `/payments/invoices`, `/customers`, `/catalogue/products`, `/catalogue/products/new`, `/catalogue/categories`, `/communication/notifications`, `/communication/announcements`, `/settings`, `/settings/shipping`, `/settings/legal`, `/settings/team`, `/settings/roles`, `/profile`, `/styleguide`. |
 | A record of each kind | The first record linked from `/orders`, `/payments/refunds`, `/returns`, `/customers` and `/catalogue/products`. |
 
 Before a page is analysed the test waits for its `<h1>`, for the network to be idle and for every skeleton to be gone (the styleguide's demonstration skeletons are excluded by `data-demo`).

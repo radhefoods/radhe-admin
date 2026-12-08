@@ -40,7 +40,7 @@ On 25 November 2026 the folder `doc/` became `docs/` and its files were renamed 
 
 ## The example sheets
 
-`doc/examples/` held four CSV files. Three were byte for byte the same as the files in `public/templates/`, which the import dialogs offer for download. The fourth, `products-example.csv`, was an older version: the one in `public/templates/` has the two newer columns `shipping_weight_kg` and `ships_separately`. Nothing in the code read `doc/examples/`, so the folder was removed and `public/templates/` is the one place.
+`doc/examples/` held four CSV files. Three were byte for byte the same as the files in `public/templates/`, which the import dialogs offer for download. The fourth, `products-example.csv`, was an older version: the one in `public/templates/` had the two newer columns `shipping_weight_kg` and `ships_separately` (the first was removed on 8 December 2026). Nothing in the code read `doc/examples/`, so the folder was removed and `public/templates/` is the one place.
 
 ## Section numbers
 

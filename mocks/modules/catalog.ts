@@ -249,8 +249,8 @@ const variantFields = {
   priceMode: z.enum(["auto", "manual"]).optional(),
   /** The price rule of the pack size itself: replaced as a whole, `null` removes it (31). */
   priceRule: zPricing,
-  /** Whole grams of one pack as it is shipped; `null` removes it (34). */
-  shippingWeight: z.number().int().min(1).max(1_000_000).nullish(),
+  /** Out of use since 2026-12-08: accepted, not stored, not answered (34). */
+  shippingWeight: z.number().nullish(),
   /** Every pack travels as a parcel of its own (34). */
   shipsSeparately: z.boolean().optional(),
 };
@@ -623,9 +623,7 @@ export function createVariant(
     images: [],
     createdAt: iso(now),
   };
-  // Kept only when set, as the API stores them (34).
-  if (input.shippingWeight != null)
-    variant.shippingWeight = input.shippingWeight;
+  // Kept only when set, as the API stores it (34).
   if (input.shipsSeparately) variant.shipsSeparately = true;
   product.variants.push(variant);
   logPrice(db, product, variant, adminId, now);
@@ -693,10 +691,6 @@ export function applyVariantPatch(
   if (input.cost !== undefined) variant.cost = input.cost;
   // `null` removes the rate: that of the product counts again (31).
   if (input.costVatRate !== undefined) variant.costVatRate = input.costVatRate;
-  // `null` removes the weight: it is estimated from the pack size again (34).
-  if (input.shippingWeight !== undefined) {
-    variant.shippingWeight = input.shippingWeight;
-  }
   if (input.shipsSeparately !== undefined) {
     variant.shipsSeparately = input.shipsSeparately;
   }

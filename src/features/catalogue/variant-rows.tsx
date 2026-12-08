@@ -429,27 +429,15 @@ function Row({
               placeholder="No threshold"
             />
           </div>
-          {/* What one pack weighs as it is shipped (34): the boxes of an
-              order are counted with it. Saved with the row, in whole grams. */}
-          <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <UnitField
-              form={form}
-              name={name("shippingWeight")}
-              label="Shipping weight (kg)"
-              decimal
-              optional
-              placeholder="Estimated"
-              hint="With its packaging. Empty: estimated from the pack size."
-            />
-            <CheckboxField
-              form={form}
-              name={name("shipsSeparately")}
-              label="Ships as a parcel of its own"
-              disabled={!manage}
-              hint="Every pack travels alone and shares no box with other goods: a sack that is shipped as it is, for example."
-              className="sm:pt-[26px]"
-            />
-          </div>
+          {/* The one field of a pack size that belongs to shipping (34):
+              what a pack weighs is its pack size, and nothing is entered. */}
+          <CheckboxField
+            form={form}
+            name={name("shipsSeparately")}
+            label="Ships as a parcel of its own"
+            disabled={!manage}
+            hint="Every pack travels alone and shares no box with other goods: a sack that is shipped as it is, for example."
+          />
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-t border-line pt-3">
             {variant ? (
               <div className="flex flex-wrap items-center gap-3 text-sm">

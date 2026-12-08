@@ -18,7 +18,7 @@ All amounts are whole cents, VAT included. Coins are whole numbers. Times are Ge
 | **The live example next to "Percent per coin"** | Panel | `redemptionExample` in `src/features/rewards/rules.ts`. |
 | **What kept or credited units cost, in a confirmation before a correction, a return or a refunded problem report** | Panel, repeating the API's formula | `keptLineTotal` and `creditForUnits` in `src/features/orders/bill.ts`. |
 | **The balance after an adjustment by hand, restated in the dialog** | Panel (balance now plus the signed coins) | `AdjustDialog` in `src/features/rewards/adjust-dialog.tsx`. |
-| The words for a code ("10 %", "12 of 100 · 1 pending", "Until …") | Panel, from the API's fields | `src/features/discounts/rules.ts`. |
+| The words for a code ("10 %", "12 of 100 · 1 at checkout", "Until …") | Panel, from the API's fields | `src/features/discounts/rules.ts`. |
 
 The panel never applies a code, never redeems coins and never prices a cart: that happens on the checkout page of the shop.
 
@@ -63,11 +63,11 @@ Derived by the API in this order: `inactive` (switched off), `scheduled` (before
 
 | State | When | Panel badge | Effect on the code |
 | ----- | ---- | ----------- | ------------------ |
-| `reserved` | The order was made with the code and waits for its payment. | Waiting for payment | `reservedCount + 1` |
+| `reserved` | The customer is at the payment page with the code: a hold, not a redemption. | At checkout | `reservedCount + 1` |
 | `used` | The payment succeeded. | Paid | `usedCount + 1`, `reservedCount − 1` |
-| `released` | The order was given up unpaid. | Given up unpaid | `reservedCount − 1` |
+| `released` | The payment did not come: the payment page closed unpaid, the order was cancelled, or the customer checked out again. The hold is released by itself. | Not paid | `reservedCount − 1` |
 
-A paid order keeps its use even if it is cancelled or refunded later. "Once per customer" means one paid order; for a guest it counts per email address. The panel shows the counts as "12 of 100 · 1 pending" (`usesText`) and the orders made with a code on the page of the code. A code that has uses keeps its text and cannot be deleted (`inUse`); it is switched off instead.
+A paid order keeps its use even if it is cancelled or refunded later. "Once per customer" means one paid order; for a guest it counts per email address. Only a confirmed payment uses a code; a released use of an order that still waits is taken again when the customer pays again. The panel shows the counts as "12 of 100 · 1 at checkout" (`usesText`): 12 orders paid with the code, 1 use held at the payment page now; on the page of a code they are "Paid orders" and "At checkout now" and the orders made with a code on the page of the code. A code that has uses keeps its text and cannot be deleted (`inUse`); it is switched off instead.
 
 ### Free-delivery codes
 

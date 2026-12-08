@@ -61,20 +61,6 @@ export function deliveryFeeText(fee: Cents): string {
   return fee === 0 ? "Free" : formatMoney(fee);
 }
 
-/** "12 pack sizes have no shipping weight; their weight is estimated from the pack size." */
-export function estimatedText(count: number): string {
-  return count === 1
-    ? "1 pack size has no shipping weight; its weight is estimated from the pack size."
-    : `${count.toLocaleString("en")} pack sizes have no shipping weight; their weight is estimated from the pack size.`;
-}
-
-/** "3 pack sizes are heavier than a box." */
-export function overweightText(count: number): string {
-  return count === 1
-    ? "1 pack size is heavier than a box."
-    : `${count.toLocaleString("en")} pack sizes are heavier than a box.`;
-}
-
 /**
  * The rules an order was placed with, in a sentence or two: "One box free
  * per €39.00 of goods; a box up to 25 kg. Goods up to €20.00: €6.99 per
@@ -85,9 +71,11 @@ export function orderRulesText(rules: OrderShippingRules): string {
     rules.freeThresholdPerBox === null
       ? "No box free by the value of the goods"
       : `One box free per ${formatMoney(rules.freeThresholdPerBox)} of goods`;
+  // Only an order from before 2026-12-08 has a weight of the box itself.
+  const tare = rules.boxTareWeight ?? 0;
   const box =
-    rules.boxTareWeight > 0
-      ? `a box up to ${formatWeight(rules.maxBoxWeight)}, ${formatWeight(rules.boxTareWeight)} of it the box itself`
+    tare > 0
+      ? `a box up to ${formatWeight(rules.maxBoxWeight)}, ${formatWeight(tare)} of it the box itself`
       : `a box up to ${formatWeight(rules.maxBoxWeight)}`;
   return `${free}; ${box}. ${tierTexts(rules.feeTiers).join(" ")}`;
 }

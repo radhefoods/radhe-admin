@@ -83,6 +83,7 @@ import {
   OrderStatusDialog,
 } from "./order-dialogs";
 import { OrderItemsCard } from "./order-items";
+import { PackingListButton } from "./packing-list";
 import { useOrderIssues } from "@/features/issues/queries";
 import { useOrderReview } from "@/features/reviews/queries";
 import { OrderTrustpilotLine } from "@/features/trustpilot/order-line";
@@ -322,7 +323,9 @@ function DeliveryCard({
         </dl>
       </CardBody>
       {/* Priced by the box (34): the boxes and the fee as they were recorded. */}
-      {order.shipping ? <OrderBoxes shipping={order.shipping} /> : null}
+      {order.shipping ? (
+        <OrderBoxes shipping={order.shipping} items={order.items} />
+      ) : null}
       <OrderDeliveryDialog
         order={order}
         open={editing}
@@ -600,7 +603,15 @@ export function OrderView() {
             <DateTime value={data.placedAt} />
           </>
         }
-        actions={<Actions order={data} actions={actions} />}
+        actions={
+          <>
+            <PackingListButton
+              order={data}
+              className="max-sm:h-12 max-sm:flex-1 max-sm:text-base"
+            />
+            <Actions order={data} actions={actions} />
+          </>
+        }
       />
       <PageBody>
         {data.cancellation ? (

@@ -194,13 +194,16 @@ export const DISCOUNT_STATE = table<DiscountState>({
   inactive: "neutral",
 });
 
-/** A use waits for the payment, counted once paid, given back when the order was given up unpaid. */
+/**
+ * A use is held while the customer is at the payment page, counted once
+ * the order is paid, and released when the payment did not come.
+ */
 export const DISCOUNT_USE_STATE = table<DiscountUseState>(
   { reserved: "attention", used: "success", released: "neutral" },
   {
-    reserved: "Waiting for payment",
+    reserved: "At checkout",
     used: "Paid",
-    released: "Given up unpaid",
+    released: "Not paid",
   },
 );
 

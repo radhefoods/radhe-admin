@@ -162,7 +162,10 @@ describe("the rules of a discount code", () => {
   it("says what a code is worth, how often it was used, and when it runs", () => {
     expect(valueText(code)).toBe("10 %");
     expect(valueText({ type: "fixed", value: 500 })).toBe("€5.00");
-    expect(usesText(code)).toBe("12 of 100 · 1 pending");
+    expect(usesText(code)).toBe("12 of 100 · 1 at checkout");
+    expect(usesText({ usedCount: 3, maxUses: null, reservedCount: 2 })).toBe(
+      "3 · unlimited · 2 at checkout",
+    );
     expect(usesText({ usedCount: 12, maxUses: 100, reservedCount: 0 })).toBe(
       "12 of 100",
     );

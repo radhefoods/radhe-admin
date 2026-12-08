@@ -25,7 +25,6 @@ import type {
   RewardAccountQuery,
   RewardTransactionQuery,
   ShippingPreviewInput,
-  ShippingWeightQuery,
   StockAlertDemandQuery,
   StockAlertQuery,
   TrustpilotInvitationQuery,
@@ -204,15 +203,11 @@ export const queryKeys = {
       ["fulfilment", "adjustments", query] as const,
   },
   /**
-   * Box-based shipping (34): the weights of the pack sizes with their
-   * counts, and what the calculator answered for an order made up. The
-   * rules themselves are a group of `settings`.
+   * Box-based shipping (34): what the calculator answered for an order
+   * made up. The rules themselves are a group of `settings`.
    */
   shipping: {
     all: ["shipping"] as const,
-    weightsAll: ["shipping", "weights"] as const,
-    weights: (query: ShippingWeightQuery = {}) =>
-      ["shipping", "weights", query] as const,
     /** `null`: nothing to ask yet (the order or the rules are not complete). */
     preview: (input: ShippingPreviewInput | null) =>
       ["shipping", "preview", input] as const,
@@ -348,11 +343,6 @@ export const invalidation = {
   ],
   /** A stock change: the product, its ledger, and the low-stock group of the start page. */
   stock: [queryKeys.products.all, queryKeys.attention],
-  /**
-   * Shipping weights set in the list (34): the list with its counts, and
-   * the products, whose pack sizes carry the weight.
-   */
-  shippingWeights: [queryKeys.shipping.weightsAll, queryKeys.products.all],
   notification: [
     queryKeys.notifications.all,
     queryKeys.announcements.all,

@@ -43,7 +43,7 @@ File names are lower-case words joined by hyphens. A new folder needs a line in 
 - Lead with what the thing is and its status; details after.
 - Tables for what is a list of facts (routes, permissions, fields); prose for how things work and why.
 - Money is "whole cents", weights "whole grams", times "German time (Europe/Berlin)": say the unit whenever a number is named.
-- Use the names of the interface for what an admin sees ("Shipping weights") and the names of the code for what a developer greps (`ShippingWeightsView`).
+- Use the names of the interface for what an admin sees ("Shipping rules") and the names of the code for what a developer greps (`ShippingSection`).
 - Link, do not copy: to the API reference for a contract, to a backend specification for the rule behind it, to `DECISIONS.md` for a reason.
 - A bug or an inconsistency found while documenting is not fixed in passing and not hidden: it is listed in [`known-issues.md`](known-issues.md).
 

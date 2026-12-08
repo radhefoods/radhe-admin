@@ -1,11 +1,12 @@
-// Section 34: box-based shipping. doc/BOX_BASED_SHIPPING.md has the rule,
-// the formulas and the limits; doc/BOX_BASED_SHIPPING_ADMIN_INTEGRATION.md
-// every call with a full answer. Amounts are whole cents with VAT included,
-// weights whole grams. The panel never works out a delivery fee: the
-// calculator of the API does.
+// Section 34: box-based shipping. docs/reference/backend/box-based-shipping.md
+// has the rule, the formulas and the limits;
+// docs/reference/backend/box-based-shipping-admin-integration.md every call
+// with a full answer. Amounts are whole cents with VAT included, weights
+// whole grams. One pack weighs what its pack size says (since 2026-12-08):
+// nothing is entered per product and no packaging is added. The panel never
+// works out a delivery fee: the calculator of the API does.
 
-import type { Cents, Id, PageQuery, PageResult, Translated } from "./common";
-import type { PackUnit, ProductStatus } from "./catalog";
+import type { Cents } from "./common";
 
 /** Whole grams. Never a float. */
 export type Grams = number;
@@ -29,11 +30,14 @@ export const OVERWEIGHT_RULES: readonly OverweightRule[] = [
   "not_orderable",
 ];
 
-/** For pack sizes without a shipping weight on record. */
+/** For pack sizes sold by the piece: their pack size states no weight. */
 export interface WeightEstimate {
-  /** Percent added to the stated pack size, up to two decimals. */
-  packagingPercent: number;
-  /** Grams of one pack that is sold by the piece. */
+  /**
+   * Out of use since 2026-12-08: answered as `0`, never sent, never shown.
+   * An order from before can have a value above 0 in its rules.
+   */
+  packagingPercent?: number;
+  /** Grams of one pack that is sold by the piece, whatever the count. */
   defaultWeight: Grams;
 }
 
@@ -48,10 +52,10 @@ export interface ShippingSettings {
   enabled: boolean;
   /** Cents of goods that make one box free; `null`: no box is free by value. */
   freeThresholdPerBox: Cents | null;
-  /** What one box may weigh, its packaging included. */
+  /** Grams of goods one box may hold, counted from the pack sizes. */
   maxBoxWeight: Grams;
-  /** The empty box with its filling; a box holds `maxBoxWeight - boxTareWeight` of goods. */
-  boxTareWeight: Grams;
+  /** Out of use since 2026-12-08: answered as `0`, never sent, never shown. */
+  boxTareWeight?: Grams;
   /** In rising order; the last one has `upTo: null`. */
   feeTiers: BoxFeeTier[];
   /** Countries orders are delivered to. Only `DE` can be chosen today. */
@@ -60,114 +64,33 @@ export interface ShippingSettings {
   overweight: OverweightRule;
 }
 
-/** The limits of the API (integration guide, 3.2, 3.5 and 4.3). */
+/** The limits of the API (integration guide, 3.2 and 3.5). */
 export const SHIPPING_LIMITS = {
   /** Cents: a threshold, the end of a tier, a fee. */
   amountMax: 10_000_000,
   thresholdMin: 1,
   /** Grams: a box weighs at least this … */
   boxWeightMin: 100,
-  /** … and a box, an empty box or a pack at most this (a tonne). */
+  /** … and a box or a pack at most this (a tonne). */
   weightMax: 1_000_000,
   tiersMin: 1,
   tiersMax: 10,
-  packagingPercentMax: 100,
   /** The calculator: kinds of packs, and packs of one kind. */
   previewPacksMax: 100,
   previewQuantityMax: 10_000,
-  /** Pack sizes one `PUT /shipping/weights` takes. */
-  weightsPerSave: 500,
-  searchMin: 2,
-  searchMax: 80,
 } as const;
 
-// --- The weights of the catalogue (34) ---------------------------------------------
+// --- The calculator (34) -----------------------------------------------------------
 
-export const WEIGHT_STATES = [
-  "all",
-  "missing",
-  "recorded",
-  "overweight",
-  "separate",
-] as const;
-/** `missing`: no weight on record, the weight is estimated. */
-export type WeightState = (typeof WEIGHT_STATES)[number];
-
-export const WEIGHT_SORTS = [
-  "name",
-  "sku",
-  "weight_desc",
-  "weight_asc",
-] as const;
-/** `name` (the default): by product name, then pack size. */
-export type WeightSort = (typeof WEIGHT_SORTS)[number];
-
-/** One pack size with what it weighs for the delivery. */
-export interface ShippingWeightRow {
-  productId: Id;
-  variantId: Id;
-  sku: string;
-  name: Translated;
-  brand: string | null;
-  /** Of the product. */
-  status: ProductStatus;
-  /** Whether the shop offers this pack size. */
-  isEnabled: boolean;
-  packSize: { value: number; unit: PackUnit };
-  /** The weight on record, or `null`. */
-  shippingWeight: Grams | null;
-  /** What the pack size suggests under the current rules. */
-  estimatedWeight: Grams;
-  /** The weight the delivery is calculated with: the recorded one, else the estimate. */
-  weight: Grams;
-  source: "recorded" | "estimated";
-  shipsSeparately: boolean;
-  /** One pack is heavier than a box may be. */
-  overweight: boolean;
-}
-
-/** Counts of the pack sizes under `status`, `q` and `brand`; `state` does not change them. */
-export interface ShippingWeightSummary {
-  total: number;
-  recorded: number;
-  estimated: number;
-  overweight: number;
-  separate: number;
-}
-
-/** What a box may weigh, what it weighs empty, and what it holds. */
+/**
+ * What a box may hold. `tareWeight` is always `0` and `capacity` equals
+ * `maxWeight` since 2026-12-08: the box itself is not weighed.
+ */
 export interface BoxLimits {
   maxWeight: Grams;
-  tareWeight: Grams;
+  tareWeight?: Grams;
   capacity: Grams;
 }
-
-export interface ShippingWeightList extends PageResult<ShippingWeightRow> {
-  summary: ShippingWeightSummary;
-  /** The rules the figures were worked out with. */
-  box: BoxLimits;
-  estimate: WeightEstimate;
-}
-
-export interface ShippingWeightQuery extends PageQuery {
-  state?: WeightState;
-  status?: ProductStatus;
-  /** Search words or the beginning of an article number, 2 to 80 characters. */
-  q?: string;
-  /** Any of these brands. */
-  brand?: readonly string[];
-  sort?: WeightSort;
-}
-
-/** One entry of `PUT /shipping/weights`: it needs one of the two fields. */
-export interface ShippingWeightInput {
-  variantId: Id;
-  /** Whole grams from 1 to 1,000,000; `null` removes the weight. */
-  shippingWeight?: Grams | null;
-  shipsSeparately?: boolean;
-}
-
-// --- The calculator (34) -----------------------------------------------------------
 
 export interface ShippingPreviewPack {
   /** Grams of one pack. */
@@ -191,7 +114,7 @@ export interface ShippingPreviewInput {
 /** A box as the calculator answers it. */
 export interface QuotedBox {
   number: number;
-  /** The goods and the box itself. */
+  /** The goods in it. */
   weight: Grams;
   /** Grams of goods that still fit; 0 for a parcel that travels alone. */
   remaining: Grams;
@@ -208,10 +131,11 @@ export interface ShippingQuote {
   orderValue: Cents;
   weight: {
     goods: Grams;
-    /** The boxes themselves. */
+    /** Always `0` since 2026-12-08: packaging is not added. */
     packaging: Grams;
+    /** Equals `goods`. */
     total: Grams;
-    /** A pack size without a weight on record was estimated. */
+    /** A pack sold by the piece is in it: the weight of the rules was counted. */
     estimated: boolean;
   };
   box: BoxLimits;
@@ -255,11 +179,15 @@ export interface OrderBox {
   fee: Cents;
 }
 
-/** The rules an order was placed with. They never follow today's settings. */
+/**
+ * The rules an order was placed with. They never follow today's settings:
+ * an order from before 2026-12-08 can have a `boxTareWeight` and an
+ * `estimate.packagingPercent` above 0.
+ */
 export interface OrderShippingRules {
   freeThresholdPerBox: Cents | null;
   maxBoxWeight: Grams;
-  boxTareWeight: Grams;
+  boxTareWeight?: Grams;
   feeTiers: BoxFeeTier[];
   estimate: WeightEstimate;
   overweight: OverweightRule;
@@ -275,8 +203,13 @@ export interface OrderShipping {
   orderValue: Cents;
   weight: {
     goods: Grams;
+    /** Above 0 only on an order from before 2026-12-08. */
     packaging: Grams;
     total: Grams;
+    /**
+     * A pack sold by the piece is in the order. On an order from before
+     * 2026-12-08: a pack size had no shipping weight on record.
+     */
     estimated: boolean;
   };
   requiredBoxes: number;

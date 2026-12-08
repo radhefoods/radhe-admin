@@ -134,8 +134,6 @@ export interface VariantRecord {
   priceRule: PricingOverride | null;
   isEnabled: boolean;
   stock: StockRecord;
-  /** Grams of one pack as it is shipped (34); absent or `null`: estimated from the pack size. */
-  shippingWeight?: number | null;
   /** Every pack travels as a parcel of its own (34); absent: no. */
   shipsSeparately?: boolean;
   /** In the admin's order, at most 8. */

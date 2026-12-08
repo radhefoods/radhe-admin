@@ -57,8 +57,6 @@ export const routes = {
   categories: "/catalogue/categories" as Route,
   /** The display order of the products of a category. */
   categoryProducts: (id: Id) => `/catalogue/categories/${id}/products` as Route,
-  /** What every pack size weighs as it is shipped (34). */
-  shippingWeights: "/catalogue/shipping-weights" as Route,
   banners: "/catalogue/banners" as Route,
   /** Discount codes of the retail shop (26). */
   discounts: "/catalogue/discounts" as Route,

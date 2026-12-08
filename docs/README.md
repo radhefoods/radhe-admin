@@ -66,7 +66,7 @@ docs/
 | Buying prices, price rules per shop, category, product and pack size (Model A), pricing settings | Partial | [pricing and supplier](features/pricing-and-supplier.md) |
 | Supplier file upload, daily stock update, review list, merge | **Planned** (steps 5 to 7 of the brief; the backend has the endpoints) | [pricing and supplier](features/pricing-and-supplier.md) |
 | Check before activation on the product page | **Planned** (step 4) | [products](features/products.md) |
-| Box-based shipping rules with calculator, shipping weights, the flat delivery fee | Implemented (met only the mock API so far) | [shipping](features/shipping.md) |
+| Box-based shipping rules with calculator, the flat delivery fee | Implemented (met only the mock API so far) | [shipping](features/shipping.md) |
 | Homepage banners | Implemented | [banners](features/banners.md) |
 | Discount codes, including free delivery | Implemented | [discount codes](features/discount-codes.md) |
 | Brand management | Not built; `brand` is a text field of a product | [products](features/products.md) |

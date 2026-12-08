@@ -18,5 +18,6 @@ The briefs the panel was built from, each written for one piece of work. They sa
 | `2026-11-fulfilment-returns.md`              | The Fulfilment & Returns tracker                                 | Built: [fulfilment tracker](../features/fulfilment-tracker.md) |
 | `2026-11-box-based-shipping.md`              | Box-based shipping                                               | Built: [shipping](../features/shipping.md) |
 | `2026-11-stock-alerts-and-trustpilot.md`     | Back-in-stock emails and Trustpilot                              | Built: [back in stock](../features/back-in-stock.md), [Trustpilot](../features/trustpilot.md) |
+| `2026-12-shipping-discounts-packing-list.md` | Simpler shipping (a pack weighs its pack size), the wording of discount code uses, the packing list | Built: [shipping](../features/shipping.md), [discount codes](../features/discount-codes.md), [orders](../features/orders.md) |
 
 The supply brief is the only one with work still open; it stays the reference for its remaining steps until they are built or dropped.

@@ -87,7 +87,6 @@ export const PRODUCT_COLUMNS = [
   "max_order_quantity",
   "stock_quantity",
   "low_stock_threshold",
-  "shipping_weight_kg",
   "ships_separately",
   "storage_type",
   "ingredients_en",
@@ -665,8 +664,6 @@ interface ProductPlan {
     maxOrderQuantity?: number | null;
     stockQuantity?: number;
     lowStockThreshold?: number | null;
-    /** Whole grams; `null` removes the weight (the cell says 0). */
-    shippingWeight?: number | null;
     shipsSeparately?: boolean;
     storageType?: "ambient" | "chilled" | "frozen";
     food?: Record<string, { en?: string; de?: string } | string | undefined>;
@@ -798,13 +795,9 @@ function planProducts(
     const maxQty = cells.int("max_order_quantity", 0, 10000);
     const stockQuantity = cells.int("stock_quantity", 0, 1_000_000);
     const lowStockThreshold = cells.int("low_stock_threshold", 0, 1_000_000);
-    // Kilograms with up to three decimals in the cell, whole grams in the
-    // catalogue; 0 removes the weight (34).
-    const weightKg = cells.decimal("shipping_weight_kg", 3);
-    const shippingGrams =
-      weightKg === undefined ? undefined : Math.round(weightKg * 1000);
-    if (shippingGrams !== undefined && shippingGrams > 1_000_000)
-      cells.problems.push("shipping_weight_kg: at most 1000 kg");
+    // `shipping_weight_kg` is no column any more (34, since 2026-12-08): a
+    // file that still has it imports in every other column, and the preview
+    // names it among the unknown ones.
     const food: ProductPlan["input"]["food"] = {};
     for (const stem of [
       "ingredients",
@@ -861,12 +854,6 @@ function planProducts(
           : lowStockThreshold === 0
             ? null
             : lowStockThreshold,
-      shippingWeight:
-        shippingGrams === undefined
-          ? undefined
-          : shippingGrams === 0
-            ? null
-            : shippingGrams,
       shipsSeparately: cells.bool("ships_separately"),
       storageType: cells.oneOf("storage_type", [
         "ambient",
@@ -1028,11 +1015,6 @@ function planProducts(
       input.lowStockThreshold !== variant.stock.lowStockThreshold
     )
       changes.push("lowStockThreshold");
-    if (
-      input.shippingWeight !== undefined &&
-      input.shippingWeight !== (variant.shippingWeight ?? null)
-    )
-      changes.push("shippingWeight");
     if (
       input.shipsSeparately !== undefined &&
       input.shipsSeparately !== (variant.shipsSeparately ?? false)
@@ -1216,7 +1198,6 @@ function variantInputOf(plan: ProductPlan) {
     isEnabled: input.isEnabled,
     stockQuantity: input.stockQuantity,
     lowStockThreshold: input.lowStockThreshold,
-    shippingWeight: input.shippingWeight,
     shipsSeparately: input.shipsSeparately,
   };
 }
@@ -1406,7 +1387,6 @@ function writeProduct(
       discountPercent: input.discountPercent,
       isEnabled: input.isEnabled,
       lowStockThreshold: input.lowStockThreshold,
-      shippingWeight: input.shippingWeight,
       shipsSeparately: input.shipsSeparately,
     },
     adminId,
@@ -1611,11 +1591,6 @@ function exportProducts(db: Db) {
           variant.stock.lowStockThreshold === null
             ? ""
             : String(variant.stock.lowStockThreshold),
-        // Grams in the catalogue, kilograms in the cell: 5100 is "5.1".
-        shipping_weight_kg:
-          variant.shippingWeight == null
-            ? ""
-            : String(variant.shippingWeight / 1000),
         ships_separately: yesNo(variant.shipsSeparately ?? false),
         storage_type: product.storageType ?? "ambient",
         ingredients_en: product.food?.ingredients?.en ?? "",

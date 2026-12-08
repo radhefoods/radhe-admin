@@ -63,23 +63,26 @@ With the owner's first rules (one free box per €39.00, 25 kg per box, €6.99 
 | €78 | 45 kg | 2 | 2 | 0 | €0.00 |
 | €100 | 60 kg | 3 | 2 | 1 | €4.99 |
 
-The full table of ten is in the backend document. The panel's page "Shipping rules" sends those ten orders to the API under the rules in the form (`EXAMPLE_ORDERS` in `src/features/shipping/rules.ts`), and the mock API reproduces them (`mocks/shipping.ts`, `mocks/shipping.test.ts`).
+The full table of ten is in the backend document. The panel's page "Shipping rules" sends those ten orders to the API under the rules in the form, and an eleventh with mixed pack sizes: 4 × 500 g, 3 × 5 kg and 3 × 1 kg for €45.00 weigh 20 kg and need one box of 25 kg with 5 kg of room (`EXAMPLE_ORDERS` in `src/features/shipping/rules.ts`). The mock API reproduces them (`mocks/shipping.ts`, `mocks/shipping.test.ts`).
 
-### The weight of a pack, and the estimate of a missing one
+### The weight of a pack
 
-Every pack size can have a **shipping weight** in grams: what one pack weighs as it is shipped, its own packaging included (5100 for a 5 kg bag of rice). A pack size without one is neither refused nor counted as weightless. Its weight is **estimated**, and every answer says so:
+**One pack weighs what its pack size says** (since 8 December 2026). Nothing is entered per product, nothing is added for packaging, and the box itself is not weighed:
 
-| Pack size stated in | Estimated weight |
-| ------------------- | ---------------- |
-| g, kg | the stated quantity plus `estimate.packagingPercent`, rounded up to the gram |
-| ml, l | one gram per millilitre, plus `estimate.packagingPercent`, rounded up |
-| pieces | `estimate.defaultWeight` per pack, whatever the count of pieces |
+| Pack size stated in | Weight of one pack |
+| ------------------- | ------------------ |
+| g | the stated quantity: 500 g counts as 500 g |
+| kg | 1000 g per kilogram: 5 kg counts as 5000 g |
+| ml, l | one gram per millilitre: 250 ml counts as 250 g, 1 l as 1000 g |
+| pieces | `estimate.defaultWeight` per pack, whatever the count of pieces (500 g by default) |
 
-With the defaults (5 % and 500 g): 1 kg counts as 1050 g, 5 kg as 5250 g, 250 ml as 263 g, a pack of 20 pieces as 500 g. The estimate leans to the heavy side on purpose, so a missing weight does not undercharge the delivery. The list "Shipping weights" shows the estimate as the placeholder of an empty field and counts the pack sizes "Without weight"; that list is the to-do list.
+The weight of a line is the weight of one pack times the quantity. Only a pack sold by the piece is flagged `estimated`, because its pack size states no weight. The panel shows these figures and formats grams as kilograms; it adds and multiplies nothing.
+
+**Before 8 December 2026** every pack size could have a shipping weight of its own, a missing one was estimated with a packaging percent, and an empty box had a weight. The API dropped all three (`shippingWeight`, `estimate.packagingPercent`, `boxTareWeight` are accepted and not used, and answered as `0` or not at all). Orders of that time keep their figures; see "What an order records".
 
 ### The boxes
 
-A box holds `maxBoxWeight - boxTareWeight` grams of goods; `boxTareWeight` is the empty carton with its filling.
+A box holds `maxBoxWeight` grams of goods.
 
 - **Packs are never divided.** Three packs of 13 kg need three boxes of 25 kg, although together they weigh 39 kg. The count is the result of really packing the packs: the heaviest first, each into the first box that still has room.
 - The result never counts fewer boxes than are physically needed, and it is the same for the same cart on the cart page, at checkout and in the calculator.
@@ -92,7 +95,7 @@ Two kinds of packs share no box and count as **one box each** in every formula:
 1. a pack size marked by the admin, `shipsSeparately` ("Ships as a parcel of its own"): a sack that is shipped as it is, for example;
 2. a pack heavier than what a box holds.
 
-Such a parcel can be one of the free boxes or costs the fee of a paid box. It has no carton, so the tare weight is not added to it. The panel names it "Parcel 3" instead of "Box 3" and adds "travels alone".
+Such a parcel can be one of the free boxes or costs the fee of a paid box. The panel names it "Parcel 3" instead of "Box 3" and adds "travels alone".
 
 ### Overweight
 
@@ -103,7 +106,7 @@ A pack heavier than a box may be at all (`> maxBoxWeight`) is flagged `overweigh
 | `own_parcel` (default) | Send it as a parcel of its own | It travels alone and counts as one box. |
 | `not_orderable` | It cannot be ordered online | Its cart line gets the issue `too_heavy`; the cart cannot be ordered until it is removed. |
 
-Either way it is never packed into a box it does not fit. The weights list has the state "Heavier than a box", and the rules page warns with the count before the switch is turned on.
+Either way it is never packed into a box it does not fit. The calculator and the order mark such a parcel "Heavier than a box".
 
 ### Delivery countries
 
@@ -126,15 +129,15 @@ An order placed while box-based shipping was on carries a record `shipping` that
 | Field | Meaning |
 | ----- | ------- |
 | `orderValue` | The value of the goods the rules looked at. |
-| `weight` | `goods`, `packaging`, `total` in grams, and `estimated` when a pack size had no weight. |
+| `weight` | `goods`, `packaging`, `total` in grams, and `estimated`. Today `packaging` is 0 and `estimated` means a pack sold by the piece. On an order from before 8 December 2026 `packaging` can be above 0, and `estimated` meant a pack size without a shipping weight on record. |
 | `requiredBoxes`, `unlockedFreeBoxes`, `freeBoxes`, `paidBoxes` | The counts. |
 | `feePerPaidBox`, `regularFee`, `fee`, `freeByCode` | The fee and how it came about. `fee` repeats `totals.deliveryFee`. |
 | `boxes[]` | The first 50 boxes: number, weight, travels alone, overweight, free, fee. The counts cover all boxes. |
-| `rules` | The rules the order was placed with. |
+| `rules` | The rules the order was placed with. An order from before 8 December 2026 can have a `boxTareWeight` and an `estimate.packagingPercent` above 0. |
 
 Each line also has `unitWeight` and `weightEstimated`. On every other order `shipping` is `null`.
 
-The panel prints this record in the card "Delivery" (`OrderBoxes` in `src/features/orders/order-shipping.tsx`) and the weight of one pack on each line. It does not recalculate it: today's rules, a changed weight and the calculator have no say in it. An order that paid the flat fee shows only its delivery fee.
+The panel prints this record in the card "Delivery" (`OrderBoxes` in `src/features/orders/order-shipping.tsx`) and the weight of one pack on each line. It does not recalculate it: today's rules and the calculator have no say in it. **An old order is shown as it was stored**: its packaging weight and "… of it the box itself" appear when the stored value is above 0, and never on an order of today. An order that paid the flat fee shows only its delivery fee.
 
 Further rules of the API that the panel only displays:
 
@@ -150,7 +153,6 @@ The order of events around an order is in [`order-lifecycle.md`](order-lifecycle
 | Screen | Call | What is shown |
 | ------ | ---- | ------------- |
 | Settings → Shipping rules, "Try it" and "Examples" | `POST /shipping/preview` with the rules of the form | Boxes, free and paid, the fee, each box, what is missing for the next free box. |
-| Catalogue → Shipping weights | `GET /shipping/weights` | The recorded weight, the estimate, the weight that counts, `overweight`, the counts by state. |
 | Order page, card "Delivery" | `GET /orders/{id}` | The record of the order. |
 
 ## Limits

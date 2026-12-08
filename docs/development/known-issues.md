@@ -20,7 +20,7 @@ Severity is a judgement: **A** can lose money or mislead an admin, **B** is a re
 | 1.10 | **Profit across orders** (a report, a list column, a dashboard figure) | Named in the documentation brief | Backend, 29 November 2026: not built, nothing agreed. Profit is shown per order only; the API offers nothing across orders ([order costs and profit](../features/order-costs-and-profit.md)). |
 | 1.11 | Bring an earlier legal version back | `docs/reference/backend/legal-pages.md`, workflow 6 | A new version always starts from the latest one (`src/features/legal/new-version-dialog.tsx`). |
 | 1.12 | A link from a product to the tracker filtered to it | `docs/reference/backend/fulfilment-returns.md` 5.2 | The `productId` filter of `/fulfilment` works but nothing links to it. |
-| 1.13 | Brand filter on the shipping weights page | API section 34 | Typed (`ShippingWeightQuery.brand`), not offered; no endpoint lists the brands for it. Backend, 29 November 2026: there is no brand list of the catalogue; `GET /fulfilment-tracker/brands` lists the brands of orders only. |
+| 1.13 | ~~Brand filter on the shipping weights page~~ | API section 34 | **Gone on 8 December 2026:** the API removed the shipping weights and the panel removed the page. Kept as a row so that the numbers stay. |
 | 1.14 | "Pack sizes without picture" filter on the product list | `variant-images.md`, panel item 5 (optional) | Not built. |
 | 1.15 | Both sheets in one import request | `docs/reference/backend/csv-import-export.md` section 5 | One sheet type per request; categories must be imported before products. |
 | 1.16 | Wishlists | `docs/reference/backend/customer-accounts.md` section 6 | Shop only; the admin API has no endpoint, the panel no screen. |

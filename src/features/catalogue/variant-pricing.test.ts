@@ -41,7 +41,6 @@ function variant(overrides: Partial<ProductVariant> = {}): ProductVariant {
     isEnabled: true,
     isDefault: true,
     stock: { quantity: 8, lowStockThreshold: null, isLow: false },
-    shippingWeight: null,
     shipsSeparately: false,
     images: [],
     createdAt: "2026-11-10T08:00:00.000Z",

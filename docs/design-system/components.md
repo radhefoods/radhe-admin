@@ -294,7 +294,7 @@ Bound fields take `form`, `name`, `label`, `hint?`, `required?`, `optional?`, `a
 | `blogPost` | `draft` neutral, `scheduled` planned, `published` success |
 | `quotation` | `new` attention, `draft` moving, `sent` planned, `accepted` success, `declined` neutral, `cancelled` neutral |
 | `discount` | `active` success, `scheduled` planned, `expired` neutral, `exhausted` neutral, `inactive` neutral |
-| `discountUse` | `reserved` attention ("Waiting for payment"), `used` success ("Paid"), `released` neutral ("Given up unpaid") |
+| `discountUse` | `reserved` attention ("At checkout"), `used` success ("Paid"), `released` neutral ("Not paid") |
 | `issue` | `open` attention, `in_review` moving, `resolved` success, `rejected` neutral, `cancelled` neutral |
 | `review` | `pending` attention, `published` success, `rejected` neutral |
 | `referral` | `registered` planned, `qualified` success, `void` neutral |

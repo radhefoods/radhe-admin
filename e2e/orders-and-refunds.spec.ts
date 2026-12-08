@@ -171,3 +171,47 @@ test("the start page names what waits, and the global search finds an order by i
     page.getByRole("heading", { level: 1, name: /RF-1010/ }),
   ).toBeVisible();
 });
+
+test("the packing list of a confirmed order opens in the viewer; a pending order has none", async ({
+  page,
+}) => {
+  await signIn(page, "owner", "/orders?status=confirmed");
+  await page
+    .getByRole("table")
+    .getByRole("link", { name: /^RF-\d{4}$/ })
+    .first()
+    .click();
+  const heading = page.getByRole("heading", { level: 1, name: /RF-\d{4}/ });
+  await expect(heading).toBeVisible();
+  const number = (await heading.innerText()).match(/RF-\d{4}/)?.[0] ?? "";
+
+  const asked = page.waitForResponse((response) =>
+    response.url().includes("/packing-list"),
+  );
+  await page.getByRole("button", { name: "Packing list" }).click();
+  expect((await asked).headers()["content-type"]).toContain("application/pdf");
+  const viewer = page.getByRole("dialog");
+  await expect(
+    viewer.getByRole("heading", { name: `Packing list ${number}` }),
+  ).toBeVisible();
+  await expect(
+    viewer.getByText("What goes into the parcel. No prices."),
+  ).toBeVisible();
+  const saved = page.waitForEvent("download");
+  await viewer.getByRole("button", { name: "Download" }).click();
+  expect((await saved).suggestedFilename()).toBe(`packing-list-${number}.pdf`);
+
+  // Nothing is packed that was not paid.
+  await page.goto("/orders?status=pending_payment");
+  await page
+    .getByRole("table")
+    .getByRole("link", { name: /^RF-\d{4}$/ })
+    .first()
+    .click();
+  await expect(
+    page.getByText("Waiting for the payment: it confirms the order."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Packing list" })).toHaveCount(
+    0,
+  );
+});

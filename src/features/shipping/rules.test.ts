@@ -4,7 +4,6 @@ import type { ShippingSettings } from "@/lib/api/types";
 import {
   EXAMPLE_ORDERS,
   TRIAL_DEFAULT,
-  boxCapacity,
   exampleInput,
   readRules,
   readTrial,
@@ -17,9 +16,12 @@ import {
   type ShippingFormValues,
 } from "./rules";
 
-// The rules of delivery by the box as the form holds them (34): euros,
-// kilograms and percent in, whole cents and whole grams out.
+// The rules of delivery by the box as the form holds them (34): euros and
+// kilograms in, whole cents and whole grams out. The weight of an empty
+// box and the packaging allowance are out of use since 2026-12-08: the API
+// answers both as 0, and the form neither shows nor sends them.
 
+/** The rules as the API answers them, the two fields out of use included. */
 const SAVED: ShippingSettings = {
   enabled: false,
   freeThresholdPerBox: 3900,
@@ -30,7 +32,21 @@ const SAVED: ShippingSettings = {
     { upTo: null, fee: 499 },
   ],
   countries: ["DE"],
-  estimate: { packagingPercent: 5, defaultWeight: 500 },
+  estimate: { packagingPercent: 0, defaultWeight: 500 },
+  overweight: "own_parcel",
+};
+
+/** The same rules as the form sends them. */
+const SENT: ShippingSettings = {
+  enabled: false,
+  freeThresholdPerBox: 3900,
+  maxBoxWeight: 25000,
+  feeTiers: [
+    { upTo: 2000, fee: 699 },
+    { upTo: null, fee: 499 },
+  ],
+  countries: ["DE"],
+  estimate: { defaultWeight: 500 },
   overweight: "own_parcel",
 };
 
@@ -53,13 +69,24 @@ describe("the form of the rules", () => {
       noFreeDelivery: false,
       freeThreshold: "39.00",
       maxBoxWeight: "25",
-      boxTareWeight: "0",
       tiers: [{ upTo: "20.00", fee: "6.99" }],
       aboveFee: "4.99",
-      packagingPercent: "5",
       defaultWeight: "0.5",
       overweight: "own_parcel",
     });
+  });
+
+  it("has no field for what is out of use, whatever an old answer carries", () => {
+    const defaults = shippingDefaults({
+      ...SAVED,
+      boxTareWeight: 450,
+      estimate: { packagingPercent: 5, defaultWeight: 500 },
+    });
+    expect(defaults).toEqual(shippingDefaults(SAVED));
+    expect(Object.keys(defaults)).not.toContain("boxTareWeight");
+    expect(Object.keys(defaults)).not.toContain("packagingPercent");
+    // An API that answers neither field is read the same way.
+    expect(shippingDefaults(SENT)).toEqual(defaults);
   });
 
   it("sorts the tiers, whatever order they came in, and keeps the open one apart", () => {
@@ -82,23 +109,25 @@ describe("the form of the rules", () => {
   });
 
   it("reads back the document the API takes: whole cents, whole grams", () => {
-    expect(readRules(values(), SAVED.countries)).toEqual({
-      rules: SAVED,
-      problems: [],
-    });
+    const read = readRules(values(), SAVED.countries);
+    expect(read).toEqual({ rules: SENT, problems: [] });
+    // Neither field out of use is sent, not even as `undefined`.
+    expect(Object.keys(read.rules ?? {})).not.toContain("boxTareWeight");
+    expect(read.rules?.estimate).toEqual({ defaultWeight: 500 });
+    expect(JSON.stringify(read.rules)).not.toMatch(
+      /boxTareWeight|packagingPercent/,
+    );
     expect(
       readRules(
         values({
           enabled: true,
           freeThreshold: "49,50",
           maxBoxWeight: "31,5",
-          boxTareWeight: "0.45",
           tiers: [
             { upTo: "50", fee: "5.49" },
             { upTo: "20", fee: "6,99" },
           ],
           aboveFee: "0",
-          packagingPercent: "7.25",
           defaultWeight: "0,75",
           overweight: "not_orderable",
         }),
@@ -108,7 +137,6 @@ describe("the form of the rules", () => {
       enabled: true,
       freeThresholdPerBox: 4950,
       maxBoxWeight: 31500,
-      boxTareWeight: 450,
       // In the order of the form, the open tier last: the API sorts them.
       feeTiers: [
         { upTo: 5000, fee: 549 },
@@ -116,7 +144,7 @@ describe("the form of the rules", () => {
         { upTo: null, fee: 0 },
       ],
       countries: ["DE"],
-      estimate: { packagingPercent: 7.25, defaultWeight: 750 },
+      estimate: { defaultWeight: 750 },
       overweight: "not_orderable",
     });
   });
@@ -148,14 +176,8 @@ describe("the form of the rules", () => {
     expect(problems({ maxBoxWeight: "1000.001" })).toEqual([
       "maxBoxWeight: At most 1,000 kg.",
     ]);
-    expect(problems({ boxTareWeight: "25" })).toEqual([
-      "boxTareWeight: The empty box must weigh less than a box may weigh (25 kg).",
-    ]);
     expect(problems({ aboveFee: "" })).toEqual([
       "aboveFee: Enter the fee, or 0 for free.",
-    ]);
-    expect(problems({ packagingPercent: "101" })).toEqual([
-      "packagingPercent: A percentage from 0 to 100 with at most two decimals. Example: 5",
     ]);
     expect(problems({ defaultWeight: "0" })).toEqual([
       "defaultWeight: At least 0.001 kg.",
@@ -191,14 +213,14 @@ describe("the form of the rules", () => {
 
   it("is the schema of the form: the same problems, at the same fields", () => {
     const result = shippingSchema.safeParse(
-      values({ boxTareWeight: "30", tiers: [{ upTo: "", fee: "x" }] }),
+      values({ defaultWeight: "", tiers: [{ upTo: "", fee: "x" }] }),
     );
     expect(result.success).toBe(false);
     expect(
       result.success
         ? []
         : result.error.issues.map((issue) => issue.path.join(".")),
-    ).toEqual(["boxTareWeight", "tiers.0.upTo", "tiers.0.fee"]);
+    ).toEqual(["tiers.0.upTo", "tiers.0.fee", "defaultWeight"]);
     expect(shippingSchema.safeParse(values()).success).toBe(true);
   });
 });
@@ -208,7 +230,6 @@ describe("what the API refuses", () => {
     expect(shippingAliases(2)).toEqual({
       freeThresholdPerBox: "freeThreshold",
       feeTiers: "tiers",
-      "estimate.packagingPercent": "packagingPercent",
       "estimate.defaultWeight": "defaultWeight",
       "feeTiers.0.upTo": "tiers.0.upTo",
       "feeTiers.0.fee": "tiers.0.fee",
@@ -232,12 +253,16 @@ describe("what the API refuses", () => {
       textFieldProblems(
         refused([
           "feeTiers: No two tiers may end at the same value.",
-          "boxTareWeight: The empty box must weigh less than a box may weigh.",
+          "feeTiers: Exactly one tier must have no upper limit.",
+          "maxBoxWeight: Too heavy.",
         ]),
       ),
     ).toEqual({
-      feeTiers: ["No two tiers may end at the same value."],
-      boxTareWeight: ["The empty box must weigh less than a box may weigh."],
+      feeTiers: [
+        "No two tiers may end at the same value.",
+        "Exactly one tier must have no upper limit.",
+      ],
+      maxBoxWeight: ["Too heavy."],
     });
     // The other form of `details`, and other errors, are not its matter.
     expect(
@@ -249,13 +274,6 @@ describe("what the API refuses", () => {
 });
 
 describe("the rules in words", () => {
-  it("says what a box holds once the two weights fit together", () => {
-    expect(boxCapacity("25", "0")).toBe(25000);
-    expect(boxCapacity("25", "0,5")).toBe(24500);
-    expect(boxCapacity("25", "25")).toBeNull();
-    expect(boxCapacity("", "0")).toBeNull();
-  });
-
   it("explains the threshold with its multiples", () => {
     expect(thresholdText(3900)).toBe(
       "Every €39.00 of goods make the delivery of one more box free: €39.00 one box, €78.00 two, €117.00 three.",
@@ -342,10 +360,28 @@ describe("the order of the calculator", () => {
   });
 
   it("has the owner's ten examples as packs of a kilogram", () => {
-    expect(EXAMPLE_ORDERS).toHaveLength(10);
+    expect(EXAMPLE_ORDERS).toHaveLength(11);
     expect(exampleInput(EXAMPLE_ORDERS[5]!)).toEqual({
       orderValue: 5900,
       packs: [{ weight: 1000, quantity: 40 }],
+    });
+    for (const example of EXAMPLE_ORDERS.slice(0, 10)) {
+      expect(exampleInput(example).packs).toEqual([
+        { weight: 1000, quantity: example.kilograms },
+      ]);
+    }
+  });
+
+  it("ends with the owner's example of mixed pack sizes: 20 kg in one box", () => {
+    // 4 × 500 g, 3 × 5 kg and 3 × 1 kg: every pack with its pack size.
+    expect(EXAMPLE_ORDERS[10]).toMatchObject({ goods: 4500, kilograms: 20 });
+    expect(exampleInput(EXAMPLE_ORDERS[10]!)).toEqual({
+      orderValue: 4500,
+      packs: [
+        { weight: 500, quantity: 4 },
+        { weight: 5000, quantity: 3 },
+        { weight: 1000, quantity: 3 },
+      ],
     });
   });
 });

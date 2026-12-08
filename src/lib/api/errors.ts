@@ -98,6 +98,7 @@ export const API_ERROR_CODES = [
   "ORDER_CANNOT_BE_CANCELLED",
   "ORDER_CANNOT_BE_CHANGED",
   "ORDER_CHANGED_MEANWHILE",
+  "ORDER_NOT_PACKABLE",
   // returns (10)
   "RETURN_NOT_FOUND",
   "RETURN_QUANTITY_INVALID",
@@ -225,8 +226,6 @@ export interface ErrorDetails {
   PRODUCT_PRICE_INVALID: { regularPrice?: Cents; salePrice?: Cents | null };
   PRODUCT_VARIANT_INVALID:
     { families?: string[]; baseQuantity?: number; sku?: string } | undefined;
-  /** `PUT /shipping/weights` names the pack sizes that do not exist (34); nothing was written. */
-  PRODUCT_VARIANT_NOT_FOUND: { variantIds?: Id[] } | undefined;
   STOCK_INSUFFICIENT: {
     productId: Id;
     variantId: Id;
@@ -279,6 +278,8 @@ export interface ErrorDetails {
   };
   ORDER_CANNOT_BE_CHANGED: { status: OrderStatus; allowedIn: OrderStatus[] };
   ORDER_CANNOT_BE_CANCELLED: { status: OrderStatus };
+  /** A packing list was asked for an order that waits for its payment or was cancelled. */
+  ORDER_NOT_PACKABLE: { status: OrderStatus } | undefined;
   ORDER_QUANTITY_INVALID: { min: number; max: number };
   ORDER_ITEM_NOT_FOUND: { variantIds?: Id[] } | undefined;
   RETURN_TRANSITION_NOT_ALLOWED: { from: string; to: string };

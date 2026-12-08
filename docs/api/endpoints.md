@@ -255,6 +255,7 @@ The panel calls nothing else: no third-party service, no analytics, no fonts fro
 | `setDelivery` | PATCH | `/v1/admin/orders/:id/delivery` |
 | `adjustItem` | PATCH | `/v1/admin/orders/:id/items/:variantId` |
 | `cancel` | POST | `/v1/admin/orders/:id/cancel` |
+| `packingList` | GET | `/v1/admin/orders/:id/packing-list (raw answer)` |
 | `payment` | GET | `/v1/admin/orders/:id/payment` |
 | `createRefund` | POST | `/v1/admin/orders/:id/payment/refunds` |
 
@@ -325,8 +326,6 @@ The panel calls nothing else: no third-party service, no analytics, no fonts fro
 
 | Function | Method | Path |
 | --- | --- | --- |
-| `weights` | GET | `/v1/admin/shipping/weights` |
-| `setWeights` | PUT | `/v1/admin/shipping/weights` |
 | `preview` | POST | `/v1/admin/shipping/preview` |
 
 ### `api.customers` (`src/lib/api/endpoints/shop.ts`)
