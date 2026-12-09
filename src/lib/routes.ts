@@ -91,6 +91,8 @@ export const routes = {
   settingsOrderCosts: "/settings/order-costs" as Route,
   settingsOrders: "/settings/orders" as Route,
   settingsPayments: "/settings/payments" as Route,
+  /** Temporary (37): test emails for choosing their design; needs `settings.manage`. */
+  settingsEmailTesting: "/settings/email-testing" as Route,
   legal: "/settings/legal" as Route,
   legalDocument: (id: Id) => `/settings/legal/${id}` as Route,
   team: "/settings/team" as Route,

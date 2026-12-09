@@ -3,6 +3,7 @@ import {
   WHATSAPP_NOTIFICATION_TYPES,
   type Notification,
   type NotificationChannel,
+  type NotificationDeliveryStatus,
   type NotificationStatus,
   type NotificationType,
 } from "@/lib/api/types";
@@ -44,11 +45,40 @@ export const CHANNEL_OPTIONS = (
 export const STATUS_MEANING: Record<NotificationStatus, string> = {
   queued: "Waiting to go out, or due for another attempt.",
   sending: "Being handed to the provider right now.",
-  sent: "Accepted by the provider.",
+  sent: "The provider has taken the message. That does not say that it arrived.",
   failed: "Given up: the provider refused it, or six attempts failed.",
   skipped: "Not sent on purpose, for example while WhatsApp is not configured.",
   cancelled: "Withdrawn by an admin before it went out.",
 };
+
+/**
+ * What `sent` means, said under the status of a sent message: the provider
+ * has taken it, and nothing more (13.2).
+ */
+export function sentMeaning(channel: NotificationChannel): string {
+  return channel === "email"
+    ? "Sent: the email provider has taken the email."
+    : "Sent: the provider has taken the message.";
+}
+
+/**
+ * What became of an email after the provider took it (13.2: `delivery`).
+ * The words of the badge are in `EMAIL_DELIVERY_STATUS` (src/lib/status).
+ */
+export const DELIVERY_MEANING: Record<NotificationDeliveryStatus, string> = {
+  delivered:
+    "The mail server of the recipient took it. Whether it lies in the inbox or the spam folder, no provider can tell.",
+  delayed: "The provider could not hand it over yet and keeps trying.",
+  bounced: "The mail server of the recipient refused it.",
+  complained: "The recipient marked it as spam.",
+  rejected: "The email provider itself did not send it.",
+};
+
+/**
+ * A sent email without `delivery`: nothing was reported, which is not the
+ * same as "not delivered". A server without delivery reports never reports (18).
+ */
+export const NO_DELIVERY_REPORT = "No report from the email provider.";
 
 /** The statuses a message can be sent again from (14: retry). */
 export const RETRYABLE: readonly NotificationStatus[] = [

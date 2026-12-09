@@ -10,6 +10,7 @@ import {
 } from "./endpoints/catalog";
 import { announcementsApi, notificationsApi } from "./endpoints/communication";
 import { discountsApi } from "./endpoints/discounts";
+import { emailTestingApi } from "./endpoints/email-testing";
 import {
   attentionApi,
   invoicesApi,
@@ -77,6 +78,8 @@ export function createAdminApi(transport: SessionTransport) {
     supply: supplyApi(transport),
     stockAlerts: stockAlertsApi(transport),
     trustpilot: trustpilotApi(transport),
+    // Temporary (37): removed once the design of the emails is chosen.
+    emailTesting: emailTestingApi(transport),
   };
 }
 

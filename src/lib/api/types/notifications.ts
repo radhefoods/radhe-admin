@@ -54,6 +54,27 @@ export const NOTIFICATION_STATUSES = [
 ] as const;
 export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
 
+/**
+ * What became of an email after the provider took it (13.2). A second fact
+ * next to the status: a bounced email stays `sent`.
+ */
+export const NOTIFICATION_DELIVERY_STATUSES = [
+  "delivered",
+  "delayed",
+  "bounced",
+  "complained",
+  "rejected",
+] as const;
+export type NotificationDeliveryStatus =
+  (typeof NOTIFICATION_DELIVERY_STATUSES)[number];
+
+export interface NotificationDelivery {
+  status: NotificationDeliveryStatus;
+  at: IsoDateTime;
+  /** What the provider said, in its words. */
+  detail: string | null;
+}
+
 /** 13.2. */
 export interface Notification {
   id: Id;
@@ -81,6 +102,12 @@ export interface Notification {
   nextAttemptAt: IsoDateTime | null;
   sentAt: IsoDateTime | null;
   providerMessageId: string | null;
+  /**
+   * What the provider reported after it took the email; `null` until it
+   * reported something, and always `null` on a server without delivery
+   * reports (18). Never "not delivered".
+   */
+  delivery: NotificationDelivery | null;
   lastError: string | null;
   /** Explains a `skipped` or `cancelled` record. */
   reason: string | null;

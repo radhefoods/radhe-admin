@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { NOTIFICATION_STATUSES, NOTIFICATION_TYPES } from "@/lib/api/types";
 import {
+  NOTIFICATION_DELIVERY_STATUSES,
+  NOTIFICATION_STATUSES,
+  NOTIFICATION_TYPES,
+} from "@/lib/api/types";
+import { statusMeta } from "@/lib/status";
+import {
+  DELIVERY_MEANING,
+  NO_DELIVERY_REPORT,
   STATUS_MEANING,
   TYPE_OPTIONS,
   canCancel,
@@ -11,6 +18,7 @@ import {
   retryBlocked,
   runDidSomething,
   runResultText,
+  sentMeaning,
   typeLabel,
 } from "./labels";
 
@@ -27,6 +35,35 @@ describe("the words of the log", () => {
     for (const status of NOTIFICATION_STATUSES) {
       expect(STATUS_MEANING[status]).toMatch(/\.$/);
     }
+  });
+});
+
+describe("the delivery of an email", () => {
+  const label = (status: string) => statusMeta("emailDelivery", status).label;
+
+  it("has a badge and an explanation for every report", () => {
+    for (const status of NOTIFICATION_DELIVERY_STATUSES) {
+      expect(label(status)).not.toBe(status);
+      expect(DELIVERY_MEANING[status]).toMatch(/\.$/);
+    }
+    expect(label("complained")).toBe("Marked as spam");
+    expect(label("rejected")).toBe("Rejected by the provider");
+    expect(label("delivered")).toBe("Delivered");
+    // A failure reads as one; a delivery does not.
+    expect(statusMeta("emailDelivery", "bounced").tone).toBe("danger");
+    expect(statusMeta("emailDelivery", "delivered").tone).toBe("success");
+  });
+
+  it("says that 'sent' is the provider taking the message, not its arrival", () => {
+    expect(sentMeaning("email")).toBe(
+      "Sent: the email provider has taken the email.",
+    );
+    expect(sentMeaning("whatsapp")).toBe(
+      "Sent: the provider has taken the message.",
+    );
+    expect(STATUS_MEANING.sent).toMatch(/does not say that it arrived/);
+    // No report is no report: nothing in the sentence says "not delivered".
+    expect(NO_DELIVERY_REPORT).toBe("No report from the email provider.");
   });
 });
 

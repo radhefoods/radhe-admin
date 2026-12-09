@@ -50,13 +50,25 @@ function soldOut(): string {
   return alert.variantId;
 }
 
-/** A pack size that came back while customers still wait for it. */
+/** A pack size that came back while customers still wait for it: no email yet. */
 function cameBack(): string {
   const alert = waiting().find(
-    (entry) => variantOf(entry.variantId).variant.stock.quantity > 0,
+    (entry) =>
+      variantOf(entry.variantId).variant.stock.quantity > 0 &&
+      waiting(entry.variantId).every((other) => !other.notificationId),
   );
   if (!alert) throw new Error("Nobody waits for a pack size that is back");
   return alert.variantId;
+}
+
+const emailOf = (alert: { notificationId: string | null }) =>
+  db().notifications.find((entry) => entry.id === alert.notificationId);
+
+/** A request that still waits because its email failed, or is on its way. */
+function waitingWith(status: "failed" | "queued") {
+  const alert = waiting().find((entry) => emailOf(entry)?.status === status);
+  if (!alert) throw new Error(`No waiting request with a ${status} email`);
+  return alert;
 }
 
 beforeEach(async () => {
@@ -183,25 +195,97 @@ describe("the demand", () => {
       ]),
     );
     expect(
+      await screen.findByText(`${before} emails are being sent.`),
+    ).toBeInTheDocument();
+    // The requests go on waiting until the email provider has taken the
+    // emails: one email per request, in the queue of messages.
+    const asked = waiting(variantId);
+    expect(asked).toHaveLength(before);
+    expect(asked.every((alert) => alert.trigger === "manual")).toBe(true);
+    expect(
+      asked.every((alert) => {
+        const email = emailOf(alert);
+        return email?.type === "back_in_stock" && email.status === "queued";
+      }),
+    ).toBe(true);
+
+    // A few seconds later the page reads again by itself: the emails are
+    // sent, the requests are told, and nobody waits for the pack size.
+    const row = within(table).getByRole("button", {
+      name: `Notify now: ${packName(variantId)}`,
+    });
+    await waitFor(() => expect(row).not.toBeInTheDocument(), {
+      timeout: 6000,
+    });
+    expect(waiting(variantId)).toHaveLength(0);
+    expect(
+      db().stockAlerts.filter(
+        (alert) => alert.variantId === variantId && alert.status === "notified",
+      ),
+    ).toHaveLength(before);
+  });
+
+  it("sends a failed email again, and counts the ones still on their way", async () => {
+    const failed = waitingWith("failed");
+    const pending = waitingWith("queued");
+    expect(pending.variantId).toBe(failed.variantId);
+    const { user } = renderPanel(<BackInStockView />, { path: PAGE });
+    const table = await screen.findByRole("table", { name: DEMAND });
+    await user.click(
+      await within(table).findByRole("button", {
+        name: `Notify now: ${packName(failed.variantId)}`,
+      }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(
+      "An email that failed before is sent again.",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Notify now" }),
+    );
+    // All four numbers of the answer make the sentence.
+    expect(
       await screen.findByText(
-        `${before} of ${before} customers are being told.`,
+        "1 failed email is being sent again, 1 is still on its way from before.",
       ),
     ).toBeInTheDocument();
-    expect(waiting(variantId)).toHaveLength(0);
-    const told = db().stockAlerts.filter(
-      (alert) => alert.variantId === variantId && alert.status === "notified",
-    );
-    expect(told).toHaveLength(before);
-    expect(told.every((alert) => alert.trigger === "manual")).toBe(true);
-    // One email per request, in the log of messages.
+    expect(emailOf(failed)).toMatchObject({ status: "queued", attempts: 0 });
+    expect(failed.trigger).toBe("manual");
+    // No second email for the request whose first is still in the queue.
     expect(
-      told.every((alert) =>
-        db().notifications.some(
-          (entry) =>
-            entry.id === alert.notificationId && entry.type === "back_in_stock",
-        ),
+      db().notifications.filter((entry) => entry.to === pending.email),
+    ).toHaveLength(1);
+  });
+
+  it("does not call it sent when every email is still on its way", async () => {
+    const variantId = cameBack();
+    const before = waiting(variantId).length;
+    await api.request(
+      "POST",
+      `/v1/admin/stock-alerts/variants/${variantId}/notify`,
+    );
+    const { user } = renderPanel(<BackInStockView />, { path: PAGE });
+    const table = await screen.findByRole("table", { name: DEMAND });
+    await user.click(
+      await within(table).findByRole("button", {
+        name: `Notify now: ${packName(variantId)}`,
+      }),
+    );
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Notify now",
+      }),
+    );
+    expect(
+      await screen.findByText(`${before} are still on their way from before.`),
+    ).toBeInTheDocument();
+    expect(
+      db().notifications.filter(
+        (entry) =>
+          entry.type === "back_in_stock" &&
+          waiting(variantId).some((alert) => alert.notificationId === entry.id),
       ),
-    ).toBe(true);
+    ).toHaveLength(before);
   });
 
   it("does not offer it for a pack size that cannot be ordered", async () => {
@@ -317,6 +401,71 @@ describe("the requests", () => {
     expect(
       within(dialog).queryByRole("button", { name: "Cancel the request" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("say that a failed email is sent again with “Notify now”", async () => {
+    const failed = waitingWith("failed");
+    const hint =
+      "The email failed. “Notify now” on this pack size sends it again.";
+    const { user } = renderPanel(<BackInStockView />, {
+      path: `${PAGE}?tab=requests`,
+    });
+    const table = await screen.findByRole("table", { name: REQUESTS });
+    const open = await within(table).findByRole("button", {
+      name: `Open the request of ${failed.email}`,
+    });
+    const row = open.closest("tr") as HTMLElement;
+    // The request still waits; only its email failed.
+    expect(row).toHaveTextContent("Waiting");
+    expect(row).toHaveTextContent("Failed");
+    expect(row).toHaveTextContent(hint);
+    // One request has the hint: an email on its way has none.
+    expect(within(table).getAllByText(hint)).toHaveLength(1);
+
+    await user.click(open);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(hint);
+    expect(dialog).toHaveTextContent("No: the email failed");
+  });
+
+  it("show what the email provider reported about the email", async () => {
+    const bounced = db().stockAlerts.find(
+      (alert) => emailOf(alert)?.delivery?.status === "bounced",
+    );
+    const silent = db().stockAlerts.find(
+      (alert) =>
+        alert.status === "notified" && emailOf(alert)?.delivery === null,
+    );
+    if (!bounced || !silent) {
+      throw new Error("The demo data lacks a bounced or an unreported email");
+    }
+    const { user } = renderPanel(<BackInStockView />, {
+      path: `${PAGE}?tab=requests&status=notified`,
+    });
+    const table = await screen.findByRole("table", { name: REQUESTS });
+    const row = (
+      await within(table).findByRole("button", {
+        name: `Open the request of ${bounced.email}`,
+      })
+    ).closest("tr") as HTMLElement;
+    // Told, and the email came back: two different facts, both shown.
+    expect(row).toHaveTextContent("Sent");
+    expect(row).toHaveTextContent("Bounced");
+    const quiet = within(table)
+      .getByRole("button", { name: `Open the request of ${silent.email}` })
+      .closest("tr") as HTMLElement;
+    expect(quiet).toHaveTextContent("Sent");
+    expect(quiet).not.toHaveTextContent(/Delivered|Bounced|Delayed/);
+
+    await user.click(
+      within(quiet).getByRole("button", {
+        name: `Open the request of ${silent.email}`,
+      }),
+    );
+    // No report never reads as "not delivered".
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "No report from the email provider.",
+    );
   });
 
   it("take a waiting request back, with a reason", async () => {
@@ -475,14 +624,21 @@ describe("check now", () => {
     expect(figure(section, "Pack sizes checked")).toHaveTextContent(
       String(checked),
     );
-    expect(figure(section, "Back")).toHaveTextContent("1");
+    // Two pack sizes are back; only the one without emails gets new ones.
+    // A failed email is not sent again by a run, one on its way not twice.
+    expect(figure(section, "Back")).toHaveTextContent("2");
     expect(figure(section, "Emails queued")).toHaveTextContent(String(queued));
     expect(figure(section, "Requests lapsed")).toHaveTextContent("0");
     expect(figure(section, "Requests closed")).toHaveTextContent("0");
-    expect(waiting(back)).toHaveLength(0);
+    expect(
+      waiting(back).every((alert) => emailOf(alert)?.status === "queued"),
+    ).toBe(true);
+    expect(waiting(back).every((alert) => alert.trigger === "automatic")).toBe(
+      true,
+    );
   });
 
-  it("says why nothing is queued while it is switched off", async () => {
+  it("says that nothing was checked while it is switched off", async () => {
     db().stockAlertSettings.enabled = false;
     const before = waiting().length;
     const { user } = renderPanel(<BackInStockView />, { path: PAGE });
@@ -491,11 +647,46 @@ describe("check now", () => {
     const section = await screen.findByRole("status", {
       name: "The last check",
     });
-    expect(figure(section, "Emails queued")).toHaveTextContent("0");
-    expect(section).toHaveTextContent(
-      "Back-in-stock emails are switched off, so a check queues nothing.",
-    );
+    // The sentence stands in place of the five numbers.
+    expect(section).toHaveTextContent(/^Nothing was checked at /);
+    expect(section).toHaveTextContent("Back-in-stock emails are switched off.");
+    expect(within(section).queryByText("Emails queued")).toBeNull();
     expect(waiting()).toHaveLength(before);
+  });
+
+  it("says that nothing was checked while the emails are not sent by themselves", async () => {
+    db().stockAlertSettings.automatic = false;
+    const back = cameBack();
+    const { user } = renderPanel(<BackInStockView />, { path: PAGE });
+    // Said on the page without pressing anything, with the way to the rules.
+    const notice = (
+      await screen.findByText("Automatic sending is off")
+    ).closest('[role="status"]') as HTMLElement;
+    expect(notice).toHaveTextContent(
+      "Customers are told only when you press “Notify now”.",
+    );
+    await user.click(screen.getByRole("button", { name: "Check now" }));
+    const section = await screen.findByRole("status", {
+      name: "The last check",
+    });
+    expect(section).toHaveTextContent(
+      "The emails are not sent automatically, so nothing was checked. Switch on “Send by themselves when a pack size is back” in the rules, or use “Notify now”.",
+    );
+    expect(within(section).queryByText("Emails queued")).toBeNull();
+    expect(waiting(back).every((alert) => !alert.notificationId)).toBe(true);
+
+    await user.click(
+      within(notice).getByRole("button", { name: "Open the rules" }),
+    );
+    expect(testNavigation.location).toContain("tab=rules");
+  });
+
+  it("shows no such notice while the emails go out by themselves", async () => {
+    renderPanel(<BackInStockView />, { path: PAGE });
+    await screen.findByText("Customers waiting");
+    expect(
+      screen.queryByText("Automatic sending is off"),
+    ).not.toBeInTheDocument();
   });
 });
 

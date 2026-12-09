@@ -94,7 +94,9 @@ describe("the packing list of an order", () => {
         name: `Packing list ${order.orderNumber}`,
       }),
     ).toBeInTheDocument();
-    expect(dialog).toHaveTextContent("What goes into the parcel. No prices.");
+    expect(dialog).toHaveTextContent(
+      "What goes into the parcel and what it weighs. No prices, no contact details.",
+    );
     expect(
       within(dialog).getByTitle(`PDF of Packing list ${order.orderNumber}`),
     ).toHaveAttribute("src", "blob:packing-list-1");

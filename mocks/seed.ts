@@ -9,6 +9,7 @@ import type {
   Customer,
   DeliveryMethod,
   LegalType,
+  NotificationDelivery,
   PackUnit,
   PricingOverride,
   Refund,
@@ -2217,6 +2218,43 @@ export function seed(options: SeedOptions): Db {
   seedStockAlerts(db, now, owner.id);
   // --- Trustpilot (36): only with the account on the server --------------------
   seedTrustpilot(db, now, owner.id);
+  // --- What became of the emails the provider took (13.2) ----------------------
+  seedDeliveries(db);
 
   return db;
+}
+
+/**
+ * `delivery` on the emails that were sent: most were delivered, every fifth
+ * has no report (which never means "not delivered"), and among the newest
+ * one each was delayed, bounced, marked as spam and rejected. The
+ * back-in-stock emails carry theirs already.
+ */
+function seedDeliveries(db: Db): void {
+  const reported: [NotificationDelivery["status"], string | null][] = [
+    ["delayed", "Transient · MailboxFull · smtp; 452 4.2.2 mailbox full"],
+    ["bounced", "Permanent · General · smtp; 550 5.1.1 user unknown"],
+    ["complained", null],
+    ["rejected", "Bad content"],
+  ];
+  const emails = db.notifications
+    .filter(
+      (record) =>
+        record.channel === "email" &&
+        record.status === "sent" &&
+        record.type !== "back_in_stock",
+    )
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  emails.forEach((record, index) => {
+    const at = iso(Date.parse(record.sentAt ?? record.createdAt) + 2000);
+    // The second to fifth newest: one of each of the rarer reports.
+    const special = reported[index - 1];
+    if (special) {
+      record.delivery = { status: special[0], at, detail: special[1] };
+    } else if (index % 5 === 0) {
+      record.delivery = null;
+    } else {
+      record.delivery = { status: "delivered", at, detail: "250 2.0.0 OK" };
+    }
+  });
 }

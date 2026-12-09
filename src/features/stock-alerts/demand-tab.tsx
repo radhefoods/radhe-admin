@@ -17,12 +17,19 @@ import { notify } from "@/components/ui/toast";
 import type { StockAlertDemandRow } from "@/lib/api/types";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes, withQuery } from "@/lib/routes";
-import { DEMAND_PAGE_SIZE, useNotifyNow, useStockAlertDemand } from "./queries";
+import {
+  DEMAND_PAGE_SIZE,
+  useNotifyNow,
+  useStockAlertDemand,
+  useStockAlertSummary,
+} from "./queries";
 import {
   DEMAND_STATE,
+  demandMeaning,
   demandState,
   notifiedText,
   notifyBlocked,
+  notifySentSomething,
   packName,
 } from "./rules";
 
@@ -37,10 +44,16 @@ function requestsHref(row: StockAlertDemandRow): Route {
   });
 }
 
+/**
+ * How the pack size stands. What "back" means for the emails follows the
+ * rule "automatic", which the summary of the page carries.
+ */
 function StateBadge({ row }: { row: StockAlertDemandRow }) {
-  const state = DEMAND_STATE[demandState(row)];
+  const automatic = useStockAlertSummary().data?.automatic;
+  const key = demandState(row);
+  const state = DEMAND_STATE[key];
   return (
-    <Badge tone={state.tone} title={state.meaning}>
+    <Badge tone={state.tone} title={demandMeaning(key, automatic)}>
       {state.label}
     </Badge>
   );
@@ -287,7 +300,7 @@ export function DemandTab() {
           if (!open) setTarget(null);
         }}
         title="Tell these customers now?"
-        description="Everybody who waits for this pack size gets the back-in-stock email now, also while the emails do not go out by themselves. Nobody is told twice."
+        description="Everybody who waits for this pack size gets the back-in-stock email now, also while the emails do not go out by themselves. An email that failed before is sent again. Nobody is told twice."
         facts={
           target
             ? [
@@ -304,7 +317,11 @@ export function DemandTab() {
         onConfirm={async () => {
           if (!target) return;
           const result = await notifyNow.mutateAsync(target.variantId);
-          notify.success(notifiedText(result), packName(target));
+          // Nothing new went out: said, but not as a success.
+          (notifySentSomething(result) ? notify.success : notify.info)(
+            notifiedText(result),
+            packName(target),
+          );
         }}
       />
     </div>

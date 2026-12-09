@@ -201,6 +201,16 @@ The panel calls nothing else: no third-party service, no analytics, no fonts fro
 | `remove` | DELETE | `/v1/admin/discounts/:id` |
 | `uses` | GET | `/v1/admin/discounts/:id/uses` |
 
+### `api.emailTesting` (`src/lib/api/endpoints/email-testing.ts`)
+
+Temporary (section 37): removed once the design of the emails is chosen. See [shop settings](../features/shop-settings.md), "Email testing (temporary)".
+
+| Function | Method | Path |
+| --- | --- | --- |
+| `options` | GET | `/v1/admin/email-testing/options` |
+| `preview` | POST | `/v1/admin/email-testing/preview` |
+| `send` | POST | `/v1/admin/email-testing/send` |
+
 ### `api.faqGroups` (`src/lib/api/endpoints/faq.ts`)
 
 | Function | Method | Path |

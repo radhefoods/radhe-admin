@@ -195,7 +195,9 @@ test("the packing list of a confirmed order opens in the viewer; a pending order
     viewer.getByRole("heading", { name: `Packing list ${number}` }),
   ).toBeVisible();
   await expect(
-    viewer.getByText("What goes into the parcel. No prices."),
+    viewer.getByText(
+      "What goes into the parcel and what it weighs. No prices, no contact details.",
+    ),
   ).toBeVisible();
   const saved = page.waitForEvent("download");
   await viewer.getByRole("button", { name: "Download" }).click();

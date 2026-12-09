@@ -1,0 +1,248 @@
+# Notifications and announcements
+
+What Radhe Foods tells its customers, and how: emails about orders, returns, payments and problem reports; one WhatsApp message when an order is dispatched; and news to the customers who asked for it. Every message is a record that is queued, sent, or failed with the reason, and the admin can see and retry it.
+
+| | |
+| --- | --- |
+| **Status** | Implemented. WhatsApp is **partially implemented**: built and tested, and switched on only when the server has the WhatsApp credentials ([setup/whatsapp.md](../setup/whatsapp.md)) |
+| **Since** | The first version of the shop; quotation emails since 2026-10-25; problem report emails since 2026-11-01; pictures inside the email and delivery reports since 2026-12-09 |
+| **Code** | `src/notifications` (the queue; `delivery/` for the reports of the provider), `src/mail` (sending email, the templates), `src/modules/announcements` |
+| **Collections** | `notifications`, `announcements` |
+| **Permissions** | `notifications.read`, `notifications.manage` |
+| **Admin panel** | Built. In progress: showing `delivery` ([prompt](../integration/prompts/admin-panel-pdfs-notify-me-email-testing.md)) |
+| **Retail website** | The two consents in the account, and the unsubscribe page |
+| **Tests** | `test/notifications.e2e-spec.ts`, `src/mail/templates/layout.spec.ts` (the look and every template), `src/mail/mail-composer.service.spec.ts` (the pictures), `src/notifications/notification-dispatcher.spec.ts`, `test/ses-events.e2e-spec.ts` and `src/notifications/delivery/delivery-reports.spec.ts` (delivery reports), `src/notifications/whatsapp/whatsapp-templates.spec.ts`; WhatsApp is replaced by `test/fake-whatsapp.ts` |
+
+Setting up the mail provider is in [setup/aws-ses.md](../setup/aws-ses.md); the variables are in [configuration](../architecture/configuration.md).
+
+## 1. The messages
+
+| Type | Sent when | Channel |
+| --- | --- | --- |
+| `order_confirmed` | The payment is captured. Carries the invoice as a PDF | email |
+| `order_dispatched` | The admin moves the order to dispatched. Carries the tracking link | email, WhatsApp |
+| `order_delivered` | The admin moves the order to delivered | email |
+| `order_cancelled` | By the customer, the admin, or because a product sold out | email |
+| `payment_failed` | Stripe reports a failed payment | email |
+| `refund_completed` | A refund is complete | email |
+| `return_requested`, `return_approved`, `return_rejected`, `return_completed` | The steps of a [return](returns.md) | email |
+| `issue_received`, `issue_resolved`, `issue_rejected` | The steps of a [problem report](problem-reports.md) | email |
+| `announcement` | The admin sends news | email, WhatsApp |
+| `back_in_stock_confirm` | A visitor asked to be told when a pack size is back: please confirm the address ([back-in-stock emails](stock-alerts.md)) | email |
+| `back_in_stock` | A pack size a customer waits for can be ordered again. Once per request | email |
+| `quotation_received`, `quotation_sent` | To the business that asked for a [quotation](quotations.md), at the address of the request | email |
+| `quotation_request_admin` | To Radhe Foods, when a quotation request arrives | email |
+
+A step back in the way of an order (a corrected mistake) sends nothing.
+
+**Emails that are not in the queue.** The sign-up code, the welcome, the password reset link, the goodbye after an account was closed and the invitation of a new admin are sent directly at the moment they are needed. They are not in the list of messages and are not retried.
+
+**Language.** A message about an order is in the language of the order. Templates exist in English and German.
+
+## 2. Consent
+
+| Message | Needs |
+| --- | --- |
+| Emails about the customer's own orders, returns, payments and reports | Nothing: they are part of the contract |
+| `order_dispatched` by WhatsApp | A WhatsApp number (or the phone of the profile) and `whatsappOptIn` |
+| `back_in_stock` | The request itself: the customer asked for this one email, and a visitor confirmed the address first. Not `marketingOptIn` |
+| `announcement` by email | `marketingOptIn` |
+| `announcement` by WhatsApp | `marketingOptIn` **and** `whatsappOptIn`, and a number |
+
+Both consents are set by the customer in the account, dated, and can be taken back at any time ([customer accounts](customer-accounts.md)). Every marketing message carries an unsubscribe link (`POST /v1/unsubscribe/{token}`), which needs no sign-in. A blocked or closed account gets no news.
+
+## 3. The queue
+
+```
+queued ──► sending ──► sent
+              │
+              ├──► failed    (after the last attempt, or at once when trying again cannot help)
+              └──► skipped   (the channel is not available: WhatsApp not configured, no consent any more)
+queued ──► cancelled         (withdrawn by the admin)
+```
+
+- **The record is the queue.** A message is written to `notifications` with the data it needs and rendered when it is sent. Nothing is lost when the process restarts, and no second service is needed.
+- **Sending starts at once** when a message is queued. The scheduler looks at the queue every `NOTIFICATION_INTERVAL_SECONDS` for retries that are due, and `POST /v1/jobs/run` does the same from outside ([deployment](../architecture/deployment.md)).
+- **One claim per message.** A message is claimed with one atomic update, so several processes can share the queue. A message that stays `sending` for more than 10 minutes was lost with its process and is queued again.
+- **Retries.** After a failure the next attempt comes after 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours: six attempts in all. A failure that trying again cannot help (the provider refused the request) ends at once. Then the message stays `failed` with the reason.
+- **Attachments** (the invoice, the quotation PDF) are drawn when the message is sent; a module that can attach something registers with `AttachmentRegistry`.
+- **`sent` means the provider has taken the message**, and nothing more: for an email, that Amazon SES (or the SMTP server) accepted it, with its id in `providerMessageId`. A message is never `sent` before that. A module that queued a message can hear how its sending ended (`NotificationOutcomeRegistry`): the [back-in-stock emails](stock-alerts.md) count a customer as told only then.
+- **The admin** sees every message with what it said, filters by `status`, `type`, `channel`, `customerId`, `orderId`, `orderNumber`, `productId`, `announcementId` and `quotationId`, retries a failed, skipped or cancelled message (a full round of attempts again), and withdraws one that is still queued.
+
+### Delivery: what became of an email
+
+Whether an email that the provider took reached the mailbox is a second fact, kept apart from the status: `delivery { status, at, detail }` on the notification, `null` until something was reported.
+
+| `delivery.status` | Means |
+| --- | --- |
+| `delivered` | The mail server of the recipient took it. Whether it lies in the inbox or the spam folder, no provider can tell |
+| `delayed` | SES could not hand it over yet and keeps trying |
+| `bounced` | The mail server of the recipient refused it; `detail` says why ("Permanent · General · 550 5.1.1 user unknown") |
+| `complained` | The recipient marked it as spam |
+| `rejected` | SES itself did not send it |
+
+- **Where the reports come from.** Amazon SES publishes these events to an SNS topic, and the topic calls `POST /v1/webhooks/ses`. That needs a configuration set with an event destination and the two variables `SES_CONFIGURATION_SET` and `SES_EVENTS_TOPIC_ARN` ([setup/aws-ses.md](../setup/aws-ses.md#delivery-reports)). **Until that is set up, `delivery` stays `null` for every message**, and the address answers `404`. With `smtp` and `console` there are no reports.
+- **Only Amazon is believed.** A message is taken when it names the topic of `SES_EVENTS_TOPIC_ARN`, is signed by Amazon SNS (the certificate is fetched from an SNS address only, and checked) and is not older than an hour. Anything else answers `400 WEBHOOK_SIGNATURE_INVALID`. The address also confirms the subscription of that one topic.
+- **Events arrive twice and out of order.** A report only replaces what it may: a delay ends in a delivery or a bounce, a complaint follows a delivery, a late "delayed" never hides how it ended, and nothing replaces a complaint.
+- The status of the message is not changed by a report: a bounced email stays `sent`, with `delivery.status: "bounced"`. The email is found by the id SES gave it (`providerMessageId`, with an index of its own).
+
+## 4. Announcements
+
+The admin writes a subject and a message in English (German optional), optionally with a link, a label for the button and a product; chooses the channels (email by default); **previews** who would get it and how it reads; and sends.
+
+- Recipients are the active customers with `marketingOptIn`; by WhatsApp those who also have `whatsappOptIn` and a number. Without any recipient, sending answers `409 ANNOUNCEMENT_NO_RECIPIENTS`.
+- Every recipient gets a notification record, so the history and the failures are where all messages are. The announcement shows how its messages are doing.
+- `POST /v1/admin/announcements/{id}/cancel` withdraws the messages that have not gone out yet.
+
+## 5. Email and WhatsApp providers
+
+| | Options |
+| --- | --- |
+| Email (`MAIL_PROVIDER`) | `ses` (Amazon SES, production), `smtp`, `console` (prints to the log; refused in production) |
+| WhatsApp | The WhatsApp Cloud API, on when `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` are both set. Messages use templates that must be approved in the WhatsApp account |
+
+### Pictures in an email
+
+**The logo and the pictures of the products travel inside the email**, as inline parts the HTML names by `cid:`. No mail program has to fetch them from an address: many do not until the reader allows it, and a picture whose address is not reachable would simply be missing. `MailComposer` (`src/mail/mail-composer.service.ts`) builds every email, the queued ones and the direct ones.
+
+- **The logo** is the one of the company settings (`logoUrl`), or the one built into the API where none is set or the set one cannot be read. It is drawn on a white plate with round corners that is part of the picture, so that a mail program which darkens an email cannot leave a logo made for a light ground on a dark one. `GET /v1/brand/logo.png` still serves the built-in logo for whoever links to it.
+- **Product pictures** are in the emails that list products of an order: `order_confirmed`, the four return emails and the three problem report emails. A row shows the small picture its order kept (`items[].imageKey`), made into a 112 px JPEG (the catalogue stores WebP, which several mail programs do not show) and shown at 48 px. A product without a picture, or whose picture is gone, shows an empty frame; a list where no row has a picture shows no frames at all. One email carries at most 40 product pictures (`MAX_PICTURES`).
+- The invoice attached to `order_confirmed` shows the same pictures ([invoices](invoices.md#2-the-pdf)).
+- A preview (of an announcement, of a test email) writes the pictures into the HTML itself as `data:` addresses, because a browser knows no `cid:`.
+
+### How an email looks
+
+Every email has the same look, the shop's own: the logo on the soft green canvas, one frosted white sheet with the whole message, and the address of the company below. The label, the headline, the steps of the order and the buttons are centred; the text, the products and the figures are left-aligned. The look was chosen by the owner on 2026-12-07.
+
+**Two rules keep every email readable**, whatever a mail program does to its colours; `src/mail/templates/look-checks.ts` checks them for the look in use and for every other look:
+
+1. **No text stands on the canvas.** The canvas is a gradient, and a mail program that drops or darkens it would leave the text on a ground it was not written for. Every text has a surface with a background colour of its own that is at least 90 % opaque: the sheet, a plate under the tagline, a plate under the address of the company.
+2. **Every text has a contrast of at least 4.5 to 1 against its ground** (WCAG AA), by day and in dark mode.
+
+The look lives in three files, and no template holds any markup:
+
+| File | What it holds |
+| --- | --- |
+| `src/mail/templates/theme.ts` | A look as data (`Look`): the colours by day and in dark mode, the lights of the canvas, the corners, where the logo stands, how the parts are laid out. `PRODUCTION` is the look every email is sent in |
+| `src/mail/templates/components.ts` | The parts an email is made of: logo, label, headline, steps of the order, text, code, products, summary, notice, buttons, help, footer |
+| `src/mail/templates/layout.ts` | What an email can hold (`EmailContent`), the order of its parts, and the plain-text twin |
+
+**A new email** is a function that returns an `EmailContent`: it gets the look by itself. **A change of the look** (a colour, a size, a corner) is made once, in `PRODUCTION` of `theme.ts`, and reaches every email. **A new kind of content** gets a part in `components.ts` and a place in `renderEmail`.
+
+**Twenty other looks** (`src/mail/designs`, numbered `01` to `20`) exist for choosing a design. They are drawn only by the [email testing](email-testing.md) of the admin panel; no email of the shop is sent in one of them. Both are temporary.
+
+What a mail client shows:
+
+| Client | What it shows |
+| --- | --- |
+| Apple Mail (Mac, iPhone, iPad) | Everything, including the blur behind the sheet and the dark colours in dark mode |
+| Gmail (web and apps) | Everything but the blur. Gmail has no dark design of an email: in dark mode it changes the colours by itself |
+| Outlook for Windows (the classic one, which lays out with Word) | The same layout with solid colours and square corners: no transparency, gradient, round corner or shadow |
+
+- On a screen narrower than 620 px the padding shrinks, the buttons are as wide as the sheet and the figures of the summary stand under each other.
+- An email loads nothing from the web: no font, no icon, and its pictures are inside it. It uses Inter where it is installed and the system's own font everywhere else.
+- A word that is longer than its line breaks, so an email is never wider than a phone screen. Outlook for Windows does not do this: a very long web address in an announcement makes the email wider there.
+- The logo is shown 60 px high on its plate, with both sides stated, so that Outlook for Windows does not stretch it.
+- Every surface has a solid colour first, for Outlook for Windows, and only then the transparency, the gradient, the round corners, the shadow and the blur for the programs that draw them.
+- Text from outside (names, products, the message of an announcement) is always escaped.
+
+`src/mail/templates/layout.spec.ts` renders every template in both languages and checks that all of its content and links are in the HTML and in the plain text, that the markup is what the clients need, and the two rules above. The look was looked at in a browser (light, dark, and forced darkening) and in Word, which lays out as Outlook for Windows does; not in the mail programs themselves.
+
+## 6. API
+
+<!-- docs:routes /v1/admin/notifications /v1/admin/announcements /v1/brand /v1/webhooks/ses -->
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| POST | `/v1/webhooks/ses` | Public | Amazon SES delivery events, by Amazon SNS |
+| GET | `/v1/brand/logo.png` | Public | The logo of the shop, as the emails show it |
+| POST | `/v1/admin/announcements/preview` | Admin: `notifications.manage` | See who would get the news and how it reads |
+| POST | `/v1/admin/announcements` | Admin: `notifications.manage` | Send the news |
+| GET | `/v1/admin/announcements` | Admin: `notifications.read` | Announcements, newest first |
+| GET | `/v1/admin/announcements/{id}` | Admin: `notifications.read` | One announcement and how its messages are doing |
+| POST | `/v1/admin/announcements/{id}/cancel` | Admin: `notifications.manage` | Withdraw the messages that have not gone out yet |
+| GET | `/v1/admin/notifications` | Admin: `notifications.read` | Messages to customers, newest first unless sorted |
+| GET | `/v1/admin/notifications/count` | Admin: `notifications.read` | How many messages match the filters of the list |
+| GET | `/v1/admin/notifications/summary` | Admin: `notifications.read` | How many messages there are of each status, and whether WhatsApp is on |
+| POST | `/v1/admin/notifications/run` | Admin: `notifications.manage` | Send what is queued now |
+| GET | `/v1/admin/notifications/{id}` | Admin: `notifications.read` | One message, with what it said |
+| POST | `/v1/admin/notifications/{id}/retry` | Admin: `notifications.manage` | Send a failed, skipped or cancelled message again |
+| POST | `/v1/admin/notifications/{id}/cancel` | Admin: `notifications.manage` | Withdraw a message that is still queued |
+
+<!-- docs:end -->
+
+The unsubscribe route and the consents are listed with [customer accounts](customer-accounts.md). Sections 13 and 14 of [admin-api.md](../api/admin-api.md) have the fields.
+
+### Errors
+
+| Code | Status | When |
+| --- | --- | --- |
+| `NOTIFICATION_NOT_FOUND`, `ANNOUNCEMENT_NOT_FOUND` | 404 | |
+| `NOTIFICATION_TRANSITION_NOT_ALLOWED` | 409 | Retrying a message that is not failed, skipped or cancelled; withdrawing one that is not queued |
+| `WEBHOOK_SIGNATURE_INVALID` | 400 | `POST /v1/webhooks/ses` got a body that is no message of Amazon SNS, of another topic, too old, or not signed by Amazon |
+| `NOT_FOUND` | 404 | `POST /v1/webhooks/ses` while `SES_EVENTS_TOPIC_ARN` is not set |
+| `ANNOUNCEMENT_NO_RECIPIENTS` | 409 | No customer has asked for news |
+
+## 7. Code map
+
+<!-- docs:files src/notifications src/mail src/modules/announcements -->
+
+| File | Kind | What it holds |
+| --- | --- | --- |
+| `src/mail/brand.controller.ts` | Controller | The logo of the shop, served by the API itself so that every email can show it, whatever the company settings say. |
+| `src/mail/mail-composer.service.spec.ts` | Unit tests | 7 tests |
+| `src/mail/mail-composer.service.ts` | Service | Turns what a template wrote into an email that shows its pictures in every mail client. |
+| `src/mail/mail.module.ts` | Module | Wires the module. |
+| `src/mail/mail.provider.ts` | Rules and helpers | An email as it is handed to a mail provider, and what a provider is. |
+| `src/mail/mail.service.ts` | Service |  |
+| `src/mail/designs/designs.spec.ts` | Unit tests | 6 tests |
+| `src/mail/designs/index.ts` | Rules and helpers | Twenty looks to choose the design of the emails from (temporary). |
+| `src/mail/providers/console-mail.provider.ts` | Rules and helpers | Development only. |
+| `src/mail/providers/ses-mail.provider.ts` | Rules and helpers | Amazon SES through its API, with Nodemailer building the message. |
+| `src/mail/providers/smtp-mail.provider.ts` | Rules and helpers | Works with any SMTP service. |
+| `src/mail/templates/account.templates.ts` | Templates | The emails of the customer account. |
+| `src/mail/templates/admin-invitation.template.ts` | Rules and helpers | A new admin account, with the temporary password. |
+| `src/mail/templates/components.ts` | Rules and helpers | The parts every email of Radhe Foods is made of. |
+| `src/mail/templates/issue.templates.ts` | Templates | The emails about a problem report. |
+| `src/mail/templates/journey.ts` | Rules and helpers | The way of every order, for the progress strip of the emails about it. |
+| `src/mail/templates/layout.spec.ts` | Unit tests | 20 tests |
+| `src/mail/templates/layout.ts` | Rules and helpers | Every email of Radhe Foods. |
+| `src/mail/templates/look-checks.ts` | Rules and helpers | What a look must keep, whatever it looks like. |
+| `src/mail/templates/marketing.templates.ts` | Templates | News about products and offers, written by the admin. |
+| `src/mail/templates/order.templates.ts` | Templates | What the customer reads about an order. |
+| `src/mail/templates/payment.templates.ts` | Templates | What the customer reads about money that comes back, and about a payment that did not go through. |
+| `src/mail/templates/quotation.templates.ts` | Templates | What a wholesale customer reads about a quotation, and what the company reads about a new request. |
+| `src/mail/templates/return.templates.ts` | Templates |  |
+| `src/mail/templates/stock-alert.templates.ts` | Templates | "Tell me when it is back". |
+| `src/mail/templates/theme.ts` | Rules and helpers | The look of every email of Radhe Foods. |
+| `src/modules/announcements/admin-announcements.controller.ts` | Controller | "Notify customers" about a product. |
+| `src/modules/announcements/announcement.schema.ts` | Schema | News the admin sends to the customers who asked for it. |
+| `src/modules/announcements/announcements.module.ts` | Module | News about products, sent by the admin to the customers who asked for it. |
+| `src/modules/announcements/announcements.service.ts` | Service | News to the customers who asked for it. |
+| `src/modules/announcements/dto/announcement.dto.ts` | Requests | The message. |
+| `src/notifications/admin-notifications.controller.ts` | Controller | Every message to a customer. |
+| `src/notifications/attachments.registry.ts` | Registry | Files are made by the modules that own them, when the message is sent. |
+| `src/notifications/brand.ts` | Rules and helpers | The head and foot of every email, from the company settings. |
+| `src/notifications/email-content.ts` | Rules and helpers |  |
+| `src/notifications/notification-dispatcher.service.ts` | Service | Sends what is queued. |
+| `src/notifications/notification-dispatcher.spec.ts` | Unit tests | 5 tests |
+| `src/notifications/notification-outcomes.registry.ts` | Registry | Lets the module that queued a message hear how its sending ended, without the queue having to know that module. |
+| `src/notifications/notification-scheduler.service.ts` | Service | Looks at the queue every interval, for the retries that are due and for anything a lost process left behind. |
+| `src/notifications/notification-types.ts` | Rules and helpers | What Radhe Foods tells its customers, and how. |
+| `src/notifications/notification.schema.ts` | Schema |  |
+| `src/notifications/notification.view.ts` | View | What the admin sees of a message. |
+| `src/notifications/notifications.module.ts` | Module | Messages to customers by email and WhatsApp. |
+| `src/notifications/notifications.service.ts` | Service | Queues messages and keeps their history. |
+| `src/notifications/delivery/delivery-reports.spec.ts` | Unit tests | 11 tests |
+| `src/notifications/delivery/ses-event.ts` | Rules and helpers | What Amazon SES reports about an email after it has taken it. |
+| `src/notifications/delivery/ses-events.controller.ts` | Controller | Receives what Amazon SES reports about sent emails. |
+| `src/notifications/delivery/ses-events.service.ts` | Service | Takes what Amazon SES reports about emails it accepted. |
+| `src/notifications/delivery/sns-message.ts` | Rules and helpers | Amazon SNS delivers the events of Amazon SES to an HTTPS address. |
+| `src/notifications/delivery/sns.gateway.ts` | Gateway | The two things the receiver of SES events asks of Amazon SNS itself. |
+| `src/notifications/dto/notification.dto.ts` | Requests | Request bodies and query parameters, with their validation. |
+| `src/notifications/whatsapp/whatsapp-cloud.provider.ts` | Rules and helpers | The Cloud API of Meta. |
+| `src/notifications/whatsapp/whatsapp-templates.spec.ts` | Unit tests | 4 tests |
+| `src/notifications/whatsapp/whatsapp-templates.ts` | Rules and helpers | The templates that must exist, approved, in the WhatsApp Manager of the business, with exactly these names and body variables. |
+| `src/notifications/whatsapp/whatsapp.provider.ts` | Rules and helpers | WhatsApp Business, behind one interface. |
+
+<!-- docs:end -->

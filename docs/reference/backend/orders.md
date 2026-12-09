@@ -11,7 +11,7 @@ An order is what a customer agreed to buy: the pack sizes with their prices at t
 | **Permissions** | `orders.read`, `orders.manage` |
 | **Admin panel** | Built |
 | **Retail website** | Built |
-| **Tests** | `test/orders.e2e-spec.ts`, `test/fulfilment.e2e-spec.ts`, `test/admin-requests.e2e-spec.ts`, `test/order-packing-list.e2e-spec.ts`, `src/modules/orders/order-rules.spec.ts` |
+| **Tests** | `test/orders.e2e-spec.ts`, `test/fulfilment.e2e-spec.ts`, `test/admin-requests.e2e-spec.ts`, `test/order-packing-list.e2e-spec.ts`, `src/modules/orders/order-rules.spec.ts`, `src/modules/orders/packing-weight.spec.ts` |
 
 How an order comes into being is in [cart and checkout](cart-and-checkout.md); how it is paid in [payments and refunds](payments-and-refunds.md). The full state machine with every side effect is in [order lifecycle](../business-logic/order-lifecycle.md).
 
@@ -67,29 +67,31 @@ Every field is in [database.md](../architecture/database.md) and in section 9 of
 
 ## 3.1 The packing list
 
-`GET /v1/admin/orders/{id}/packing-list` answers a PDF for the people who pack the order: warehouse staff and fulfilment partners. It says what goes into the parcel and where the parcel goes, and nothing about money.
+`GET /v1/admin/orders/{id}/packing-list` answers a PDF for the people who pack the order: warehouse staff and fulfilment partners. It says what goes into the parcel, what it weighs and where the parcel goes, and nothing about money or about how to reach the customer.
 
 | On the page | From |
 | --- | --- |
-| The logo of the shop (its name where no logo is set) | the company settings (`logoUrl`, `name`) |
-| "Packing list" and the order number | `orderNumber` |
-| The delivery address: name, company, street and number, additional line, postal code and city, country, phone | `deliveryAddress` of the order |
-| Order number, order date, customer name, customer email | `orderNumber`, `createdAt` (in the timezone of the shop), `customer` |
+| The logo of the shop, "Packing list" and the order number | the company settings (`logoUrl`); the logo built into the API where none is set or the set one cannot be drawn. `orderNumber` |
+| "Deliver to": name, company, street and number, additional line, postal code and city, country | `deliveryAddress` of the order |
+| "Order": order number, order date, customer name | `orderNumber`, `createdAt` (in the timezone of the shop), `customer` |
 | One row per pack size: picture, product name, pack size, brand and article number, number of packs | `items[]`: `imageKey`, `name`, `packValue` and `packUnit`, `brand`, `sku`, `deliveredQuantity` |
-| "3 products · 12 packs in total" | counted from the rows |
+| At the end: products, packs and the **total weight** | counted from the rows |
 | The shop, the order number and "Page 2 of 3" at the foot of every page | |
 
-- **No price, discount, VAT, delivery fee, payment or total** is on it, and no buying price or margin. A test reads the text of the PDF and looks for each.
+- **No price, discount, VAT, delivery fee, payment or total of money** is on it, and no buying price or margin. **No email address and no phone number** either: the list goes to people outside the office. A test reads the text of the PDF and looks for each.
+- **The total weight** is the pack size of every row times its packs, added up: grams and kilograms as the pack size states them, a millilitre counted as a gram. **Nothing is added for packaging and nothing is estimated.** Example, from the test: 3 × 5 kg, 2 × 500 ml and 7 × 200 g are 15 kg + 1 kg + 1.4 kg = "17.4 kg" ("17,4 kg" in German). A weight under a kilogram is written in grams ("750 g").
+- **A pack size sold by the piece states no weight.** Its row is left out of the weight, and the list says so under the figure: "Incomplete: 1 product has no weight in the pack size and is not counted". When no row states a weight, the figure reads "Not available". A wrong total is never shown. The delivery fee uses a default weight for such packs ([shipping](shipping/README.md)); the packing list does not.
 - **Drawn from the order as it was placed.** Names, pack sizes, brands, article numbers and pictures are those the order kept, whatever the catalogue says now (tested: a product renamed afterwards keeps its old name on the list).
-- **The number of packs is the one to put into the parcel:** what was ordered, or what the shop corrected it to. A corrected row prints the ordered number beside it ("ordered: 7").
-- **Pictures.** The small picture the order kept (`items[].imageKey`) is read from the storage and made into a small JPEG, because PDFKit draws JPEG and PNG and the catalogue stores WebP. A picture that is not there any more, cannot be read or is no picture leaves an empty frame with "No picture"; the PDF is drawn all the same. Six pictures are read at a time.
-- **A4, as many pages as the order needs.** A row is never split across pages, the table header is repeated on every page, and long names wrap.
+- **The number of packs is the one to put into the parcel:** what was ordered, or what the shop corrected it to. A corrected row prints the ordered number beside it ("ordered: 7"), and the weight counts the corrected number.
+- **Pictures.** The small picture the order kept (`items[].imageKey`) is read from the storage and made into a small JPEG, because PDFKit draws JPEG and PNG and the catalogue stores WebP. A picture that is not there any more, cannot be read or is no picture leaves an empty frame with "No picture"; the PDF is drawn all the same. A picture that stands on several rows, and the logo that stands on every page, are stored in the file once.
+- **The look** is the Liquid Glass look of the shop on paper, the same as the invoice: a band of the shop's soft colours at the top of the first page with the logo and the title on frosted plates, rounded white cards with a thin edge for the address and the order, the table, and a card for the totals. A PDF knows no blur: a plate is a white fill that lets the colours under it through, with a sheen, a light edge and a faint shadow, which every reader and printer draws. The colour is in the band of the first page only, so a printed page stays light on ink. It is drawn by the API; the panel shows the file and styles nothing.
+- **A4, as many pages as the order needs.** A row is never split across pages, the table header and a small head with the logo are repeated on every page, long names wrap, and the totals are kept together (tested with 45 rows).
 - **Shown or saved.** The answer is the file: `Content-Type: application/pdf`, `Content-Disposition: inline` (the browser shows it), or `attachment` with `download=true` (the browser saves it), named `packing-list-<order number>.pdf`. `Cache-Control: private, no-store`.
-- **Language.** `locale=en` (default) or `de`: the labels, the product names (the English name where there is no German one), the date and the country.
-- **Who may have it.** An admin session with `orders.read`, like the order itself. No session: `401`; a session without the permission: `403`. There is no link without a session and no customer route: the list carries a name, an address and an email.
+- **Language.** `locale=en` (default) or `de`: the labels, the product names (the English name where there is no German one), the date, the weight and the country.
+- **Who may have it.** An admin session with `orders.read`, like the order itself. No session: `401`; a session without the permission: `403`. There is no link without a session and no customer route: the list carries a name and an address.
 - **Which orders.** Every order that is or was there to be packed. An order that waits for its payment and a cancelled one answer `409 ORDER_NOT_PACKABLE` with `details.status`, so that nothing is packed that was not paid.
 
-The drawing is `OrderPackingListPdfService`. It uses what the other PDF documents use: PDFKit, the logo cache (`src/common/pdf/logo-cache.ts`) and the colours and page of the brand (`src/common/pdf/pdf-theme.ts`).
+The drawing is `OrderPackingListPdfService`; the weight is `packingWeightOf` in `src/modules/orders/packing-weight.ts`. Both PDF documents of the shop are drawn with the same kit: PDFKit, the page and its parts in `src/common/pdf/glass-sheet.ts`, the logo in `src/common/pdf/logo-cache.ts`, the colours in `src/common/pdf/pdf-theme.ts`, and the pictures from `src/storage/stored-pictures.service.ts`.
 
 ## 4. What the customer does with an order
 
@@ -199,12 +201,15 @@ The first two run inside the transaction of the change: the order, the credit no
 | `src/modules/orders/order-number.pipe.ts` | Pipe | An order number from the URL. |
 | `src/modules/orders/order-packing-list-pdf.service.ts` | Service | Draws the packing list of an order as a PDF. |
 | `src/modules/orders/order-payment.view.ts` | View | Payment statuses in which the customer can (still) pay online. |
+| `src/modules/orders/order-pictures.ts` | Rules and helpers | The stored picture an order kept for one of its pack sizes, if any. |
 | `src/modules/orders/order-rules.spec.ts` | Unit tests | 14 tests |
 | `src/modules/orders/order-status.ts` | Rules and helpers | The way of an order. |
 | `src/modules/orders/order-view.service.ts` | Service | The rules that shape what a customer may do with an order. |
 | `src/modules/orders/order.schema.ts` | Schema | An order is a record of what was agreed. |
 | `src/modules/orders/orders.module.ts` | Module | Orders. |
 | `src/modules/orders/orders.service.ts` | Service | How long an order may wait for its payment. |
+| `src/modules/orders/packing-weight.spec.ts` | Unit tests | 9 tests |
+| `src/modules/orders/packing-weight.ts` | Rules and helpers | What an order weighs, for its packing list. |
 | `src/modules/orders/store-orders.controller.ts` | Controller | The orders of the customer who is signed in, and nobody else's. |
 | `src/modules/orders/dto/order.dto.ts` | Requests | The versions of the legal texts that the customer read and accepted. |
 

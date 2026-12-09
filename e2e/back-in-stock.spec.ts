@@ -29,16 +29,22 @@ test("the customers of a pack size that is back are told by hand", async ({
 }) => {
   await signIn(page, "owner", PAGE);
   const table = page.getByRole("table", { name: /^What customers wait for/ });
-  const row = table.getByRole("row").filter({ hasText: "Back in stock" });
+  // Two pack sizes are back in the demo data: one whose customers have no
+  // email yet, and one with a failed email and one still in the queue.
+  const row = table
+    .getByRole("row")
+    .filter({ hasText: "Back in stock" })
+    .first();
   await row.getByRole("button", { name: /^Notify now/ }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("Customers waiting");
   await dialog.getByRole("button", { name: "Notify now" }).click();
+  // The sentence is built from the four numbers of the answer.
   await expect(
-    page.getByText(/\d+ of \d+ customers? (is|are) being told\./),
+    page.getByText(
+      /(\d+ emails? (is|are) being sent|\d+ failed emails? (is|are) being sent again)/,
+    ),
   ).toBeVisible();
-  // Told once: the pack size leaves the list of what customers wait for.
-  await expect(row).toHaveCount(0);
 });
 
 test("a waiting request is taken back with a reason", async ({ page }) => {

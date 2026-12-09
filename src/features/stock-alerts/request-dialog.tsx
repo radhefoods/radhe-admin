@@ -16,16 +16,19 @@ import {
   DialogHeader,
 } from "@/components/ui/dialog";
 import { Alert, Fact, Skeleton } from "@/components/ui/surface";
+import { DeliveryBadge, DeliveryLine } from "@/features/notifications/delivery";
 import { errorMessage } from "@/lib/api/error-text";
 import type { Id, StockAlert } from "@/lib/api/types";
 import { LOCALE_LABEL, plural } from "@/lib/format/names";
 import { routes } from "@/lib/routes";
 import { useStockAlert } from "./queries";
 import {
+  FAILED_EMAIL_HINT,
   SOURCE_LABEL,
   STATUS_MEANING,
   canCancel,
   closedByText,
+  emailFailed,
   packName,
   triggerText,
 } from "./rules";
@@ -112,10 +115,23 @@ function Details({ alert }: { alert: StockAlert }) {
         ) : null}
       </Group>
 
+      {emailFailed(alert) ? (
+        <Alert tone="warning">{FAILED_EMAIL_HINT}</Alert>
+      ) : null}
+
       {alert.notifiedAt || notification ? (
         <Group title="The email">
           <Fact label="Told">
-            <DateTime value={alert.notifiedAt} />
+            {alert.notifiedAt ? (
+              <DateTime value={alert.notifiedAt} />
+            ) : notification?.status === "queued" ||
+              notification?.status === "sending" ? (
+              "Not yet: the email is on its way"
+            ) : notification?.status === "failed" ? (
+              "No: the email failed"
+            ) : (
+              <DateTime value={null} />
+            )}
           </Fact>
           {trigger ? <Fact label="How">{trigger}</Fact> : null}
           {notification ? (
@@ -126,6 +142,7 @@ function Details({ alert }: { alert: StockAlert }) {
                     kind="notification"
                     value={notification.status}
                   />
+                  <DeliveryBadge delivery={notification.delivery} />
                   <Link
                     href={routes.notification(notification.id)}
                     className="font-medium text-link hover:underline"
@@ -135,6 +152,12 @@ function Details({ alert }: { alert: StockAlert }) {
                 </span>
               </Fact>
               <Fact label="Attempts">{notification.attempts}</Fact>
+              <Fact label="Delivery" className="sm:col-span-2">
+                <DeliveryLine
+                  delivery={notification.delivery}
+                  status={notification.status}
+                />
+              </Fact>
               {notification.lastError ? (
                 <Fact label="Why it failed" className="sm:col-span-2">
                   <span className="text-danger-fg">

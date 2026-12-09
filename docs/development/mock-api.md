@@ -15,7 +15,10 @@ It is not the backend. Where the two disagree, the backend is right and the mock
 | `db.ts`, `seed.ts`          | The data in memory and the demo data it starts with (admins, roles, products, orders in every status, and so on). |
 | `domain.ts`, `order-ops.ts`, `time.ts`, `media.ts`, `pdf.ts` | Shared rules: totals, order steps, the clock, pictures, a small PDF. |
 | `pricing.ts`, `shipping.ts` | Ports of the backend's price rule and box-based delivery calculation.                        |
-| `modules/*.ts`              | One file per area of the API (24 files: `orders`, `payments`, `catalog`, `shipping`, and so on). |
+| `modules/*.ts`              | One file per area of the API (25 files: `orders`, `payments`, `catalog`, `shipping`, and so on). |
+| `modules/email-testing.ts`  | **Temporary** (section 37), removed with the feature. It answers a small fixed page as the preview, the 26 types and 21 designs of the backend, `sent` with a made-up message id, and `failed` for two addresses: `refused@example.com` (not to be tried again) and `timeout@example.com` (can be tried again). Unknown `type` or `design`: `400`. Ten sends and sixty previews a minute, then `429`. `emailTestingMock.provider` (for tests) names the mail service; `console` shows the notice of a server that delivers nothing. |
+
+Two things the mock does over time, as the backend does: a queued back-in-stock email is taken by the stand-in provider two seconds after it is due, and only then is its request told; and "Run the queue now" leaves a message alone whose next attempt is not due yet. An email to an address ending in `.invalid` gets the delivery report `bounced`.
 
 ## Switches (environment)
 

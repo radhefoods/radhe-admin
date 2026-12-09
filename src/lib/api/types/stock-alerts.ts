@@ -13,7 +13,11 @@ import type {
   SortParam,
   Translated,
 } from "./common";
-import type { NotificationCounts, NotificationStatus } from "./notifications";
+import type {
+  NotificationCounts,
+  NotificationDelivery,
+  NotificationStatus,
+} from "./notifications";
 
 /** What the API accepts for the rules (35). */
 export const STOCK_ALERT_RULES = {
@@ -136,11 +140,17 @@ export interface StockAlert {
   trigger: StockAlertTrigger | null;
   /** The admin who told the customers by hand. */
   notifiedBy: AdminRef | null;
-  /** The email of this request, as the notifications have it. */
+  /**
+   * The email of this request, as the notifications have it, from the
+   * moment it is queued. The request is `notified` only once the provider
+   * has taken it; a failed one leaves the request `active`.
+   */
   notification: {
     id: Id;
     status: NotificationStatus;
     sentAt: IsoDateTime | null;
+    /** What became of the email afterwards, where the provider reports it (13.2). */
+    delivery: NotificationDelivery | null;
     attempts: number;
     lastError: string | null;
   } | null;
@@ -172,6 +182,9 @@ export interface StockAlertQuery extends CursorQuery {
   sort?: SortParam<StockAlertSortField>;
 }
 
+/** Why a run looked at no pack size: the feature is off, or the emails only go out by hand. */
+export type StockAlertRunSkipped = "disabled" | "automatic_off";
+
 /** What one run did (`POST /stock-alerts/run`). */
 export interface StockAlertRun {
   /** Pack sizes somebody waits for that were looked at. */
@@ -184,12 +197,18 @@ export interface StockAlertRun {
   expired: number;
   /** Requests closed because their pack size left the catalogue. */
   removed: number;
+  /** Only when no pack size was looked at: why. */
+  skipped?: StockAlertRunSkipped;
 }
 
 /** `POST /stock-alerts/variants/{variantId}/notify`. */
 export interface StockAlertNotifyResult {
-  /** How many waited. */
+  /** How many requests waited. */
   waiting: number;
   /** How many emails this call queued. */
   queued: number;
+  /** Emails that had failed before and were queued again by this call. */
+  retried: number;
+  /** Emails of an earlier call that are still on their way. */
+  pending: number;
 }

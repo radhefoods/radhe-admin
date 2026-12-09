@@ -28,10 +28,12 @@ export function hasPackingList(status: OrderStatus): boolean {
 
 /**
  * "Packing list" of an order: the PDF for the people who pack it, in the
- * viewer of the panel. It says what goes into the parcel and where the
- * parcel goes, and nothing about money. Fetched with the session, like an
- * invoice; needs `orders.read`, like the order itself. English, the
- * default of the API.
+ * viewer of the panel. It says what goes into the parcel, what it weighs
+ * and where the parcel goes, and nothing about money or about how to reach
+ * the customer: no email address, no phone number. The API draws it, the
+ * weight included; the panel works nothing out. Fetched with the session,
+ * like an invoice; needs `orders.read`, like the order itself. English,
+ * the default of the API.
  */
 export function PackingListButton({
   order,
@@ -60,7 +62,7 @@ export function PackingListButton({
       <PdfDialog
         pdf={pdf}
         title={`Packing list ${order.orderNumber}`}
-        description="What goes into the parcel. No prices."
+        description="What goes into the parcel and what it weighs. No prices, no contact details."
       />
     </>
   );

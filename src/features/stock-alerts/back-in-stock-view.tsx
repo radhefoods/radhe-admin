@@ -19,7 +19,11 @@ import { Alert, Skeleton } from "@/components/ui/surface";
 import { notify } from "@/components/ui/toast";
 import { FigureTile } from "@/features/analytics/kpi";
 import { errorMessage } from "@/lib/api/error-text";
-import type { StockAlertRun, StockAlertSummary } from "@/lib/api/types";
+import type {
+  StockAlertRun,
+  StockAlertRunSkipped,
+  StockAlertSummary,
+} from "@/lib/api/types";
 import { formatTime } from "@/lib/format/dates";
 import { plural } from "@/lib/format/names";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
@@ -27,7 +31,7 @@ import { routes, withQuery } from "@/lib/routes";
 import { DemandTab } from "./demand-tab";
 import { useRunStockAlerts, useStockAlertSummary } from "./queries";
 import { RequestsTab } from "./requests-tab";
-import { RUN_FIGURES, runSendsNothing, runText } from "./rules";
+import { RUN_FIGURES, RUN_SKIPPED, runSkipped, runText } from "./rules";
 import { RulesTab } from "./rules-tab";
 
 const TABS = ["demand", "requests", "rules"] as const;
@@ -101,17 +105,40 @@ function SummaryTiles({ summary }: { summary: StockAlertSummary | undefined }) {
   );
 }
 
-/** The five numbers of the run that was started by hand. */
+/**
+ * The run that was started by hand: its five numbers, or, when it looked
+ * at no pack size, why (`run.skipped`).
+ */
 function LastRun({
   run,
   at,
-  nothing,
+  skipped,
 }: {
   run: StockAlertRun;
   at: Date;
-  /** Why the run queues nothing at the moment, if it does not. */
-  nothing: string | null;
+  /** Why the run looked at nothing, if it did. */
+  skipped: StockAlertRunSkipped | null;
 }) {
+  if (skipped) {
+    return (
+      <section
+        role="status"
+        aria-label="The last check"
+        className="glass-card flex flex-col gap-1.5 rounded-xl px-4 py-3 sm:px-5"
+      >
+        <p className="text-13 font-medium text-ink">
+          Nothing was checked at {formatTime(at)}
+        </p>
+        <p className="text-sm text-ink-muted">{RUN_SKIPPED[skipped]}</p>
+        {run.expired > 0 ? (
+          <p className="text-13 text-ink-muted">
+            {plural(run.expired, "request")} that waited longer than the rules
+            allow {run.expired === 1 ? "was" : "were"} closed.
+          </p>
+        ) : null}
+      </section>
+    );
+  }
   return (
     <section
       role="status"
@@ -137,7 +164,8 @@ function LastRun({
         ))}
       </dl>
       <p className="text-13 text-ink-muted">
-        {nothing ?? "The shop also checks by itself every five minutes."}
+        The shop also checks by itself: a few seconds after stock comes in, and
+        the whole catalogue every five minutes.
       </p>
     </section>
   );
@@ -174,6 +202,14 @@ export function BackInStockView() {
               run.mutate(undefined, {
                 onSuccess: (result) => {
                   setLastRun({ run: result, at: new Date() });
+                  // The run looked at no pack size and says why (35).
+                  if (result.skipped) {
+                    notify.info(
+                      "Nothing was checked",
+                      RUN_SKIPPED[result.skipped],
+                    );
+                    return;
+                  }
                   notify.success(
                     result.queued > 0
                       ? `${plural(result.queued, "email")} queued`
@@ -218,6 +254,23 @@ export function BackInStockView() {
                 switch it on when they are right.
               </Alert>
             ) : null}
+            {/* The emails wait for a person: said without pressing anything. */}
+            {summary.data?.enabled === true &&
+            summary.data.automatic === false ? (
+              <Alert
+                tone="warning"
+                title="Automatic sending is off"
+                actions={
+                  state.tab === "rules" ? null : (
+                    <Button onClick={() => setState({ tab: "rules" })}>
+                      Open the rules
+                    </Button>
+                  )
+                }
+              >
+                Customers are told only when you press “Notify now”.
+              </Alert>
+            ) : null}
             <SummaryTiles summary={summary.data} />
           </>
         )}
@@ -226,7 +279,7 @@ export function BackInStockView() {
           <LastRun
             run={lastRun.run}
             at={lastRun.at}
-            nothing={runSendsNothing(summary.data)}
+            skipped={runSkipped(lastRun.run, summary.data)}
           />
         ) : null}
 

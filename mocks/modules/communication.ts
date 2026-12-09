@@ -18,6 +18,7 @@ import {
   productSummary,
   queueMessage,
   stockOverview,
+  takenByProvider,
 } from "../domain.ts";
 import {
   cursorPage,
@@ -33,6 +34,7 @@ import {
 } from "../http.ts";
 import type { Router } from "../router.ts";
 import { iso } from "../time.ts";
+import { settleStockAlerts } from "./stock-alerts.ts";
 
 const STATUSES = [
   "queued",
@@ -84,20 +86,7 @@ function withoutData({ data: _data, ...rest }: NotificationDetail) {
 }
 
 /** The stand-in for the provider: every message is accepted. */
-function deliver(record: NotificationDetail, now: number): void {
-  record.status = "sent";
-  record.attempts += 1;
-  record.sentAt = iso(now);
-  record.nextAttemptAt = null;
-  record.lastError = null;
-  record.reason = null;
-  record.providerMessageId =
-    record.channel === "email"
-      ? `0100018${newId(now).slice(-12)}@email.amazonses.com`
-      : `wamid.${newId(now).slice(-16)}`;
-  record.history.push({ at: iso(now), ok: true });
-  record.updatedAt = iso(now);
-}
+const deliver = takenByProvider;
 
 function progressOf(db: Db, announcementId: string): AnnouncementProgress {
   const progress = { email: emptyCounts(), whatsapp: emptyCounts() };
@@ -176,7 +165,13 @@ function emailHtml(
 export function registerCommunication(router: Router): void {
   const notifications = "/v1/admin/notifications";
 
-  const filteredNotifications = (ctx: { db: Db; query: URLSearchParams }) => {
+  const filteredNotifications = (ctx: {
+    db: Db;
+    query: URLSearchParams;
+    now: number;
+  }) => {
+    // A back-in-stock email that was due has left the queue by now (35).
+    settleStockAlerts(ctx.db, ctx.now);
     const status = enumParam(ctx.query, "status", STATUSES);
     const type = enumParam(ctx.query, "type", TYPES);
     const channel = enumParam(ctx.query, "channel", CHANNELS);
@@ -222,6 +217,7 @@ export function registerCommunication(router: Router): void {
     `${notifications}/summary`,
     { permission: "notifications.read" },
     (ctx) => {
+      settleStockAlerts(ctx.db, ctx.now);
       const counts = emptyCounts();
       for (const record of ctx.db.notifications) counts[record.status] += 1;
       return json({ counts, whatsappEnabled: ctx.db.config.whatsapp });
@@ -241,6 +237,13 @@ export function registerCommunication(router: Router): void {
       };
       for (const record of ctx.db.notifications) {
         if (record.status !== "queued") continue;
+        // An attempt that failed waits for its next one: not due, not sent.
+        if (
+          record.nextAttemptAt !== null &&
+          Date.parse(record.nextAttemptAt) > ctx.now
+        ) {
+          continue;
+        }
         if (record.attempts > 0) result.retried += 1;
         deliver(record, ctx.now);
         result.sent += 1;
@@ -252,8 +255,12 @@ export function registerCommunication(router: Router): void {
   router.get(
     `${notifications}/:id`,
     { permission: "notifications.read" },
-    (ctx) =>
-      json({ notification: notificationById(ctx.db, ctx.params.id ?? "") }),
+    (ctx) => {
+      settleStockAlerts(ctx.db, ctx.now);
+      return json({
+        notification: notificationById(ctx.db, ctx.params.id ?? ""),
+      });
+    },
   );
 
   router.post(

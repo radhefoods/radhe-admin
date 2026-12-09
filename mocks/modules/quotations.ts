@@ -321,6 +321,7 @@ export function quotationEmail(
       status === "sent"
         ? `0100018${newId(at).slice(-12)}@email.amazonses.com`
         : null,
+    delivery: null,
     lastError:
       status === "failed"
         ? "554 Message rejected: Email address is not verified."

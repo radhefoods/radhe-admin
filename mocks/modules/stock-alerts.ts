@@ -1,16 +1,20 @@
 // Section 35: back-in-stock emails ("Notify me"). The long version is
 // docs/reference/backend/stock-alerts.md. A request is for one pack size;
 // a run looks for the pack sizes that are back and queues one email per
-// request. The emails are records of the notifications (13).
+// request. The emails are records of the notifications (13). A request
+// counts as told only when the provider has taken its email: until then it
+// stays `active` and remembers the email.
 
 import { z } from "zod";
 import type {
   Locale,
+  NotificationDelivery,
   NotificationDetail,
   NotificationStatus,
   StockAlert,
   StockAlertCloser,
   StockAlertDemandRow,
+  StockAlertNotifyResult,
   StockAlertProduct,
   StockAlertRun,
   StockAlertSettings,
@@ -19,6 +23,7 @@ import type {
   StockAlertTrigger,
 } from "../../src/lib/api/types/index.ts";
 import type { Db, ProductRecord, VariantRecord } from "../db.ts";
+import { takenByProvider } from "../domain.ts";
 import {
   boolParam,
   enumParam,
@@ -89,6 +94,13 @@ export const DEFAULT_STOCK_ALERT_SETTINGS: StockAlertSettings = {
 
 /** One run queues at most this many emails. */
 const MAX_EMAILS_PER_RUN = 2000;
+
+/**
+ * How long a queued back-in-stock email waits before the stand-in for the
+ * provider takes it. The real queue sends at once; the two seconds leave
+ * the moment visible in which a request still waits with its email queued.
+ */
+const SEND_AFTER_MS = 2000;
 
 const settingsBody = z.strictObject({
   enabled: z.boolean(),
@@ -203,6 +215,7 @@ function alertView(db: Db, record: StockAlertRecord): StockAlert {
           id: notification.id,
           status: notification.status,
           sentAt: notification.sentAt,
+          delivery: notification.delivery,
           attempts: notification.attempts,
           lastError: notification.lastError,
         }
@@ -311,13 +324,18 @@ function demandRows(
 
 // --- The email, and the run ---------------------------------------------------
 
-/** The email of one request, as a record of the notifications. */
+/**
+ * The email of one request, as a record of the notifications. `queued` is
+ * what the API does; the demo data also holds emails that were sent or
+ * that failed for good.
+ */
 function queueEmail(
   db: Db,
   alert: StockAlertRecord,
   article: Article,
   now: number,
-  outcome: "sent" | "failed" = "sent",
+  outcome: "queued" | "sent" | "failed" = "queued",
+  delivery: NotificationDelivery | null = null,
 ): NotificationDetail {
   const at = iso(now);
   const german = alert.locale === "de";
@@ -342,18 +360,23 @@ function queueEmail(
     subject: german ? `Wieder da: ${title}` : `Back in stock: ${title}`,
     attachments: [],
     status: outcome,
-    attempts: outcome === "sent" ? 1 : 6,
+    attempts: outcome === "sent" ? 1 : outcome === "failed" ? 6 : 0,
     maxAttempts: 6,
-    nextAttemptAt: null,
+    nextAttemptAt: outcome === "queued" ? at : null,
     sentAt: outcome === "sent" ? at : null,
     providerMessageId:
       outcome === "sent"
         ? `0100018${newId(now).slice(-12)}@email.amazonses.com`
         : null,
+    delivery: outcome === "sent" ? delivery : null,
     lastError: outcome === "failed" ? error : null,
     reason: null,
     history:
-      outcome === "sent" ? [{ at, ok: true }] : [{ at, ok: false, error }],
+      outcome === "sent"
+        ? [{ at, ok: true }]
+        : outcome === "failed"
+          ? [{ at, ok: false, error }]
+          : [],
     createdAt: at,
     updatedAt: at,
     data: {
@@ -367,33 +390,87 @@ function queueEmail(
   return record;
 }
 
-/** Tells the customers who wait for a pack size, the ones who asked first. */
+function emailOf(db: Db, alert: StockAlertRecord) {
+  return alert.notificationId
+    ? db.notifications.find((entry) => entry.id === alert.notificationId)
+    : undefined;
+}
+
+/**
+ * What the queue reports back: a queued back-in-stock email that is due is
+ * taken by the stand-in for the provider, and a request whose email was
+ * taken (here, by "Run the queue now" or by a retry in the list of
+ * messages) becomes `notified`, with the moment of sending. Called before
+ * anything of the feature is read.
+ */
+export function settleStockAlerts(db: Db, now: number): void {
+  for (const alert of db.stockAlerts) {
+    if (alert.status !== "active") continue;
+    const email = emailOf(db, alert);
+    if (!email) continue;
+    if (
+      email.status === "queued" &&
+      email.nextAttemptAt !== null &&
+      Date.parse(email.nextAttemptAt) + SEND_AFTER_MS <= now
+    ) {
+      takenByProvider(email, now);
+    }
+    if (email.status === "sent") {
+      alert.status = "notified";
+      alert.notifiedAt = email.sentAt;
+    }
+  }
+}
+
+type Told = Pick<StockAlertNotifyResult, "queued" | "retried" | "pending">;
+
+/**
+ * Tells the customers who wait for a pack size, the ones who asked first.
+ * A request whose email is still in the queue is counted as `pending` and
+ * gets no second one. A request whose email failed is left alone by the
+ * run (the queue has tried it six times) and sent again by hand (`retried`).
+ */
 function tell(
   db: Db,
   article: Article,
   how: { trigger: StockAlertTrigger; adminId?: string; limit: number },
   now: number,
-): number {
+): Told {
+  const told: Told = { queued: 0, retried: 0, pending: 0 };
   const waiting = db.stockAlerts
     .filter(
       (alert) =>
         alert.variantId === article.variant.id && alert.status === "active",
     )
-    .sort((a, b) => (a.requestedAt < b.requestedAt ? -1 : 1))
-    .slice(0, how.limit);
+    .sort((a, b) => (a.requestedAt < b.requestedAt ? -1 : 1));
   for (const alert of waiting) {
-    const email = queueEmail(db, alert, article, now);
-    alert.status = "notified";
-    alert.notifiedAt = iso(now);
+    const email = emailOf(db, alert);
+    if (email) {
+      if (email.status === "queued" || email.status === "sending") {
+        told.pending += 1;
+        continue;
+      }
+      // Failed, skipped or withdrawn: a full round of attempts, by hand only.
+      if (how.trigger !== "manual") continue;
+      email.status = "queued";
+      email.attempts = 0;
+      email.nextAttemptAt = iso(now);
+      email.lastError = null;
+      email.reason = null;
+      email.updatedAt = iso(now);
+      alert.trigger = how.trigger;
+      alert.notifiedBy = how.adminId ?? null;
+      told.retried += 1;
+      continue;
+    }
+    if (told.queued >= how.limit) continue;
+    const queued = queueEmail(db, alert, article, now);
     alert.trigger = how.trigger;
     alert.notifiedBy = how.adminId ?? null;
-    alert.notificationId = email.id;
-    alert.closedAt = null;
-    alert.closedByRole = null;
-    alert.closedByAdmin = null;
-    alert.closeReason = null;
+    alert.notificationId = queued.id;
+    told.queued += 1;
   }
-  return waiting.length;
+  return told;
 }
 
 function close(
@@ -414,8 +491,13 @@ function close(
   alert.purgeAt = null;
 }
 
-/** What the scheduled run does every five minutes. */
+/**
+ * What the scheduled run does every five minutes. With the feature or the
+ * rule "automatic" off it looks at no pack size and says why (`skipped`);
+ * requests that waited too long are closed all the same.
+ */
 export function runStockAlerts(db: Db, now: number): StockAlertRun {
+  settleStockAlerts(db, now);
   const settings = db.stockAlertSettings;
   const run: StockAlertRun = {
     checked: 0,
@@ -433,7 +515,8 @@ export function runStockAlerts(db: Db, now: number): StockAlertRun {
       }
     }
   }
-  if (!settings.enabled || !settings.automatic) return run;
+  if (!settings.enabled) return { ...run, skipped: "disabled" };
+  if (!settings.automatic) return { ...run, skipped: "automatic_off" };
 
   const variantIds = [
     ...new Set(
@@ -474,7 +557,7 @@ export function runStockAlerts(db: Db, now: number): StockAlertRun {
         ),
       },
       now,
-    );
+    ).queued;
     if (run.queued >= MAX_EMAILS_PER_RUN) return run;
   }
   return run;
@@ -485,8 +568,11 @@ export function runStockAlerts(db: Db, now: number): StockAlertRun {
 /**
  * Requests in every status: customers and visitors who wait for a pack size
  * that is sold out, two who wait for one that came back (the next run tells
- * them), some who were told, and what was taken back, lapsed or left the
- * catalogue. The feature is switched on in the demo, as the coins are.
+ * them), some who were told (one email delivered, one bounced, one without
+ * a report), two who still wait although their email was tried (one failed
+ * for good, one is in the queue for another attempt), and what was taken
+ * back, lapsed or left the catalogue. The feature is switched on in the
+ * demo, as the coins are.
  */
 export function seedStockAlerts(db: Db, now: number, adminId: string): void {
   db.stockAlertSettings = { ...DEFAULT_STOCK_ALERT_SETTINGS, enabled: true };
@@ -511,6 +597,7 @@ export function seedStockAlerts(db: Db, now: number, adminId: string): void {
     "lukas.brandt@example.org",
     "sana.qureshi@example.com",
     "jonas.weber@example.net",
+    "priya.nair@example.com",
   ];
 
   let counter = 0;
@@ -597,33 +684,55 @@ export function seedStockAlerts(db: Db, now: number, adminId: string): void {
       who: { customerId: string } | { email: string },
       asked: number,
       sent: number,
-      how: { trigger: StockAlertTrigger; outcome?: "sent" | "failed" },
+      how: {
+        trigger: StockAlertTrigger;
+        outcome?: "queued" | "sent" | "failed";
+        delivery?: NotificationDelivery;
+      },
     ) => {
       const record = ask(told, who, asked);
-      const email = queueEmail(db, record, told, sent, how.outcome);
-      record.status = "notified";
-      record.notifiedAt = iso(sent);
+      const outcome = how.outcome ?? "sent";
+      const email = queueEmail(db, record, told, sent, outcome, how.delivery);
       record.trigger = how.trigger;
       record.notifiedBy = how.trigger === "manual" ? adminId : null;
       record.notificationId = email.id;
+      // Told only when the provider has taken the email.
+      if (outcome === "sent") {
+        record.status = "notified";
+        record.notifiedAt = iso(sent);
+      }
+      return email;
     };
     const [a, b, c] = [customers[6], customers[7], customers[8]];
     if (a) {
       tellOne({ customerId: a.id }, now - 20 * DAY, now - 8 * DAY, {
         trigger: "automatic",
+        delivery: {
+          status: "delivered",
+          at: iso(now - 8 * DAY + 2000),
+          detail: "250 2.0.0 OK",
+        },
       });
     }
     if (b) {
+      // Taken by the provider, then refused by the mail server of the customer.
       tellOne({ customerId: b.id }, now - 18 * DAY, now - 8 * DAY, {
         trigger: "automatic",
+        delivery: {
+          status: "bounced",
+          at: iso(now - 8 * DAY + 4000),
+          detail: "Permanent · General · smtp; 550 5.1.1 user unknown",
+        },
       });
     }
     if (c) {
+      // No report: the request is told all the same.
       tellOne({ customerId: c.id }, now - 15 * DAY, now - 8 * DAY, {
         trigger: "manual",
       });
     }
-    // An address that does not exist: the email failed after six attempts.
+    // The email failed after six attempts: the request keeps waiting, and
+    // "Notify now" sends it again.
     tellOne(
       { email: "old.address@example.invalid" },
       now - 14 * DAY,
@@ -633,6 +742,21 @@ export function seedStockAlerts(db: Db, now: number, adminId: string): void {
         outcome: "failed",
       },
     );
+    // Still in the queue: one attempt timed out, the next is due later.
+    const waitingEmail = tellOne(
+      { email: guests[4]! },
+      now - 26 * HOUR,
+      now - 20 * 60_000,
+      { trigger: "automatic", outcome: "queued" },
+    );
+    const timeout = "Timeout: the email service did not answer";
+    waitingEmail.attempts = 2;
+    waitingEmail.lastError = timeout;
+    waitingEmail.nextAttemptAt = iso(now + 10 * 60_000);
+    waitingEmail.history = [
+      { at: iso(now - 20 * 60_000), ok: false, error: timeout },
+      { at: iso(now - 19 * 60_000), ok: false, error: timeout },
+    ];
     // A request that waited longer than the rules allow.
     const lapsed = ask(told, { email: "lapsed@example.com" }, now - 260 * DAY);
     close(lapsed, { by: "system", status: "expired" }, now - 80 * DAY);
@@ -672,6 +796,7 @@ export function registerStockAlerts(router: Router): void {
   });
 
   router.get(`${base}/summary`, read, (ctx) => {
+    settleStockAlerts(ctx.db, ctx.now);
     const alerts: Record<StockAlertStatus, number> = {
       unconfirmed: 0,
       active: 0,
@@ -690,8 +815,9 @@ export function registerStockAlerts(router: Router): void {
     });
   });
 
-  router.get(`${base}/demand`, read, (ctx) =>
-    json(
+  router.get(`${base}/demand`, read, (ctx) => {
+    settleStockAlerts(ctx.db, ctx.now);
+    return json(
       page(
         demandRows(ctx.db, {
           productId: idParam(ctx.query, "productId"),
@@ -700,10 +826,11 @@ export function registerStockAlerts(router: Router): void {
         ctx.query,
         20,
       ),
-    ),
-  );
+    );
+  });
 
-  const filtered = (ctx: { db: Db; query: URLSearchParams }) => {
+  const filtered = (ctx: { db: Db; query: URLSearchParams; now: number }) => {
+    settleStockAlerts(ctx.db, ctx.now);
     const status = enumParam(ctx.query, "status", STATUSES);
     const source = enumParam(ctx.query, "source", SOURCES);
     const variantId = idParam(ctx.query, "variantId");
@@ -774,21 +901,26 @@ export function registerStockAlerts(router: Router): void {
         },
       );
     }
+    settleStockAlerts(ctx.db, ctx.now);
     const waiting = ctx.db.stockAlerts.filter(
       (alert) => alert.variantId === variantId && alert.status === "active",
     ).length;
-    const queued = tell(
+    const told = tell(
       ctx.db,
       article,
       { trigger: "manual", adminId: ctx.admin.id, limit: MAX_EMAILS_PER_RUN },
       ctx.now,
     );
-    return json({ waiting, queued });
+    const result: StockAlertNotifyResult = { waiting, ...told };
+    return json(result);
   });
 
-  router.get(`${base}/:id`, read, (ctx) =>
-    json({ alert: alertView(ctx.db, alertById(ctx.db, ctx.params.id ?? "")) }),
-  );
+  router.get(`${base}/:id`, read, (ctx) => {
+    settleStockAlerts(ctx.db, ctx.now);
+    return json({
+      alert: alertView(ctx.db, alertById(ctx.db, ctx.params.id ?? "")),
+    });
+  });
 
   router.post(`${base}/:id/cancel`, manage, async (ctx) => {
     const { reason } = await ctx.body(cancelBody);

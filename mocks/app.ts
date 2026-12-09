@@ -18,6 +18,7 @@ import { registerBlog } from "./modules/blog.ts";
 import { registerCatalog } from "./modules/catalog.ts";
 import { registerCatalogSheets } from "./modules/catalog-sheets.ts";
 import { registerCommunication } from "./modules/communication.ts";
+import { registerEmailTesting } from "./modules/email-testing.ts";
 import { registerFaq } from "./modules/faq.ts";
 import { registerFinance } from "./modules/finance.ts";
 import { registerFulfilment } from "./modules/fulfilment.ts";
@@ -142,6 +143,8 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   registerSupply(router);
   registerStockAlerts(router);
   registerTrustpilot(router);
+  // Temporary (37): removed once the design of the emails is chosen.
+  registerEmailTesting(router);
 
   const originAllowed = (origin: string) =>
     (options.allowedOrigins ?? []).includes(origin) ||

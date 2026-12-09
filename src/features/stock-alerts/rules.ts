@@ -4,6 +4,7 @@ import type {
   StockAlertDemandRow,
   StockAlertProduct,
   StockAlertRun,
+  StockAlertRunSkipped,
   StockAlertSource,
   StockAlertStatus,
   StockAlertSummary,
@@ -37,7 +38,7 @@ export const DEMAND_STATE: Record<
     label: "Back in stock",
     tone: "success",
     meaning:
-      "It can be ordered and has the units the rules ask for: the emails go out with the next run.",
+      "It can be ordered and has the units the rules ask for: the emails go out a few seconds after stock comes in, and with the next run.",
   },
   orderable: {
     label: "Can be ordered",
@@ -51,6 +52,21 @@ export const DEMAND_STATE: Record<
     meaning: "It cannot be ordered at the moment: nobody is told.",
   },
 };
+
+/**
+ * What the badge of a pack size means. "Back" sends the emails by itself
+ * only while the rule "automatic" is on (`automatic` of the summary;
+ * `undefined` while it loads).
+ */
+export function demandMeaning(
+  state: DemandState,
+  automatic: boolean | undefined,
+): string {
+  if (state === "back" && automatic === false) {
+    return "It can be ordered and has the units the rules ask for, but the emails do not go out by themselves: tell its customers with “Notify now”.";
+  }
+  return DEMAND_STATE[state].meaning;
+}
 
 /**
  * Why "Notify now" cannot work for a row, or `null`. The API has the last
@@ -85,12 +101,32 @@ export const SOURCE_OPTIONS = (
 export const STATUS_MEANING: Record<StockAlertStatus, string> = {
   unconfirmed:
     "A visitor asked and has not used the confirmation link yet. It deletes itself after 7 days.",
-  active: "Waits for the pack size.",
-  notified: "The email is queued or sent.",
+  active:
+    "Waits for the pack size, also while its email is on its way, or after it failed.",
+  notified: "The email provider has taken the email.",
   cancelled:
     "Taken back by the customer or an admin, or closed because the pack size left the catalogue.",
   expired: "Waited longer than the rules allow.",
 };
+
+/**
+ * A request that still waits although its email was tried: the email failed
+ * for good, and nobody is recorded as told who was not (35).
+ */
+export function emailFailed(
+  alert: Pick<StockAlert, "status"> & {
+    notification: Pick<
+      NonNullable<StockAlert["notification"]>,
+      "status"
+    > | null;
+  },
+): boolean {
+  return alert.status === "active" && alert.notification?.status === "failed";
+}
+
+/** What to do about it. The message itself is retried in the list of messages. */
+export const FAILED_EMAIL_HINT =
+  "The email failed. “Notify now” on this pack size sends it again.";
 
 /** Only a request that still waits can be taken back (35: cancel). */
 export function canCancel(status: StockAlertStatus): boolean {
@@ -127,7 +163,7 @@ export function triggerText(
 
 /** The five numbers of a run, in the order the API names them. */
 export const RUN_FIGURES: {
-  key: keyof StockAlertRun;
+  key: Exclude<keyof StockAlertRun, "skipped">;
   label: string;
   meaning: string;
 }[] = [
@@ -166,25 +202,75 @@ export function runText(run: StockAlertRun): string {
 }
 
 /**
- * Why a run queues nothing although it runs: the feature is off, or the
- * emails only go out by hand. `null` when the run sends.
+ * Why a run looked at no pack size (35: `run.skipped`), in place of its
+ * five numbers. The switch is named as the Rules tab names it.
  */
-export function runSendsNothing(
+export const RUN_SKIPPED: Record<StockAlertRunSkipped, string> = {
+  disabled: "Back-in-stock emails are switched off.",
+  automatic_off:
+    "The emails are not sent automatically, so nothing was checked. Switch on “Send by themselves when a pack size is back” in the rules, or use “Notify now”.",
+};
+
+/** The rule that keeps a run from looking at anything, as the summary has it. */
+function ruleOff(
   summary: Pick<StockAlertSummary, "enabled" | "automatic"> | undefined,
-): string | null {
+): StockAlertRunSkipped | null {
   if (!summary) return null;
-  if (!summary.enabled) {
-    return "Back-in-stock emails are switched off, so a check queues nothing. It still closes requests that waited too long.";
-  }
-  if (!summary.automatic) {
-    return "The emails do not go out by themselves, so a check queues nothing. Tell the customers of a pack size with “Notify now”.";
-  }
-  return null;
+  if (!summary.enabled) return "disabled";
+  return summary.automatic ? null : "automatic_off";
 }
 
-/** "3 of 5 customers are being told." */
-export function notifiedText(result: { waiting: number; queued: number }) {
-  const { waiting, queued } = result;
+/**
+ * Why a run looked at nothing: what the run itself says, or, for an answer
+ * without `skipped`, what the summary says while the run did nothing.
+ */
+export function runSkipped(
+  run: StockAlertRun,
+  summary: Pick<StockAlertSummary, "enabled" | "automatic"> | undefined,
+): StockAlertRunSkipped | null {
+  if (run.skipped) return run.skipped;
+  if (run.checked > 0 || run.queued > 0) return null;
+  return ruleOff(summary);
+}
+
+const emails = (count: number) =>
+  `${count.toLocaleString("en")} ${count === 1 ? "email is" : "emails are"}`;
+
+/**
+ * What "Notify now" did, from its four numbers (35): "3 emails are being
+ * sent, 1 failed email is being sent again, 2 are still on their way from
+ * before." `retried` and `pending` are 0 for an answer without them.
+ */
+export function notifiedText(result: {
+  waiting: number;
+  queued: number;
+  retried?: number;
+  pending?: number;
+}): string {
+  const { waiting, queued, retried = 0, pending = 0 } = result;
   if (waiting === 0) return "Nobody was waiting for this pack size.";
-  return `${queued.toLocaleString("en")} of ${waiting.toLocaleString("en")} ${waiting === 1 ? "customer is" : "customers are"} being told.`;
+  const parts: string[] = [];
+  if (queued > 0) parts.push(`${emails(queued)} being sent`);
+  if (retried > 0) {
+    parts.push(
+      `${retried.toLocaleString("en")} failed ${retried === 1 ? "email is" : "emails are"} being sent again`,
+    );
+  }
+  if (pending > 0) {
+    parts.push(
+      `${pending.toLocaleString("en")} ${pending === 1 ? "is still on its way" : "are still on their way"} from before`,
+    );
+  }
+  if (parts.length === 0) {
+    return "Everybody who waits has an email on its way or was told already.";
+  }
+  return `${parts.join(", ")}.`;
+}
+
+/** Whether "Notify now" put an email on its way with this call. */
+export function notifySentSomething(result: {
+  queued: number;
+  retried?: number;
+}): boolean {
+  return result.queued + (result.retried ?? 0) > 0;
 }

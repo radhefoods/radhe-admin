@@ -4,15 +4,15 @@ A customer who finds a pack size sold out asks to be told when it can be ordered
 
 | | |
 | --- | --- |
-| **Status** | Partially implemented: the backend is complete and switched off (`enabled: false`); the frontends are not built |
+| **Status** | Implemented. Off until the admin switches it on (`enabled`), and the emails go out by themselves only while `automatic` is on |
 | **Since** | 2026-11-25 |
-| **Code** | `src/modules/stock-alerts`; the two emails in `src/mail/templates/stock-alert.templates.ts` |
+| **Code** | `src/modules/stock-alerts`; the two emails in `src/mail/templates/stock-alert.templates.ts`; the announcement of arriving stock in `src/modules/catalog/products/stock-arrival.registry.ts` |
 | **Collection** | `stockAlerts`; the emails are records of `notifications` |
 | **Setting** | `stock_alerts` |
 | **Permissions** | `notifications.read`, `notifications.manage` |
-| **Admin panel** | Not started ([prompt](../integration/prompts/admin-panel-stock-alerts-and-trustpilot.md)) |
-| **Retail website** | Not started ([prompt](../integration/prompts/retail-website-stock-alerts-and-trustpilot.md)) |
-| **Tests** | `test/stock-alerts.e2e-spec.ts`, `src/modules/stock-alerts/stock-alert-rules.spec.ts` |
+| **Admin panel** | Built. In progress: the delivery of an email and the fuller answers of "Notify now" and "Check now" ([prompt](../integration/prompts/admin-panel-pdfs-notify-me-email-testing.md)) |
+| **Retail website** | Built |
+| **Tests** | `test/stock-alerts.e2e-spec.ts`, `src/modules/stock-alerts/stock-alert-rules.spec.ts`; the delivery reports in `test/ses-events.e2e-spec.ts` |
 
 When a pack size can be ordered is the rule of [stock](stock.md); how an email is queued, sent and retried is in [notifications](notifications.md).
 
@@ -31,14 +31,19 @@ When a pack size can be ordered is the rule of [stock](stock.md); how an email i
 **When the email goes out**
 
 - A pack size is **back** when the shop shows it, it can be ordered by the rule the cart uses, and it has at least `minStock` units (default 1). A product that is held back until its information is complete (the purchase check, [supplier import and pricing](supplier-import-and-pricing.md#before-a-product-is-sold)) counts like one that is switched off: a customer can ask, and nobody is told while it is held.
-- Nothing in the stock code calls this feature. A run **every five minutes** (`STOCK_ALERT_INTERVAL_MS`, and with every `POST /v1/jobs/run`) reads the pack sizes somebody waits for and tells the customers of those that are back. So it does not matter what brought the stock back: the admin panel, a spreadsheet import, the supplier's file, a cancelled order or a return.
-- **One email per request.** The email is queued under a key of its own (`back_in_stock:<request>:<round>`) before the request is marked as told, so a run that stops half way, or two runs at the same moment, cannot send a second one. Customers are told in the order they asked.
+- **Two checks find a pack size that is back.**
+  - **At once, when units come in.** Every place that writes stock (the stock service and the bulk service: the admin panel, a spreadsheet import, the supplier's file, a cancelled order, a return) announces the pack sizes whose stock went up (`StockArrivalRegistry`). Five seconds later (`STOCK_ARRIVAL_DELAY_MS`), so that the changes of one action are taken together, those pack sizes are looked at and their customers are told. Announcing never fails and never waits: a change of stock is not slowed down or undone by it.
+  - **Every five minutes, the whole catalogue** (`STOCK_ALERT_INTERVAL_MS`, and with every `POST /v1/jobs/run`). This run catches what no change of stock announces: a product switched on again, a pack size enabled, a product that is no longer held back, and a check that was lost with its process.
+- **One email per request.** The email is queued under a key of its own (`back_in_stock:<request>:<round>`), and the queue takes a key once: a run that stops half way, two runs at the same moment, or the two checks above together cannot send a second one. Customers are told in the order they asked.
+- **A customer counts as told when the email provider has taken the email, not before.** While the email is in the queue the request keeps waiting (`active`) and remembers its email (`notification`). The queue reports how the sending ended (`NotificationOutcomeRegistry`): taken by the provider, the request becomes `notified` with `notifiedAt` = the moment of sending. An email that failed for good, was skipped or was withdrawn leaves the request `active`: the admin sees the failed email on the request, and nobody is recorded as told who was not.
+- **A failed email is not lost and not doubled.** The automatic checks leave it alone: the queue has tried it six times already. It is sent again by "Notify now" for its pack size (counted as `retried`) or by retrying the message in the list of notifications; when the provider takes it, the request becomes `notified`.
+- **What became of the email afterwards** (delivered, bounced, marked as spam) is not known from sending it. Where Amazon SES reports it, it is shown as `notification.delivery` ([notifications](notifications.md#delivery-what-became-of-an-email)).
 - **Waves.** With `perUnit: 0` (the default) everybody who waits is told at once. With `perUnit` above 0 one run tells `max(1, stock × perUnit)` customers per pack size, the ones who asked first; the rest follow in later runs while the pack size is still back. Example, confirmed by `stock-alert-rules.spec.ts`: 3 units in stock and `perUnit: 5` tell 15 customers in this run.
 - One run queues at most 2000 emails (`MAX_EMAILS_PER_RUN`); what is left follows in the next.
-- After the email the request is closed (`notified`). **Asking again later is a new round** of the same record and gets a new email when the pack size is back again.
-- With `automatic: false` nothing goes out by itself; the admin tells the customers of a pack size by hand.
+- **Asking again later is a new round** of the same record (`cycle`) and gets a new email when the pack size is back again.
+- With `automatic: false` **nothing goes out by itself**, neither at once nor with the run: the admin tells the customers of a pack size by hand ("Notify now"). A run then answers `skipped: "automatic_off"` and looks at no pack size; requests that waited too long are still closed.
 - A request that waited longer than `expireAfterDays` (default 180; 0: never) is closed as `expired`. The requests of a pack size that left the catalogue are closed by the run.
-- While `enabled` is `false` nobody can ask and nothing is sent; the requests that wait are kept and go on when it is switched on again.
+- While `enabled` is `false` nobody can ask and nothing is sent by itself (a run answers `skipped: "disabled"`); the requests that wait are kept and go on when it is switched on again.
 
 **The emails**
 
@@ -73,8 +78,8 @@ Both are in the language of the request. `back_in_stock` carries the unsubscribe
 | Status | Means | Next |
 | --- | --- | --- |
 | `unconfirmed` | A visitor asked; the confirmation link was not used yet. Deletes itself after 7 days | `active` (the link, or the same address asks while signed in), `cancelled` |
-| `active` | Waits for the pack size | `notified`, `cancelled`, `expired` |
-| `notified` | The email is queued or sent; `notification` says how it went | `active` or `unconfirmed` when the address asks again |
+| `active` | Waits for the pack size. Also while its email is in the queue, and after its email failed (`notification` says which) | `notified`, `cancelled`, `expired` |
+| `notified` | The email provider has taken the email. `notification.delivery` says what became of it, where the provider reports that | `active` or `unconfirmed` when the address asks again |
 | `cancelled` | Taken back by the customer or the admin, or closed by the system because the pack size left the catalogue (`closedBy`, `closeReason`) | the same when asked again |
 | `expired` | Waited longer than `expireAfterDays` | the same when asked again |
 
@@ -139,10 +144,10 @@ Both are in the language of the request. `back_in_stock` carries the unsubscribe
 | `GET /v1/admin/stock-alerts/count` | the same filters | `{ total }` |
 | `GET /v1/admin/stock-alerts/{id}` | | `{ alert }` |
 | `POST /v1/admin/stock-alerts/{id}/cancel` | `{ reason? }` | `{ alert }`. Only a request that waits is changed |
-| `POST /v1/admin/stock-alerts/run` | | `{ run: { checked, back, queued, expired, removed } }`: what the scheduled run does, at once |
-| `POST /v1/admin/stock-alerts/variants/{variantId}/notify` | | `{ waiting, queued }`: tells the customers who wait for the pack size now. Works while `automatic` is off; `minStock` does not count, one unit that can be ordered is enough. A customer who was told is not told again |
+| `POST /v1/admin/stock-alerts/run` | | `{ run: { checked, back, queued, expired, removed, skipped? } }`: what the scheduled run does, at once. `skipped` is there only when no pack size was looked at, and says why: `disabled` (`enabled` is off) or `automatic_off` |
+| `POST /v1/admin/stock-alerts/variants/{variantId}/notify` | | `{ waiting, queued, retried, pending }`: tells the customers who wait for the pack size now. `waiting`: requests that waited; `queued`: emails queued by this call; `retried`: emails that had failed and were queued again; `pending`: emails of an earlier call that are still on their way. Works while `automatic` is off; `minStock` does not count, one unit that can be ordered is enough. A customer who was told is not told again: a second call answers `queued: 0` |
 
-**A request, for the admin:** `id`, `status`, `email`, `source`, `customerId`, `customer`, `locale`, `product { productId, variantId, sku, name, displayName, packSize, brand, inCatalogue }`, `requestedAt`, `requests` (how often this address asked for this pack size), `consent { at, confirmedAt, ip }`, `notifiedAt`, `trigger` (`automatic`, `manual`), `notifiedBy`, `notification { id, status, sentAt, attempts, lastError } | null`, `closedAt`, `closedBy` (`customer`, `admin`, `system`), `closedByAdmin`, `closeReason`, `expiresAt` (while unconfirmed), `createdAt`.
+**A request, for the admin:** `id`, `status`, `email`, `source`, `customerId`, `customer`, `locale`, `product { productId, variantId, sku, name, displayName, packSize, brand, inCatalogue }`, `requestedAt`, `requests` (how often this address asked for this pack size), `consent { at, confirmedAt, ip }`, `notifiedAt`, `trigger` (`automatic`, `manual`), `notifiedBy`, `notification { id, status, sentAt, delivery { status, at, detail } | null, attempts, lastError } | null`, `closedAt`, `closedBy` (`customer`, `admin`, `system`), `closedByAdmin`, `closeReason`, `expiresAt` (while unconfirmed), `createdAt`.
 
 **A row of the demand:** the `product` fields, then `waiting`, `unconfirmed`, `notified`, `total`, `firstRequestedAt`, `lastRequestedAt`, `stock`, `productStatus`, `isAvailable`, `isEnabled`, `canOrder`, `isBack` (the emails would go out now).
 
@@ -167,10 +172,11 @@ Both are in the language of the request. `back_in_stock` carries the unsubscribe
 A page "Back in stock" under Communication, for `notifications.read`; the actions need `notifications.manage`.
 
 - **Summary** from `GET /v1/admin/stock-alerts/summary`: customers waiting, emails sent, emails failed (a link to the notifications list with `type=back_in_stock&status=failed`), and a notice while `enabled` is `false`.
-- **Demand** (the first tab) from `GET …/demand`: product, pack size, SKU, brand, waiting, told, stock, and a badge from `canOrder` and `isBack`. A row opens the requests of the pack size (`GET /v1/admin/stock-alerts?variantId=`). "Notify now" on a row calls `POST …/variants/{variantId}/notify` and shows "`queued` of `waiting` customers are being told"; `409 STOCK_ALERT_NOT_IN_STOCK`: "This pack size cannot be ordered, so nobody is told about it."
-- **Requests** (the second tab) from `GET /v1/admin/stock-alerts`: the status filter (`active` by default), `source`, the search, and per row the address, the customer (a link) or "Guest", the pack size, the date, the status, and how the email went (`notification.status`, `lastError`). "Cancel" for a request that waits, with an optional reason.
+- **Demand** (the first tab) from `GET …/demand`: product, pack size, SKU, brand, waiting, told, stock, and a badge from `canOrder` and `isBack`. A row opens the requests of the pack size (`GET /v1/admin/stock-alerts?variantId=`). "Notify now" on a row calls `POST …/variants/{variantId}/notify` and says what happened from the four numbers: "`queued` emails are being sent", and where they are above 0 "`retried` failed emails are being sent again" and "`pending` are still on their way"; all three 0 with `waiting` 0: "Nobody is waiting for this pack size." `409 STOCK_ALERT_NOT_IN_STOCK`: "This pack size cannot be ordered, so nobody is told about it." The requests are read again a few seconds later: a request becomes `notified` when the email provider has taken its email.
+- **Requests** (the second tab) from `GET /v1/admin/stock-alerts`: the status filter (`active` by default), `source`, the search, and per row the address, the customer (a link) or "Guest", the pack size, the date, the status, and how the email went: `notification.status` with `lastError`, and `notification.delivery` where there is one (`delivered`, `bounced`, `complained`, `rejected`, `delayed`, with `detail`). A request that is `active` with a `failed` email is one to look at: "Notify now" on its pack size sends the email again. "Cancel" for a request that waits, with an optional reason.
 - **Rules** (`GET` / `PUT …/settings`): the six fields with the explanations of the table in section 1. A warning next to `guestConfirmation` when it is switched off.
-- **"Check now"** calls `POST …/run` and shows the five numbers of `run`.
+- **A standing notice** while `enabled` is `true` and `automatic` is `false` (both in the summary): "Automatic sending is off. Customers are told only when you press 'Notify now'."
+- **"Check now"** calls `POST …/run` and shows the five numbers of `run`. With `run.skipped` it says instead why nothing was looked at: `automatic_off`: "The emails are not sent by themselves, so nothing was checked. Switch that on in the rules, or use 'Notify now'."; `disabled`: "Back-in-stock emails are switched off."
 - On the page of a product, a line per pack size from `GET …/demand?productId=…&waitingOnly=false` is optional.
 
 ## 5. Retail website
@@ -186,9 +192,9 @@ A page "Back in stock" under Communication, for `notifications.read`; the action
 
 ## 6. Data and connections
 
-- `stockAlerts`: one record per address and pack size: `productId`, `variantId`, `sku`, `email`, `customerId`, `locale`, `status`, `consent`, `requestedAt`, `cycle` (the round), what was sent (`notifiedAt`, `trigger`, `notifiedBy`, `notificationId`) and how it was closed. Indexes in [database-indexes](../architecture/database-indexes.md).
+- `stockAlerts`: one record per address and pack size: `productId`, `variantId`, `sku`, `email`, `customerId`, `locale`, `status`, `consent`, `requestedAt`, `cycle` (the round), its email (`notificationId`, from the moment it is queued; `trigger`, `notifiedBy`; `notifiedAt` once the provider took it) and how it was closed. Indexes in [database-indexes](../architecture/database-indexes.md).
 - The emails are records of `notifications` with the types `back_in_stock` and `back_in_stock_confirm`, the product in `productId`, and the keys above as `dedupeKey`.
-- The feature reads the catalogue and never writes to it; it reads no orders and changes no stock.
+- The feature reads the catalogue and never writes to it; it reads no orders and changes no stock. The catalogue does not know the feature either: it announces arriving stock to whoever listens (`StockArrivalRegistry`), and the queue reports the end of an email to whoever queued it (`NotificationOutcomeRegistry`).
 - Deploying: `npm run db:indexes` creates the indexes of the collection ([deployment](../architecture/deployment.md#5-commands-for-the-server)).
 
 ## 7. Code map
@@ -198,7 +204,7 @@ A page "Back in stock" under Communication, for `notifications.read`; the action
 | File | Kind | What it holds |
 | --- | --- | --- |
 | `src/modules/stock-alerts/admin-stock-alerts.controller.ts` | Controller | "Tell me when it is back", for the admin. |
-| `src/modules/stock-alerts/stock-alert-rules.spec.ts` | Unit tests | 18 tests |
+| `src/modules/stock-alerts/stock-alert-rules.spec.ts` | Unit tests | 19 tests |
 | `src/modules/stock-alerts/stock-alert-rules.ts` | Rules and helpers | The rules of "tell me when it is back", without a database. |
 | `src/modules/stock-alerts/stock-alert-view.service.ts` | Service | Turns requests into what the API answers. |
 | `src/modules/stock-alerts/stock-alert.schema.ts` | Schema | A request to be told when a pack size can be ordered again. |

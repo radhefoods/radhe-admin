@@ -41,6 +41,7 @@ import { plural, shortId } from "@/lib/format/names";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
 import { NOTIFICATION_STATUS, statusOptions } from "@/lib/status";
+import { DeliveryBadge } from "./delivery";
 import { FilterChip } from "./filter-chip";
 import {
   CHANNEL_LABEL,
@@ -96,6 +97,19 @@ function About({ message }: { message: Notification }) {
     );
   }
   return <span className="text-ink-subtle">—</span>;
+}
+
+/**
+ * The status, and next to it what became of the email once the provider
+ * had taken it (`delivery`). Nothing second while there is no report.
+ */
+function StatusCell({ message }: { message: Notification }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      <StatusBadge kind="notification" value={message.status} />
+      <DeliveryBadge delivery={message.delivery} />
+    </span>
+  );
 }
 
 // From `lg` on the table is not allowed to scroll sideways (its header
@@ -158,9 +172,7 @@ const columns: Column<Notification>[] = [
   {
     id: "status",
     header: "Status",
-    cell: ({ row }) => (
-      <StatusBadge kind="notification" value={row.original.status} />
-    ),
+    cell: ({ row }) => <StatusCell message={row.original} />,
   },
   {
     id: "attempts",
@@ -187,7 +199,10 @@ function NotificationCard({ message }: { message: Notification }) {
         <span className="text-base font-semibold text-ink">
           {typeLabel(message.type)}
         </span>
-        <StatusBadge kind="notification" value={message.status} />
+        <span className="flex flex-wrap justify-end gap-1">
+          <StatusBadge kind="notification" value={message.status} />
+          <DeliveryBadge delivery={message.delivery} />
+        </span>
       </span>
       <span className="truncate text-sm text-ink-muted">{message.to}</span>
       {message.status === "failed" && message.lastError ? (

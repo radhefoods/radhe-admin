@@ -130,10 +130,30 @@ export function useRunStockAlerts() {
   });
 }
 
-/** Tells the customers who wait for one pack size now. */
+/**
+ * How long after "Notify now" the page reads again. The emails leave at
+ * once, and a request turns `notified` when the provider has taken its
+ * email (35): a few seconds later, and once more for a slow provider.
+ */
+export const NOTIFY_REREAD_MS = [3000, 10_000] as const;
+
+/**
+ * Tells the customers who wait for one pack size now. The requests, the
+ * demand and the emails are read again at once, and again a little later.
+ */
 export function useNotifyNow() {
+  const client = useQueryClient();
   return useMutation({
     mutationFn: (variantId: Id) => api.stockAlerts.notify(variantId),
+    onSuccess: () => {
+      for (const delay of NOTIFY_REREAD_MS) {
+        setTimeout(() => {
+          for (const queryKey of invalidation.stockAlert) {
+            void client.invalidateQueries({ queryKey });
+          }
+        }, delay);
+      }
+    },
     meta: { invalidates: invalidation.stockAlert, silent: true },
   });
 }

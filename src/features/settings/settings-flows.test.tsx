@@ -422,6 +422,8 @@ describe("permissions", () => {
       "/settings/order-costs",
       "/settings/orders",
       "/settings/payments",
+      // Temporary (37): goes when the design of the emails is chosen.
+      "/settings/email-testing",
     ]);
     expect(
       within(nav).getByRole("link", { name: "Delivery fee" }),

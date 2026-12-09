@@ -83,6 +83,7 @@ const STATUS_TITLES: Record<StatusKind, string> = {
   return: "Return",
   refund: "Refund",
   notification: "Notification",
+  emailDelivery: "Delivery of an email",
   product: "Product",
   customer: "Customer",
   admin: "Admin",

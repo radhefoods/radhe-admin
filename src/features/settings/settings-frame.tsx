@@ -22,7 +22,8 @@ import { useSettings } from "./queries";
  * it. Most are groups of `GET /settings` (5) and need `settings.read`;
  * "Pricing & supplier" belongs to the catalogue (31) and needs
  * `catalog.read`; "Order costs" belongs to costs and profit (32) and needs
- * `finance.read`.
+ * `finance.read`; "Email testing" (37, temporary) sends emails and needs
+ * `settings.manage`.
  */
 export const SETTINGS_SECTIONS: {
   href: Route;
@@ -60,6 +61,12 @@ export const SETTINGS_SECTIONS: {
     href: routes.settingsPayments,
     label: "Payments",
     requires: "settings.read",
+  },
+  // Temporary (37): removed once the design of the emails is chosen.
+  {
+    href: routes.settingsEmailTesting,
+    label: "Email testing",
+    requires: "settings.manage",
   },
 ];
 

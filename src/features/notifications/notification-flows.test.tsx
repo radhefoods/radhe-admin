@@ -286,6 +286,52 @@ describe("the page of a message", () => {
     ).toHaveAttribute("href", `/customers/${message.customerId}`);
   });
 
+  it("shows what the email provider reported about a sent email", async () => {
+    const bounced = messages().find(
+      (entry) => entry.delivery?.status === "bounced",
+    );
+    if (!bounced) throw new Error("No bounced email in the demo data");
+    show(bounced);
+
+    // What "sent" says, and what it does not say.
+    expect(
+      await screen.findByText("Sent: the email provider has taken the email."),
+    ).toBeInTheDocument();
+    const line = screen.getByText("Delivery").parentElement as HTMLElement;
+    expect(line).toHaveTextContent("Bounced");
+    expect(line).toHaveTextContent(
+      "The mail server of the recipient refused it.",
+    );
+    // The provider's own words, as they came.
+    expect(line).toHaveTextContent(bounced.delivery?.detail ?? "");
+  });
+
+  it("never reads a sent email without a report as not delivered", async () => {
+    const silent = messages().find(
+      (entry) =>
+        entry.channel === "email" &&
+        entry.status === "sent" &&
+        entry.delivery === null,
+    );
+    if (!silent) throw new Error("No sent email without a report");
+    show(silent);
+    const line = (await screen.findByText("Delivery"))
+      .parentElement as HTMLElement;
+    expect(line).toHaveTextContent("No report from the email provider.");
+    expect(line).not.toHaveTextContent(/bounced|not delivered|failed/i);
+  });
+
+  it("says nothing about the delivery of an email that is not sent yet", async () => {
+    const queued = first("queued");
+    show(queued);
+    const line = (await screen.findByText("Delivery"))
+      .parentElement as HTMLElement;
+    expect(line).not.toHaveTextContent("No report from the email provider.");
+    expect(
+      screen.queryByText("Sent: the email provider has taken the email."),
+    ).not.toBeInTheDocument();
+  });
+
   it("says that an unknown message does not exist", async () => {
     renderPanel(<NotificationView />, {
       path: "/communication/notifications/000000000000000000000000",
@@ -323,9 +369,68 @@ describe("the log", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the delivery as a second badge, and nothing where there is no report", async () => {
+    // Newest first, as the log lists them.
+    const sent = messages()
+      .filter(
+        (entry) =>
+          entry.channel === "email" &&
+          entry.status === "sent" &&
+          entry.type !== "back_in_stock",
+      )
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    // One of each in the demo data.
+    const labels = {
+      delivered: "Delivered",
+      delayed: "Delayed",
+      bounced: "Bounced",
+      complained: "Marked as spam",
+      rejected: "Rejected by the provider",
+    } as const;
+    for (const status of Object.keys(labels) as (keyof typeof labels)[]) {
+      expect(sent.some((entry) => entry.delivery?.status === status)).toBe(
+        true,
+      );
+    }
+    const silent = sent.find((entry) => entry.delivery === null);
+    const complained = sent.find(
+      (entry) => entry.delivery?.status === "complained",
+    );
+    if (!silent || !complained) throw new Error("The demo data lacks an email");
+
+    renderPanel(<NotificationsView />, {
+      path: "/communication/notifications?status=sent&channel=email",
+    });
+    const table = await screen.findByRole("table", {
+      name: /^Messages to customers/,
+    });
+    const rowOf = async (id: string) =>
+      (
+        await waitFor(() => {
+          const link = table.querySelector(
+            `a[href="/communication/notifications/${id}"]`,
+          );
+          if (!link) throw new Error(`No row for the message ${id}`);
+          return link;
+        })
+      ).closest("tr") as HTMLElement;
+
+    const spam = await rowOf(complained.id);
+    expect(spam).toHaveTextContent("Sent");
+    expect(spam).toHaveTextContent("Marked as spam");
+    const quiet = await rowOf(silent.id);
+    expect(quiet).toHaveTextContent("Sent");
+    for (const label of Object.values(labels)) {
+      expect(quiet).not.toHaveTextContent(label);
+    }
+  });
+
   it("runs the queue and shows what the run did", async () => {
+    // A message whose attempt failed waits for its next one, and is not due.
     const queued = messages().filter(
-      (entry) => entry.status === "queued",
+      (entry) =>
+        entry.status === "queued" &&
+        !(Date.parse(entry.nextAttemptAt ?? "") > Date.now()),
     ).length;
     expect(queued).toBeGreaterThan(0);
     const { user } = renderPanel(<NotificationsView />, {
@@ -345,7 +450,12 @@ describe("the log", () => {
     const result = `${queued} sent, 0 retried, 0 failed, 0 skipped, 0 recovered`;
     expect((await screen.findAllByText(result)).length).toBeGreaterThan(0);
     expect(screen.getByText(/Queue worked at/)).toBeInTheDocument();
-    expect(messages().some((entry) => entry.status === "queued")).toBe(false);
+    // What is left in the queue is not due yet: its next attempt comes later.
+    expect(
+      messages()
+        .filter((entry) => entry.status === "queued")
+        .every((entry) => Date.parse(entry.nextAttemptAt ?? "") > Date.now()),
+    ).toBe(true);
   });
 
   it("filters by what the address carries and shows it as chips that can be removed", async () => {

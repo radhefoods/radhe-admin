@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Alert, EmptyState } from "@/components/ui/surface";
 import { notify } from "@/components/ui/toast";
+import { DeliveryBadge } from "@/features/notifications/delivery";
 import { FilterChip } from "@/features/notifications/filter-chip";
 import { errorMessage } from "@/lib/api/error-text";
 import {
@@ -40,7 +41,13 @@ import {
   useStockAlerts,
 } from "./queries";
 import { RequestDialog, Requester } from "./request-dialog";
-import { SOURCE_OPTIONS, canCancel, packName } from "./rules";
+import {
+  FAILED_EMAIL_HINT,
+  SOURCE_OPTIONS,
+  canCancel,
+  emailFailed,
+  packName,
+} from "./rules";
 
 /** The orders of the list the API offers (35). */
 const SORTS: readonly SortOption<SortParam<StockAlertSortField>>[] = [
@@ -55,29 +62,40 @@ const SORT_VALUES = SORTS.map((option) => option.value);
 /** The status filter starts on the requests that wait; "all" shows every one. */
 const STATUS_CHOICES = [...STOCK_ALERT_STATUSES, "all"] as const;
 
-/** How the email of a request went, with a link to it in the log of messages. */
+/**
+ * How the email of a request went: its status, what became of it where the
+ * provider reports that, and a link to it in the log of messages. A request
+ * that still waits after a failed email says what sends it again.
+ */
 function EmailCell({ alert }: { alert: StockAlert }) {
   const email = alert.notification;
   if (!email) return <span className="text-ink-subtle">—</span>;
   return (
-    <TwoLine
-      primary={
-        <span className="flex items-center gap-2">
-          <StatusBadge kind="notification" value={email.status} />
-          <Link
-            href={routes.notification(email.id)}
-            className="text-13 font-medium text-link hover:underline"
-          >
-            Open
-          </Link>
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <StatusBadge kind="notification" value={email.status} />
+        <DeliveryBadge delivery={email.delivery} />
+        <Link
+          href={routes.notification(email.id)}
+          className="text-13 font-medium text-link hover:underline"
+        >
+          Open
+        </Link>
+      </span>
+      {email.status === "failed" && email.lastError ? (
+        <span
+          className="truncate text-13 text-danger-fg"
+          title={email.lastError}
+        >
+          {email.lastError}
         </span>
-      }
-      secondary={
-        email.status === "failed" && email.lastError ? (
-          <span className="text-danger-fg">{email.lastError}</span>
-        ) : null
-      }
-    />
+      ) : null}
+      {emailFailed(alert) ? (
+        <span className="text-13 whitespace-normal text-ink-muted">
+          {FAILED_EMAIL_HINT}
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -157,12 +175,21 @@ function RequestCard({ alert }: { alert: StockAlert }) {
         <Requester alert={alert} />
         <DateTime value={alert.requestedAt} short />
         {alert.notification ? (
-          <StatusBadge kind="notification" value={alert.notification.status} />
+          <>
+            <StatusBadge
+              kind="notification"
+              value={alert.notification.status}
+            />
+            <DeliveryBadge delivery={alert.notification.delivery} />
+          </>
         ) : null}
         <span className="ml-auto">
           <CancelButton alert={alert} />
         </span>
       </span>
+      {emailFailed(alert) ? (
+        <span className="text-13 text-ink-muted">{FAILED_EMAIL_HINT}</span>
+      ) : null}
     </div>
   );
 }

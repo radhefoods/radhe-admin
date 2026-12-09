@@ -5,7 +5,7 @@
 
 The business rules of the shop that an admin sets without a developer: who the seller is, what delivery costs, how prices come about, what an order costs the shop, until when customers can cancel or return, and how long a payment page stays open. Each section is its own page with its own form and its own save button, because every `PUT` of the API replaces one group. A saved rule applies at once.
 
-This document covers the frame, Company, Orders and returns, and Payments in full. Shipping rules, Delivery fee, Pricing & supplier and Order costs get one paragraph each and are documented in their own files.
+This document covers the frame, Company, Orders and returns, and Payments in full. Shipping rules, Delivery fee, Pricing & supplier and Order costs get one paragraph each and are documented in their own files. The last tab, **Email testing, is temporary** and has a part of its own below, with how to remove it.
 
 ## Pages
 
@@ -19,6 +19,7 @@ This document covers the frame, Company, Orders and returns, and Payments in ful
 | `/settings/order-costs` | `…/(shop)/order-costs/page.tsx` | `OrderCostsSection` | What one order costs the shop |
 | `/settings/orders` | `…/(shop)/orders/page.tsx` | `OrdersSection` | Cancellation rule, delivery method and estimate, return and report windows |
 | `/settings/payments` | `…/(shop)/payments/page.tsx` | `PaymentsSection` | Connected services, minutes of the payment page |
+| `/settings/email-testing` | `…/(shop)/email-testing/page.tsx` | `EmailTestingSection` | **Temporary.** Preview and send a test of any email of the shop, in the design in use or in one of twenty others |
 
 All tabs share `src/app/(panel)/settings/(shop)/layout.tsx`, which renders `SettingsFrame`. Legal texts, Team and Roles sit in the same navigation group but are pages of their own: [`legal-texts.md`](legal-texts.md), [`team-and-roles.md`](team-and-roles.md).
 
@@ -35,6 +36,7 @@ The tabs and what opens each (`SETTINGS_SECTIONS` in `src/features/settings/sett
 | Order costs | `finance.read` | `finance.manage` |
 | Orders and returns | `settings.read` | `settings.manage` |
 | Payments | `settings.read` | `settings.manage` |
+| Email testing (temporary) | `settings.manage` | Nothing is saved; previewing and sending need `settings.manage` too |
 
 - The navigation entry "Shop settings" is shown with `settings.read`, `catalog.read` or `finance.read` (`orWith` in `src/components/shell/nav.ts`).
 - A tab is drawn only with its permission. An admin who may open none sees the permission notice for `settings.read`. An address whose tab the role does not include shows the notice for that tab's permission.
@@ -76,6 +78,41 @@ Three cards, three endpoints, three save buttons:
 **Pricing & supplier.** The price rule of the shop (fulfilment and margin, each a share of the result) with a worked example, the safety buffer of the supplier's stock, the check before a product is activated, and the brand list that maps the supplier's prefixes to brands. Changing the rule is confirmed because prices are calculated again at once. It reads and writes `/v1/admin/supply/settings`. See [`pricing-and-supplier.md`](pricing-and-supplier.md).
 
 **Order costs.** Delivery cost, packaging cost and other costs of one order, and the estimate of the payment fee (a percentage plus an amount per payment), all without VAT; the profit of an order is worked out with them. It reads and writes `/v1/admin/finance/settings`. See [`order-costs-and-profit.md`](order-costs-and-profit.md).
+
+### Email testing (temporary)
+
+**Temporary: for choosing the design of the emails.** The backend's rules are in [`reference/backend/email-testing.md`](../reference/backend/email-testing.md), the calls in section 37 of the API reference. Built on 2026-12-09; it is removed when the design is chosen (see "How to remove it" below).
+
+The tab is listed last and only with `settings.manage`, because it sends emails; without it the address shows the permission notice and nothing is asked of the API. The section loads `GET /email-testing/options` by itself and is one page with two cards:
+
+- **The form.** *Email type*: the 26 emails of the shop under the headings of their groups (Account, Orders, Payments, Returns, Problem reports, Back in stock, News, Wholesale), as the API lists them; the order confirmation is chosen first. *Design*: "Current design" first, then `01` to `20` as "07 · Soft Pill", with the design's one sentence under the field. *Language*: only the languages the chosen email exists in; four emails exist in English only, and choosing one takes the language back to English. *Recipient*: needed for sending only.
+- **"Preview"** asks `POST /email-testing/preview` and shows the subject above the email. The email is put into an `iframe` by `srcdoc` with `sandbox=""`: no script runs in it, no form is sent, and it cannot reach the panel. **The panel styles nothing of the email**; it only takes the targets off the links (`withoutLinkTargets`, as the preview of an announcement does), so that a click does not try to load the shop into the frame. Two widths: "Wide, 640 px" and "Narrow, 390 px". When the choices change after a preview, a line says that the preview is no longer the one chosen; a preview is asked for only by the button (60 a minute).
+- **"Send test email"** checks the address and asks `POST /email-testing/send`. The API answers `200` in both cases and `status` says which:
+
+| Answer | What the page shows |
+| ------ | ------------------- |
+| `status: "sent"` | "Sent to `<to>`." with the subject, the email service (`provider`) and the message id when the service gave one, and "The email service has taken the email. Look into the mailbox, and into its spam folder." |
+| `status: "failed"` | "Not sent." with `error.message` in the words of the email service, and "Try again" when `error.retryable` |
+| `400 VALIDATION_FAILED` | The message at its field |
+| `403` | The permission notice of the panel |
+| `429 RATE_LIMITED` | "Too many test emails. Try again in a minute." (ten a minute); for a preview "Too many previews. Try again in a minute." |
+
+- While `provider` of the options is `console`, a notice stands above the buttons: "This server prints emails to its log and delivers none."
+- One paragraph says what a test email is: sample data of a customer who does not exist; no order, payment, stock change or message to a customer; the products shown are products of the shop where it has some with a picture; no invoice or quotation attachment.
+
+Nothing is stored: there is no history of test emails, and no call that changes the design in use (choosing one is a change of the backend).
+
+**How to remove it.** Everything of the feature is in places of its own, so that removing it is deleting:
+
+1. the folder `src/features/email-testing/` (view, queries, types, test);
+2. the page `src/app/(panel)/settings/(shop)/email-testing/`;
+3. `settingsEmailTesting` in `src/lib/routes.ts`;
+4. its entry at the end of `SETTINGS_SECTIONS` in `src/features/settings/settings-frame.tsx`, the half sentence about it in the comment above, and its address in the list of tabs in `src/features/settings/settings-flows.test.tsx`;
+5. `src/lib/api/endpoints/email-testing.ts` and its two lines in `src/lib/api/admin-api.ts`;
+6. `mocks/modules/email-testing.ts` and its two lines in `mocks/app.ts`;
+7. the rows and parts that name it in this document, in `docs/api/endpoints.md`, `docs/development/mock-api.md` and `docs/README.md`, and the copy `docs/reference/backend/email-testing.md` with its row in `docs/reference/backend/README.md`.
+
+Marked `Temporary (37)` in every one of these files; a search for that finds them. The new status kind `emailDelivery` and everything about `delivery` stay: they belong to [notifications](notifications.md).
 
 ## Configurable business rules
 
@@ -130,6 +167,8 @@ Whether invoices can be issued (`missingForInvoices`: the name, the address, the
 | `PUT /v1/admin/settings/delivery-fee` | Flat fee tiers | `api.settings.putDeliveryFee` |
 | `PUT /v1/admin/settings/shipping` | Box rules | `api.settings.putShipping` |
 
+Email testing (temporary) calls `GET /v1/admin/email-testing/options`, `POST …/preview` and `POST …/send` (`api.emailTesting.options`, `preview`, `send`); its query key is local to its folder.
+
 Query key: `queryKeys.settings`. Every save puts the answered group into the cached settings and invalidates the key (`useSaveGroup` in `queries.ts`). Errors: a field the API names is shown at that field (address lines are mapped from `addressLines.1` to the form's rows); anything else in the card's `FormError`. A load failure shows "The settings could not be loaded" with the request id and "Try again".
 
 ## Source files
@@ -144,6 +183,7 @@ Query key: `queryKeys.settings`. Every save puts the answered group into the cac
 | `src/features/settings/payments-section.tsx` | Connected services, payment page |
 | `src/features/settings/shipping-section.tsx`, `delivery-fee-section.tsx`, `delivery-fee.ts`, `pricing-section.tsx`, `order-costs-section.tsx` | The other tabs (documented elsewhere) |
 | `src/features/settings/queries.ts` | `useSettings`, the save mutations, `useFollowSaved` |
+| `src/features/email-testing/` (`email-testing-section.tsx`, `queries.ts`, `types.ts`, `email-testing-flows.test.tsx`), `src/lib/api/endpoints/email-testing.ts`, `mocks/modules/email-testing.ts` | Email testing, temporary: everything of it |
 | `src/lib/api/endpoints/shop.ts` (`settingsApi`), `src/lib/api/types/settings.ts` | Endpoint functions and types |
 | `src/features/settings/settings-flows.test.tsx`, `shipping-flows.test.tsx`, `delivery-fee.test.ts` | Component and unit tests |
 | `e2e/shipping.spec.ts`, `e2e/accessibility.spec.ts`, `e2e/phone.spec.ts` | Browser tests that open the settings |
@@ -157,3 +197,4 @@ Query key: `queryKeys.settings`. Every save puts the answered group into the cac
 - The delivery methods are the fixed list of the API; none can be added.
 - No currency, language, VAT rate, tax or opening-hours setting exists in the panel or in section 5 of the API.
 - The save button of the third card of Orders and returns reads "Save the return window" although it saves both windows.
+- Email testing was tested against the mock only; the mock answers a small fixed page, not the emails of the backend. The navigation entry "Shop settings" is not shown to a role that has `settings.manage` without any of `settings.read`, `catalog.read` or `finance.read`; such a role reaches the tab by its address.

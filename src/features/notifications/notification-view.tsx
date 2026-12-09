@@ -36,11 +36,13 @@ import { LOCALE_LABEL, shortId } from "@/lib/format/names";
 import { useNow } from "@/lib/hooks/use-now";
 import { pageFailed } from "@/lib/query/page-state";
 import { routes, withQuery } from "@/lib/routes";
+import { DeliveryBadge, DeliveryLine } from "./delivery";
 import {
   CHANNEL_LABEL,
   STATUS_MEANING,
   dataRows,
   humanizeKey,
+  sentMeaning,
   typeLabel,
   type DataValue,
 } from "./labels";
@@ -406,6 +408,11 @@ function Details({ message }: { message: NotificationDetail }) {
                 <StatusBadge kind="notification" value={message.status} />
               </span>
             </Tooltip>
+            {message.status === "sent" ? (
+              <span className="mt-1 block text-13 text-ink-muted">
+                {sentMeaning(message.channel)}
+              </span>
+            ) : null}
           </Fact>
           <Fact label="Attempts">
             <span className="tabular">
@@ -428,6 +435,15 @@ function Details({ message }: { message: NotificationDetail }) {
           <Fact label="Last change">
             <DateTime value={message.updatedAt} />
           </Fact>
+          {/* Only an email has a delivery: what became of it afterwards. */}
+          {message.channel === "email" ? (
+            <Fact label="Delivery" className="sm:col-span-3">
+              <DeliveryLine
+                delivery={message.delivery}
+                status={message.status}
+              />
+            </Fact>
+          ) : null}
           <Fact label="Provider's message id" className="sm:col-span-3">
             {message.providerMessageId ? (
               <span className="flex items-center gap-1">
@@ -525,6 +541,7 @@ export function NotificationView() {
         badges={
           <>
             <StatusBadge kind="notification" value={data.status} />
+            <DeliveryBadge delivery={data.delivery} />
             <Badge dot={false}>
               {CHANNEL_LABEL[data.channel] ?? data.channel}
             </Badge>

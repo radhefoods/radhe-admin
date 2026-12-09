@@ -45,6 +45,7 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 34. Box-based shipping (rules, calculator)
 35. Back-in-stock emails (rules, demand, requests, "notify now")
 36. Trustpilot (connection, settings, figures, review invitations)
+37. Email testing (temporary: any email of the shop to an address of your own, in one of 21 designs)
 
 Added on 2026-11-01 ([customer-accounts.md](../features/customer-accounts.md) has the long version): guest orders and deleted accounts (sections 4 and 9), referrals (27), reviews (28), problem reports (29), the attention overview with reports and reviews (15), `issueWindowDays` in the return policy (5), the permissions `reviews.read` and `reviews.manage`.
 
@@ -1538,7 +1539,7 @@ Customers can cancel by the rule in `settings.orderPolicy.customerCancellation`:
 
 ### `GET /v1/admin/orders/{id}/packing-list`
 
-**Purpose:** The packing list of an order as a PDF, for the warehouse and for fulfilment partners: the logo of the shop, the order number and date, the name and email of the customer, the delivery address, and one row per pack size with its picture, its name with the pack size, brand and article number, and the number of packs. **No price, discount, VAT, delivery fee, payment or total.** Drawn from the order as it was placed. [orders](../features/orders.md), section 3.1.
+**Purpose:** The packing list of an order as a PDF, for the warehouse and for fulfilment partners: the logo of the shop, the order number and date, the name of the customer, the delivery address, one row per pack size with its picture, its name with the pack size, brand and article number, and the number of packs, and at the end the number of products and packs and the **total weight** (pack size times packs, without packaging; "Incomplete: …" when a pack size sold by the piece states no weight, "Not available" when none does). **No price, discount, VAT, delivery fee, payment or total of money, and no email address or phone number of the customer.** Drawn from the order as it was placed, in the look of the shop; the panel shows the file and styles nothing. [orders](../features/orders.md), section 3.1.
 
 **Permission:** `orders.read`.
 
@@ -1862,6 +1863,8 @@ The invoice is issued the moment the payment is captured (the order becomes `con
 
 **Permission:** `payments.read`. **Success Response (200):** binary PDF, `Content-Type: application/pdf`, `Content-Disposition: inline; filename="INV-2026-000123.pdf"`, `Cache-Control: private, no-store`. Open it with `fetch` + `credentials: 'include'` and a Blob URL (or a same-site link). **Possible Errors:** `404 INVOICE_NOT_FOUND`.
 
+The PDF shows the stored document in the look of the shop: the logo, a picture of every product, the VAT in a summary of its own (a row names its rate only when the document has several rates), and as many pages as it needs. Every amount is a field of the document; the PDF works nothing out. [invoices](../features/invoices.md#2-the-pdf).
+
 ---
 
 ## 13. Notifications
@@ -1911,6 +1914,7 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
   "nextAttemptAt": null,
   "sentAt": "2026-09-28T10:15:03.000Z",
   "providerMessageId": "0100018…@email.amazonses.com",
+  "delivery": { "status": "delivered", "at": "2026-09-28T10:15:05.000Z", "detail": "250 2.0.0 OK" },
   "lastError": null,
   "reason": null,
   "history": [ { "at": "2026-09-28T10:15:03.000Z", "ok": true } ],
@@ -1918,7 +1922,7 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
 }
 ```
 
-`to` is the email address or the WhatsApp number. `subject` is set for emails only. `attachments[].kind` is `invoice_pdf` (the id of the invoice). `reason` explains a `skipped`/`cancelled` record. `history[]` entries are `{ at, ok, error? }`. The detail adds `data`: the values the message was rendered from (e.g. `orderNumber`, `trackingNumber`, `trackingUrl`).
+`to` is the email address or the WhatsApp number. `status: "sent"` means that the provider has taken the message (`providerMessageId` is its id), not that it arrived. **`delivery`** says what became of an email afterwards, and is `null` until the provider reported something (always `null` where the server has no delivery reports set up, section 18): `status` ∈ `delivered` (the mail server of the recipient took it), `delayed` (SES keeps trying), `bounced` (refused by the mail server of the recipient), `complained` (marked as spam), `rejected` (SES did not send it); `at`; `detail` (what the provider said, or `null`). A bounced email stays `sent`, with `delivery.status: "bounced"`. `subject` is set for emails only. `attachments[].kind` is `invoice_pdf` (the id of the invoice). `reason` explains a `skipped`/`cancelled` record. `history[]` entries are `{ at, ok, error? }`. The detail adds `data`: the values the message was rendered from (e.g. `orderNumber`, `trackingNumber`, `trackingUrl`).
 
 ### `GET /v1/admin/notifications`
 
@@ -2123,6 +2127,10 @@ The files of a picture that was replaced or removed stay in the storage for 24 h
 
 Stripe's webhook (header `stripe-signature`, verified with the webhook secret; the raw body is needed). Handles `checkout.session.completed` and `checkout.session.async_payment_succeeded` (settle the order: stock, capture, invoice, confirmation), `checkout.session.async_payment_failed` and `payment_intent.payment_failed` (payment `failed`, `payment_failed` email), `checkout.session.expired` (the page is forgotten), `refund.created`, `refund.updated`, `refund.failed`, `charge.refund.updated` and `charge.refunded` (the refund records follow Stripe). Every event is processed once (`paymentEvents`). Answers `{ "received": true, "handled": true | false }` (`false` for an event seen before); `400 WEBHOOK_SIGNATURE_INVALID`, `503 PAYMENTS_NOT_CONFIGURED`. Not for the panel.
 
+### `POST /v1/webhooks/ses`
+
+Called by Amazon SNS with what Amazon SES reports about sent emails (delivered, bounced, marked as spam, rejected, delayed); written to `delivery` of the notification (section 13.2). Taken only from the SNS topic named in `SES_EVENTS_TOPIC_ARN`, signed by Amazon and not older than an hour; also confirms the subscription of that topic. **Success Response (200):** `{ "result": "recorded" | "ignored" | "confirmed" }`. **Possible Errors:** `404 NOT_FOUND` while the variable is not set, `400 WEBHOOK_SIGNATURE_INVALID`. [notifications](../features/notifications.md#delivery-what-became-of-an-email).
+
 ### `GET /health`, `GET /health/live`
 
 `{ "status": "ok", "database": "up", "uptimeSeconds": 1234 }` / `{ "status": "ok" }`; `503 SERVICE_UNAVAILABLE` when the database is unreachable.
@@ -2202,6 +2210,7 @@ Everything in this reference is built. These parts are switched on by the config
 | ---- | ---------- | --------------------- |
 | Online payment, Stripe refunds, the webhook | `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` ([setup/stripe.md](../setup/stripe.md)). Without them the checkout answers `503 PAYMENTS_NOT_CONFIGURED` (the shop cannot sell), and Stripe refunds and `sync` answer the same. Manual refunds work. | `integrations.stripeConnected` in `GET /settings`. Warn while it is false; hide "refund through Stripe" when `refundable.stripePossible` is false. |
 | Email delivery | `MAIL_PROVIDER`: `ses` or `smtp` in production; `console` (emails go to the log of the API) in development only ([setup/aws-ses.md](../setup/aws-ses.md)). | A message that could not be sent is a `failed` notification with the provider's answer in `lastError`. |
+| Delivery reports of emails | `SES_CONFIGURATION_SET` and `SES_EVENTS_TOPIC_ARN`, with a configuration set and an SNS topic in AWS ([setup/aws-ses.md](../setup/aws-ses.md#delivery-reports)). Without them nothing reports what became of an email after SES took it. | `delivery` of a notification stays `null`. Show a delivery only where there is one; never read `null` as "not delivered". |
 | WhatsApp | `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID`, and approved templates ([setup/whatsapp.md](../setup/whatsapp.md)). Without them, WhatsApp messages for customers who opted in are stored as `skipped` ("WhatsApp is not configured.") and can be retried once it is on. | `whatsappEnabled` in the notification summary and the announcement preview. Explain `skipped` records; disable the WhatsApp channel in announcements while it is off (the API accepts it and skips). |
 | Image storage | `STORAGE_PROVIDER`: `s3` with a CDN in production ([setup/aws-s3.md](../setup/aws-s3.md)); `local`, a folder served by the API (`/media/...`), in development only. | Nothing: always use the URLs the API returns. |
 | Links in emails | `SHOP_URL` and `ADMIN_URL`. | The invitation of a new admin and the heads-up about a quotation request link to the panel. |
@@ -2629,20 +2638,24 @@ Added on 2026-11-25 ([stock-alerts.md](../features/stock-alerts.md) has the long
 | `GET /v1/admin/stock-alerts/count` | the same filters | `{ total }` |
 | `GET /v1/admin/stock-alerts/{id}` | | `{ alert }`; `404 STOCK_ALERT_NOT_FOUND` |
 | `POST /v1/admin/stock-alerts/{id}/cancel` | `{ reason? }` (up to 200 characters) | `{ alert }` |
-| `POST /v1/admin/stock-alerts/run` | | `{ run: { checked, back, queued, expired, removed } }` |
-| `POST /v1/admin/stock-alerts/variants/{variantId}/notify` | | `{ waiting, queued }`; `409 STOCK_ALERT_NOT_IN_STOCK`, `404 PRODUCT_VARIANT_NOT_FOUND` |
+| `POST /v1/admin/stock-alerts/run` | | `{ run: { checked, back, queued, expired, removed, skipped? } }` |
+| `POST /v1/admin/stock-alerts/variants/{variantId}/notify` | | `{ waiting, queued, retried, pending }`; `409 STOCK_ALERT_NOT_IN_STOCK`, `404 PRODUCT_VARIANT_NOT_FOUND` |
 
 **Permissions:** `notifications.read` to look, `notifications.manage` for the rules, the run, "notify now" and cancelling. No new permission.
 
-**The rules.** `enabled`: whether customers can ask and anything is sent. `automatic`: whether the emails go out by themselves (every five minutes) or only by "notify now". `guestConfirmation`: whether a visitor confirms the address by a link first. `minStock` (1 to 10,000): units a pack size must have before anybody is told. `perUnit` (0 to 1000): emails per unit in stock and run, 0 for everybody at once. `expireAfterDays` (0 to 3650): days until a waiting request lapses, 0 for never.
+**The rules.** `enabled`: whether customers can ask and anything is sent. `automatic`: whether the emails go out by themselves (a few seconds after units of a pack size come in, and with a run over the whole catalogue every five minutes) or only by "notify now". `guestConfirmation`: whether a visitor confirms the address by a link first. `minStock` (1 to 10,000): units a pack size must have before anybody is told. `perUnit` (0 to 1000): emails per unit in stock and run, 0 for everybody at once. `expireAfterDays` (0 to 3650): days until a waiting request lapses, 0 for never.
 
 **The summary.** `alerts { unconfirmed, active, notified, cancelled, expired }`: the requests by status; `waiting` repeats `alerts.active`. `emails` and `confirmations`: `{ queued, sending, sent, failed, skipped, cancelled }` for the two kinds of email.
 
 **A row of the demand:** `productId`, `variantId`, `sku`, `name { en, de? }`, `displayName`, `packSize { value, unit, label }`, `brand`, `inCatalogue`, `waiting`, `unconfirmed`, `notified`, `total`, `firstRequestedAt`, `lastRequestedAt`, `stock`, `productStatus`, `isAvailable`, `isEnabled`, `canOrder`, `isBack`. The most wanted first. `waitingOnly=false` adds the pack sizes nobody waits for any more.
 
-**A request:** `id`, `status` (`unconfirmed`, `active`, `notified`, `cancelled`, `expired`), `email`, `source` (`account`, `guest`), `customerId`, `customer`, `locale`, `product` (the first eight fields of a demand row), `requestedAt`, `requests`, `consent { at, confirmedAt, ip }`, `notifiedAt`, `trigger` (`automatic`, `manual`), `notifiedBy`, `notification { id, status, sentAt, attempts, lastError } | null`, `closedAt`, `closedBy` (`customer`, `admin`, `system`), `closedByAdmin`, `closeReason`, `expiresAt`, `createdAt`. List filters: `q` is the beginning of the address or of the SKU (2 to 100 characters); `sort` is `createdAt`, `requestedAt` or `status`.
+**A request:** `id`, `status` (`unconfirmed`, `active`, `notified`, `cancelled`, `expired`), `email`, `source` (`account`, `guest`), `customerId`, `customer`, `locale`, `product` (the first eight fields of a demand row), `requestedAt`, `requests`, `consent { at, confirmedAt, ip }`, `notifiedAt`, `trigger` (`automatic`, `manual`), `notifiedBy`, `notification { id, status, sentAt, delivery { status, at, detail } | null, attempts, lastError } | null`, `closedAt`, `closedBy` (`customer`, `admin`, `system`), `closedByAdmin`, `closeReason`, `expiresAt`, `createdAt`. List filters: `q` is the beginning of the address or of the SKU (2 to 100 characters); `sort` is `createdAt`, `requestedAt` or `status`.
 
-**"Notify now"** tells the customers who wait for one pack size at once, also while `automatic` is off; one unit that can be ordered is enough. `waiting` is how many waited, `queued` how many emails this call queued: calling it twice queues nothing the second time.
+**When a request counts as told.** A request stays `active` while its email is in the queue and becomes `notified` only when the email provider has taken the email (`notifiedAt` is that moment). An email that failed for good leaves the request `active`, with `notification.status: "failed"` and `lastError`: nobody is shown as told who was not. `notification.delivery` (section 13.2) says what became of the email after the provider took it, where the server gets delivery reports.
+
+**"Notify now"** tells the customers who wait for one pack size at once, also while `automatic` is off; one unit that can be ordered is enough. `waiting`: how many requests waited. `queued`: emails this call queued. `retried`: emails that had failed before and were queued again by this call. `pending`: emails of an earlier call that are still on their way. Calling it twice queues nothing the second time (`queued: 0`, and `pending` counts the ones not sent yet).
+
+**"Check now"** (`run`): `checked` pack sizes somebody waits for, `back` of those that can be ordered, `queued` emails, `expired` and `removed` requests closed. `skipped` is present only when no pack size was looked at: `"disabled"` (`enabled` is off) or `"automatic_off"` (`automatic` is off: nothing goes out by itself, use "notify now").
 
 **The emails** are notifications (section 13) of the types `back_in_stock` and `back_in_stock_confirm`; the list there also takes `productId`. A failed one is retried there.
 
@@ -2682,3 +2695,32 @@ Added on 2026-11-25 ([trustpilot.md](../features/trustpilot.md) has the long ver
 **The test invitation** is a real invitation of Trustpilot to the address given. It works while the integration is switched off, belongs to no order and is not kept.
 
 **Errors.** `503 TRUSTPILOT_NOT_CONFIGURED` (`details.missing[]`), `502 TRUSTPILOT_ERROR` (the message is what Trustpilot said; `details.status` its HTTP status or `null`), `TRUSTPILOT_SETTINGS_INVALID` (`400` invitations without the integration, `409` invitations before a passed test, with `details.check`).
+
+---
+
+## 37. Email testing (temporary)
+
+Added on 2026-12-09 ([email-testing.md](../features/email-testing.md) has the long version). For choosing the design of the emails: an admin previews any email of the shop, or sends it to an address of their own, in the design in use (`current`) or in one of twenty others (`01` to `20`). Written by the real templates from sample data of a customer who does not exist, and sent with the mail service every email is sent with. **Nothing is stored and nothing of the shop is touched**: no order, payment, stock movement or message of a customer. **Temporary**: removed once a design is chosen.
+
+| Call | Body | Answers |
+| --- | --- | --- |
+| `GET /v1/admin/email-testing/options` | | `{ types[], designs[], locales[], provider }` |
+| `POST /v1/admin/email-testing/preview` | `{ type, design, locale }` | `200 { type, design, locale, subject, html, text }`; 60 per minute |
+| `POST /v1/admin/email-testing/send` | `{ type, design, locale, to }` | `200 { status: "sent" \| "failed", … }`; 10 per minute |
+
+**Permission:** `settings.manage` for all three. No new permission.
+
+**The options.** `types[] { type, group, label, locales[] }`: every email the shop sends, in the groups Account, Orders, Payments, Returns, Problem reports, Back in stock, News, Wholesale; `locales` are the languages that type exists in (four types are `["en"]` only). `designs[] { id, name, summary }`: `current` first, then `01` to `20`. `locales`: `["en", "de"]`. `provider`: `ses`, `smtp` or `console`; with `console` the server prints emails to its log and delivers none.
+
+**The body.** `type`: one of `types[].type`. `design`: `current` or `01` to `20`. `locale`: `en` or `de`; a type that does not exist in the language asked for is written in English, and the answer's `locale` says so. `to`: an email address (up to 254 characters).
+
+**The preview.** `html` is the whole document of the email with its pictures written into it: show it in a sandboxed `iframe` (`srcdoc`). `text` is the plain-text twin.
+
+**The send.** Always `200` when the request was valid; `status` says how the mail service answered:
+
+- `sent`: `{ status, type, design, locale, to, subject, provider, messageId, pictures }`. `subject` starts with `[Test <design>]`. `messageId` is the id the mail service gave the email, or `null`. `pictures` is the number of pictures inside the email (the logo and the products). `sent` is the acceptance by the mail service, not the arrival in the mailbox.
+- `failed`: `{ status, type, design, locale, to, subject, provider, error { message, retryable } }`. `message` is what the mail service answered; `retryable` whether sending again can help.
+
+**Possible Errors:** `400 VALIDATION_FAILED` (an unknown `type` or `design`, a `locale` that is none, a `to` that is no address, an unknown field), `401`, `403 ADMIN_PERMISSION_DENIED`, `429 RATE_LIMITED`.
+
+**In the panel:** a section "Email testing" in the Shop Settings for admins with `settings.manage`: the four choices, "Preview" and "Send test email", and the answer of the send. The panel styles nothing of an email.

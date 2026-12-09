@@ -8,6 +8,7 @@ import type {
   InvoiceType,
   IssueStatus,
   LegalStatus,
+  NotificationDeliveryStatus,
   NotificationStatus,
   OrderRewardsState,
   OrderStatus,
@@ -105,6 +106,21 @@ export const NOTIFICATION_STATUS = table<NotificationStatus>({
   skipped: "neutral",
   cancelled: "neutral",
 });
+
+/**
+ * What became of an email after the provider took it (13.2). A delayed one
+ * is still being tried; the last three did not reach the mailbox.
+ */
+export const EMAIL_DELIVERY_STATUS = table<NotificationDeliveryStatus>(
+  {
+    delivered: "success",
+    delayed: "attention",
+    bounced: "danger",
+    complained: "danger",
+    rejected: "danger",
+  },
+  { complained: "Marked as spam", rejected: "Rejected by the provider" },
+);
 
 export const PRODUCT_STATUS = table<ProductStatus>({
   draft: "neutral",
@@ -272,6 +288,7 @@ export const STATUS_TABLES = {
   return: RETURN_STATUS,
   refund: REFUND_STATUS,
   notification: NOTIFICATION_STATUS,
+  emailDelivery: EMAIL_DELIVERY_STATUS,
   product: PRODUCT_STATUS,
   customer: CUSTOMER_STATUS,
   admin: ADMIN_STATUS,

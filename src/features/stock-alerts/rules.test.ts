@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   DEMAND_STATE,
+  RUN_SKIPPED,
   canCancel,
   closedByText,
+  demandMeaning,
   demandState,
+  emailFailed,
   notifiedText,
   notifyBlocked,
-  runSendsNothing,
+  notifySentSomething,
+  runSkipped,
   runText,
   triggerText,
 } from "./rules";
@@ -46,15 +50,43 @@ describe("telling the customers of a pack size by hand", () => {
   });
 
   it("says how many of those who waited are being told", () => {
+    expect(
+      notifiedText({ waiting: 6, queued: 3, retried: 1, pending: 2 }),
+    ).toBe(
+      "3 emails are being sent, 1 failed email is being sent again, 2 are still on their way from before.",
+    );
+    expect(
+      notifiedText({ waiting: 1, queued: 1, retried: 0, pending: 0 }),
+    ).toBe("1 email is being sent.");
+    expect(
+      notifiedText({ waiting: 3, queued: 0, retried: 2, pending: 1 }),
+    ).toBe(
+      "2 failed emails are being sent again, 1 is still on its way from before.",
+    );
+    // An answer of before the two new numbers reads as before.
     expect(notifiedText({ waiting: 5, queued: 3 })).toBe(
-      "3 of 5 customers are being told.",
+      "3 emails are being sent.",
     );
-    expect(notifiedText({ waiting: 1, queued: 1 })).toBe(
-      "1 of 1 customer is being told.",
-    );
-    // Asked twice: the second call queues nothing.
-    expect(notifiedText({ waiting: 0, queued: 0 })).toBe(
-      "Nobody was waiting for this pack size.",
+    expect(
+      notifiedText({ waiting: 0, queued: 0, retried: 0, pending: 0 }),
+    ).toBe("Nobody was waiting for this pack size.");
+  });
+
+  it("does not call it a success when nothing new was sent", () => {
+    // Pressed twice: the emails of the first press are still on their way.
+    const again = { waiting: 4, queued: 0, retried: 0, pending: 4 };
+    expect(notifiedText(again)).toBe("4 are still on their way from before.");
+    expect(notifySentSomething(again)).toBe(false);
+    expect(notifySentSomething({ queued: 0, retried: 1 })).toBe(true);
+    expect(notifySentSomething({ queued: 2 })).toBe(true);
+  });
+
+  it("says what 'Back in stock' means while the emails do not go out by themselves", () => {
+    expect(demandMeaning("back", true)).toBe(DEMAND_STATE.back.meaning);
+    expect(demandMeaning("back", undefined)).toBe(DEMAND_STATE.back.meaning);
+    expect(demandMeaning("back", false)).toMatch(/“Notify now”/);
+    expect(demandMeaning("orderable", false)).toBe(
+      DEMAND_STATE.orderable.meaning,
     );
   });
 });
@@ -105,14 +137,57 @@ describe("a run", () => {
     ).toBe("4 checked, 1 back, 12 queued, 2 lapsed, 0 closed");
   });
 
-  it("says why it queues nothing while the emails do not go out by themselves", () => {
-    expect(runSendsNothing(undefined)).toBeNull();
-    expect(runSendsNothing({ enabled: true, automatic: true })).toBeNull();
-    expect(runSendsNothing({ enabled: false, automatic: true })).toMatch(
-      /switched off/,
+  it("says why it looked at nothing, in the words of the run", () => {
+    const nothing = { checked: 0, back: 0, queued: 0, expired: 0, removed: 0 };
+    const on = { enabled: true, automatic: true };
+    expect(runSkipped(nothing, on)).toBeNull();
+    expect(runSkipped({ ...nothing, skipped: "disabled" }, on)).toBe(
+      "disabled",
     );
-    expect(runSendsNothing({ enabled: true, automatic: false })).toMatch(
-      /do not go out by themselves/,
+    expect(runSkipped({ ...nothing, skipped: "automatic_off" }, on)).toBe(
+      "automatic_off",
     );
+    expect(RUN_SKIPPED.disabled).toBe("Back-in-stock emails are switched off.");
+    expect(RUN_SKIPPED.automatic_off).toMatch(
+      /^The emails are not sent automatically, so nothing was checked\./,
+    );
+  });
+
+  it("falls back on the rules for an answer without `skipped`", () => {
+    const nothing = { checked: 0, back: 0, queued: 0, expired: 0, removed: 0 };
+    expect(runSkipped(nothing, undefined)).toBeNull();
+    expect(runSkipped(nothing, { enabled: false, automatic: true })).toBe(
+      "disabled",
+    );
+    expect(runSkipped(nothing, { enabled: true, automatic: false })).toBe(
+      "automatic_off",
+    );
+    // A run that did look at pack sizes was not skipped, whatever the rules say now.
+    expect(
+      runSkipped(
+        { ...nothing, checked: 3 },
+        { enabled: true, automatic: false },
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("a request whose email failed", () => {
+  it("keeps waiting, and is the one the hint is shown for", () => {
+    expect(
+      emailFailed({ status: "active", notification: { status: "failed" } }),
+    ).toBe(true);
+    // On its way, sent, or no email yet: no hint.
+    expect(
+      emailFailed({ status: "active", notification: { status: "queued" } }),
+    ).toBe(false);
+    expect(emailFailed({ status: "active", notification: null })).toBe(false);
+    expect(
+      emailFailed({ status: "notified", notification: { status: "sent" } }),
+    ).toBe(false);
+    // Taken back after the email failed: nothing is sent again.
+    expect(
+      emailFailed({ status: "cancelled", notification: { status: "failed" } }),
+    ).toBe(false);
   });
 });

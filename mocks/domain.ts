@@ -775,6 +775,36 @@ export interface MessageInput {
  * number and said yes. While WhatsApp is not configured, such a record is
  * stored as `skipped` and can be retried later (section 18).
  */
+/**
+ * The stand-in for the provider takes a message: it is `sent`, which says
+ * that the provider has it and nothing more (13.2). What became of an email
+ * afterwards is `delivery`: nothing was reported yet, except for an address
+ * under `.invalid`, which the mail server of the recipient refuses.
+ */
+export function takenByProvider(record: NotificationDetail, now: number): void {
+  const at = iso(now);
+  record.status = "sent";
+  record.attempts += 1;
+  record.sentAt = at;
+  record.nextAttemptAt = null;
+  record.lastError = null;
+  record.reason = null;
+  record.providerMessageId =
+    record.channel === "email"
+      ? `0100018${newId(now).slice(-12)}@email.amazonses.com`
+      : `wamid.${newId(now).slice(-16)}`;
+  record.delivery =
+    record.channel === "email" && record.to.endsWith(".invalid")
+      ? {
+          status: "bounced",
+          at,
+          detail: "Permanent · General · smtp; 550 5.1.1 user unknown",
+        }
+      : null;
+  record.history.push({ at, ok: true });
+  record.updatedAt = at;
+}
+
 export function queueMessage(db: Db, input: MessageInput, now: number): void {
   const { customer, order } = input;
   const locale = order?.language ?? customer.locale;
@@ -836,6 +866,8 @@ export function queueMessage(db: Db, input: MessageInput, now: number): void {
             ? `0100018${newId(now).slice(-12)}@email.amazonses.com`
             : `wamid.${newId(now).slice(-16)}`
           : null,
+      // No report yet; the demo data adds some (seed.ts).
+      delivery: null,
       lastError:
         outcome === "failed"
           ? (input.error ?? "Provider refused the message.")
