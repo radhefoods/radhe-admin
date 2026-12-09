@@ -73,6 +73,14 @@ async function open(order: OrderRecord, permissions?: string[]) {
 
 const section = () => screen.findByRole("region", { name: "Cost & profit" });
 
+/**
+ * The figures of a product. Its name has a line of its own, and the figures
+ * stand in the row under it.
+ */
+function figuresOf(nameRow: HTMLElement): HTMLElement[] {
+  return within(nameRow.nextElementSibling as HTMLElement).getAllByRole("cell");
+}
+
 /** The amount next to a label of one of the lists of the section. */
 function valueOf(list: HTMLElement, label: string | RegExp): string {
   const term = within(list).getByText(label, { selector: "dt, dt *" });
@@ -173,7 +181,8 @@ describe("cost and profit of an order", () => {
     expect(row).toHaveTextContent(
       `${line.packSize.value} ${line.packSize.unit}`,
     );
-    const cells = within(row).getAllByRole("cell");
+    expect(within(row).getByRole("rowheader")).toHaveTextContent(line.sku);
+    const cells = figuresOf(row);
     // Quantity and discount, then the figures in the owner's order.
     expect(
       within(table)
@@ -458,9 +467,7 @@ describe("cost and profit of an order", () => {
     ).toBeInTheDocument();
     const row = within(card).getByText("RF-00009").closest("tr") as HTMLElement;
     expect(row).toHaveTextContent("buying price not known");
-    const cells = within(row)
-      .getAllByRole("cell")
-      .map((cell) => cell.textContent);
+    const cells = figuresOf(row).map((cell) => cell.textContent);
     // What the customer paid is known: selling price, its VAT, final price.
     expect([cells[7], cells[8], cells[9]]).toEqual([
       formatFine(profit.lines[0]!.final.netRevenue),
@@ -692,5 +699,64 @@ describe("who sees cost and profit", () => {
     await expect(
       api.request("GET", "/v1/admin/finance/settings"),
     ).rejects.toThrow(/answered 403/);
+  });
+});
+
+describe("the products where the table has no room", () => {
+  it("lists every figure under its label instead of scrolling sideways", async () => {
+    // jsdom has no layout: say that the table needs more than the card has.
+    const needed = vi
+      .spyOn(Element.prototype, "scrollWidth", "get")
+      .mockReturnValue(1200);
+    const room = vi
+      .spyOn(Element.prototype, "clientWidth", "get")
+      .mockReturnValue(700);
+    try {
+      const order = find(complete, "delivered order with every buying price");
+      const line = breakdown(order).lines[0]!;
+      const { user } = await open(order);
+      const card = await section();
+      const list = await within(card).findByRole("list", {
+        name: `Cost and profit of the products of ${order.orderNumber}`,
+      });
+      expect(within(card).queryByRole("table")).toBeNull();
+
+      const item = within(list).getByText(line.sku).closest("li")!;
+      expect(item).toHaveTextContent(line.name.en);
+      // The same thirteen figures as the columns of the table, in its order.
+      expect(
+        [...item.querySelectorAll("dl:first-of-type > div")].map((entry) => [
+          entry.querySelector("dt")?.textContent,
+          entry.querySelector("dd")?.textContent,
+        ]),
+      ).toEqual([
+        ["Quantity", String(line.quantity.ordered)],
+        ["Discount", formatCost(line.final.discount)],
+        ["Buying price", formatFine(line.final.buyingCost)],
+        ["Fulfilment cost", formatFine(line.final.fulfilmentCost)],
+        ["Total buying cost excl. VAT", formatFine(line.final.buyingTotal)],
+        ["Supplier VAT (Vorsteuer)", formatFine(line.final.supplierVat)],
+        ["Total supplier payment", formatFine(line.final.supplierPayment)],
+        ["Selling price excl. VAT", formatFine(line.final.netRevenue)],
+        ["Customer VAT (Umsatzsteuer)", formatFine(line.final.vat)],
+        ["Final price incl. VAT", formatFine(line.final.gross)],
+        ["Gross profit", formatFine(line.final.profit)],
+        ["Actual margin %", formatPercent(line.final.marginPercent)],
+        ["Net VAT (Zahllast)", formatFine(line.final.netVat)],
+      ]);
+
+      // The calculation of one pack opens here as well.
+      await user.click(
+        within(item).getByRole("button", {
+          name: /^Show the calculation of one pack of /,
+        }),
+      );
+      expect(
+        within(item).getByText("How the price of one pack comes about"),
+      ).toBeInTheDocument();
+    } finally {
+      needed.mockRestore();
+      room.mockRestore();
+    }
   });
 });

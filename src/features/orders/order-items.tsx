@@ -216,9 +216,11 @@ export function OrderItemsCard({
           <caption className="sr-only">Items of {order.orderNumber}</caption>
           <thead>
             <tr className="border-b border-line text-xs text-ink-muted">
+              {/* The product takes the room that is left: the figures
+                  stand together, close enough to be read across. */}
               <th
                 scope="col"
-                className="px-4 py-2 text-left font-semibold sm:px-5"
+                className="w-full px-4 py-2 text-left font-semibold sm:px-5"
               >
                 Product
               </th>
@@ -234,7 +236,7 @@ export function OrderItemsCard({
               <th scope="col" className="px-3 py-2 text-right font-semibold">
                 Total
               </th>
-              <th scope="col" className="px-4 py-2 sm:px-5">
+              <th scope="col" className="py-2 pr-4 pl-1 sm:pr-5">
                 <span className="sr-only">Correct</span>
               </th>
             </tr>
@@ -251,7 +253,7 @@ export function OrderItemsCard({
                 >
                   <th
                     scope="row"
-                    className="px-4 py-2.5 text-left font-normal sm:px-5"
+                    className="min-w-52 px-4 py-2 text-left font-normal sm:px-5"
                   >
                     <span className="flex items-center gap-3">
                       <Thumb src={item.imageUrl} size={36} />
@@ -276,7 +278,7 @@ export function OrderItemsCard({
                       </span>
                     </span>
                   </th>
-                  <td className="px-3 py-2.5 text-right whitespace-nowrap tabular">
+                  <td className="px-3 py-2 text-right whitespace-nowrap tabular">
                     <Money cents={item.unitPrice} />
                     {item.regularUnitPrice !== null &&
                     item.regularUnitPrice !== item.unitPrice ? (
@@ -285,10 +287,10 @@ export function OrderItemsCard({
                       </span>
                     ) : null}
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular">
+                  <td className="px-3 py-2 text-right tabular">
                     {item.quantity}
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular">
+                  <td className="px-3 py-2 text-right whitespace-nowrap tabular">
                     <span className={cn(changed && "font-semibold text-gold")}>
                       {item.deliveredQuantity}
                     </span>
@@ -298,7 +300,7 @@ export function OrderItemsCard({
                       </span>
                     ) : null}
                   </td>
-                  <td className="px-3 py-2.5 text-right whitespace-nowrap tabular">
+                  <td className="px-3 py-2 text-right whitespace-nowrap tabular">
                     <Money
                       cents={item.finalLineTotal}
                       className="font-medium"
@@ -319,7 +321,7 @@ export function OrderItemsCard({
                       </span>
                     ) : null}
                   </td>
-                  <td className="px-4 py-2.5 text-right sm:px-5">
+                  <td className="py-2 pr-4 pl-1 text-right sm:pr-5">
                     {changeable ? (
                       <ActionButton
                         permission="orders.manage"
@@ -340,7 +342,7 @@ export function OrderItemsCard({
       </ScrollX>
       {order.discount ? <DiscountBlock order={order} /> : null}
       <RewardsBlock order={order} />
-      <CardBody className="flex flex-col gap-4 border-t border-line sm:flex-row sm:justify-end sm:gap-10">
+      <CardBody className="flex flex-col gap-4 border-t border-line py-3.5 sm:flex-row sm:justify-end sm:gap-10">
         {differs ? (
           <div className="sm:w-64">
             <TotalsBlock

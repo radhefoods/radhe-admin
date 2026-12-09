@@ -10,7 +10,7 @@ The API works out what every order earned: what the customer paid without VAT, l
 | Address | Page file | View | What it shows |
 | ------- | --------- | ---- | ------------- |
 | `/settings/order-costs` | `src/app/(panel)/settings/(shop)/order-costs/page.tsx` | `OrderCostsSection` (`src/features/settings/order-costs-section.tsx`) | The form "Order costs": three costs and the estimated payment fee. |
-| `/orders/{id}` (card "Cost & profit") | `src/app/(panel)/orders/[id]/page.tsx` | `OrderProfitCard` (`src/features/orders/order-profit.tsx`) | The breakdown of one order, under the card "Payment". |
+| `/orders/{id}` (card "Cost & profit") | `src/app/(panel)/orders/[id]/page.tsx` | `OrderProfitCard` (`src/features/orders/order-profit.tsx`) | The breakdown of one order, under the order, as wide as the page. |
 
 "Order costs" is a tab of the shop settings (`SETTINGS_SECTIONS` in `src/features/settings/settings-frame.tsx`). The frame of the settings is described in [`shop-settings.md`](shop-settings.md).
 
@@ -73,7 +73,7 @@ The card loads `GET /finance/orders/{id}/profit` when the order page opens. It h
    | `costs: null` | "Placed before order costs were recorded." |
    | `paymentFee.source: "estimate"` | "The payment fee is an estimate until Stripe reports it." |
 
-2. **The products**, one row per pack size, for all its units, in the owner's order:
+2. **The products**, one entry per pack size, for all its units, in the owner's order (how they are laid out: "Layout" below):
 
    | Column | Field of the line (`final`) |
    | ------ | --------------------------- |
@@ -92,12 +92,23 @@ The card loads `GET /finance/orders/{id}/profit` when the order page opens. It h
    | Net VAT (Zahllast) | `netVat` |
 
    The figures are those of `final`; where the `ordered` figure prints differently it stands crossed out under it. A line without a buying price says "buying price not known" and shows dashes for everything that follows from it. The buying price and the selling price of **one** pack are no columns any more (owner, 7 December 2026): they are in the opened calculation.
-3. **The calculation of one pack**, opened from a row that has `unit.calculation`: supplier buying price, fulfilment with its percentage, buying cost without VAT, VAT of the supplier with its rate, paid to the supplier, margin with its percentage, selling price before VAT, VAT, final customer selling price. When the price charged differs from the calculated one, a row "Charged" follows with the reason ("price set by hand", "reduced").
+3. **The calculation of one pack**, opened from a product that has `unit.calculation`, as two lists side by side (what the pack costs the shop, then what it is sold for; one under the other on a phone): supplier buying price, fulfilment with its percentage, buying cost without VAT, VAT of the supplier with its rate, paid to the supplier, margin with its percentage, selling price before VAT, VAT, final customer selling price. When the price charged differs from the calculated one, a row "Charged" follows with the reason ("price set by hand", "reduced").
 4. **Order summary** from `summary`: product revenue, buying costs, fulfilment costs, delivery revenue, delivery cost, packaging cost, Stripe processing fee with a badge "actual" or "estimate", other operational costs, profit as ordered, refund adjustments (only when not 0), final net profit, actual profit margin. Costs print as negative amounts; the net profit is green or red by its sign.
 5. **Goods and VAT** from `final.goods` and `final.vat`, under the summary: total buying cost, total supplier payment, gross profit of the goods, margin of the goods, customer VAT (Umsatzsteuer), supplier VAT (Vorsteuer), net VAT (Zahllast). VAT is neither revenue nor cost; it is shown beside the profit.
 6. **Refunds** (only when `refunds.profit` is not 0): revenue given back, costs recovered, goodwill. **What the customer paid** (VAT included): agreed, paid, refunded, kept, of which VAT, and "Still to refund" when `customer.pendingRefund` is above 0.
 
 The breakdown is loaded again with the order: after a correction, a return, a cancellation, a refund or a status change.
+
+### Layout (9 December 2026)
+
+The card stands under the two columns of the order page and is as wide as the page. Nothing in it scrolls sideways.
+
+- **The products as a table**, while its thirteen columns fit the card. The product (name, pack, SKU, "buying price not known") has a line of its own and its figures stand in the row under it, so the name never squeezes the figures and the figures of all products stand in the same columns. The heading has the same two lines: "Product", then the thirteen headings. A long heading takes two lines; each column has a smallest width for that (`min` in `FIGURES`). "3 ordered, 2 kept" takes two lines in its cell.
+- **The products as a list**, where the table has no room (a tablet, a phone, a narrow window): one block per product with every figure under its own label, in as many columns as fit. The same figures in the same order.
+- **Which of the two** is measured, not guessed from the window (`useFits`, `src/lib/hooks/use-fits.ts`): the sidebar opens and closes, so only the room of the card counts. The width the table needed is kept, and the table comes back when the card is that wide again. Both layouts are built from one list (`FIGURES` in `order-profit.tsx`), so a figure cannot be in one and missing in the other. A calculation that was opened stays open when the layout changes.
+- **The lists under the products** (order summary, goods and VAT, refunds with what the customer paid) each have a frame of their own (`Panel`) and stand next to each other, as many as fit: three on a wide page, one on a phone.
+
+No label, figure or rule changed with the layout.
 
 ### Orders from before the margin formula
 

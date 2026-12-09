@@ -349,7 +349,7 @@ export function refundOnItsWay(refundable: Refundable): boolean {
 function Documents({ data }: { data: OrderPayment }) {
   if (data.documents.length === 0 && data.refunds.length === 0) return null;
   return (
-    <div className="grid gap-5 border-t border-line pt-4 sm:grid-cols-2">
+    <div className="grid gap-x-6 gap-y-4 border-t border-line pt-3.5 sm:grid-cols-2">
       {data.documents.length > 0 ? (
         <div className="flex flex-col gap-2">
           <h3 className="text-xs font-semibold text-ink-muted">Documents</h3>
@@ -456,8 +456,8 @@ export function OrderPaymentCard({
           ) : null
         }
       />
-      <CardBody className="flex flex-col gap-5">
-        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <CardBody className="flex flex-col gap-4">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
           <Fact label="Status">
             <StatusBadge kind="payment" value={payment.status} />
           </Fact>

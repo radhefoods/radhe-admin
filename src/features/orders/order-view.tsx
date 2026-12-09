@@ -97,6 +97,9 @@ import {
   type OrderActions,
 } from "./queries";
 
+/** The facts of a card of the order page: two in a row, close together. */
+const facts = "grid grid-cols-2 gap-x-4 gap-y-3";
+
 /** The payment events of the history that are not a payment status (9.2). */
 const PAYMENT_EVENT: Record<string, { label: string; tone: Tone }> = {
   authorized: { label: "Payment approved by the bank", tone: "moving" },
@@ -264,7 +267,7 @@ function DeliveryCard({
         }
       />
       <CardBody>
-        <dl className="grid gap-4">
+        <dl className={facts}>
           <Fact label="Address">
             <address className="not-italic">
               {addressLines(order.deliveryAddress).map((line) => (
@@ -285,7 +288,7 @@ function DeliveryCard({
           <Fact label="Method">
             {DELIVERY_METHOD_LABEL[delivery.method]}
             {delivery.trackingNumber ? (
-              <span className="mt-0.5 flex items-center gap-1 text-13 text-ink-muted">
+              <span className="mt-0.5 flex flex-wrap items-center gap-1 text-13 text-ink-muted">
                 <span className="tabular">{delivery.trackingNumber}</span>
                 <CopyButton
                   value={delivery.trackingNumber}
@@ -316,7 +319,7 @@ function DeliveryCard({
             </Fact>
           ) : null}
           {order.note ? (
-            <Fact label="Note of the customer">
+            <Fact label="Note of the customer" className="col-span-2">
               <span className="whitespace-pre-line">“{order.note}”</span>
             </Fact>
           ) : null}
@@ -613,7 +616,7 @@ export function OrderView() {
           </>
         }
       />
-      <PageBody>
+      <PageBody className="gap-4">
         {data.cancellation ? (
           <Alert
             tone="info"
@@ -649,16 +652,16 @@ export function OrderView() {
           </Alert>
         ) : null}
 
-        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-6">
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-4">
             <OrderItemsCard order={data} actions={actions} />
             <OrderPaymentCard order={data} actions={actions} />
-            {/* Only with "Costs and profit: read"; nothing is asked without it. */}
-            <OrderProfitCard orderId={data.id} />
             <Related order={data} />
           </div>
 
-          <div className="flex min-w-0 flex-col gap-6">
+          {/* Beside the order where the page is wide; two by two under it
+              where it is not, so that the width is used. */}
+          <div className="grid min-w-0 grid-cols-1 items-start gap-4 sm:max-xl:grid-cols-2">
             <Card>
               <CardHeader
                 title="Customer"
@@ -671,7 +674,7 @@ export function OrderView() {
                 }
               />
               <CardBody>
-                <dl className="grid gap-4">
+                <dl className={facts}>
                   <Fact label="Name">
                     {can("customers.read") ? (
                       <Link
@@ -684,9 +687,10 @@ export function OrderView() {
                       personName(data.customer)
                     )}
                   </Fact>
+                  <Fact label="Language">{LOCALE_LABEL[data.language]}</Fact>
                   {personEmail(data.customer) ? (
-                    <Fact label="Email">
-                      <span className="flex items-center gap-1">
+                    <Fact label="Email" className="col-span-2">
+                      <span className="flex min-w-0 items-center gap-1">
                         <a
                           href={mailtoHref(personEmail(data.customer))}
                           className="truncate hover:underline"
@@ -710,7 +714,6 @@ export function OrderView() {
                       </a>
                     </Fact>
                   ) : null}
-                  <Fact label="Language">{LOCALE_LABEL[data.language]}</Fact>
                 </dl>
               </CardBody>
             </Card>
@@ -730,7 +733,7 @@ export function OrderView() {
                 description="Recorded at checkout."
               />
               <CardBody>
-                <dl className="grid gap-4">
+                <dl className={facts}>
                   <Fact label="Accepted">
                     <DateTime value={data.consent.acceptedAt} />
                   </Fact>
@@ -754,7 +757,7 @@ export function OrderView() {
                     </span>
                   </Fact>
                   {data.consent.ip ? (
-                    <Fact label="From">
+                    <Fact label="From" className="col-span-2">
                       <span className={cn("font-mono text-xs text-ink-muted")}>
                         {data.consent.ip}
                         {data.consent.userAgent
@@ -768,6 +771,10 @@ export function OrderView() {
             </Card>
           </div>
         </div>
+        {/* Under the order, as wide as the page: thirteen figures a product
+            need the room. Only with "Costs and profit: read"; nothing is
+            asked without it. */}
+        <OrderProfitCard orderId={data.id} />
         <p className="text-13 text-ink-subtle">
           Status: {ORDER_STATUS[data.status].label}. Last change{" "}
           <DateTime value={data.updatedAt} />.

@@ -97,6 +97,14 @@ The card reads the payment block of the order and, with `payments.read`, documen
 
 `OrderProfitCard` (`order-profit.tsx`), only with `finance.read`. Described in [`order-costs-and-profit.md`](order-costs-and-profit.md).
 
+### Layout of the order page (9 December 2026)
+
+- **Wide page (`xl`):** two columns. Left: Items, Payment, then returns, review, problem reports and messages. Right: Customer, Delivery, History, What the customer accepted.
+- **Narrower:** one column; the four cards of the right column stand two by two from `sm` on.
+- **Cost & profit** stands under both, as wide as the page: thirteen figures a product need the room.
+- The cards are 1rem apart. The facts of Customer, Delivery and consent stand two in a row (`facts` in `order-view.tsx`); the email address, the customer's note and "From" take the whole row, so nothing is cut off. The eight facts of the payment stand four in a row from `sm` on.
+- In the items table the product takes the room that is left and is at least 13rem wide, so its name does not break word by word and the figures stand together.
+
 ### Related records, history, consent
 
 - **Returns:** the returns of the order with number, status and date, linking to [`returns.md`](returns.md). Hidden when there are none.

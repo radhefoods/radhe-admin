@@ -89,6 +89,10 @@ For the status of a record use `StatusBadge`, not `Badge`.
 
 `src/components/ui/scroll-x.tsx`. Wraps a plain `<table>` that can be wider than a phone. Prop `label` (required): what is inside, for a screen reader. While the content overflows, the frame becomes a focusable `role="region"` with that label; while everything fits, it is not a tab stop.
 
+### useFits
+
+`src/lib/hooks/use-fits.ts`. For a table with too many columns to scroll: `const [frame, fits] = useFits<HTMLDivElement>()`. Put `ref={frame}` on the element around the table and show the table while `fits`, another layout otherwise. It measures the frame, not the window, remembers the width the table needed and answers `true` again when the frame is that wide. Without a layout (a test) everything fits. Used by the products of "Cost & profit".
+
 ## Overlays
 
 ### Dialog and Sheet
