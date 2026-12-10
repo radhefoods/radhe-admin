@@ -7,6 +7,7 @@ import {
   formatExact,
   formatFine,
   formatPercent,
+  formatTenth,
   packOf,
   quantityText,
   ruleLabels,
@@ -30,6 +31,22 @@ describe("the figures of costs and profit", () => {
     expect(formatCost(41.075)).toBe("−€0.41");
     expect(formatCost(0)).toBe("€0.00");
     expect(formatCost(null)).toBe("–");
+  });
+
+  it("prints a tenth of a cent with three decimals of a euro, always", () => {
+    expect(formatTenth(16.4)).toBe("€0.164");
+    // A closing zero stays: the lines of an order read alike.
+    expect(formatTenth(35)).toBe("€0.350");
+    expect(formatTenth(327.4)).toBe("€3.274");
+    expect(formatTenth(0)).toBe("€0.000");
+    expect(formatTenth(-14.6)).toBe("−€0.146");
+    expect(formatTenth(123456.7)).toBe("€1,234.567");
+    // What the supplier is paid may carry more: halves round up.
+    expect(formatTenth(178.1222)).toBe("€1.781");
+    expect(formatTenth(178.15)).toBe("€1.782");
+    expect(formatTenth(-0.04)).toBe("€0.000");
+    expect(formatTenth(null)).toBe("–");
+    expect(formatTenth(undefined)).toBe("–");
   });
 
   it("prints a step of the calculation with up to four decimals of a euro", () => {
@@ -60,6 +77,12 @@ describe("the figures of costs and profit", () => {
     expect(differs(27.6, 27.61)).toBe(false);
     expect(differs(409, 204.5)).toBe(true);
     expect(differs(105.4, null)).toBe(true);
+    // To the cent the same, to a tenth of a cent not: a column of three
+    // decimals shows the ordered figure.
+    expect(differs(16, 16.4)).toBe(false);
+    expect(differs(16, 16.4, formatTenth)).toBe(true);
+    expect(differs(16.4, 16.4, formatTenth)).toBe(false);
+    expect(differs(16.4, 16.44, formatTenth)).toBe(false);
   });
 });
 

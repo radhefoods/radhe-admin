@@ -72,15 +72,18 @@ export interface ProfitLineFigures {
   fulfilmentCost: FineCents | null;
   /** `buyingCost` and `fulfilmentCost`: what the goods cost without VAT. */
   buyingTotal: FineCents | null;
-  /** `buyingTotal` at the VAT rate of the supplier (Vorsteuer). */
+  /**
+   * `buyingTotal` at the VAT rate of the supplier (Vorsteuer), to a tenth
+   * of a cent: `16.4` is 0.164 €. The order rounds once (`vat.supplier`).
+   */
   supplierVat: FineCents | null;
-  /** `buyingTotal` and `supplierVat`: what the supplier is paid. */
+  /** `buyingTotal` and `supplierVat`: what the supplier is paid. Shown to a tenth of a cent. */
   supplierPayment: FineCents | null;
   /** The gross profit: `netRevenue` less `buyingTotal`. */
   profit: FineCents | null;
   /** The profit in percent of the revenue: the margin really made. */
   marginPercent: number | null;
-  /** The VAT left to pay (Zahllast): `vat` less `supplierVat`. */
+  /** The VAT left to pay (Zahllast): `vat` less `supplierVat`, so to a tenth of a cent too. */
   netVat: FineCents | null;
 }
 
@@ -158,6 +161,7 @@ export interface OrderFigures {
   /** The goods alone: what they cost, what the supplier is paid, what they earn before the costs of the order. */
   goods: {
     buyingTotal: FineCents;
+    /** `buyingTotal` and `vat.supplier`. */
     supplierPayment: FineCents;
     /** `revenue.products` less `buyingTotal`. */
     grossProfit: FineCents;
@@ -168,7 +172,12 @@ export interface OrderFigures {
   vat: {
     /** The VAT of the bill, delivery fee included. */
     customer: Cents;
-    /** The VAT of the supplier on the goods; that of delivery and packaging is not on record. */
+    /**
+     * The VAT of the supplier on the goods, in whole cents: that of every
+     * line added up unrounded and then rounded once. It can differ from
+     * the sum of the lines' `supplierVat` by less than a cent. That of
+     * delivery and packaging is not on record.
+     */
     supplier: FineCents;
     /** `customer` less `supplier`. */
     net: FineCents;

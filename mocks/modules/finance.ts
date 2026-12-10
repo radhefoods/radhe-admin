@@ -55,6 +55,13 @@ const fine = (value: number) => {
   return rounded === 0 ? 0 : rounded;
 };
 
+/** A tenth of a cent, halves up: three decimals of a euro. */
+const tenth = (value: number) => roundCents(value * 10) / 10;
+
+/** The VAT the supplier adds to a buying cost, not rounded. */
+const supplierVatOn = (buyingTotal: number, supplierVatRate: number) =>
+  (buyingTotal * supplierVatRate) / 10_000;
+
 /** The owner's rule: 10 % fulfilment and 40 % margin, both shares of the result. */
 const RULE: PriceRule = { fulfilmentPercent: 10, marginPercent: 40 };
 
@@ -226,7 +233,8 @@ function figuresOf(
   const fulfilmentCost = fine(costing.fulfilment * state.handledUnits);
   const buyingTotal = fine(buyingCost + fulfilmentCost);
   // The demo orders record no rate of the supplier: that of the line counts.
-  const supplierVat = roundCents((buyingTotal * item.vatRate) / 10_000);
+  // To a tenth of a cent: the order rounds once, the line shows its share.
+  const supplierVat = tenth(supplierVatOn(buyingTotal, item.vatRate));
   const profit = fine(netRevenue - buyingTotal);
   return {
     ...state,
@@ -238,7 +246,7 @@ function figuresOf(
     supplierPayment: fine(buyingTotal + supplierVat),
     profit,
     marginPercent: percent(profit, netRevenue),
-    netVat: state.vat - supplierVat,
+    netVat: fine(state.vat - supplierVat),
   };
 }
 
@@ -345,7 +353,19 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
   ): OrderFigures => {
     const products = sum(lines.map((line) => line[which].netRevenue));
     const buyingTotal = sum(lines.map((line) => line[which].buyingTotal));
-    const supplierVat = sum(lines.map((line) => line[which].supplierVat));
+    // Rounded here and nowhere before: adding the tenths of the lines up
+    // would round twice.
+    const supplierVat = roundCents(
+      lines.reduce(
+        (total, line) =>
+          total +
+          supplierVatOn(
+            line[which].buyingTotal ?? 0,
+            line.unit.supplierVatRate,
+          ),
+        0,
+      ),
+    );
     const grossProfit = fine(products - buyingTotal);
     const costs = {
       buying: sum(lines.map((line) => line[which].buyingCost)),

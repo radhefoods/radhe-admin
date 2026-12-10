@@ -114,7 +114,7 @@ margin    = profit in percent of the revenue
 Beside the profit the answer shows two more groups, per line and for the order, and the card prints them as "Goods and VAT":
 
 - **The goods alone** (`goods`): what they cost without VAT (`buyingTotal`), what the supplier is paid for them (`supplierPayment`), and what they earn before the costs of the order itself (`grossProfit`, `marginPercent`).
-- **The VAT of both sides** (`vat`): `customer` (Umsatzsteuer, at the rate of the product, delivery fee included), `supplier` (Vorsteuer, on the buying cost at the supplier's rate) and `net`, the first less the second (Zahllast). The VAT in what delivery and packaging cost the shop is not on record and not in it.
+- **The VAT of both sides** (`vat`): `customer` (Umsatzsteuer, at the rate of the product, delivery fee included), `supplier` (Vorsteuer, on the buying cost at the supplier's rate) and `net`, the first less the second (Zahllast). **The VAT of the supplier is rounded once, for the order** (since 10 December 2026): the API adds the VAT of every line up unrounded and then rounds to the cent, so an order whose goods all carry 7 % shows 7 % of what they cost. A line shows its share to a tenth of a cent (`supplierVat`, `supplierPayment`, `netVat`: `16.4` is 0.164 €), printed with three decimals; the sum of the lines can be less than a cent away from the figure of the order. Before, every line was rounded to the cent first: an order of thirteen lines that cost 36.89 showed 2.55 where 7 % is 2.58. The VAT in what delivery and packaging cost the shop is not on record and not in it.
 
 ### A snapshot per order
 

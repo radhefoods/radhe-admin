@@ -12,16 +12,16 @@ Everything here is internal. No customer endpoint answers any of it, and the adm
 | | |
 | --- | --- |
 | **Status** | Implemented |
-| **Since** | 2026-11-11; margin formula and VAT figures since 2026-12-07 |
+| **Since** | 2026-11-11; margin formula and VAT figures since 2026-12-07; the VAT of the supplier rounded once per order since 2026-12-10 |
 | **Code** | `src/modules/finance`; the calculation in `src/modules/finance/order-profit.ts` |
 | **Data** | The setting `order_costs`; `unitCost` and `costing` on every order item; `costs` and `payment.feeAmount` on the order |
 | **Permissions** | `finance.read`, `finance.manage` |
-| **Admin panel** | Built for the markup rule; the margin formula and the VAT figures are open ([prompt](../integration/prompts/admin-panel-margin-pricing.md)) |
+| **Admin panel** | Built for the markup rule; the margin formula and the VAT figures are open ([prompt](../integration/prompts/admin-panel-margin-pricing.md)); three decimals for the VAT of the supplier of a line are open ([prompt](../integration/prompts/admin-panel-supplier-vat-three-decimals.md)) |
 | **Tests** | `test/order-profit.e2e-spec.ts`, `src/modules/finance/order-profit.spec.ts` |
 
 ## The rules
 
-1. **Without VAT.** VAT is collected for the tax office. It is neither revenue nor cost and is left out of every figure of the profit. It is shown beside it: `supplierVat` is what the supplier adds to the buying cost at the supplier's own rate, `vat` what the customer pays at the rate of the product, `netVat` the second less the first. The two rates are kept apart and neither is assumed.
+1. **Without VAT.** VAT is collected for the tax office. It is neither revenue nor cost and is left out of every figure of the profit. It is shown beside it: `supplierVat` is what the supplier adds to the buying cost at the supplier's own rate, `vat` what the customer pays at the rate of the product, `netVat` the second less the first. The two rates are kept apart and neither is assumed. **The VAT of the supplier is rounded once, for the order**: the VAT of every line is added up unrounded and then rounded to the cent, so that an order whose goods all carry 7 % shows 7 % of what they cost. A line shows its share to a tenth of a cent (three decimals of a euro: `16.4` is 0.164 €). Until 2026-12-10 every line was rounded to the cent first, which lost up to half a cent a line: an order of thirteen lines that cost 36.89 showed 2.55 where 7 % is 2.58. Nothing is stored, so earlier orders show the new figure too.
 2. **Margin, not markup.** The price rule makes the fulfilment a share of the buying cost and the profit a share of the price without VAT: 100.00 at 10 % and 40 % is 111.11, then 185.18. `marginPercent` in the breakdown is the margin really made, after discounts. **An order placed before 2026-12-07 was priced by a markup** (percentages on top, with other expenses): it keeps that rule, says `unit.basis: "markup"`, and is worked out exactly as it was then.
 3. **A snapshot per order.** When an order is placed, the API copies into it: the buying price of every pack, the price rule of its pack size (fulfilment, margin, and whether the price followed the rule; the pack size's own values where it has any, else those of its product, its category and the shop), the VAT rate of the supplier for it, and the costs of an order from the settings. The profit of an order is worked out from these only. Changing a buying price, a rule, a VAT rate or a cost setting later changes the orders that follow and never an earlier one.
 4. **The fee of the payment** is an estimate from the settings (a percentage of what the customer pays, plus an amount) until Stripe reports what it really took. The API asks Stripe when the money is captured, and again with the scheduled jobs for up to 14 days if Stripe had not booked the payment yet. From then on the real fee is used. Stripe keeps its fee when a payment is refunded, so it stays a cost.
@@ -149,11 +149,11 @@ Amounts are cents. A buying price can have up to four decimals; everything worke
         "buyingCost": 276,
         "fulfilmentCost": 30,
         "buyingTotal": 306,
-        "supplierVat": 21,
-        "supplierPayment": 327,
+        "supplierVat": 21.4,
+        "supplierPayment": 327.4,
         "profit": 204,
         "marginPercent": 40,
-        "netVat": 15
+        "netVat": 14.6
       },
       "final": { "…the same fields, for the units that were kept…": "" }
     }
@@ -228,7 +228,7 @@ Amounts are cents. A buying price can have up to four decimals; everything worke
 }
 ```
 
-The example is two packs of pepper (bought for 1.38, sold for 2.73 at 7 %) and one hair oil (bought for 1.3475, sold for 2.98 at 19 %), with 4.99 for delivery.
+The example is two packs of pepper (bought for 1.38, sold for 2.73 at 7 %) and one hair oil (bought for 1.3475, sold for 2.98 at 19 %), with 4.99 for delivery. The VAT of the supplier is 0.2142 on the pepper (the line shows `21.4`) and 0.285 on the oil (`28.5`): 0.4992 together, `50` for the order.
 
 ### The whole answer
 
@@ -267,14 +267,14 @@ The example is two packs of pepper (bought for 1.38, sold for 2.73 at 7 %) and o
 | `buyingCost` | Buying price | Buying price of one pack times `costUnits`, the units that are not back on the shelf. |
 | `fulfilmentCost` | Fulfilment cost | The fulfilment of one pack (buying cost less buying price) times `handledUnits`, the units that were packed. |
 | `buyingTotal` | Total buying cost excl. VAT | `buyingCost` + `fulfilmentCost`. |
-| `supplierVat` | Supplier VAT (Vorsteuer) | `buyingTotal` at the VAT rate of the supplier, rounded to the cent. |
+| `supplierVat` | Supplier VAT (Vorsteuer) | `buyingTotal` at the VAT rate of the supplier, rounded to a tenth of a cent: one decimal, three of a euro. |
 | `supplierPayment` | Total supplier payment | `buyingTotal` + `supplierVat`. |
 | `netRevenue` | Selling price excl. VAT | What the customer paid for the line without VAT, after discounts. |
 | `vat` | Customer VAT (Umsatzsteuer) | The VAT in what the customer paid, at the rate of the product. |
 | `gross` | Final price incl. VAT | What the customer paid for the line. |
 | `profit` | Gross profit | `netRevenue` less `buyingTotal`. |
 | `marginPercent` | Actual margin % | `profit` in percent of `netRevenue`. `null` without revenue. |
-| `netVat` | Net VAT (Zahllast) | `vat` less `supplierVat`. |
+| `netVat` | Net VAT (Zahllast) | `vat` less `supplierVat`, so to a tenth of a cent too. |
 
 Other expenses are not part of the calculation any more. On an order from before 2026-12-07 that had some, they are counted inside `fulfilmentCost`.
 
@@ -291,10 +291,10 @@ Other expenses are not part of the calculation any more. On an order from before
 | `costs.delivery`, `costs.packaging`, `costs.other` | From the settings as they were when the order was placed. |
 | `costs.paymentFee` | The real fee, or the estimate until it is known. |
 | `costs.goodwill` | Money given back beyond the bill. Only in `final`. |
-| `goods.buyingTotal`, `goods.supplierPayment` | The sums of the lines: what the goods cost without VAT, and what the supplier is paid for them. |
+| `goods.buyingTotal`, `goods.supplierPayment` | What the goods cost without VAT (the sum of the lines), and what the supplier is paid for them: `goods.buyingTotal` + `vat.supplier`. |
 | `goods.grossProfit`, `goods.marginPercent` | `revenue.products` less `goods.buyingTotal`, and that in percent of `revenue.products`: what the goods earn before the costs of the order itself. |
 | `vat.customer` | The VAT of the bill, delivery fee included (the same figure as `customer.vat` for the final bill). 0 for a cancelled order. |
-| `vat.supplier` | The sum of `supplierVat` of the lines. The VAT in what delivery and packaging cost the shop is not on record and not in it. |
+| `vat.supplier` | The VAT of the supplier of every line, added up unrounded and then rounded to the cent: whole cents. It can differ from the sum of the `supplierVat` shown on the lines by less than a cent. The VAT in what delivery and packaging cost the shop is not on record and not in it. |
 | `vat.net` | `vat.customer` less `vat.supplier`. |
 | `netProfit` | `revenue.total` less `costs.total`. |
 | `marginPercent` | `netProfit` in percent of `revenue.total`. `null` without revenue. |
@@ -329,10 +329,10 @@ None of these fields is part of any answer about an order, neither to the custom
 
 1. **Settings → Order costs** (`finance.read` to see, `finance.manage` to save). Four inputs: delivery cost per order, packaging cost per order, other costs per order (euros with two decimals, sent as whole cents), and the estimated payment fee (percent with up to two decimals, and an amount in euros sent as cents). Say under the form: "Counts for orders placed from now on. Earlier orders keep the costs they were placed with." and "The payment fee is an estimate; the real fee of each payment replaces it once Stripe reports it." A line with the example helps: "An order of 50.00 € would cost 0.75 € + 0.25 € = 1.00 € in fees."
 2. **Order page → "Cost & profit"**, a section shown only with `finance.read`, loaded from the breakdown when the order page opens and again after any correction, return, cancellation or refund.
-   - **A table of the products**, one row per line: name and pack size, quantity (`quantity.ordered`; when `kept` differs, "2 ordered, 1 kept"), discount, then the figures of the line in the owner's order: buying price, fulfilment cost, total buying cost excl. VAT, supplier VAT (Vorsteuer), total supplier payment, selling price excl. VAT, customer VAT (Umsatzsteuer), final price incl. VAT, gross profit, actual margin %, net VAT (Zahllast). Show the `final` figures; when `ordered` differs from `final`, show the ordered value crossed out next to it.
+   - **A table of the products**, one row per line: name and pack size, quantity (`quantity.ordered`; when `kept` differs, "2 ordered, 1 kept"), discount, then the figures of the line in the owner's order: buying price, fulfilment cost, total buying cost excl. VAT, supplier VAT (Vorsteuer), total supplier payment, selling price excl. VAT, customer VAT (Umsatzsteuer), final price incl. VAT, gross profit, actual margin %, net VAT (Zahllast). Show the `final` figures; when `ordered` differs from `final`, show the ordered value crossed out next to it. Supplier VAT, total supplier payment and net VAT of a line carry a tenth of a cent: show them with three decimals (`16.4` is 0.164 €), every other amount with two.
    - **A row opens to the calculation of one pack** (`unit.calculation`): buying price, fulfilment with its percentage, buying cost, VAT of the supplier with its rate, paid to the supplier, margin with its percentage, selling price before VAT, VAT with its percentage, final customer price. For `unit.basis: "markup"` (an order from before the margin formula) label the percentages "fulfilment (on top)" and "markup" and show them as they are. When `unit.price` differs from `calculation.price`, add "charged: 1.99 € (price set by hand)" or "(reduced)".
    - **The summary of the order** from `summary`, in this order: total product revenue; total buying costs; total fulfilment costs; delivery revenue; delivery cost; packaging cost; payment fee with a badge "actual" or "estimate" from `paymentFee.source`; other operational costs; profit as ordered; refund adjustments; **net profit**; **profit margin**. Costs are shown as negative amounts, the net profit in green or red.
-   - **Goods and VAT** from `final.goods` and `final.vat`: total buying cost, total supplier payment, gross profit of the goods with its margin, customer VAT, supplier VAT, net VAT.
+   - **Goods and VAT** from `final.goods` and `final.vat`: total buying cost, total supplier payment, gross profit of the goods with its margin, customer VAT, supplier VAT, net VAT. These are whole cents, two decimals; show what the API answers and do not add the lines up in the panel.
    - **Refunds**, when `refunds.profit` is not 0: revenue given back, costs recovered, goodwill.
    - **What the customer paid** from `customer`: agreed, paid, refunded, kept, of which VAT, and "still to refund" when `pendingRefund` is above 0.
    - **Notes**: `complete: false` → "The buying price of N product(s) is not known: the profit shown is too high."; `state: "not_paid"` → "Not paid yet: these figures are what is expected."; `costs: null` → "Placed before order costs were recorded.".
@@ -349,7 +349,7 @@ Money is cents: divide by 100 and show two decimals. Never round and add again i
 | `src/modules/finance/admin-finance.controller.ts` | Controller | What the shop earns. |
 | `src/modules/finance/finance.module.ts` | Module | Costs and profit. |
 | `src/modules/finance/finance.service.ts` | Service | What an order earned. |
-| `src/modules/finance/order-profit.spec.ts` | Unit tests | 26 tests |
+| `src/modules/finance/order-profit.spec.ts` | Unit tests | 29 tests |
 | `src/modules/finance/order-profit.ts` | Rules and helpers | What an order earned, free of database calls. |
 | `src/modules/finance/dto/finance.dto.ts` | Requests | What one order costs the shop besides its goods. |
 

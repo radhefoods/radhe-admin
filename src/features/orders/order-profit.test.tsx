@@ -11,6 +11,7 @@ import {
   formatExact,
   formatFine,
   formatPercent,
+  formatTenth,
 } from "@/features/finance/profit-format";
 import { formatMoney } from "@/lib/format/money";
 import { installTestApi, type TestApi } from "@/test/api";
@@ -140,10 +141,12 @@ describe("the mock breakdown", () => {
           goods.buyingTotal,
           sum((line) => line[which].buyingTotal ?? 0),
         );
-        near(
-          vat.supplier,
-          sum((line) => line[which].supplierVat ?? 0),
-        );
+        // The VAT of the supplier is rounded once, for the order: whole
+        // cents, and less than a cent from the tenths the lines show.
+        expect(Number.isInteger(vat.supplier)).toBe(true);
+        expect(
+          Math.abs(vat.supplier - sum((line) => line[which].supplierVat ?? 0)),
+        ).toBeLessThan(1);
         near(goods.supplierPayment, goods.buyingTotal + vat.supplier);
         near(goods.grossProfit, revenue.products - goods.buyingTotal);
         near(vat.net, vat.customer - vat.supplier);
@@ -161,8 +164,35 @@ describe("the mock breakdown", () => {
         );
         near(final.profit ?? 0, final.netRevenue - final.buyingTotal);
         near(final.netVat ?? 0, final.vat - (final.supplierVat ?? 0));
+        // A line carries a tenth of a cent, and no more.
+        const tenths = (final.supplierVat ?? 0) * 10;
+        near(tenths, Math.round(tenths));
+        near(
+          final.supplierPayment ?? 0,
+          final.buyingTotal + (final.supplierVat ?? 0),
+        );
       }
     }
+  });
+
+  it("rounds the VAT of the supplier once, for the order, not line by line", () => {
+    const lines = api.mock
+      .db()
+      .orders.flatMap((order) => breakdown(order).lines)
+      .map((line) => line.final.supplierVat)
+      .filter((value): value is number => value !== null);
+    // Lines with a fraction of a cent are in the demo data.
+    expect(lines.some((value) => !Number.isInteger(value))).toBe(true);
+    // And orders whose total is not the sum of the lines rounded to the cent.
+    const apart = api.mock.db().orders.filter((order) => {
+      const profit = breakdown(order);
+      const cents = profit.lines.reduce(
+        (total, line) => total + Math.round(line.final.supplierVat ?? 0),
+        0,
+      );
+      return cents !== profit.final.vat.supplier;
+    });
+    expect(apart.length).toBeGreaterThan(0);
   });
 });
 
@@ -210,15 +240,25 @@ describe("cost and profit of an order", () => {
       formatFine(line.final.buyingCost),
       formatFine(line.final.fulfilmentCost),
       formatFine(line.final.buyingTotal),
-      formatFine(line.final.supplierVat),
-      formatFine(line.final.supplierPayment),
+      formatTenth(line.final.supplierVat),
+      formatTenth(line.final.supplierPayment),
       formatFine(line.final.netRevenue),
       formatFine(line.final.vat),
       formatFine(line.final.gross),
       formatFine(line.final.profit),
       formatPercent(line.final.marginPercent),
-      formatFine(line.final.netVat),
+      formatTenth(line.final.netVat),
     ]);
+    // Three decimals in the three columns that carry a tenth of a cent,
+    // two in every other amount.
+    cells.forEach((cell, index) => {
+      if (index === 0 || index === 11) return;
+      expect(cell.textContent).toMatch(
+        [5, 6, 12].includes(index)
+          ? /^−?€[\d,]+\.\d{3}$/
+          : /^−?€[\d,]+\.\d{2}$/,
+      );
+    });
 
     const summary = within(card).getByRole("region", { name: "Order summary" });
     const list = within(summary).getByLabelText("Order summary");
@@ -626,6 +666,12 @@ describe("cost and profit of an order", () => {
     expect(buying.querySelector("s")).toHaveTextContent(
       formatFine(line.ordered.buyingCost),
     );
+    // The VAT of the supplier follows, with three decimals in both.
+    const supplierVat = within(row).getAllByRole("cell")[5]!;
+    expect(supplierVat).toHaveTextContent(formatTenth(line.final.supplierVat));
+    expect(supplierVat.querySelector("s")).toHaveTextContent(
+      formatTenth(line.ordered.supplierVat),
+    );
 
     const list = within(
       within(card).getByRole("region", { name: "Order summary" }),
@@ -655,6 +701,97 @@ describe("cost and profit of an order", () => {
     expect(valueOf(paid, "Still to refund")).toBe(
       formatMoney(after.customer.pendingRefund),
     );
+  });
+});
+
+describe("the figures that carry a tenth of a cent", () => {
+  /** The API answers `profit` for the order once, in place of the mock. */
+  function answerOnce(profit: ReturnType<typeof breakdown>) {
+    const real = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.endsWith("/profit")) return real(input, init);
+        vi.stubGlobal("fetch", real);
+        return new Response(JSON.stringify(profit), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+  }
+
+  it("prints the example of the documentation: 21.4, 327.4 and 14.6", async () => {
+    const order = find(complete, "delivered order with every buying price");
+    const profit = breakdown(order);
+    const line = profit.lines[0]!;
+    // Two packs that cost 3.06 together at 7 %, sold for 5.46.
+    const figures = {
+      ...line.final,
+      buyingTotal: 306,
+      supplierVat: 21.4,
+      supplierPayment: 327.4,
+      vat: 36,
+      netVat: 14.6,
+    };
+    line.ordered = figures;
+    line.final = { ...figures };
+    answerOnce(profit);
+    await open(order);
+    const card = await section();
+    const row = within(within(card).getByRole("table"))
+      .getByText(line.sku)
+      .closest("tr") as HTMLElement;
+    const cells = figuresOf(row);
+    expect(cells[5]).toHaveTextContent("€0.214");
+    expect(cells[6]).toHaveTextContent("€3.274");
+    expect(cells[12]).toHaveTextContent("€0.146");
+    // Ordered and final are the same: nothing is crossed out.
+    expect(row.nextElementSibling?.querySelector("s")).toBeNull();
+    // The order keeps two decimals, and shows what the API answers.
+    const goods = within(
+      within(card).getByRole("region", { name: "Goods and VAT" }),
+    ).getByLabelText("Goods and VAT");
+    expect(valueOf(goods, "Supplier VAT (Vorsteuer)")).toBe(
+      formatFine(profit.final.vat.supplier),
+    );
+    expect(valueOf(goods, "Supplier VAT (Vorsteuer)")).toMatch(/\.\d{2}$/);
+  });
+
+  it("crosses the ordered value out when it differs in the third decimal only", async () => {
+    const order = find(complete, "delivered order with every buying price");
+    const profit = breakdown(order);
+    const line = profit.lines[0]!;
+    // 0.164 as it ended against 0.160 as ordered: the same to the cent.
+    line.final = {
+      ...line.final,
+      supplierVat: 16.4,
+      supplierPayment: 250.4,
+      netVat: -3.4,
+    };
+    line.ordered = {
+      ...line.ordered,
+      supplierVat: 16,
+      supplierPayment: 250,
+      netVat: -3,
+      // To the cent the same, and a column of two decimals: not crossed out.
+      buyingTotal: (line.final.buyingTotal ?? 0) + 0.004,
+    };
+    answerOnce(profit);
+    await open(order);
+    const card = await section();
+    const row = within(within(card).getByRole("table"))
+      .getByText(line.sku)
+      .closest("tr") as HTMLElement;
+    const cells = figuresOf(row);
+    expect(cells[5]).toHaveTextContent("€0.164");
+    expect(cells[5]!.querySelector("s")).toHaveTextContent("€0.160");
+    expect(cells[6]!.querySelector("s")).toHaveTextContent("€2.500");
+    // A negative net VAT keeps the minus sign of the other amounts.
+    expect(cells[12]).toHaveTextContent("−€0.034");
+    expect(cells[12]!.querySelector("s")).toHaveTextContent("−€0.030");
+    expect(cells[4]!.querySelector("s")).toBeNull();
   });
 });
 
@@ -735,14 +872,14 @@ describe("the products where the table has no room", () => {
         ["Buying price", formatFine(line.final.buyingCost)],
         ["Fulfilment cost", formatFine(line.final.fulfilmentCost)],
         ["Total buying cost excl. VAT", formatFine(line.final.buyingTotal)],
-        ["Supplier VAT (Vorsteuer)", formatFine(line.final.supplierVat)],
-        ["Total supplier payment", formatFine(line.final.supplierPayment)],
+        ["Supplier VAT (Vorsteuer)", formatTenth(line.final.supplierVat)],
+        ["Total supplier payment", formatTenth(line.final.supplierPayment)],
         ["Selling price excl. VAT", formatFine(line.final.netRevenue)],
         ["Customer VAT (Umsatzsteuer)", formatFine(line.final.vat)],
         ["Final price incl. VAT", formatFine(line.final.gross)],
         ["Gross profit", formatFine(line.final.profit)],
         ["Actual margin %", formatPercent(line.final.marginPercent)],
-        ["Net VAT (Zahllast)", formatFine(line.final.netVat)],
+        ["Net VAT (Zahllast)", formatTenth(line.final.netVat)],
       ]);
 
       // The calculation of one pack opens here as well.

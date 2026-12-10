@@ -18,6 +18,7 @@ import {
   formatExact,
   formatFine,
   formatPercent,
+  formatTenth,
   packOf,
   quantityText,
   ruleLabels,
@@ -35,26 +36,31 @@ import { useFits } from "@/lib/hooks/use-fits";
 // docs/reference/backend/order-profit.md). Everything is without VAT
 // unless a row or a column says otherwise, and every figure is the API's:
 // the panel prints them and adds nothing up, because adding rounded
-// figures gives other totals.
+// figures gives other totals. The VAT of the supplier is the example: a
+// line shows its share to a tenth of a cent, the order is rounded once,
+// and the two can be less than a cent apart.
 
 /** A figure as the order ended, with the ordered one crossed out when it differs. */
 function Figure({
   final,
   ordered,
   cost = false,
+  tenth = false,
   className,
 }: {
   final: FineCents | null;
   ordered: FineCents | null;
   /** Printed as a negative amount. */
   cost?: boolean;
+  /** Carries a tenth of a cent: printed, and compared, with three decimals. */
+  tenth?: boolean;
   className?: string;
 }) {
-  const print = cost ? formatCost : formatFine;
+  const print = tenth ? formatTenth : cost ? formatCost : formatFine;
   return (
     <>
       <span className={className}>{print(final)}</span>
-      {final !== null && ordered !== null && differs(ordered, final) ? (
+      {final !== null && ordered !== null && differs(ordered, final, print) ? (
         <span className="block text-13 text-ink-subtle">
           <span className="sr-only">As ordered: </span>
           <s>{print(ordered)}</s>
@@ -218,14 +224,18 @@ const FIGURES: readonly FigureColumn[] = [
     label: "Supplier VAT (Vorsteuer)",
     min: "min-w-19",
     value: ({ ordered, final }) => (
-      <Figure final={final.supplierVat} ordered={ordered.supplierVat} />
+      <Figure final={final.supplierVat} ordered={ordered.supplierVat} tenth />
     ),
   },
   {
     label: "Total supplier payment",
     min: "min-w-20",
     value: ({ ordered, final }) => (
-      <Figure final={final.supplierPayment} ordered={ordered.supplierPayment} />
+      <Figure
+        final={final.supplierPayment}
+        ordered={ordered.supplierPayment}
+        tenth
+      />
     ),
   },
   {
@@ -267,7 +277,7 @@ const FIGURES: readonly FigureColumn[] = [
   {
     label: "Net VAT (Zahllast)",
     value: ({ ordered, final }) => (
-      <Figure final={final.netVat} ordered={ordered.netVat} />
+      <Figure final={final.netVat} ordered={ordered.netVat} tenth />
     ),
   },
 ];

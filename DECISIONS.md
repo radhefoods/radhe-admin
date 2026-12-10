@@ -333,6 +333,18 @@ The backend's brief of 9 December 2026 (`docs/archive/prompts/2026-12-email-test
 - **The mock keeps the backend's order of events:** an email is queued, taken by the stand-in provider two seconds after it is due, and only then is its request told; a failed email is sent again by hand only; "Run the queue now" leaves a message alone whose next attempt is not due. Without that the tests would prove a behaviour the API does not have.
 - **Not verified:** nobody has seen this in a browser, and nothing of it has met the real API. Type check, linter, format check and the unit and component tests pass. The browser tests were not run, as agreed for this laptop; two specs were edited to the new texts.
 
+## Three decimals for the VAT of the supplier (10 December 2026)
+
+The owner checked an order of thirteen lines whose goods cost 36.89: 7 % of that is 2.58, the panel showed 2.55, because the API had rounded every line to the cent before adding them up. The API now rounds once, for the order, and answers the share of a line to a tenth of a cent (`docs/reference/backend/order-profit.md`, rule 1; the brief is `radhe-api/docs/integration/prompts/admin-panel-supplier-vat-three-decimals.md`, archived in `docs/archive/prompts/`). The plan was sent first and built on the owner's yes.
+
+- **Three columns of the product table show three decimals, always**: "Supplier VAT (Vorsteuer)", "Total supplier payment" and "Net VAT (Zahllast)" (`formatTenth`: `€0.164`, `€0.350`). A closing zero stays, so that the lines read alike. Every other column, the order summary, "Goods and VAT" and the calculation of one pack are as they were.
+- **The crossed-out ordered figure is compared as its column prints**: `differs` takes the formatter, so 0.164 against 0.160 counts as different in these three columns and nowhere else.
+- **Nothing is added up.** "Goods and VAT" prints `final.goods` and `final.vat` of the API with two decimals. The three-decimal figures of the lines can be less than a cent away from the figure of the order; that is the API's rule, not an error of the panel.
+- **A row does not always add up across its columns.** The documents say a line's `supplierPayment` carries a tenth of a cent. In the API's source it is `buyingTotal` plus `supplierVat`, and `buyingTotal` keeps up to four decimals of a cent (a buying price of 1.3475). The panel prints it with three decimals, halves up; "Total buying cost excl. VAT" (two decimals) plus "Supplier VAT" then need not visibly equal "Total supplier payment". Reported to the backend with the outcome of the brief.
+- **The mock follows the API** (`mocks/modules/finance.ts`): a line to a tenth of a cent, the order from the unrounded lines, once. The brief did not name it; the tests take their figures from it.
+- **Widths were not touched.** Each of the three columns is one digit wider. Whether the thirteen columns still fit the owner's screen was not seen in a browser; where they do not, the section becomes the labelled list by itself (`useFits`).
+- **Not verified:** nobody has seen this in a browser or against the real API. The browser tests were not run.
+
 ## Open items
 
 | Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Needed before                                   |

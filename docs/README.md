@@ -173,4 +173,4 @@ docs/
 | Folder | Content |
 | ------ | ------- |
 | [`reference/backend/`](reference/backend/README.md) | 28 documents of the backend, copied from `radhe-api` (four of them new on 2026-12-09: `email-testing.md`, `notifications.md`, `invoices.md`, `aws-ses-setup.md`). They describe the backend, not what the panel has built |
-| [`archive/prompts/`](archive/README.md) | The twelve implementation briefs, with the outcome of each |
+| [`archive/prompts/`](archive/README.md) | The thirteen implementation briefs, with the outcome of each |

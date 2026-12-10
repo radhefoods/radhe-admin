@@ -3,7 +3,9 @@ import { formatMoney } from "@/lib/format/money";
 
 // How the figures of costs and profit are printed (documentation, 32).
 // They are cents that may have up to four decimals. Printing rounds them;
-// nothing here adds two figures up: every total comes from the API.
+// nothing here adds two figures up: every total comes from the API. Three
+// figures of a line carry a tenth of a cent and are printed with three
+// decimals (`formatTenth`); the totals of the order are whole cents.
 
 const MINUS = "−";
 const DASH = "–";
@@ -28,6 +30,25 @@ export function formatCost(cents: FineCents | null | undefined): string {
     return DASH;
   }
   return formatFine(-cents);
+}
+
+/**
+ * An amount that carries a tenth of a cent: the VAT of the supplier of a
+ * line, what the supplier is paid for it and the VAT left to pay. Three
+ * decimals of a euro, always, so that the lines of an order read alike:
+ * `16.4` (cents) becomes `€0.164`, `35` becomes `€0.350`, `-14.6` becomes
+ * `−€0.146`. Halves round up, as the API rounds them.
+ */
+export function formatTenth(cents: FineCents | null | undefined): string {
+  if (cents === null || cents === undefined || !Number.isFinite(cents)) {
+    return DASH;
+  }
+  // Tenths of a cent: the third decimal of a euro. `toFixed` first takes
+  // away the noise of binary fractions (178.15 × 10 is 1781.4999…).
+  const parts = plain(Math.round(Number((cents * 10).toFixed(6))));
+  const digits = Math.abs(parts).toString().padStart(4, "0");
+  const euros = digits.slice(0, -3).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${parts < 0 ? MINUS : ""}€${euros}.${digits.slice(-3)}`;
 }
 
 /**
@@ -58,12 +79,18 @@ export function formatPercent(value: number | null | undefined): string {
   return `${value < 0 && text !== "0" ? MINUS : ""}${text} %`;
 }
 
-/** Whether two figures print differently in a table: the ordered one is shown next to the final one. */
+/**
+ * Whether two figures print differently in a table: the ordered one is
+ * shown next to the final one. Compared as the column prints them: to the
+ * cent, or to a tenth of a cent where the column shows three decimals, so
+ * that €0.164 against €0.160 counts as different.
+ */
 export function differs(
   ordered: FineCents | null | undefined,
   final: FineCents | null | undefined,
+  print: (cents: FineCents | null | undefined) => string = formatFine,
 ): boolean {
-  return formatFine(ordered) !== formatFine(final);
+  return print(ordered) !== print(final);
 }
 
 /** The pack of a line as the order page names it: "100 g". */

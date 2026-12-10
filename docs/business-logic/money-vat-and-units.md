@@ -7,7 +7,7 @@ How the panel holds, reads and prints amounts, VAT rates, weights and moments, a
 | Quantity | In the API and in the code | Typed by an admin | Printed | Helpers |
 | -------- | -------------------------- | ----------------- | ------- | ------- |
 | Money | whole cents, EUR (`Cents`) | euros: `19.99`, `19,99`, `1.234,56` | `€19.99`, `−€4.99`, `€5,842.60` | `src/lib/format/money.ts` |
-| Buying prices and the steps of a price | cents with up to four decimals (`FineCents`) | euros with up to six decimals | two to four decimals of a euro | `src/features/supply/pricing.ts`, `src/features/finance/profit-format.ts` |
+| Buying prices and the steps of a price | cents with up to four decimals (`FineCents`) | euros with up to six decimals | two to four decimals of a euro; three, always, for the three figures of an order line that carry a tenth of a cent (supplier VAT, supplier payment, net VAT) | `src/features/supply/pricing.ts`, `src/features/finance/profit-format.ts` |
 | VAT rate | hundredths of a percent: `700` is 7 % (`VatRate`) | percent: `7`, `10,7` | `7 %`, `10.7 %` | `money.ts` |
 | Percentages of the price rule and of fees | plain numbers with up to two decimals: `40` is 40 % | percent | `40 %` | `pricing.ts`, `src/features/finance/order-costs.ts` |
 | Weight | whole grams (`Grams`) | kilograms with up to three decimals: `5.1`, `5,1` | `5.1 kg`, `2,000 kg` | `src/lib/format/weight.ts` |
