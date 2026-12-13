@@ -98,6 +98,28 @@ export const routes = {
   team: "/settings/team" as Route,
   roles: "/settings/roles" as Route,
 
+  /** Tax & Accounting (38): the owner and tax advisers only. */
+  accounting: "/accounting" as Route,
+  accountingSalesInvoices: "/accounting/sales-invoices" as Route,
+  accountingDocuments: "/accounting/documents" as Route,
+  /** The review screen of one document: the file beside the form. */
+  accountingDocument: (id: Id) => `/accounting/documents/${id}` as Route,
+  accountingPurchases: "/accounting/purchases" as Route,
+  accountingExpenses: "/accounting/expenses" as Route,
+  accountingCosts: "/accounting/costs" as Route,
+  accountingMarketing: "/accounting/marketing" as Route,
+  accountingPayments: "/accounting/payments" as Route,
+  accountingRefunds: "/accounting/refunds" as Route,
+  accountingVat: "/accounting/vat" as Route,
+  accountingProfitLoss: "/accounting/profit-loss" as Route,
+  accountingInventory: "/accounting/inventory" as Route,
+  accountingCashFlow: "/accounting/cash-flow" as Route,
+  accountingTaxCalendar: "/accounting/tax-calendar" as Route,
+  accountingClosing: "/accounting/closing" as Route,
+  accountingReports: "/accounting/reports" as Route,
+  accountingAccess: "/accounting/access" as Route,
+  accountingSettings: "/accounting/settings" as Route,
+
   styleguide: "/styleguide" as Route,
 } as const;
 

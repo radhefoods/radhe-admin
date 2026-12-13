@@ -81,7 +81,7 @@ All animations and transitions are cut to almost nothing under `prefers-reduced-
 
 Before a page is analysed the test waits for its `<h1>`, for the network to be idle and for every skeleton to be gone (the styleguide's demonstration skeletons are excluded by `data-demo`).
 
-Not in the list today: the tracker (`/fulfilment`), problem reports, quotations, the wholesale pages, referrals, reviews, rewards, banners, discount codes, blog, FAQ, the other settings sections, and every dialog. `CONTRIBUTING.md` asks for each new page to be added.
+Not in the list today: the tracker (`/fulfilment`), problem reports, quotations, the wholesale pages, referrals, reviews, rewards, banners, discount codes, blog, FAQ, the other settings sections, and every dialog. The 18 pages of Tax & Accounting were added on 13 December 2026 and have not been run yet. `CONTRIBUTING.md` asks for each new page to be added.
 
 ## Phone
 

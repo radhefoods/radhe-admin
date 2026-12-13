@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { NAVIGATION, filterNavigation, visibleNavigation } from "./nav";
+import {
+  ACCOUNTING_NAVIGATION,
+  NAVIGATION,
+  filterNavigation,
+  visibleNavigation,
+} from "./nav";
 import { parseSidebarState } from "./sidebar-state";
 
 const everything = visibleNavigation(() => true);
@@ -44,6 +49,67 @@ describe("the filter of the menu", () => {
       (permission) => permission === "orders.read",
     );
     expect(labels(filterNavigation(ordersOnly, "roles"))).toEqual([]);
+  });
+});
+
+describe("the menu Tax & Accounting", () => {
+  const groupLabels = (groups: typeof NAVIGATION) =>
+    groups.map((group) => group.label);
+
+  it("does not exist for an employee, whatever the role allows", () => {
+    expect(groupLabels(everything)).not.toContain("Tax & Accounting");
+    expect(groupLabels(visibleNavigation(() => true, "none"))).not.toContain(
+      "Tax & Accounting",
+    );
+  });
+
+  it("stands before Settings for the owner, with its 18 sections", () => {
+    const owner = groupLabels(visibleNavigation(() => true, "owner"));
+    expect(owner.indexOf("Tax & Accounting")).toBe(
+      owner.indexOf("Settings") - 1,
+    );
+    expect(ACCOUNTING_NAVIGATION.items).toHaveLength(18);
+    expect(labels([ACCOUNTING_NAVIGATION])).toEqual([
+      "Accounting Dashboard",
+      "Sales Invoices",
+      "Invoices & Documents",
+      "Purchase Invoices",
+      "Business Expenses",
+      "Delivery and Supplier Costs",
+      "Marketing",
+      "Payments & Transactions",
+      "Refunds & Credit Notes",
+      "VAT / Umsatzsteuer",
+      "Profit & Loss",
+      "Inventory Valuation",
+      "Cash Flow",
+      "Tax Calendar & Payments",
+      "Monthly Accounting Closing",
+      "Reports & CA Export",
+      "Steuerberater Access",
+      "Accounting Settings",
+    ]);
+  });
+
+  it("is all a tax adviser sees, even if the role listed more", () => {
+    expect(visibleNavigation(() => true, "adviser")).toEqual([
+      ACCOUNTING_NAVIGATION,
+    ]);
+    expect(visibleNavigation(() => false, "adviser")).toEqual([
+      ACCOUNTING_NAVIGATION,
+    ]);
+  });
+
+  it("gives every section its own address under /accounting", () => {
+    const addresses = ACCOUNTING_NAVIGATION.items.map((item) =>
+      String(item.href),
+    );
+    expect(new Set(addresses).size).toBe(18);
+    for (const address of addresses) {
+      expect(
+        address === "/accounting" || address.startsWith("/accounting/"),
+      ).toBe(true);
+    }
   });
 });
 

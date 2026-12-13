@@ -2,6 +2,7 @@
 // objects wherever possible, plus what the API never shows (passwords,
 // authenticator secrets, sessions). Everything is lost on restart.
 
+import type { AccountingState } from "./accounting/state.ts";
 import type {
   AdminImage,
   AdminStatus,
@@ -307,6 +308,8 @@ export interface Db {
   trustpilotSettings: TrustpilotSettings;
   trustpilotInvitations: TrustpilotInvitationRecord[];
   trustpilotSnapshot: TrustpilotSnapshotRecord | null;
+  /** Tax & Accounting (38): filled by `seedAccounting`. */
+  accounting: AccountingState;
   /** Pictures uploaded while the mock runs, by the key in their address. */
   files: Map<string, StoredFile>;
   counters: {
@@ -450,6 +453,8 @@ export function emptyDb(config: MockConfig): Db {
     },
     trustpilotInvitations: [],
     trustpilotSnapshot: null,
+    // Set by the seed, which needs the admins and the clock.
+    accounting: undefined as unknown as AccountingState,
     files: new Map(),
     counters: {
       order: 1000,

@@ -21,6 +21,7 @@ import { notify } from "@/components/ui/toast";
 import { SignInFlow } from "@/features/auth/sign-in-flow";
 import { errorMessage } from "@/lib/api/error-text";
 import type { SessionEndReason } from "@/lib/api/session";
+import { useAccountingAccess } from "@/lib/auth/accounting-access";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { cn } from "@/lib/cn";
 import { useHotkey } from "@/lib/hooks/use-hotkey";
@@ -46,6 +47,24 @@ export function PanelGate({ children }: { children: ReactNode }) {
     (state.status === "authenticated" || state.status === "expired") &&
     state.admin.mustChangePassword;
 
+  // Tax & Accounting (38): the API says who gets in. A tax adviser reaches
+  // nothing else of the panel, so every other address leads to the books.
+  const accounting = useAccountingAccess();
+  const signedIn =
+    state.status === "authenticated" || state.status === "expired";
+  // Only the first answer is waited for: asking again later (a grant
+  // changed, "Try again") must not take the panel away.
+  const askingAccess =
+    signedIn &&
+    !mustChangePassword &&
+    accounting.first &&
+    accounting.state.status === "loading";
+  const outsideTheBooks =
+    signedIn &&
+    !mustChangePassword &&
+    accounting.adviser &&
+    !isAdviserAddress(pathname);
+
   useEffect(() => {
     if (state.status === "signedOut") {
       const here = `${pathname}${window.location.search}`;
@@ -54,8 +73,10 @@ export function PanelGate({ children }: { children: ReactNode }) {
       );
     } else if (mustChangePassword) {
       router.replace(routes.changePassword);
+    } else if (outsideTheBooks) {
+      router.replace(routes.accounting);
     }
-  }, [state.status, mustChangePassword, pathname, router]);
+  }, [state.status, mustChangePassword, outsideTheBooks, pathname, router]);
 
   if (state.status === "unreachable") {
     return (
@@ -75,7 +96,9 @@ export function PanelGate({ children }: { children: ReactNode }) {
   if (
     state.status === "loading" ||
     state.status === "signedOut" ||
-    mustChangePassword
+    mustChangePassword ||
+    askingAccess ||
+    outsideTheBooks
   ) {
     return (
       <Splash>
@@ -94,6 +117,13 @@ export function PanelGate({ children }: { children: ReactNode }) {
         <ReauthDialog email={state.admin.email} reason={state.reason} />
       ) : null}
     </>
+  );
+}
+
+/** What a tax adviser may open: the books, and their own profile. */
+export function isAdviserAddress(pathname: string): boolean {
+  return [routes.accounting, routes.profile].some(
+    (root) => pathname === root || pathname.startsWith(`${root}/`),
   );
 }
 

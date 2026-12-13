@@ -1,34 +1,52 @@
 import {
+  ArrowLeftRight,
   BadgeCheck,
   BadgePercent,
+  Banknote,
   Bell,
   BellRing,
   BookOpenText,
+  CalendarClock,
   CircleHelp,
   Coins,
   CreditCard,
+  FileSpreadsheet,
   FileText,
+  Files,
   FolderTree,
   Boxes,
   Warehouse,
   GalleryHorizontal,
   HandCoins,
   KeyRound,
+  LayoutDashboard,
+  LockKeyhole,
   Megaphone,
   MessageSquareWarning,
   Newspaper,
+  Package,
   PackageCheck,
+  Percent,
+  Receipt,
   ReceiptText,
+  RotateCcw,
   ScrollText,
   Settings,
   ShoppingBag,
+  ShoppingCart,
+  SlidersHorizontal,
   Star,
   Sun,
   Tags,
+  Target,
+  TrendingUp,
+  Truck,
   Undo2,
+  UserCheck,
   UserCog,
   UserPlus,
   Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { Route } from "next";
@@ -349,6 +367,149 @@ export const NAVIGATION: NavGroup[] = [
   },
 ];
 
+/** The other sections of Tax & Accounting, whose addresses start like the dashboard's. */
+const accountingSections = (items: Omit<NavItem, "requires">[]): NavItem[] =>
+  items.map((item, index) => ({
+    ...item,
+    // Who sees the menu is the answer of `GET accounting/access/me`, never a role.
+    requires: null,
+    except: index === 0 ? items.slice(1).map((other) => other.href) : undefined,
+  }));
+
+/**
+ * Tax & Accounting (38): the 18 sections, in the order of the guide. The
+ * group is no part of `NAVIGATION`: it is shown to the owner and to tax
+ * advisers only, and a tax adviser sees nothing else (`visibleNavigation`).
+ */
+export const ACCOUNTING_NAVIGATION: NavGroup = {
+  label: "Tax & Accounting",
+  items: accountingSections([
+    {
+      label: "Accounting Dashboard",
+      href: routes.accounting,
+      icon: LayoutDashboard,
+      keywords:
+        "tax accounting books overview profit vat gewerbesteuer funds notifications steuerberater",
+    },
+    {
+      label: "Sales Invoices",
+      href: routes.accountingSalesInvoices,
+      icon: Receipt,
+      keywords:
+        "tax accounting sales invoices credit notes webshop offline wholesale",
+    },
+    {
+      label: "Invoices & Documents",
+      href: routes.accountingDocuments,
+      icon: Files,
+      keywords:
+        "tax accounting upload documents supplier invoice receipt review approve xrechnung zugferd",
+    },
+    {
+      label: "Purchase Invoices",
+      href: routes.accountingPurchases,
+      icon: ShoppingCart,
+      keywords: "tax accounting purchases goods supplier invoices",
+    },
+    {
+      label: "Business Expenses",
+      href: routes.accountingExpenses,
+      icon: Wallet,
+      keywords: "tax accounting expenses costs categories",
+    },
+    {
+      label: "Delivery and Supplier Costs",
+      href: routes.accountingCosts,
+      icon: Truck,
+      keywords: "tax accounting delivery carrier supplier packaging costs",
+    },
+    {
+      label: "Marketing",
+      href: routes.accountingMarketing,
+      icon: Target,
+      keywords: "tax accounting marketing campaigns budget roas roi spending",
+    },
+    {
+      label: "Payments & Transactions",
+      href: routes.accountingPayments,
+      icon: ArrowLeftRight,
+      keywords:
+        "tax accounting payments transactions bank accounts import statement camt reconcile stripe",
+    },
+    {
+      label: "Refunds & Credit Notes",
+      href: routes.accountingRefunds,
+      icon: RotateCcw,
+      keywords: "tax accounting refunds credit notes cancelled",
+    },
+    {
+      label: "VAT / Umsatzsteuer",
+      href: routes.accountingVat,
+      icon: Percent,
+      keywords:
+        "tax accounting vat umsatzsteuer vorsteuer zahllast voranmeldung",
+    },
+    {
+      label: "Profit & Loss",
+      href: routes.accountingProfitLoss,
+      icon: TrendingUp,
+      keywords: "tax accounting profit loss eür euer management revenue margin",
+    },
+    {
+      label: "Inventory Valuation",
+      href: routes.accountingInventory,
+      icon: Package,
+      keywords: "tax accounting inventory stock value buying price",
+    },
+    {
+      label: "Cash Flow",
+      href: routes.accountingCashFlow,
+      icon: Banknote,
+      keywords: "tax accounting cash flow money in out forecast",
+    },
+    {
+      label: "Tax Calendar & Payments",
+      href: routes.accountingTaxCalendar,
+      icon: CalendarClock,
+      keywords:
+        "tax accounting calendar deadlines gewerbesteuer freibetrag hebesatz prepayment",
+    },
+    {
+      label: "Monthly Accounting Closing",
+      href: routes.accountingClosing,
+      icon: LockKeyhole,
+      keywords: "tax accounting month closing checklist lock reopen",
+    },
+    {
+      label: "Reports & CA Export",
+      href: routes.accountingReports,
+      icon: FileSpreadsheet,
+      keywords:
+        "tax accounting reports export pdf excel csv datev zip steuerberater package",
+    },
+    {
+      label: "Steuerberater Access",
+      href: routes.accountingAccess,
+      icon: UserCheck,
+      keywords:
+        "tax accounting adviser access grants permissions requests audit log",
+    },
+    {
+      label: "Accounting Settings",
+      href: routes.accountingSettings,
+      icon: SlidersHorizontal,
+      keywords:
+        "tax accounting settings methods categories subcategories marketing channels payment methods datev",
+    },
+  ]),
+};
+
+/**
+ * What Tax & Accounting is to the signed-in person: nothing, one more
+ * group of the menu (the owner), or the whole panel (a tax adviser).
+ */
+export type AccountingMenu = "none" | "owner" | "adviser";
+
 /** Whether an address belongs to a navigation entry. */
 export function isActive(item: NavItem, pathname: string): boolean {
   if (item.href === "/") return pathname === "/";
@@ -382,11 +543,17 @@ export function filterNavigation(groups: NavGroup[], text: string): NavGroup[] {
     .filter((group) => group.items.length > 0);
 }
 
-/** The entries an admin may see, without groups that are empty for them. */
+/**
+ * The entries an admin may see, without groups that are empty for them.
+ * Tax & Accounting stands before the settings for the owner, and alone for
+ * a tax adviser, who reaches nothing else of the panel.
+ */
 export function visibleNavigation(
   can: (permission: string) => boolean,
+  accounting: AccountingMenu = "none",
 ): NavGroup[] {
-  return NAVIGATION.map((group) => ({
+  if (accounting === "adviser") return [ACCOUNTING_NAVIGATION];
+  const groups = NAVIGATION.map((group) => ({
     ...group,
     items: group.items.filter(
       (item) =>
@@ -395,4 +562,8 @@ export function visibleNavigation(
         (item.orWith ?? []).some(can),
     ),
   })).filter((group) => group.items.length > 0);
+  if (accounting === "none") return groups;
+  const settings = groups.findIndex((group) => group.label === "Settings");
+  const at = settings === -1 ? groups.length : settings;
+  return [...groups.slice(0, at), ACCOUNTING_NAVIGATION, ...groups.slice(at)];
 }

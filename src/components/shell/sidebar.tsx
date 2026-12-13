@@ -16,6 +16,7 @@ import { Tooltip } from "@/components/ui/menu";
 import { api } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/query-keys";
 import type { Attention } from "@/lib/api/types";
+import { useAccountingAccess } from "@/lib/auth/accounting-access";
 import { useCan } from "@/lib/auth/auth-provider";
 import { cn } from "@/lib/cn";
 import { routes } from "@/lib/routes";
@@ -121,13 +122,14 @@ export function SidebarNav({
   filterRef?: RefObject<HTMLInputElement | null>;
 }) {
   const can = useCan();
+  const { menu } = useAccountingAccess();
   const pathname = usePathname();
   const attention = useAttention().data;
   const { folded, toggleGroup } = useSidebarState();
   const [text, setText] = useState("");
   const listId = useId();
   const filtering = text.trim() !== "";
-  const groups = filterNavigation(visibleNavigation(can), text);
+  const groups = filterNavigation(visibleNavigation(can, menu), text);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -235,9 +237,10 @@ export function SidebarNav({
 /** The navigation as a rail of icons; the name of a page is its tooltip. */
 function SidebarRail() {
   const can = useCan();
+  const { menu } = useAccountingAccess();
   const pathname = usePathname();
   const attention = useAttention().data;
-  const groups = visibleNavigation(can);
+  const groups = visibleNavigation(can, menu);
 
   return (
     <nav

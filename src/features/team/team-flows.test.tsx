@@ -56,7 +56,7 @@ describe("the team list", () => {
     expect(jan).toHaveTextContent("Own password");
     expect(
       screen.getByText(
-        /5 admins: 4 active, 1 disabled\. 1 active admin has no authenticator yet/,
+        /7 admins: 6 active, 1 disabled\. 1 active admin has no authenticator yet/,
       ),
     ).toBeInTheDocument();
   });
@@ -281,6 +281,7 @@ describe("inviting an admin", () => {
       "Choose a role",
       "Catalogue editor",
       "Order manager",
+      "Steuerberater",
       "Super Admin",
       "Viewer",
     ]);

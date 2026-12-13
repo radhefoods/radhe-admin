@@ -34,6 +34,9 @@ On a machine with little memory, run Vitest in parts with one worker (`npx vites
 | `navigation.ts`       | The address of the test: read where the view navigated to, set query parameters. It follows the router and `history.pushState`/`replaceState`, and keeps `window.location` in step. |
 | `upload.ts`, `png.ts` | A stand-in for the upload with progress, and a real PNG of a given size.                           |
 
+
+`renderPanel` takes `role` beside `permissions`: `role: "steuerberater"` renders a view as a tax adviser, with `api.signIn("adviser")` (no grants) or `api.signIn("adviserGranted")` for the session. `installUpload` sends only the files of a form, not its text fields.
+
 A component test therefore checks three things at once: what the admin sees, which requests were sent (`calls`), and what the data of the mock looks like afterwards.
 
 ## What to test
@@ -45,5 +48,7 @@ From [`CONTRIBUTING.md`](../../CONTRIBUTING.md): a flow that can lose money or d
 `playwright.config.ts`: one worker, no parallel runs, because the tests change the data of the mock and reset it before each test (`POST /__mock/reset`, `e2e/support.ts`). Do not run them against a mock you are working in. Two projects: `desktop` (1440 × 900) for everything except `phone.spec.ts`, and `phone` (Pixel 7) for that file. Locale `en-GB`, time zone Europe/Berlin.
 
 ## What has not been run
+
+As of 13 December 2026: Tax & Accounting has no browser spec, and its 18 pages in `e2e/accessibility.spec.ts` have never been run. On that day the tests of Tax & Accounting, the shell, `src/lib`, `src/components`, the mock and the team, roles, search and profile pages passed; the other feature suites were not run again after that work (a background run was stopped by the machine for lack of memory).
 
 As of 29 November 2026 the newest browser specs (`fulfilment`, `shipping`, `back-in-stock`, `trustpilot`) have never been run. All 78 Vitest files passed on that day (1,066 tests), run in parts with one worker. On 30 November 2026, after the move to the Leaf Glass look, all 81 files passed (1,086 tests), run the same way; the browser specs were not run, so the new look has not been checked in a browser. The list is in [known issues](known-issues.md); each feature document says so where it applies.

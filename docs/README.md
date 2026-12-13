@@ -100,6 +100,12 @@ docs/
 | Announcements with preview and recipient counts | Implemented | [announcements](features/announcements.md) |
 | Back-in-stock emails ("Notify me"): demand per pack size, requests, rules, "Notify now" | Implemented (met only the mock API so far) | [back in stock](features/back-in-stock.md) |
 
+### Tax & Accounting
+
+| Feature | Status | Document |
+| ------- | ------ | -------- |
+| The books for the owner and the tax adviser: 18 sections from the dashboard to the settings, documents with review and approval, payments, VAT, profit and loss, the monthly closing, reports and exports, access of tax advisers | Implemented (met only the mock API) | [Tax & Accounting](features/tax-accounting.md) |
+| German interface for Tax & Accounting | Not built: the panel is English only | same |
 ### Settings and access
 
 | Feature | Status | Document |
@@ -172,5 +178,5 @@ docs/
 
 | Folder | Content |
 | ------ | ------- |
-| [`reference/backend/`](reference/backend/README.md) | 28 documents of the backend, copied from `radhe-api` (four of them new on 2026-12-09: `email-testing.md`, `notifications.md`, `invoices.md`, `aws-ses-setup.md`). They describe the backend, not what the panel has built |
-| [`archive/prompts/`](archive/README.md) | The thirteen implementation briefs, with the outcome of each |
+| [`reference/backend/`](reference/backend/README.md) | 30 documents of the backend, copied from `radhe-api` (four of them new on 2026-12-09: `email-testing.md`, `notifications.md`, `invoices.md`, `aws-ses-setup.md`; two on 2026-12-12: `tax-accounting.md`, `tax-accounting-admin-integration.md`). They describe the backend, not what the panel has built |
+| [`archive/prompts/`](archive/README.md) | The fourteen implementation briefs, with the outcome of each |

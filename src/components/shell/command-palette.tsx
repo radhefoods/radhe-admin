@@ -20,6 +20,7 @@ import { planSearch, hasRemoteSearch } from "@/features/search/classify";
 import { api } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/error-text";
 import { queryKeys } from "@/lib/api/query-keys";
+import { useAccountingAccess } from "@/lib/auth/accounting-access";
 import { useCan } from "@/lib/auth/auth-provider";
 import { formatMoney } from "@/lib/format/money";
 import { personEmail, personName, translated } from "@/lib/format/names";
@@ -51,6 +52,8 @@ export function CommandPalette({
 }) {
   const router = useRouter();
   const can = useCan();
+  // A tax adviser finds the pages of the books here, and nothing of the shop (38).
+  const { menu: accountingMenu, adviser } = useAccountingAccess();
   const [text, setText] = useState("");
   const debounced = useDebounced(text.trim(), 220);
   const plan = planSearch(debounced);
@@ -64,7 +67,7 @@ export function CommandPalette({
 
   const search = useQuery({
     queryKey: queryKeys.search(debounced),
-    enabled: open && searching,
+    enabled: open && searching && !adviser,
     staleTime: 15_000,
     queryFn: async ({ signal }) => {
       // Each lookup stands for itself: one that fails (a role edited a
@@ -110,7 +113,7 @@ export function CommandPalette({
   });
 
   const needle = text.trim().toLowerCase();
-  const pages: Result[] = visibleNavigation(can)
+  const pages: Result[] = visibleNavigation(can, accountingMenu)
     .flatMap((group) => group.items)
     .filter(
       (item) =>
@@ -177,7 +180,8 @@ export function CommandPalette({
     { heading: needle === "" ? "Go to" : "Pages", results: pages },
   ].filter((group) => group.results.length > 0);
 
-  const waiting = searching && (search.isFetching || debounced !== text.trim());
+  const waiting =
+    searching && !adviser && (search.isFetching || debounced !== text.trim());
   const nothing = groups.length === 0 && !waiting && needle !== "";
 
   function go(href: Route) {
@@ -209,7 +213,11 @@ export function CommandPalette({
             <Command.Input
               value={text}
               onValueChange={setText}
-              placeholder="Order number, customer email, product…"
+              placeholder={
+                adviser
+                  ? "A page of Tax & Accounting…"
+                  : "Order number, customer email, product…"
+              }
               className="h-13 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-subtle"
             />
             <Kbd>Esc</Kbd>
@@ -217,9 +225,9 @@ export function CommandPalette({
           <Command.List className="min-h-0 flex-1 overflow-y-auto p-2">
             {nothing ? (
               <p className="px-3 py-8 text-center text-13 text-ink-muted">
-                Nothing found for “{text.trim()}”. Orders and customers are
-                found by words of the order number, the name, the email or the
-                phone; products by name or article number.
+                {adviser
+                  ? `No page of Tax & Accounting matches “${text.trim()}”.`
+                  : `Nothing found for “${text.trim()}”. Orders and customers are found by words of the order number, the name, the email or the phone; products by name or article number.`}
               </p>
             ) : null}
             {search.isError ? (

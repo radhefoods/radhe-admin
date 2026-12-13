@@ -247,6 +247,24 @@ export const queryKeys = {
     invitation: (id: Id) =>
       ["trustpilot", "invitations", "detail", id] as const,
   },
+  /**
+   * Tax & Accounting (38). One set of entries feeds every screen, so one
+   * change can move the figures of all of them: a write names
+   * `accounting.all` as stale. `part` is the key of one answer under its
+   * filters (`part("vat", { period })`); a cursor list keeps its pages
+   * under `[...part("documents", query), "pages"]`.
+   */
+  accounting: {
+    all: ["accounting"] as const,
+    access: {
+      /** What the signed-in person may do; asked once after the sign-in. */
+      me: ["accounting", "access", "me"] as const,
+    },
+    part: (name: string, query: unknown = null) =>
+      ["accounting", name, query] as const,
+    record: (name: string, id: string) =>
+      ["accounting", name, "record", id] as const,
+  },
   /** Points and rewards (30): the rules, the overview, the accounts, the ledger. */
   rewards: {
     all: ["rewards"] as const,
@@ -370,6 +388,11 @@ export const invalidation = {
    * and their counts, and the emails that were queued.
    */
   stockAlert: [queryKeys.stockAlerts.all, queryKeys.notifications.all],
+  /**
+   * Anything written in Tax & Accounting (38): the books feed every screen
+   * of it, and a grant changes what the buttons show.
+   */
+  accounting: [queryKeys.accounting.all],
   /** An invitation sent again or withdrawn (36): the lists, and the counts of the status. */
   trustpilotInvitation: [
     queryKeys.trustpilot.invitationsAll,

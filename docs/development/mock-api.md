@@ -17,6 +17,7 @@ It is not the backend. Where the two disagree, the backend is right and the mock
 | `pricing.ts`, `shipping.ts` | Ports of the backend's price rule and box-based delivery calculation.                        |
 | `modules/*.ts`              | One file per area of the API (25 files: `orders`, `payments`, `catalog`, `shipping`, and so on). |
 | `modules/email-testing.ts`  | **Temporary** (section 37), removed with the feature. It answers a small fixed page as the preview, the 26 types and 21 designs of the backend, `sent` with a made-up message id, and `failed` for two addresses: `refused@example.com` (not to be tried again) and `timeout@example.com` (can be tried again). Unknown `type` or `design`: `400`. Ten sends and sixty previews a minute, then `429`. `emailTestingMock.provider` (for tests) names the mail service; `console` shows the notice of a server that delivers nothing. |
+| `accounting/*.ts`, `modules/accounting.ts` | Tax & Accounting (section 38), in a folder of its own because of its size: `core.ts` (who gets in, the date filter, closed months, the history), `setup.ts` (access, settings, categories, option lists), `documents.ts`, `money.ts` (sales, accounts, movements, marketing, inventory), `figures.ts` (the entries and every figure worked out from them), `closing.ts` (tax calendar, Gewerbesteuer, closing, reports and exports), `state.ts` (the data and its seed). `modules/accounting.ts` registers them. The routes are open to every signed-in admin and guarded inside (`guard`), because the role's permissions do not decide here. Months older than about 60 days are closed. Files that are exported are small stand-ins with the backend's names. |
 
 Two things the mock does over time, as the backend does: a queued back-in-stock email is taken by the stand-in provider two seconds after it is due, and only then is its request told; and "Run the queue now" leaves a message alone whose next attempt is not due yet. An email to an address ending in `.invalid` gets the delivery report `bounced`.
 
@@ -32,7 +33,7 @@ Two things the mock does over time, as the backend does: a queued back-in-stock 
 
 ## Demo admins
 
-The sign-ins are listed in the root [`README.md`](../../README.md) (`mocks/seed.ts`, `DEMO_ADMINS`): an owner with everything, an order manager, a viewer who reads everything and changes nothing, a newcomer for the first-time setup, and a disabled account. Every one accepts the code `000000`; a real authenticator code works too.
+The sign-ins are listed in the root [`README.md`](../../README.md) (`mocks/seed.ts`, `DEMO_ADMINS`): an owner with everything, an order manager, a viewer who reads everything and changes nothing, a newcomer for the first-time setup, a disabled account, and two tax advisers (`adviser` without grants, `adviserGranted` with some). Every one accepts the code `000000`; a real authenticator code works too.
 
 ## Control endpoints (for tests)
 

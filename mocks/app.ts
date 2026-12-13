@@ -10,6 +10,7 @@ import type { TrustpilotConfigured } from "../src/lib/api/types/index.ts";
 import type { Db } from "./db.ts";
 import { HttpError, fail, json, noContent, setPeople } from "./http.ts";
 import { bannerSvg, placeholderSvg } from "./media.ts";
+import { registerAccounting } from "./modules/accounting.ts";
 import { customerRef, registerAccounts } from "./modules/accounts.ts";
 import { registerAnalytics } from "./modules/analytics.ts";
 import { registerBanners } from "./modules/banners.ts";
@@ -143,6 +144,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   registerSupply(router);
   registerStockAlerts(router);
   registerTrustpilot(router);
+  registerAccounting(router);
   // Temporary (37): removed once the design of the emails is chosen.
   registerEmailTesting(router);
 
