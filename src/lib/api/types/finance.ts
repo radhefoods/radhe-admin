@@ -142,9 +142,17 @@ export interface ProfitLine {
 export interface OrderFigures {
   revenue: {
     products: Cents;
-    delivery: Cents;
+    /**
+     * What the customer is charged for the delivery, as it stands in the
+     * bill: **VAT included**. 0 for a free delivery, and in `final` for a
+     * cancelled order.
+     */
+    deliveryFees: Cents;
+    /** The VAT in `deliveryFees`. No revenue: `total` holds the fees without it. */
+    deliveryFeesVat: Cents;
     /** The cent or two between VAT rounded per rate and per line. */
     vatRounding: Cents;
+    /** `products + deliveryFees − deliveryFeesVat + vatRounding`. */
     total: Cents;
   };
   costs: {
@@ -192,7 +200,13 @@ export interface ProfitSummary {
   productRevenue: Cents;
   buyingCosts: FineCents;
   fulfilmentCosts: FineCents;
-  deliveryRevenue: Cents;
+  /**
+   * What the customer was charged for the delivery, **VAT included**: the
+   * only amount of the summary that is. 0 for a free delivery.
+   */
+  deliveryFees: Cents;
+  /** The VAT in `deliveryFees`: the part of them the profit does not hold. */
+  deliveryFeesVat: Cents;
   deliveryCost: Cents;
   packagingCost: Cents;
   paymentFee: FineCents;

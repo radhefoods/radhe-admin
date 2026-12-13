@@ -13,6 +13,7 @@ import {
   formatPercent,
   formatTenth,
 } from "@/features/finance/profit-format";
+import type { OrderProfit, ProfitSummary } from "@/lib/api/types";
 import { formatMoney } from "@/lib/format/money";
 import { installTestApi, type TestApi } from "@/test/api";
 import { renderPanel } from "@/test/render";
@@ -74,6 +75,37 @@ async function open(order: OrderRecord, permissions?: string[]) {
 
 const section = () => screen.findByRole("region", { name: "Cost & profit" });
 
+/** The list of the order summary: the frame around it has the same name. */
+async function summaryList(): Promise<HTMLElement> {
+  const frame = within(await section()).getByRole("region", {
+    name: "Order summary",
+  });
+  return within(frame).getByLabelText("Order summary");
+}
+
+/**
+ * Lets the API answer these figures in the summary of every breakdown, so
+ * that a case does not depend on which orders the demo data has.
+ */
+function answerSummary(change: Partial<ProfitSummary>) {
+  const answer = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await answer(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+      if (!/\/finance\/orders\/[^/]+\/profit$/.test(new URL(url).pathname)) {
+        return response;
+      }
+      const profit = (await response.json()) as OrderProfit;
+      return Response.json({
+        ...profit,
+        summary: { ...profit.summary, ...change },
+      });
+    }),
+  );
+}
+
 /**
  * The figures of a product. Its name has a line of its own, and the figures
  * stand in the row under it.
@@ -101,6 +133,21 @@ describe("the mock breakdown", () => {
       );
       near(ordered.revenue.total - ordered.costs.total, ordered.netProfit);
       near(final.revenue.total - final.costs.total, final.netProfit);
+      // The revenue holds the delivery fees without their VAT.
+      for (const { revenue } of [ordered, final]) {
+        near(
+          revenue.total,
+          revenue.products +
+            revenue.deliveryFees -
+            revenue.deliveryFeesVat +
+            revenue.vatRounding,
+        );
+        if (revenue.deliveryFees === 0) expect(revenue.deliveryFeesVat).toBe(0);
+        else expect(revenue.deliveryFeesVat).toBeGreaterThan(0);
+      }
+      // The fees are those of the bill, VAT included.
+      expect(summary.deliveryFees).toBe(order.totals.deliveryFee);
+      expect(summary.deliveryFeesVat).toBe(ordered.revenue.deliveryFeesVat);
       near(
         refunds.revenue + refunds.costsRecovered - refunds.goodwill,
         refunds.profit,
@@ -271,9 +318,11 @@ describe("cost and profit of an order", () => {
     expect(valueOf(list, "Total fulfilment costs")).toBe(
       formatCost(profit.summary.fulfilmentCosts),
     );
-    expect(valueOf(list, "Delivery revenue")).toBe(
-      formatFine(profit.summary.deliveryRevenue),
+    expect(valueOf(list, "Delivery fees")).toBe(
+      formatFine(profit.summary.deliveryFees),
     );
+    // The row the API gave up has no place any more.
+    expect(within(list).queryByText("Delivery revenue")).toBeNull();
     expect(valueOf(list, "Delivery cost")).toBe(
       formatCost(profit.summary.deliveryCost),
     );
@@ -301,7 +350,9 @@ describe("cost and profit of an order", () => {
     expect(within(list).queryByText("Refund adjustments")).toBeNull();
     expect(within(card).queryByRole("region", { name: "Refunds" })).toBeNull();
     expect(
-      within(summary).getByText("All amounts without VAT."),
+      within(summary).getByText(
+        "All amounts without VAT, except the delivery fees.",
+      ),
     ).toBeInTheDocument();
 
     // The goods alone and the VAT of both sides, as the order ended.
@@ -343,6 +394,29 @@ describe("cost and profit of an order", () => {
     expect(within(paid).queryByText("Still to refund")).toBeNull();
     // Only reading: the section changes nothing.
     expect(api.calls.filter((call) => call.method !== "GET")).toEqual([]);
+  });
+
+  it("shows the delivery fees as the customer was charged them, with the VAT in them", async () => {
+    const order = find(complete, "delivered order with every buying price");
+    answerSummary({ deliveryFees: 499, deliveryFeesVat: 33 });
+    await open(order);
+    const list = await summaryList();
+    expect(valueOf(list, "Delivery fees")).toBe("€4.99");
+    const row = within(list).getByText("Delivery fees").closest("div");
+    expect(row).toHaveTextContent("of which VAT €0.33");
+    // The cost of the delivery is a row of its own and stays what it was.
+    expect(valueOf(list, "Delivery cost")).toBe(
+      formatCost(breakdown(order).summary.deliveryCost),
+    );
+  });
+
+  it("shows a free delivery as €0.00, without a note on VAT", async () => {
+    const order = find(complete, "delivered order with every buying price");
+    answerSummary({ deliveryFees: 0, deliveryFeesVat: 0 });
+    await open(order);
+    const list = await summaryList();
+    expect(valueOf(list, "Delivery fees")).toBe("€0.00");
+    expect(within(list).queryByText(/of which VAT/)).toBeNull();
   });
 
   it("colours the net profit by its sign", async () => {

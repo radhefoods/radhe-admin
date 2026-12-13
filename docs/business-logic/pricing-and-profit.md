@@ -134,7 +134,7 @@ The three costs of Settings → Order costs are whole cents without VAT.
 | Packaging cost | once per order | once **per box** of the order |
 | Other costs | once per order | once per order |
 
-Two boxes at a delivery cost of €6.50 are recorded as €13.00, also when the customer paid nothing for the delivery. Delivery revenue is what the customer paid for delivery without its VAT, so 0 for a free delivery. These costs count for every order that was not cancelled, and for a cancelled one only if it had left already. See [`delivery-and-shipping.md`](delivery-and-shipping.md).
+Two boxes at a delivery cost of €6.50 are recorded as €13.00, also when the customer paid nothing for the delivery. The delivery fees of an order (`deliveryFees`, since 12 December 2026) are what the customer was charged for the delivery as it stands in the bill, VAT included: 4.99 € is `499`, a free delivery `0`. The VAT in them (`deliveryFeesVat`) is stated beside them and is no revenue: the revenue and the profit hold the fees without it, so no profit figure changed when the earlier "delivery revenue" (the fee without its VAT) was given up. These costs count for every order that was not cancelled, and for a cancelled one only if it had left already. See [`delivery-and-shipping.md`](delivery-and-shipping.md).
 
 ### Payment fee: estimate, then actual
 

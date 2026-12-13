@@ -346,11 +346,15 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
     which: "ordered" | "final",
     netTotal: number,
     customerVat: number,
-    delivery: number,
+    /** What the customer is charged for the delivery, VAT included. */
+    deliveryFees: number,
     perOrder: boolean,
     paymentFee: number,
     goodwill: number,
   ): OrderFigures => {
+    // The VAT in the fees: what is left of them above their net amount.
+    const deliveryFeesVat = deliveryFees === 0 ? 0 : deliveryFees - deliveryNet;
+    const delivery = deliveryFees - deliveryFeesVat;
     const products = sum(lines.map((line) => line[which].netRevenue));
     const buyingTotal = sum(lines.map((line) => line[which].buyingTotal));
     // Rounded here and nowhere before: adding the tenths of the lines up
@@ -381,7 +385,8 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
     return {
       revenue: {
         products,
-        delivery,
+        deliveryFees,
+        deliveryFeesVat,
         vatRounding: fine(netTotal - products - delivery),
         total: netTotal,
       },
@@ -412,7 +417,7 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
     "ordered",
     order.totals.netTotal,
     order.totals.vatTotal,
-    deliveryNet,
+    order.totals.deliveryFee,
     true,
     known,
     0,
@@ -421,7 +426,7 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
     "final",
     cancelled ? 0 : order.finalTotals.netTotal,
     cancelled ? 0 : order.finalTotals.vatTotal,
-    cancelled || order.finalTotals.deliveryFee === 0 ? 0 : deliveryNet,
+    cancelled ? 0 : order.finalTotals.deliveryFee,
     // An order that was cancelled before it left was not packed or driven.
     !cancelled || dispatched,
     finalFee,
@@ -449,7 +454,8 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
       productRevenue: ordered.revenue.products,
       buyingCosts: ordered.costs.buying,
       fulfilmentCosts: ordered.costs.fulfilment,
-      deliveryRevenue: ordered.revenue.delivery,
+      deliveryFees: ordered.revenue.deliveryFees,
+      deliveryFeesVat: ordered.revenue.deliveryFeesVat,
       deliveryCost: ordered.costs.delivery,
       packagingCost: ordered.costs.packaging,
       paymentFee: ordered.costs.paymentFee,

@@ -566,7 +566,20 @@ function Summary({ profit }: { profit: OrderProfit }) {
       label: "Total fulfilment costs",
       value: formatCost(summary.fulfilmentCosts),
     },
-    { label: "Delivery revenue", value: formatFine(summary.deliveryRevenue) },
+    {
+      // What the customer was charged, VAT included: the one row that is.
+      label: (
+        <>
+          Delivery fees
+          {summary.deliveryFeesVat > 0 ? (
+            <span className="block text-13 text-ink-subtle">
+              of which VAT {formatFine(summary.deliveryFeesVat)}
+            </span>
+          ) : null}
+        </>
+      ),
+      value: formatFine(summary.deliveryFees),
+    },
     { label: "Delivery cost", value: formatCost(summary.deliveryCost) },
     { label: "Packaging cost", value: formatCost(summary.packagingCost) },
     {
@@ -610,7 +623,11 @@ function Summary({ profit }: { profit: OrderProfit }) {
     },
   ];
   return (
-    <Panel title="Order summary" note="All amounts without VAT." rows={rows} />
+    <Panel
+      title="Order summary"
+      note="All amounts without VAT, except the delivery fees."
+      rows={rows}
+    />
   );
 }
 
