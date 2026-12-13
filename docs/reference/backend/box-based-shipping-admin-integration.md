@@ -425,9 +425,9 @@ The boxes are the calculated ones. If the order leaves in another number of parc
 
 ## 7. Costs and profit
 
-The profit screen of an order ([admin-api.md](../../api/admin-api.md), section 32) needs no change, and its two delivery rows stay what they are:
+The profit screen of an order ([admin-api.md](../../api/admin-api.md), section 32) has two delivery rows:
 
-- **Delivery revenue:** what the customer paid for the delivery, without VAT. 0.00 € for a free delivery.
+- **Delivery fees:** what the customer was charged for the delivery, as in the bill and VAT included (`summary.deliveryFees`): 4.99 € for one paid box, 0.00 € for a free delivery. Since 2026-12-12 this row replaces "Delivery revenue", which showed the fee without its VAT; the field `deliveryRevenue` is gone ([admin-panel-delivery-fees.md](../../integration/prompts/admin-panel-delivery-fees.md)).
 - **Delivery cost:** what the delivery cost the shop.
 
 One thing is different for orders placed under the box rules: **`deliveryCost` and `packagingCost` of the cost settings count per box.** An order of two boxes with a delivery cost of 6.50 € is recorded with 13.00 €, also when the customer paid nothing for the delivery. Change the hints of those two fields on the costs screen to "per order, or per box while box-based shipping is on". `otherCost` stays per order.

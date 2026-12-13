@@ -30,6 +30,7 @@ Everything here is internal. No customer endpoint answers any of it, and the adm
 7. **Costs of the order itself** (delivery, packaging, other) count for every order that was not cancelled, and for a cancelled one only if it had left already.
 8. **Goodwill.** Money given back beyond what the bill called for is a cost, VAT and all.
 9. **An order that is not paid yet** shows what is expected, with `state: "not_paid"`.
+10. **Delivery fees, not delivery revenue.** Since 2026-12-12 the breakdown states what the customer was charged for the delivery, as it stands in the bill: `deliveryFees`, VAT included (4.99 € is `499`, a free delivery `0`). The earlier field `deliveryRevenue` (the fee without its VAT, `466`) and `revenue.delivery` are **gone**, not renamed. The VAT in the fees is stated beside them (`deliveryFeesVat`) and is the one part of them that is no profit: the revenue and the profit hold the fees without it, as they hold every other amount without VAT (rule 1), so no profit figure changed. What the delivery costs the shop (`deliveryCost`, from the settings) is a figure of its own and does not depend on the fees.
 
 ## API
 
@@ -161,7 +162,8 @@ Amounts are cents. A buying price can have up to four decimals; everything worke
   "ordered": {
     "revenue": {
       "products": 760,
-      "delivery": 451,
+      "deliveryFees": 499,
+      "deliveryFeesVat": 48,
       "vatRounding": 0,
       "total": 1211
     },
@@ -196,7 +198,8 @@ Amounts are cents. A buying price can have up to four decimals; everything worke
     "productRevenue": 760,
     "buyingCosts": 410.75,
     "fulfilmentCosts": 45.25,
-    "deliveryRevenue": 451,
+    "deliveryFees": 499,
+    "deliveryFeesVat": 48,
     "deliveryCost": 450,
     "packagingCost": 80,
     "paymentFee": 45,
@@ -228,7 +231,7 @@ Amounts are cents. A buying price can have up to four decimals; everything worke
 }
 ```
 
-The example is two packs of pepper (bought for 1.38, sold for 2.73 at 7 %) and one hair oil (bought for 1.3475, sold for 2.98 at 19 %), with 4.99 for delivery. The VAT of the supplier is 0.2142 on the pepper (the line shows `21.4`) and 0.285 on the oil (`28.5`): 0.4992 together, `50` for the order.
+The example is two packs of pepper (bought for 1.38, sold for 2.73 at 7 %) and one hair oil (bought for 1.3475, sold for 2.98 at 19 %), with 4.99 for delivery: `deliveryFees` is 499, and 0.48 of it is VAT (a part of the fees falls under each of the two rates). The VAT of the supplier is 0.2142 on the pepper (the line shows `21.4`) and 0.285 on the oil (`28.5`): 0.4992 together, `50` for the order.
 
 ### The whole answer
 
@@ -283,9 +286,10 @@ Other expenses are not part of the calculation any more. On an order from before
 | Field | Calculation |
 | --- | --- |
 | `revenue.products` | The sum of `netRevenue` of the lines: selling prices before VAT, after discounts. |
-| `revenue.delivery` | The delivery fee the customer pays, without its VAT. |
+| `revenue.deliveryFees` | **The delivery fees the customer is charged, as they stand in the bill: VAT included.** 499 for a delivery of 4.99 €, 699 for 6.99 €, 0 for a free delivery (also one made free by a code or by the box rules). In `final`: 0 for a cancelled order. |
+| `revenue.deliveryFeesVat` | The VAT in the delivery fees. It is collected for the tax office and is no revenue: `total` holds the fees without it. The fees are shared among the VAT rates of the goods, so this is the VAT of each share. |
 | `revenue.vatRounding` | The invoice rounds VAT per VAT rate, the lines per line: the cent or two between them. Usually 0. |
-| `revenue.total` | The net total of the invoice (or of the final bill). |
+| `revenue.total` | The net total of the invoice (or of the final bill): `products + deliveryFees − deliveryFeesVat + vatRounding`. |
 | `costs.buying` | Buying price times the units that are not back on the shelf. |
 | `costs.fulfilment` | The fulfilment of each pack, times the units that were packed. |
 | `costs.delivery`, `costs.packaging`, `costs.other` | From the settings as they were when the order was placed. |
@@ -331,14 +335,14 @@ None of these fields is part of any answer about an order, neither to the custom
 2. **Order page → "Cost & profit"**, a section shown only with `finance.read`, loaded from the breakdown when the order page opens and again after any correction, return, cancellation or refund.
    - **A table of the products**, one row per line: name and pack size, quantity (`quantity.ordered`; when `kept` differs, "2 ordered, 1 kept"), discount, then the figures of the line in the owner's order: buying price, fulfilment cost, total buying cost excl. VAT, supplier VAT (Vorsteuer), total supplier payment, selling price excl. VAT, customer VAT (Umsatzsteuer), final price incl. VAT, gross profit, actual margin %, net VAT (Zahllast). Show the `final` figures; when `ordered` differs from `final`, show the ordered value crossed out next to it. Supplier VAT, total supplier payment and net VAT of a line carry a tenth of a cent: show them with three decimals (`16.4` is 0.164 €), every other amount with two.
    - **A row opens to the calculation of one pack** (`unit.calculation`): buying price, fulfilment with its percentage, buying cost, VAT of the supplier with its rate, paid to the supplier, margin with its percentage, selling price before VAT, VAT with its percentage, final customer price. For `unit.basis: "markup"` (an order from before the margin formula) label the percentages "fulfilment (on top)" and "markup" and show them as they are. When `unit.price` differs from `calculation.price`, add "charged: 1.99 € (price set by hand)" or "(reduced)".
-   - **The summary of the order** from `summary`, in this order: total product revenue; total buying costs; total fulfilment costs; delivery revenue; delivery cost; packaging cost; payment fee with a badge "actual" or "estimate" from `paymentFee.source`; other operational costs; profit as ordered; refund adjustments; **net profit**; **profit margin**. Costs are shown as negative amounts, the net profit in green or red.
+   - **The summary of the order** from `summary`, in this order: total product revenue; total buying costs; total fulfilment costs; **delivery fees** (`deliveryFees`: what the customer was charged for the delivery, VAT included; 0.00 € for a free delivery; with a small line under it "of which VAT 0.33 €" from `deliveryFeesVat` when that is above 0); delivery cost; packaging cost; payment fee with a badge "actual" or "estimate" from `paymentFee.source`; other operational costs; profit as ordered; refund adjustments; **net profit**; **profit margin**. Costs are shown as negative amounts, the net profit in green or red.
    - **Goods and VAT** from `final.goods` and `final.vat`: total buying cost, total supplier payment, gross profit of the goods with its margin, customer VAT, supplier VAT, net VAT. These are whole cents, two decimals; show what the API answers and do not add the lines up in the panel.
    - **Refunds**, when `refunds.profit` is not 0: revenue given back, costs recovered, goodwill.
    - **What the customer paid** from `customer`: agreed, paid, refunded, kept, of which VAT, and "still to refund" when `pendingRefund` is above 0.
    - **Notes**: `complete: false` → "The buying price of N product(s) is not known: the profit shown is too high."; `state: "not_paid"` → "Not paid yet: these figures are what is expected."; `costs: null` → "Placed before order costs were recorded.".
 3. **Roles screen**: labels for `finance.read` ("See costs and profit") and `finance.manage` ("Change order costs").
 
-Money is cents: divide by 100 and show two decimals. Never round and add again in the panel: every total comes from the API. The prompt for the panel's agent is [admin-panel-margin-pricing.md](../integration/prompts/admin-panel-margin-pricing.md).
+Money is cents: divide by 100 and show two decimals. Never round and add again in the panel: every total comes from the API. The prompt for the panel's agent is [admin-panel-margin-pricing.md](../integration/prompts/admin-panel-margin-pricing.md); the one for the delivery fees is [admin-panel-delivery-fees.md](../integration/prompts/admin-panel-delivery-fees.md).
 
 ## Code map
 
@@ -349,7 +353,7 @@ Money is cents: divide by 100 and show two decimals. Never round and add again i
 | `src/modules/finance/admin-finance.controller.ts` | Controller | What the shop earns. |
 | `src/modules/finance/finance.module.ts` | Module | Costs and profit. |
 | `src/modules/finance/finance.service.ts` | Service | What an order earned. |
-| `src/modules/finance/order-profit.spec.ts` | Unit tests | 29 tests |
+| `src/modules/finance/order-profit.spec.ts` | Unit tests | 31 tests |
 | `src/modules/finance/order-profit.ts` | Rules and helpers | What an order earned, free of database calls. |
 | `src/modules/finance/dto/finance.dto.ts` | Requests | What one order costs the shop besides its goods. |
 
