@@ -47,6 +47,7 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 36. Trustpilot (connection, settings, figures, review invitations)
 37. Email testing (temporary: any email of the shop to an address of your own, in one of 21 designs)
 38. Tax & Accounting (the books for the owner and the tax adviser: documents, VAT, Profit & Loss, payments, tax calendar, closing, reports and export)
+39. Search synonyms (the names the search of the shop treats as one)
 
 Added on 2026-11-01 ([customer-accounts.md](../features/customer-accounts.md) has the long version): guest orders and deleted accounts (sections 4 and 9), referrals (27), reviews (28), problem reports (29), the attention overview with reports and reviews (15), `issueWindowDays` in the return policy (5), the permissions `reviews.read` and `reviews.manage`.
 
@@ -2778,3 +2779,27 @@ Every `GET` needs `accounting.read`, except `GET security` (`accounting.settings
 **Possible Errors:** `403 ACCOUNTING_ACCESS_DENIED`, `403 ADMIN_PERMISSION_DENIED` (a tax adviser without the grant), `400 VALIDATION_FAILED`, `400 ACCOUNTING_RANGE_INVALID`, and per area the codes in [the feature document](../features/accounting/README.md#errors): `ACCOUNTING_DOCUMENT_*`, `ACCOUNTING_CATEGORY_*`, `ACCOUNTING_ALLOCATION_INVALID`, `ACCOUNTING_PERIOD_CLOSED`, `ACCOUNTING_PERIOD_NOT_READY`, `ACCOUNTING_CAMPAIGN_IN_USE`, `ACCOUNTING_REPORT_UNKNOWN` and others. All are listed in [error-codes.md](error-codes.md).
 
 **In the panel:** a menu "Tax & Accounting" with 18 sections, shown only to the owner and to tax advisers; a tax adviser sees nothing else of the panel. The panel calculates no amount: it shows what the API answers. The guide is [admin-panel.md](../features/accounting/admin-panel.md).
+
+---
+
+## 39. Search synonyms
+
+Added on 2026-12-14. The search of the shop understands slips, spellings that sound the same and other names of a thing; the names it treats as one are groups. 127 groups come with the API; the admin adds own ones here. [search.md](../features/search.md) has the rules (section 7), the objects and the panel workflow (sections 9 and 11). **Permissions:** `catalog.read` to see, `catalog.manage` to change. Nothing else changed for the panel: `GET /v1/admin/products?q=` finds by the beginning of words, as before.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /v1/admin/search/synonyms` | | `{ items, builtIn }`: `items` are the groups of the admin, the newest first; `builtIn` are the groups of the API, `[{ terms }]`, for reading only |
+| `POST /v1/admin/search/synonyms` | `{ terms: string[], note?, isActive? }` | `201 { synonym }` |
+| `PATCH /v1/admin/search/synonyms/{id}` | any of `terms`, `note` (an empty text removes it), `isActive` | `{ synonym }` |
+| `DELETE /v1/admin/search/synonyms/{id}` | | `204` |
+
+The synonym object: `id`, `terms` (the names), `note` (text or `null`), `isActive`, `createdAt`, `updatedAt`.
+
+- `terms`: 2 to 20 names, each 2 to 60 characters; a name may be several words ("lady finger"). They are kept trimmed, in lower case, with single spaces and each once: show what the API answers.
+- `note`: up to 200 characters, for the admin. `isActive: false` keeps the group and switches it off for the search.
+- A search for one name of a group also finds the products that carry another name of it, after the products that carry the typed word itself. A change counts in the shop within about ten seconds (`SEARCH_INDEX_REFRESH_SECONDS`).
+- For one product, the field "Search keywords" of the product is the right place, not a group.
+
+**Errors:** `400 VALIDATION_FAILED` (fewer than 2 or more than 20 names, a name too short or too long), `400 SEARCH_SYNONYM_INVALID` (a name without a letter or digit, `details.term`; or fewer than two different names are left), `404 SEARCH_SYNONYM_NOT_FOUND`.
+
+**In the panel:** a page "Search synonyms" in the catalogue part of the menu: the groups of the admin (add, edit, switch on or off, delete) and the built-in groups to read.
