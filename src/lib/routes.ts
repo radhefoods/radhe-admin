@@ -58,6 +58,8 @@ export const routes = {
   /** The display order of the products of a category. */
   categoryProducts: (id: Id) => `/catalogue/categories/${id}/products` as Route,
   banners: "/catalogue/banners" as Route,
+  /** The names the search of the shop treats as one (39). */
+  searchSynonyms: "/catalogue/search-synonyms" as Route,
   /** Discount codes of the retail shop (26). */
   discounts: "/catalogue/discounts" as Route,
   discountNew: "/catalogue/discounts/new" as Route,

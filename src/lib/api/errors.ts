@@ -183,6 +183,9 @@ export const API_ERROR_CODES = [
   "TRUSTPILOT_SETTINGS_INVALID",
   "TRUSTPILOT_INVITATION_NOT_FOUND",
   "TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED",
+  // search synonyms (39)
+  "SEARCH_SYNONYM_NOT_FOUND",
+  "SEARCH_SYNONYM_INVALID",
   // Tax & Accounting (38)
   "ACCOUNTING_ACCESS_DENIED",
   "ACCOUNTING_ADVISER_NOT_FOUND",
@@ -336,6 +339,8 @@ export interface ErrorDetails {
   /** The status the invitation has now (36). */
   TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED:
     { status?: TrustpilotInvitationStatus } | undefined;
+  /** The name the search cannot read (39); absent when fewer than two different names are left. */
+  SEARCH_SYNONYM_INVALID: { term?: string } | undefined;
 }
 
 export class ApiError extends Error {

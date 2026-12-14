@@ -250,6 +250,9 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   TRUSTPILOT_INVITATION_NOT_FOUND: "This invitation does not exist (any more).",
   TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED:
     "This is not possible for the invitation in its status. It was loaded again.",
+  // search synonyms (39)
+  SEARCH_SYNONYM_NOT_FOUND: "This group no longer exists.",
+  SEARCH_SYNONYM_INVALID: "A group needs at least two different names.",
   // Tax & Accounting
   ACCOUNTING_ACCESS_DENIED:
     "Tax & Accounting is open to the owner and to tax advisers only.",
@@ -448,6 +451,13 @@ export function errorMessage(error: unknown): string {
     return error.status === 400
       ? "Invitations need the integration to be switched on."
       : ERROR_TEXT.TRUSTPILOT_SETTINGS_INVALID;
+  }
+  // One code, two rules (39): a name the search cannot read is named.
+  if (hasErrorCode(error, "SEARCH_SYNONYM_INVALID")) {
+    const term = error.details?.term;
+    if (typeof term === "string" && term !== "") {
+      return `'${term}' has no letter or digit.`;
+    }
   }
   if (hasErrorCode(error, "REFUND_AMOUNT_INVALID")) {
     const d = error.details;

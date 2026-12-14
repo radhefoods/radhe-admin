@@ -27,6 +27,7 @@ import { quotationsApi } from "./endpoints/quotations";
 import { financeApi } from "./endpoints/finance";
 import { fulfilmentApi } from "./endpoints/fulfilment";
 import { rewardsApi } from "./endpoints/rewards";
+import { searchSynonymsApi } from "./endpoints/search";
 import { shippingApi } from "./endpoints/shipping";
 import { stockAlertsApi } from "./endpoints/stock-alerts";
 import { supplyApi } from "./endpoints/supply";
@@ -82,6 +83,7 @@ export function createAdminApi(transport: SessionTransport) {
     supply: supplyApi(transport),
     stockAlerts: stockAlertsApi(transport),
     trustpilot: trustpilotApi(transport),
+    searchSynonyms: searchSynonymsApi(transport),
     /**
      * Tax & Accounting (38): every route under `/v1/admin/accounting`, in
      * groups named after what they keep (`accounting.documents.list`).

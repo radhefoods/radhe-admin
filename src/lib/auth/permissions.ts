@@ -75,7 +75,7 @@ export const RESOURCE_LABELS: Record<
   catalog: {
     label: "Catalogue",
     covers:
-      "Categories, products, stock, pictures, import and export, the homepage banners",
+      "Categories, products, stock, pictures, import and export, the homepage banners, the search synonyms",
   },
   discounts: {
     label: "Discount codes",

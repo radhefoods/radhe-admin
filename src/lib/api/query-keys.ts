@@ -233,6 +233,11 @@ export const queryKeys = {
    * Trustpilot (36): the setting, how the account stands, its templates,
    * the figures of the profile, the invitations.
    */
+  /** The synonym groups of the shop's search (39). */
+  searchSynonyms: {
+    all: ["search-synonyms"] as const,
+    list: () => ["search-synonyms", "list"] as const,
+  },
   trustpilot: {
     all: ["trustpilot"] as const,
     settings: ["trustpilot", "settings"] as const,

@@ -43,6 +43,7 @@ import { priceFromCost } from "./pricing.ts";
 import { seedAccounts } from "./modules/accounts.ts";
 import { seedBlog } from "./modules/blog.ts";
 import { seedFaq } from "./modules/faq.ts";
+import { seedSearchSynonyms } from "./modules/search.ts";
 import { seedFulfilment } from "./modules/fulfilment.ts";
 import {
   discountShares,
@@ -2235,6 +2236,8 @@ export function seed(options: SeedOptions): Db {
 
   // --- FAQ (22) and blog (23) -----------------------------------------------
   seedFaq(db, now);
+  // --- The synonym groups of the shop's search (39) --------------------------
+  seedSearchSynonyms(db, now);
   seedBlog(db, now, owner);
   // --- The wholesale catalogue (25) and its quotations (24) ------------------
   seedWholesale(db, now, owner.id);

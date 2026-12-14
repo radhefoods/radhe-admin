@@ -45,6 +45,7 @@ import type {
   DiscountUseRecord,
 } from "./modules/discounts.ts";
 import type { FaqGroupRecord, FaqRecord } from "./modules/faq.ts";
+import type { SearchSynonymRecord } from "./modules/search.ts";
 import type { FulfilmentAdjustmentRecord } from "./modules/fulfilment.ts";
 import type { QuotationRecord } from "./modules/quotations.ts";
 import type {
@@ -275,6 +276,8 @@ export interface Db {
   /** The FAQ (22): the groups and the questions. */
   faqGroups: FaqGroupRecord[];
   faqs: FaqRecord[];
+  /** The synonym groups the admin added to the shop's search (39), the oldest first. */
+  searchSynonyms: SearchSynonymRecord[];
   /** The blog (23). */
   blogCategories: BlogCategoryRecord[];
   blogPosts: BlogPostRecord[];
@@ -402,6 +405,7 @@ export function emptyDb(config: MockConfig): Db {
     banners: [],
     faqGroups: [],
     faqs: [],
+    searchSynonyms: [],
     blogCategories: [],
     blogPosts: [],
     quotations: [],

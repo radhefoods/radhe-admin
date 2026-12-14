@@ -39,6 +39,7 @@ import {
   Sun,
   Tags,
   Target,
+  TextSearch,
   TrendingUp,
   Truck,
   Undo2,
@@ -255,6 +256,14 @@ export const NAVIGATION: NavGroup[] = [
         icon: FolderTree,
         requires: "catalog.read",
         keywords: "tree groups",
+      },
+      {
+        label: "Search synonyms",
+        href: routes.searchSynonyms,
+        icon: TextSearch,
+        requires: "catalog.read",
+        keywords:
+          "search names groups other words spelling chana chickpeas kichererbsen",
       },
       {
         label: "Banners",

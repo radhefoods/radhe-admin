@@ -21,6 +21,7 @@ import { registerCatalogSheets } from "./modules/catalog-sheets.ts";
 import { registerCommunication } from "./modules/communication.ts";
 import { registerEmailTesting } from "./modules/email-testing.ts";
 import { registerFaq } from "./modules/faq.ts";
+import { registerSearch } from "./modules/search.ts";
 import { registerFinance } from "./modules/finance.ts";
 import { registerFulfilment } from "./modules/fulfilment.ts";
 import { registerOrders } from "./modules/orders.ts";
@@ -131,6 +132,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   registerBanners(router);
   registerAnalytics(router);
   registerFaq(router);
+  registerSearch(router);
   registerBlog(router);
   registerWholesale(router);
   registerWholesaleSheets(router);

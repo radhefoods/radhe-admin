@@ -19,6 +19,7 @@ const PAGES = [
   "/catalogue/products",
   "/catalogue/products/new",
   "/catalogue/categories",
+  "/catalogue/search-synonyms",
   "/communication/notifications",
   "/communication/announcements",
   "/communication/back-in-stock",
