@@ -219,6 +219,13 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   DISCOUNT_CODE_TAKEN: "Another discount code has this text.",
   DISCOUNT_IN_USE:
     "Orders were made with this code. It keeps its text and stays for the order history; switch it off instead.",
+  // One code, two rules (26): `errorMessage` says which was broken.
+  DISCOUNT_SCOPE_INVALID:
+    "A free-delivery code cannot be limited to categories or brands.",
+  // automatic discounts (40)
+  AUTOMATIC_DISCOUNT_NOT_FOUND:
+    "This automatic discount does not exist (any more).",
+  AUTOMATIC_DISCOUNT_INVALID: "A selected entry no longer exists.",
   // order reviews
   REVIEW_NOT_FOUND: "This review does not exist (any more).",
   // problem reports
@@ -451,6 +458,20 @@ export function errorMessage(error: unknown): string {
     return error.status === 400
       ? "Invitations need the integration to be switched on."
       : ERROR_TEXT.TRUSTPILOT_SETTINGS_INVALID;
+  }
+  // One code, two rules (26): a category that is gone, or a scope on a
+  // free-delivery code. The first carries the ids of the categories.
+  if (hasErrorCode(error, "DISCOUNT_SCOPE_INVALID")) {
+    return (error.details?.categoryIds?.length ?? 0) > 0
+      ? "A selected category no longer exists."
+      : ERROR_TEXT.DISCOUNT_SCOPE_INVALID;
+  }
+  // One code, three rules (40): `details.field` says which was broken.
+  if (hasErrorCode(error, "AUTOMATIC_DISCOUNT_INVALID")) {
+    const field = error.details?.field;
+    if (field === "scope") return "Choose at least one brand or category.";
+    if (field === "endsAt") return "The end must be after the start.";
+    return ERROR_TEXT.AUTOMATIC_DISCOUNT_INVALID;
   }
   // One code, two rules (39): a name the search cannot read is named.
   if (hasErrorCode(error, "SEARCH_SYNONYM_INVALID")) {

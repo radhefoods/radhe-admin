@@ -42,6 +42,8 @@ function pricing(
         ? null
         : Math.round((1 - salePrice / regularPrice) * 100),
     discountAmount: salePrice === null ? null : regularPrice - salePrice,
+    automaticDiscount: null,
+    lowestPriorPrice: null,
     vatIncluded: true,
     vatRate: 700,
     vatPercent: 7,

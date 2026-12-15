@@ -20,9 +20,17 @@ import {
   noContent,
   page,
   searchParam,
+  zId,
 } from "../http.ts";
 import type { Router } from "../router.ts";
 import { DAY, iso } from "../time.ts";
+import {
+  MAX_SCOPE_ENTRIES,
+  cleanBrands,
+  cleanIds,
+  scopeView,
+  unknownCategories,
+} from "./automatic-discounts.ts";
 
 export interface DiscountCodeRecord {
   id: string;
@@ -31,6 +39,10 @@ export interface DiscountCodeRecord {
   type: DiscountType;
   value: number;
   appliesToSaleItems: boolean;
+  /** The categories the code is for (section 2.1); absent or empty: every category. */
+  categoryIds?: string[];
+  /** The brands the code is for; absent or empty: every brand. */
+  brands?: string[];
   minOrderValue: number | null;
   startsAt: string | null;
   expiresAt: string | null;
@@ -98,6 +110,10 @@ export function discountView(
     type: record.type,
     value: record.value,
     appliesToSaleItems: record.appliesToSaleItems,
+    scope: scopeView(db, {
+      categoryIds: record.categoryIds ?? [],
+      brands: record.brands ?? [],
+    }),
     minOrderValue: record.minOrderValue,
     startsAt: record.startsAt,
     expiresAt: record.expiresAt,
@@ -286,6 +302,8 @@ const zCreate = z.strictObject({
   // which is checked with the type (`valueFor`).
   value: z.number().int().min(0).max(1_000_000),
   appliesToSaleItems: z.boolean().optional(),
+  categoryIds: z.array(zId).max(MAX_SCOPE_ENTRIES).nullish(),
+  brands: z.array(z.string().max(80)).max(MAX_SCOPE_ENTRIES).nullish(),
   minOrderValue: z.number().int().min(1).max(10_000_000).nullable().optional(),
   startsAt: zInstant.nullable().optional(),
   expiresAt: zInstant.nullable().optional(),
@@ -317,6 +335,40 @@ function valueFor(type: DiscountType, value: number): number {
     throw fail(400, "DISCOUNT_VALUE_INVALID", "A percentage is at most 100.");
   }
   return value;
+}
+
+/**
+ * The scope of a code, checked (section 2.1). Free delivery is for the
+ * order and cannot have one; a category that is named must exist.
+ */
+function scopeOf(
+  db: Db,
+  type: DiscountType,
+  categoryIds: string[] | null | undefined,
+  brandNames: string[] | null | undefined,
+  checkCategories = true,
+): { categoryIds: string[]; brands: string[] } {
+  const ids = cleanIds(categoryIds);
+  const brands = cleanBrands(brandNames);
+  if (type === "free_delivery" && ids.length + brands.length > 0) {
+    throw fail(
+      400,
+      "DISCOUNT_SCOPE_INVALID",
+      "A code for free delivery is for the whole order: it cannot be limited to categories or brands.",
+    );
+  }
+  if (checkCategories) {
+    const unknown = unknownCategories(db, ids);
+    if (unknown.length > 0) {
+      throw fail(
+        400,
+        "DISCOUNT_SCOPE_INVALID",
+        "A category of the code does not exist.",
+        { categoryIds: unknown },
+      );
+    }
+  }
+  return { categoryIds: ids, brands };
 }
 
 function assertSchedule(
@@ -387,6 +439,7 @@ export function registerDiscounts(router: Router): void {
     const expiresAt = utc(input.expiresAt);
     assertSchedule(startsAt, expiresAt);
     const value = valueFor(input.type, input.value);
+    const scope = scopeOf(ctx.db, input.type, input.categoryIds, input.brands);
     const code = input.code ?? generateCode(ctx.db);
     assertFree(ctx.db, code);
     const record: DiscountCodeRecord = {
@@ -396,6 +449,7 @@ export function registerDiscounts(router: Router): void {
       type: input.type,
       value,
       appliesToSaleItems: input.appliesToSaleItems ?? true,
+      ...scope,
       minOrderValue: input.minOrderValue ?? null,
       startsAt,
       expiresAt,
@@ -437,6 +491,22 @@ export function registerDiscounts(router: Router): void {
       const expiresAt =
         input.expiresAt === undefined ? record.expiresAt : utc(input.expiresAt);
       assertSchedule(startsAt, expiresAt);
+      // The scope: what the request names replaces what was there; the
+      // result must still fit the type.
+      const scope =
+        input.categoryIds !== undefined ||
+        input.brands !== undefined ||
+        input.type !== undefined
+          ? scopeOf(
+              ctx.db,
+              type,
+              input.categoryIds === undefined
+                ? record.categoryIds
+                : input.categoryIds,
+              input.brands === undefined ? record.brands : input.brands,
+              input.categoryIds !== undefined,
+            )
+          : null;
       if (input.code !== undefined && input.code !== record.code) {
         if (inUse(record)) throw inUseError(record);
         assertFree(ctx.db, input.code, record.id);
@@ -458,6 +528,10 @@ export function registerDiscounts(router: Router): void {
         record.oncePerCustomer = input.oncePerCustomer;
       }
       if (input.isActive !== undefined) record.isActive = input.isActive;
+      if (scope && input.categoryIds !== undefined) {
+        record.categoryIds = scope.categoryIds;
+      }
+      if (scope && input.brands !== undefined) record.brands = scope.brands;
       record.updatedAt = iso(ctx.now);
       return json({ discount: discountView(ctx.db, record, ctx.now) });
     },
@@ -566,10 +640,15 @@ export function seedDiscountCodes(
       appliesToSaleItems: false,
       isActive: false,
     }),
+    // The one code of the demo for some products only (section 2.1).
     xmas: make("XMAS20", {
       type: "percent",
       value: 20,
       note: "Christmas campaign",
+      categoryIds: db.categories
+        .filter((entry) => entry.name.en === "Sweets")
+        .map((entry) => entry.id),
+      brands: ["Haldiram's"],
       startsAt: iso(now + 30 * DAY),
       expiresAt: iso(now + 60 * DAY),
       maxUses: 50,

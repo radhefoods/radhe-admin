@@ -69,7 +69,8 @@ docs/
 | Box-based shipping rules with calculator, the flat delivery fee | Implemented (met only the mock API so far) | [shipping](features/shipping.md) |
 | Search synonyms: the groups of names the search of the shop treats as one | Implemented (met only the mock API so far) | [search synonyms](features/search-synonyms.md) |
 | Homepage banners | Implemented | [banners](features/banners.md) |
-| Discount codes, including free delivery | Implemented | [discount codes](features/discount-codes.md) |
+| Discount codes, including free delivery and codes for some categories and brands | Implemented (the scope met only the mock API so far) | [discount codes](features/discount-codes.md) |
+| Automatic discounts: rules that reduce the prices of brands and categories without a code, with a preview | Implemented (met only the mock API so far) | [automatic discounts](features/automatic-discounts.md) |
 | Brand management | Not built; `brand` is a text field of a product | [products](features/products.md) |
 | Copy a product | Not used by decision | [`DECISIONS.md`](../DECISIONS.md) |
 

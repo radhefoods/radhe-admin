@@ -4,12 +4,14 @@ import { ApiError } from "@/lib/api/errors";
 import type { DiscountCode } from "@/lib/api/types";
 import {
   discountDefaults,
+  discountErrorField,
   discountSchema,
   toDiscountInput,
   toDiscountPatch,
   type DiscountFormValues,
 } from "./discount-schema";
 import { inUse, periodText, usesText, valueText } from "./rules";
+import { scopeText } from "./scope-fields";
 
 const values = (
   over: Partial<DiscountFormValues> = {},
@@ -20,6 +22,9 @@ const values = (
   type: "percent",
   value: "10",
   appliesToSaleItems: true,
+  scopeMode: "all",
+  categoryIds: [],
+  brands: [],
   minOrderValue: "",
   startsAt: "",
   expiresAt: "",
@@ -45,6 +50,7 @@ const code: DiscountCode = {
   type: "percent",
   value: 10,
   appliesToSaleItems: true,
+  scope: { kind: "all", categories: [], brands: [] },
   minOrderValue: null,
   startsAt: null,
   expiresAt: "2026-11-15T23:00:00.000Z",
@@ -282,6 +288,101 @@ describe("a value the API refuses", () => {
     // Without a message there is still a sentence.
     expect(errorMessage(refused(""))).toBe(
       "This value is not possible: a percentage is 1 to 100, an amount at least €0.01.",
+    );
+  });
+});
+
+describe("a code for some categories and brands", () => {
+  const scoped: DiscountCode = {
+    ...code,
+    scope: {
+      kind: "categories_and_brands",
+      categories: [
+        { id: "c1", name: { en: "Rice", de: "Reis" } },
+        { id: "c2", name: null },
+      ],
+      brands: ["Daawat"],
+    },
+  };
+
+  it("needs a category or a brand once it is not for all products", () => {
+    expect(issues({ scopeMode: "selected" })).toEqual([
+      "categoryIds: Choose at least one category or brand, or let the code apply to all products.",
+    ]);
+    expect(issues({ scopeMode: "selected", brands: ["Daawat"] })).toEqual([]);
+    expect(issues({ scopeMode: "selected", categoryIds: ["c1"] })).toEqual([]);
+    // A free-delivery code has no scope to check.
+    expect(issues({ type: "free_delivery", scopeMode: "selected" })).toEqual(
+      [],
+    );
+  });
+
+  it("is created with both lists, and without a word about them when it is for all products", () => {
+    expect(
+      toDiscountInput(values({ scopeMode: "selected", categoryIds: ["c1"] })),
+    ).toMatchObject({ categoryIds: ["c1"], brands: [] });
+    const all = toDiscountInput(
+      // What was ticked before "All products" was chosen does not count.
+      values({ scopeMode: "all", categoryIds: ["c1"], brands: ["Daawat"] }),
+    );
+    expect(all).not.toHaveProperty("categoryIds");
+    expect(all).not.toHaveProperty("brands");
+  });
+
+  it("fills the form from the scope of the code and names it", () => {
+    expect(discountDefaults(scoped)).toMatchObject({
+      scopeMode: "selected",
+      categoryIds: ["c1", "c2"],
+      brands: ["Daawat"],
+    });
+    expect(discountDefaults(code)).toMatchObject({
+      scopeMode: "all",
+      categoryIds: [],
+      brands: [],
+    });
+    expect(scopeText(scoped.scope)).toBe("Rice, Deleted category · Daawat");
+    expect(scopeText(code.scope)).toBe("All products");
+    expect(
+      scopeText({ kind: "brands", categories: [], brands: ["Daawat", "TRS"] }),
+    ).toBe("Daawat, TRS");
+  });
+
+  it("sends a changed list whole, and [] for a list that was emptied", () => {
+    const form = discountDefaults(scoped);
+    expect(toDiscountPatch(form, scoped)).toEqual({});
+    expect(toDiscountPatch({ ...form, categoryIds: ["c1"] }, scoped)).toEqual({
+      categoryIds: ["c1"],
+    });
+    expect(toDiscountPatch({ ...form, brands: [] }, scoped)).toEqual({
+      brands: [],
+    });
+    // Back to all products: both lists are emptied.
+    expect(toDiscountPatch({ ...form, scopeMode: "all" }, scoped)).toEqual({
+      categoryIds: [],
+      brands: [],
+    });
+    // A scoped code that becomes free delivery loses its scope in the same request.
+    expect(
+      toDiscountPatch({ ...form, type: "free_delivery" }, scoped),
+    ).toMatchObject({ type: "free_delivery", categoryIds: [], brands: [] });
+  });
+
+  it("says which of the two rules the API named, on the scope", () => {
+    const refused = (details?: unknown) =>
+      new ApiError({
+        status: 400,
+        code: "DISCOUNT_SCOPE_INVALID",
+        message: "",
+        details,
+      });
+    expect(errorMessage(refused({ categoryIds: ["c2"] }))).toBe(
+      "A selected category no longer exists.",
+    );
+    expect(errorMessage(refused())).toBe(
+      "A free-delivery code cannot be limited to categories or brands.",
+    );
+    expect(discountErrorField(refused({ categoryIds: ["c2"] }))).toBe(
+      "categoryIds",
     );
   });
 });

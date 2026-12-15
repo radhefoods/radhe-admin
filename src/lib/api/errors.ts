@@ -162,6 +162,10 @@ export const API_ERROR_CODES = [
   "DISCOUNT_SCHEDULE_INVALID",
   "DISCOUNT_CODE_TAKEN",
   "DISCOUNT_IN_USE",
+  "DISCOUNT_SCOPE_INVALID",
+  // automatic discounts (40)
+  "AUTOMATIC_DISCOUNT_NOT_FOUND",
+  "AUTOMATIC_DISCOUNT_INVALID",
   // order reviews (28)
   "REVIEW_NOT_FOUND",
   // problem reports (29)
@@ -310,6 +314,20 @@ export interface ErrorDetails {
     { families?: string[]; sku?: string; baseQuantity?: number } | undefined;
   /** The code was used or reserved by orders: its text cannot change, it cannot be deleted. */
   DISCOUNT_IN_USE: { usedCount: number; reservedCount: number } | undefined;
+  /** With `categoryIds`: categories that do not exist. Without: a scope on a free-delivery code. */
+  DISCOUNT_SCOPE_INVALID: { categoryIds?: Id[] } | undefined;
+  /** `scope`: no category and no brand; a list: the `ids` that do not exist; `endsAt`: not after the start. */
+  AUTOMATIC_DISCOUNT_INVALID:
+    | {
+        field?:
+          | "scope"
+          | "categoryIds"
+          | "excludedProductIds"
+          | "excludedVariantIds"
+          | "endsAt";
+        ids?: Id[];
+      }
+    | undefined;
   ORDER_TRANSITION_NOT_ALLOWED: {
     from: OrderStatus;
     to: OrderStatus;

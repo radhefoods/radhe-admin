@@ -14,6 +14,10 @@ import { registerAccounting } from "./modules/accounting.ts";
 import { customerRef, registerAccounts } from "./modules/accounts.ts";
 import { registerAnalytics } from "./modules/analytics.ts";
 import { registerBanners } from "./modules/banners.ts";
+import {
+  registerAutomaticDiscounts,
+  syncAutomaticPrices,
+} from "./modules/automatic-discounts.ts";
 import { registerDiscounts } from "./modules/discounts.ts";
 import { registerBlog } from "./modules/blog.ts";
 import { registerCatalog } from "./modules/catalog.ts";
@@ -137,6 +141,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   registerWholesale(router);
   registerWholesaleSheets(router);
   registerDiscounts(router);
+  registerAutomaticDiscounts(router);
   registerQuotations(router);
   registerAccounts(router);
   registerRewards(router);
@@ -368,6 +373,9 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
       }
     }
     checkIds(params);
+    // A rule that began or ended since the last request (40): the prices
+    // are brought up to date before anything reads them.
+    syncAutomaticPrices(db, now);
     return route.handler({ ...base, admin, session });
   }
 
@@ -444,6 +452,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     },
     runJobs() {
       runCheckoutCleanup(db, clock());
+      syncAutomaticPrices(db, clock());
     },
   };
 }

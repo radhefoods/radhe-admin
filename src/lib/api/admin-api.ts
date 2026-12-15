@@ -13,6 +13,7 @@ import {
   productsApi,
 } from "./endpoints/catalog";
 import { announcementsApi, notificationsApi } from "./endpoints/communication";
+import { automaticDiscountsApi } from "./endpoints/automatic-discounts";
 import { discountsApi } from "./endpoints/discounts";
 import { emailTestingApi } from "./endpoints/email-testing";
 import {
@@ -73,6 +74,7 @@ export function createAdminApi(transport: SessionTransport) {
     wholesaleProducts: wholesaleProductsApi(transport),
     wholesaleSheets: wholesaleSheetsApi(transport),
     discounts: discountsApi(transport),
+    automaticDiscounts: automaticDiscountsApi(transport),
     referrals: referralsApi(transport),
     reviews: reviewsApi(transport),
     issues: issuesApi(transport),

@@ -23,7 +23,7 @@ The permission model is the API's (sections 0.5 and 3 of the [API reference](../
 | `finance`       | Costs and profit       | Read: costs and profit, with the buying prices, of every order and the order costs in the settings. Manage: change order costs | `/settings/order-costs`, the "Cost & profit" card of an order |
 | `customers`     | Customers              | Customer accounts and blocking, the referrals                                                        | `/customers`, `/referrals` |
 | `catalog`       | Catalogue              | Categories, products, stock, pictures, import and export, the homepage banners, the search synonyms | `/catalogue/products`, `/categories`, `/search-synonyms`, `/banners`, `/settings/pricing` |
-| `discounts`     | Discount codes         | The promotional codes of the retail shop and their uses                                              | `/catalogue/discounts` |
+| `discounts`     | Discount codes         | The promotional codes of the retail shop and their uses, the automatic discounts                     | `/catalogue/discounts`, `/catalogue/automatic-discounts` |
 | `reviews`       | Order reviews          | What customers wrote about delivered orders: publish, reject, answer in public, delete. Also Trustpilot: its settings, the test of the connection, the figures and the invitations (the role editor's text does not say so)               | `/reviews`, `/trustpilot` |
 | `rewards`       | Points and rewards     | The loyalty coins: rules, accounts, ledger; adjustments by hand                                      | `/rewards` |
 | `content`       | Content                | The FAQ and the blog                                                                                 | `/content/*` |

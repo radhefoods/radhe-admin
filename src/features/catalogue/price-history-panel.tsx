@@ -16,6 +16,9 @@ import { formatMoney, formatVatRate } from "@/lib/format/money";
 import { usePriceHistory } from "./queries";
 import { usePackSizeChoice } from "./stock-panel";
 
+/** The label of a price an automatic discount gave (`automaticDiscountId`). */
+const AUTOMATIC_DISCOUNT = "Automatic discount";
+
 const SHOWN_AT_FIRST = 6;
 /** The API returns the newest 200 changes (documentation, 8). */
 const API_MAXIMUM = 200;
@@ -29,8 +32,17 @@ export function describePriceChange(
   previous: PriceChange | undefined,
   oldestKnown = false,
 ): string {
-  if (!previous) return oldestKnown ? "Price at that time" : "First price";
+  // A price a rule gave (40): the rule did it, whatever else the entry says.
+  const byRule = entry.automaticDiscountId !== null;
+  if (!previous) {
+    if (byRule) return AUTOMATIC_DISCOUNT;
+    return oldestKnown ? "Price at that time" : "First price";
+  }
   const parts: string[] = [];
+  if (byRule) parts.push(AUTOMATIC_DISCOUNT);
+  else if (previous.automaticDiscountId !== null) {
+    parts.push(`${AUTOMATIC_DISCOUNT} ended`);
+  }
   if (entry.regularPrice !== previous.regularPrice) {
     parts.push(`Regular price was ${formatMoney(previous.regularPrice)}`);
   }
@@ -131,7 +143,7 @@ export function PriceHistoryPanel({
                       className="text-sm font-semibold text-ink"
                     />
                     <span className="text-13 text-ink-subtle">
-                      {entry.salePrice !== null ? (
+                      {entry.price < entry.regularPrice ? (
                         <>
                           <span className="sr-only">Regular price </span>
                           <s>{formatMoney(entry.regularPrice)}</s> ·{" "}

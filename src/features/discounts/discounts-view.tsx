@@ -32,6 +32,20 @@ import { routes } from "@/lib/routes";
 import { DISCOUNT_STATE, statusOptions } from "@/lib/status";
 import { useDiscounts, useUpdateDiscount } from "./queries";
 import { DISCOUNT_KIND_NOTE, periodText, usesText, valueText } from "./rules";
+import { scopeText } from "./scope-fields";
+
+/** What a code is for; a free-delivery code is for the order, not for products. */
+function AppliesTo({ code }: { code: DiscountCode }) {
+  if (code.type === "free_delivery") {
+    return <span className="text-ink-subtle">The order</span>;
+  }
+  const text = scopeText(code.scope);
+  return code.scope.kind === "all" ? (
+    <span className="text-ink-muted">{text}</span>
+  ) : (
+    <span title={text}>{text}</span>
+  );
+}
 
 /** What the switch did, from the state the API answered. */
 export function switchedText(code: DiscountCode): [string, string | undefined] {
@@ -117,6 +131,12 @@ const columns: Column<DiscountCode>[] = [
     meta: { skeleton: "w-16" },
   },
   {
+    id: "scope",
+    header: "Applies to",
+    cell: ({ row }) => <AppliesTo code={row.original} />,
+    meta: { from: "lg", skeleton: "w-24", className: "max-w-48 truncate" },
+  },
+  {
     id: "state",
     header: "State",
     cell: ({ row }) => (
@@ -176,6 +196,11 @@ function DiscountCard({ code }: { code: DiscountCode }) {
         <span className="truncate text-13 text-ink-subtle">
           {periodText(code, formatDateTime)}
         </span>
+        {code.type !== "free_delivery" && code.scope.kind !== "all" ? (
+          <span className="truncate text-13 text-ink-subtle">
+            For {scopeText(code.scope)}
+          </span>
+        ) : null}
       </div>
       <ActiveSwitch code={code} />
     </div>

@@ -48,6 +48,7 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 37. Email testing (temporary: any email of the shop to an address of your own, in one of 21 designs)
 38. Tax & Accounting (the books for the owner and the tax adviser: documents, VAT, Profit & Loss, payments, tax calendar, closing, reports and export)
 39. Search synonyms (the names the search of the shop treats as one)
+40. Automatic discounts (prices reduced by brand and category, without a code)
 
 Added on 2026-11-01 ([customer-accounts.md](../features/customer-accounts.md) has the long version): guest orders and deleted accounts (sections 4 and 9), referrals (27), reviews (28), problem reports (29), the attention overview with reports and reviews (15), `issueWindowDays` in the return policy (5), the permissions `reviews.read` and `reviews.manage`.
 
@@ -971,6 +972,8 @@ Every pack size has a stock: `stock.quantity` is the number of packs on the shel
 ```json
 { "currency": "EUR", "price": 1999, "regularPrice": 2499, "salePrice": 1999, "onSale": true, "discountPercent": 20, "discountAmount": 500, "vatIncluded": true, "vatRate": 700, "vatPercent": 7, "vatAmount": 131, "basePrice": { "amount": 400, "per": "kg" } }
 ```
+
+Since 2026-12-14 the `pricing` of a pack size in the admin answers also carries `lowestPriorPrice` and `automaticDiscount`, and two fields mean something more exact: `salePrice` is the sale price **typed on the pack size** (or `null`), never the price of an automatic discount, so a form that saves it back saves what the admin entered; `price` is what the customer pays, which an automatic discount may have lowered; `onSale`, `discountPercent` and `discountAmount` compare `price` with `regularPrice`. `automaticDiscount` is `{ ruleId, percent, since }` while a rule gives the price, else `null` (section 40). The entries of the price history carry `automaticDiscountId`.
 
 **Admin image:**
 
@@ -2111,7 +2114,7 @@ Documented so the whole surface is known.
 
 ### `POST /v1/jobs/run`
 
-**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the checkout cleanup, then the back-in-stock emails (section 35), the notification queue, the expiry of coins, the deletion of picture files that were replaced or removed a day ago, and Trustpilot (section 36). The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every minute, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
+**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the prices of the automatic discounts (section 40; the answer carries `automaticDiscounts { products, variants }`, the prices this run changed), then the checkout cleanup, then the back-in-stock emails (section 35), the notification queue, the expiry of coins, the deletion of picture files that were replaced or removed a day ago, and Trustpilot (section 36). The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every minute, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
 
 The checkout cleanup gives up orders whose payment page expired and whose grace time passed (`cancelled`, reason `payment_not_completed`, no email; an open Stripe page is expired) and finishes orders whose payment was approved but never settled (a crash in between): they are settled late or, when sold out meanwhile, cancelled with `sold_out`.
 
@@ -2420,17 +2423,19 @@ Promotional codes for the retail shop: percentage, fixed-amount or free delivery
 | Endpoint | Body / query | Answer |
 |---|---|---|
 | `GET /v1/admin/discounts?q=&status=&page=&limit=` | `q` searches code and note; `status` one of `active` \| `inactive` \| `scheduled` \| `expired` \| `exhausted` | page of codes, newest first |
-| `POST /v1/admin/discounts` | `{ code?, note?, type: "percent" \| "fixed" \| "free_delivery", value, appliesToSaleItems?, minOrderValue?, startsAt?, expiresAt?, maxUses?, oncePerCustomer?, isActive? }`; without `code` one of 8 characters is generated | `201 { discount }` |
+| `POST /v1/admin/discounts` | `{ code?, note?, type: "percent" \| "fixed" \| "free_delivery", value, appliesToSaleItems?, categoryIds?, brands?, minOrderValue?, startsAt?, expiresAt?, maxUses?, oncePerCustomer?, isActive? }`; without `code` one of 8 characters is generated | `201 { discount }` |
 | `GET /v1/admin/discounts/{id}` | | `{ discount }` |
-| `PATCH /v1/admin/discounts/{id}` | any field; a field that is left out stays as it is; `null` removes `note`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (an empty `note` removes it too); `isActive` switches the code | `{ discount }` |
+| `PATCH /v1/admin/discounts/{id}` | any field; a field that is left out stays as it is; `null` removes `note`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (an empty `note` removes it too); `isActive` switches the code; `categoryIds` and `brands` replace the list that was there, `null` or `[]` opens the code to every category or brand | `{ discount }` |
 | `DELETE /v1/admin/discounts/{id}` | | `204`; `409 DISCOUNT_IN_USE` once an order used or reserved it |
 | `GET /v1/admin/discounts/{id}/uses?page=&limit=` | | page of `{ id, orderId, orderNumber, customer { id, email }, amount, state: "reserved" \| "used" \| "released", at, settledAt }` |
 
-The code: `id`, `code` (upper case), `note`, `type`, `value` (whole percent, or cents), `appliesToSaleItems`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (`null` = unlimited), `oncePerCustomer`, `isActive`, `usedCount` (paid orders: the only thing that uses a code), `reservedCount` (uses held right now by orders at the payment page; a hold is released when the page closes unpaid, the order is cancelled or the customer checks out again, and is never a redemption), `remainingUses` (`null` when unlimited), `state`, `createdBy`, `createdAt`, `updatedAt`.
+The code: `id`, `code` (upper case), `note`, `type`, `value` (whole percent, or cents), `appliesToSaleItems`, `scope` (below), `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (`null` = unlimited), `oncePerCustomer`, `isActive`, `usedCount` (paid orders: the only thing that uses a code), `reservedCount` (uses held right now by orders at the payment page; a hold is released when the page closes unpaid, the order is cancelled or the customer checks out again, and is never a redemption), `remainingUses` (`null` when unlimited), `state`, `createdBy`, `createdAt`, `updatedAt`.
+
+**Codes for categories and brands (since 2026-12-14).** `categoryIds` (ids of categories, up to 200) and `brands` (brand names as the products carry them, up to 200) limit a code to those products; left out or empty, the code is for all products, as every code made before. A category includes its sub-categories. With both lists, a product must be in one of the categories **and** of one of the brands. The discount is then taken off the lines of those products only: a percentage of them, or a fixed amount that is never more than they cost. `appliesToSaleItems: false` leaves out their reduced products; `minOrderValue` still counts the whole cart. Not for `free_delivery`. The code answers `scope { kind: "all" | "categories" | "brands" | "categories_and_brands", categories: [{ id, name { en, de } }], brands: [] }`; `name` is `null` for a category deleted since. The choices for a form: the category tree (section 7) and `GET /v1/admin/automatic-discounts/brands` (section 40). In full: [discount-codes.md](../features/discount-codes.md), section 2.1.
 
 Orders carry the code: `discountCode` in the summary (section 9.2), and in the detail `discount { code, type, value, amount, state }`, `items[].discountAmount`, `totals.discount` and `finalTotals.discount` (0 on orders from before discount codes). Invoices and credit notes list the discount as negative lines per VAT rate (`Discount DIWALI10`) and carry `totals.discount`. Guest orders take a code too (`discountCode` of the guest checkout).
 
-**Errors:** `400 DISCOUNT_VALUE_INVALID` (a percentage above 100), `400 DISCOUNT_SCHEDULE_INVALID`, `404 DISCOUNT_NOT_FOUND`, `409 DISCOUNT_CODE_TAKEN`, `409 DISCOUNT_IN_USE`. On the store side: `400`/`409 DISCOUNT_NOT_APPLICABLE` with `details { code, reason }`.
+**Errors:** `400 DISCOUNT_VALUE_INVALID` (a percentage above 100), `400 DISCOUNT_SCHEDULE_INVALID`, `400 DISCOUNT_SCOPE_INVALID` (a category that does not exist, `details.categoryIds`; or a scope on a `free_delivery` code), `404 DISCOUNT_NOT_FOUND`, `409 DISCOUNT_CODE_TAKEN`, `409 DISCOUNT_IN_USE`. On the store side: `400`/`409 DISCOUNT_NOT_APPLICABLE` with `details { code, reason }`.
 
 **Permissions:** `discounts.read` to see codes and uses, `discounts.manage` to create, change, switch and delete.
 
@@ -2803,3 +2808,64 @@ The synonym object: `id`, `terms` (the names), `note` (text or `null`), `isActiv
 **Errors:** `400 VALIDATION_FAILED` (fewer than 2 or more than 20 names, a name too short or too long), `400 SEARCH_SYNONYM_INVALID` (a name without a letter or digit, `details.term`; or fewer than two different names are left), `404 SEARCH_SYNONYM_NOT_FOUND`.
 
 **In the panel:** a page "Search synonyms" in the catalogue part of the menu: the groups of the admin (add, edit, switch on or off, delete) and the built-in groups to read.
+---
+
+## 40. Automatic discounts
+
+Added on 2026-12-14. Rules that reduce the prices of brands and categories for a period, **without a code**: every pack size in the scope of a rule is shown and sold at the reduced price everywhere (lists, search, product page, cart, checkout, Stripe, orders, invoices, emails), with the regular price crossed out. A feature of its own next to the discount codes (section 26). In full: [automatic-discounts.md](../features/automatic-discounts.md).
+
+| Route | Body / query | Answer |
+| --- | --- | --- |
+| `GET /v1/admin/automatic-discounts?q=&status=&page=&limit=` | `q` searches the name; `status` one of `active` \| `inactive` \| `scheduled` \| `expired` | page of rules, newest first |
+| `POST /v1/admin/automatic-discounts` | `{ name, percent, categoryIds?, brands?, excludedProductIds?, excludedVariantIds?, startsAt?, endsAt?, isActive? }` | `201 { automaticDiscount, prices }` |
+| `GET /v1/admin/automatic-discounts/{id}` | | `{ automaticDiscount }` |
+| `PATCH /v1/admin/automatic-discounts/{id}` | any field of the create body; a field left out stays as it is; a list that is sent replaces the list that was there; `endsAt: null` removes the end; `isActive` switches the rule | `{ automaticDiscount, prices }` |
+| `DELETE /v1/admin/automatic-discounts/{id}` | | `204`; always possible, the prices go back |
+| `GET /v1/admin/automatic-discounts/brands` | | `{ items: [{ name, productCount }] }`, by name |
+| `POST /v1/admin/automatic-discounts/preview?page=&limit=&outcome=` | `{ percent, categoryIds?, brands?, excludedProductIds?, excludedVariantIds?, ruleId? }` | the preview; nothing is saved |
+| `GET /v1/admin/automatic-discounts/{id}/preview?page=&limit=&outcome=` | | the preview of the rule as saved |
+
+**The fields of a rule:**
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `name` | string | 1–120 characters; for the admin only |
+| `percent` | int | 1–95, off the regular price |
+| `categoryIds` | string[] | ids of categories, up to 200; a category includes its sub-categories |
+| `brands` | string[] | brand names as the products carry them (`…/brands`), up to 200 |
+| `excludedProductIds` | string[] | ids of products left out with every pack size, up to 2,000 |
+| `excludedVariantIds` | string[] | ids of single pack sizes (variants) left out, up to 2,000 |
+| `startsAt` | ISO 8601 | left out: now |
+| `endsAt` | ISO 8601 or `null` | after `startsAt`; left out or `null`: until ended by hand |
+| `isActive` | boolean | default `true` |
+
+At least one category or one brand is needed. With both, a product must be in one of the categories **and** of one of the brands.
+
+**The rule object:** `id`, `name`, `percent`, `scope { kind: "categories" | "brands" | "categories_and_brands", categories: [{ id, name { en, de } }], brands: [] }`, `exclusions { products: [{ id, name { en, de }, brand }], variants: [{ id, productId, name { en, de }, sku, packSize { value, unit, label } }] }`, `startsAt`, `endsAt`, `isActive`, `state` (`active`, `inactive`, `scheduled`, `expired`), `applied { products, variants }` (what the rule gives the price of at this moment), `createdBy`, `createdAt`, `updatedAt`. A name is `null` for a category, product or pack size deleted since. `prices { products, variants }` in the answers of create and change: how many prices of the shop changed with the request.
+
+**How a price comes about:**
+
+- An exclusion always wins over the brand and category of a rule. It belongs to its rule: another rule that reaches the pack size still applies.
+- Of several rules that reach a pack size, the highest percentage counts (of two equal ones, the older rule). Discounts are never added up.
+- A sale price typed on the pack size stays: the customer pays the lower of the sale price and the price of the rule. Never both.
+- The percentage is taken off the regular price and rounded down to the cent. No rule ever changes `regularPrice` or `salePrice`.
+- New products and pack sizes of the scope get the price at once; a changed regular price is followed at once; when the rule ends, is switched off or deleted, the prices are the admin's again. Orders keep what was paid.
+- A discount code with `appliesToSaleItems: false` leaves automatically reduced products out, as it leaves out products with a sale price.
+
+**The preview:** `{ summary { products, variants, discounted, excluded, salePriceLower, otherRule }, items, page, limit, total, totalPages }`. `summary` counts the whole scope, whatever the page. An item is a product in the scope: `id`, `name { en, de }`, `brand`, `category { id, name }`, `status`, `variants[]`; a variant: `id`, `sku`, `packSize { value, unit, label }`, `isEnabled`, `regularPrice`, `salePrice` (typed on the pack size, or `null`), `currentPrice` (in the shop now), `price` (with the rule), `discountPercent`, `outcome`, `otherRuleId`. Amounts are cents, VAT included.
+
+| `outcome` | Meaning |
+| --- | --- |
+| `discounted` | the rule gives the price |
+| `excluded_product` | the product is left out by the rule |
+| `excluded_variant` | this pack size is left out by the rule |
+| `sale_price_lower` | the sale price typed on the pack size is as low or lower, and stays |
+| `other_rule` | another automatic discount takes more off; `otherRuleId` names it |
+
+`?outcome=` keeps the products with a pack size of that outcome. `ruleId` in the body of `POST …/preview` names the rule that is being edited: its saved form is left out of the comparison.
+
+**Errors:** `400 VALIDATION_FAILED`, `400 AUTOMATIC_DISCOUNT_INVALID` with `details { field, ids? }` (`field`: `scope` when neither a category nor a brand is named; `categoryIds`, `excludedProductIds` or `excludedVariantIds` with the `ids` that do not exist; `endsAt` when it is not after `startsAt`), `404 AUTOMATIC_DISCOUNT_NOT_FOUND`.
+
+**Permissions:** `discounts.read` to look and preview, `discounts.manage` to create, change, switch and delete: the permissions of the discount codes.
+
+**In the panel:** a page "Automatic discounts", separate from "Discount codes": the list of rules with state and switch, a form with brands, categories, excluded products and pack sizes, period and percentage, and the preview of the products and prices before saving.

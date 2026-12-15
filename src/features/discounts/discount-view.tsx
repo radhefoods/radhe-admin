@@ -3,7 +3,7 @@
 import { BadgePercent, Power, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { DataTable, type Column } from "@/components/data/data-table";
 import { Pagination } from "@/components/data/pagination";
 import {
@@ -35,6 +35,7 @@ import {
 import { PageBody, PageHeader, gutter } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { RadioGroup, RadioItem } from "@/components/ui/controls";
 import {
   Alert,
   Card,
@@ -74,6 +75,12 @@ import {
   useUpdateDiscount,
 } from "./queries";
 import { inUse, inUseText, periodText, usesText, valueText } from "./rules";
+import {
+  BOTH_HINT,
+  BrandsField,
+  CategoriesField,
+  scopeText,
+} from "./scope-fields";
 
 const back = { href: routes.discounts, label: "Discount codes" };
 
@@ -153,6 +160,10 @@ function DiscountForm({
   const active = form.watch("isActive");
   const saleItems = form.watch("appliesToSaleItems");
   const once = form.watch("oncePerCustomer");
+  const scopeMode = form.watch("scopeMode");
+  const scopedBoth =
+    form.watch("categoryIds").length > 0 && form.watch("brands").length > 0;
+  const scopeId = useId();
 
   return (
     <form
@@ -285,6 +296,76 @@ function DiscountForm({
                 hint="Off: lines sold at a reduced price get no discount."
               />
             )}
+            {/* Free delivery is for the order: it has no products to choose (26, 2.1). */}
+            {type === "free_delivery" ? null : (
+              <div
+                role="group"
+                aria-labelledby={`${scopeId}-title`}
+                className="flex min-w-0 flex-col gap-3"
+              >
+                <span
+                  id={`${scopeId}-title`}
+                  className="text-13 font-medium text-ink"
+                >
+                  Applies to
+                </span>
+                <RadioGroup
+                  aria-labelledby={`${scopeId}-title`}
+                  value={scopeMode}
+                  disabled={!manage}
+                  onValueChange={(value) => {
+                    form.setValue("scopeMode", value as "all" | "selected", {
+                      shouldDirty: true,
+                    });
+                    form.clearErrors("categoryIds");
+                  }}
+                  className="gap-2"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <RadioItem id={`${scopeId}-all`} value="all" />
+                    <label
+                      htmlFor={`${scopeId}-all`}
+                      className="text-sm font-medium text-ink"
+                    >
+                      All products
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <RadioItem id={`${scopeId}-selected`} value="selected" />
+                    <label
+                      htmlFor={`${scopeId}-selected`}
+                      className="text-sm font-medium text-ink"
+                    >
+                      Selected categories and brands
+                    </label>
+                  </div>
+                </RadioGroup>
+                {scopeMode === "selected" ? (
+                  <>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <CategoriesField
+                        form={form}
+                        name="categoryIds"
+                        known={code?.scope.categories}
+                        max={DISCOUNT_RULES.scopeMax}
+                        disabled={!manage}
+                      />
+                      <BrandsField
+                        form={form}
+                        name="brands"
+                        max={DISCOUNT_RULES.scopeMax}
+                        disabled={!manage}
+                      />
+                    </div>
+                    <p className="text-13 text-ink-muted" aria-live="polite">
+                      {scopedBoth
+                        ? BOTH_HINT
+                        : "Only the products chosen here get the discount; the rest of the cart is paid in full."}
+                    </p>
+                  </>
+                ) : null}
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <MoneyField
                 form={form}
@@ -384,6 +465,9 @@ function FactsCard({ code }: { code: DiscountCode }) {
             <span className="tabular">{valueText(code)}</span>
           </Fact>
           <Fact label="Period">{periodText(code, formatDateTime)}</Fact>
+          {code.type === "free_delivery" ? null : (
+            <Fact label="Applies to">{scopeText(code.scope)}</Fact>
+          )}
           <Fact label="Paid orders">
             <span className="tabular">{code.usedCount}</span>
           </Fact>

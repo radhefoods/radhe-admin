@@ -38,6 +38,7 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/catalogue/search-synonyms`          | `search-synonyms/synonyms-view`        | `catalog.read`       | [search synonyms](../features/search-synonyms.md) |
 | `/catalogue/banners`                  | `banners/banners-view`                 | `catalog.read`       | [banners](../features/banners.md) |
 | `/catalogue/discounts`, `/new`, `/[id]` | `discounts/discounts-view`, `discount-view` | `discounts.read` (`new`: `discounts.manage`) | [discount codes](../features/discount-codes.md) |
+| `/catalogue/automatic-discounts`, `/new`, `/[id]` | `automatic-discounts/rules-view`, `rule-view` | `discounts.read` (`new`: `discounts.manage`) | [automatic discounts](../features/automatic-discounts.md) |
 | `/content/blog`, `/new`, `/[id]`, `/categories` | `blog/posts-view`, `post-new-view`, `post-view`, `categories-view` | `content.read` (`new`: `content.manage`) | [blog](../features/blog.md) |
 | `/content/faq`                        | `faq/faq-view`                         | `content.read`       | [FAQ](../features/faq.md) |
 | `/communication/notifications`, `/[id]` | `notifications/notifications-view`, `notification-view` | `notifications.read` | [notifications](../features/notifications.md) |

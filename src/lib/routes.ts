@@ -64,6 +64,11 @@ export const routes = {
   discounts: "/catalogue/discounts" as Route,
   discountNew: "/catalogue/discounts/new" as Route,
   discount: (id: Id) => `/catalogue/discounts/${id}` as Route,
+  /** Automatic discounts of the retail shop (40): rules that reduce prices without a code. */
+  automaticDiscounts: "/catalogue/automatic-discounts" as Route,
+  automaticDiscountNew: "/catalogue/automatic-discounts/new" as Route,
+  automaticDiscount: (id: Id) =>
+    `/catalogue/automatic-discounts/${id}` as Route,
 
   /** The start page with its Analytics tab open. */
   analytics: "/?tab=analytics" as Route,

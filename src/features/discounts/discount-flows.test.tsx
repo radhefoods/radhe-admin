@@ -552,3 +552,150 @@ describe("a free-delivery code", () => {
     ).rejects.toThrow(/DISCOUNT_VALUE_INVALID.*at most 100/);
   });
 });
+
+describe("a code for some categories and brands", () => {
+  it("names its scope in the list and on its page, and fills the form from it", async () => {
+    const xmas = code("XMAS20");
+    expect(xmas.scope.kind).toBe("categories_and_brands");
+    const list = renderPanel(<DiscountsView />, {
+      path: "/catalogue/discounts",
+    });
+    expect(
+      (await rowOf("XMAS20")).getByText("Sweets · Haldiram's"),
+    ).toBeInTheDocument();
+    expect(
+      (await rowOf("DIWALI10")).getByText("All products"),
+    ).toBeInTheDocument();
+    list.unmount();
+
+    renderCode(xmas.id);
+    await screen.findByRole("heading", { level: 1, name: /XMAS20/ });
+    expect(
+      screen.getByRole("radio", { name: "Selected categories and brands" }),
+    ).toBeChecked();
+    expect(
+      await screen.findByRole("button", { name: "Remove the category Sweets" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove the brand Haldiram's" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Sub-categories are included."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "A product must be in one of the categories and of one of the brands.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Sweets · Haldiram's").length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("is created for a category and a brand, chosen from the catalogue", async () => {
+    const { user } = renderPanel(<DiscountNewView />, {
+      path: "/catalogue/discounts/new",
+    });
+    await user.type(field("code"), "tea10");
+    await user.type(field("value"), "10");
+    // All products is the default, and nothing about a scope is asked.
+    expect(screen.getByRole("radio", { name: "All products" })).toBeChecked();
+    expect(screen.queryByRole("button", { name: "Brands" })).toBeNull();
+
+    await user.click(
+      screen.getByRole("radio", { name: "Selected categories and brands" }),
+    );
+    // Selected, but nothing chosen: the form says so and sends nothing.
+    await user.click(screen.getByRole("button", { name: "Create the code" }));
+    expect(
+      await screen.findByText(
+        "Choose at least one category or brand, or let the code apply to all products.",
+      ),
+    ).toBeInTheDocument();
+    expect(writes()).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Categories" }));
+    await user.click(
+      await screen.findByRole("option", { name: /Tea & Beverages/ }),
+    );
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Brands" }));
+    await user.click(
+      await screen.findByRole("option", { name: /^Wagh Bakri/ }),
+    );
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Create the code" }));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    const tea = api.mock
+      .db()
+      .categories.find((entry) => entry.name.en === "Tea & Beverages");
+    expect(writes()[0]?.body).toMatchObject({
+      code: "TEA10",
+      type: "percent",
+      value: 10,
+      categoryIds: [tea?.id],
+      brands: ["Wagh Bakri"],
+    });
+    const created = api.mock
+      .db()
+      .discountCodes.find((entry) => entry.code === "TEA10");
+    expect(created).toMatchObject({
+      categoryIds: [tea?.id],
+      brands: ["Wagh Bakri"],
+    });
+  });
+
+  it("sends a changed list whole, says when a category is gone, and goes back to all products with two empty lists", async () => {
+    const xmas = code("XMAS20");
+    const sweets = xmas.scope.categories[0];
+    const namkeen = api.mock
+      .db()
+      .categories.find((entry) => entry.name.en === "Namkeen");
+    const { user } = renderCode(xmas.id);
+    await screen.findByRole("heading", { level: 1, name: /XMAS20/ });
+
+    // A second category: the list of categories goes whole, and nothing else.
+    await user.click(await screen.findByRole("button", { name: "Categories" }));
+    await user.click(await screen.findByRole("option", { name: /Namkeen/ }));
+    await user.keyboard("{Escape}");
+    // The first one was deleted meanwhile: the API names it.
+    api.mock.db().categories = api.mock
+      .db()
+      .categories.filter((entry) => entry.id !== sweets?.id);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toEqual({
+      method: "PATCH",
+      path: `/v1/admin/discounts/${xmas.id}`,
+      body: { categoryIds: [sweets?.id, namkeen?.id] },
+    });
+    expect(
+      await screen.findByText("A selected category no longer exists."),
+    ).toBeInTheDocument();
+    expect(stored(xmas.id)?.categoryIds).toEqual([sweets?.id]);
+
+    // All products: both lists are sent empty.
+    await user.click(screen.getByRole("radio", { name: "All products" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1]?.body).toEqual({ categoryIds: [], brands: [] });
+    await waitFor(() =>
+      expect(stored(xmas.id)).toMatchObject({ categoryIds: [], brands: [] }),
+    );
+  });
+
+  it("has no scope when it gives free delivery", async () => {
+    const { user } = renderPanel(<DiscountNewView />, {
+      path: "/catalogue/discounts/new",
+    });
+    expect(
+      screen.getByRole("radio", { name: "All products" }),
+    ).toBeInTheDocument();
+    await user.selectOptions(field("type"), "free_delivery");
+    expect(screen.queryByRole("radio", { name: "All products" })).toBeNull();
+    expect(
+      screen.queryByRole("radio", { name: "Selected categories and brands" }),
+    ).toBeNull();
+  });
+});

@@ -3,7 +3,7 @@
 **Status:** Implemented
 **API reference:** section 26 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/discount-codes.md`](../reference/backend/discount-codes.md)
 
-Promotional codes of the retail shop. A customer enters a code on the checkout page; the order reserves a use and the payment counts it. A code takes a whole percentage or a fixed amount off the goods, or makes the delivery free. An admin creates codes here, switches them, changes their limits and sees the orders made with each. The wholesale site is not involved.
+Promotional codes of the retail shop. A customer enters a code on the checkout page; the order reserves a use and the payment counts it. A code takes a whole percentage or a fixed amount off the goods, or makes the delivery free. A code can be for all products or for the products of some categories and brands. An admin creates codes here, switches them, changes their limits and sees the orders made with each. The wholesale site is not involved.
 
 ## Pages
 
@@ -28,7 +28,7 @@ The list is only asked of the API with `discounts.read`. Without `discounts.mana
 
 ### Find a code
 
-The list state lives in the address: `q` (searches the code and the note), `status` (the API's state: active, inactive, scheduled, expired, exhausted) and `page`; 24 codes per page (`DISCOUNT_RULES.pageLimit`). Columns: Code (with a copy button) and note, Discount (`valueText`: "10 %", "€5.00" or "Free delivery") with its kind, State, Uses (`usesText`: "12 of 100 · 1 at checkout", "12 · unlimited": the orders paid with the code, and the uses held right now by orders at the payment page), Period (German time), Once per customer, and the switch.
+The list state lives in the address: `q` (searches the code and the note), `status` (the API's state: active, inactive, scheduled, expired, exhausted) and `page`; 24 codes per page (`DISCOUNT_RULES.pageLimit`). Columns: Code (with a copy button) and note, Discount (`valueText`: "10 %", "€5.00" or "Free delivery") with its kind, Applies to (`scopeText`: "Rice · Daawat" or "All products"; from the `lg` width, on a phone as "For …"), State, Uses (`usesText`: "12 of 100 · 1 at checkout", "12 · unlimited": the orders paid with the code, and the uses held right now by orders at the payment page), Period (German time), Once per customer, and the switch.
 
 ### Switch a code
 
@@ -45,6 +45,7 @@ The switch of the list sends `PATCH /discounts/{id}` with `isActive` alone. The 
 | Kind | "Percentage of the goods" (`percent`), "Fixed amount" (`fixed`) or "Free delivery" (`free_delivery`). |
 | Percentage or Amount | A whole percent, or euros sent as whole cents. Not shown for free delivery. |
 | Applies to products on sale | Off: lines sold at a reduced price get no discount. Not shown and not sent for free delivery. |
+| Applies to | "All products" (default) or "Selected categories and brands"; see below. Not shown for free delivery. |
 | Minimum goods value | Optional, euros; the goods before the discount, delivery not counted. |
 | Maximum uses | Optional, a whole number; empty means no limit. |
 | Start, End | Optional, typed as German time, sent as ISO instants. |
@@ -52,6 +53,17 @@ The switch of the list sends `PATCH /discounts/{id}` with `isActive` alone. The 
 | Switched on / off | Default on. |
 
 `toDiscountInput` leaves empty optional values out. After the creation the admin lands on the page of the code.
+
+### Categories and brands
+
+Added on 15 December 2026 (section 2.1 of the backend document). With "Selected categories and brands" two fields appear: **Categories**, several from the category tree, with the hint "Sub-categories are included.", and **Brands**, several from `GET /v1/admin/automatic-discounts/brands` (each with its number of products). With both filled a line says "A product must be in one of the categories and of one of the brands." Selected with nothing chosen is refused by the form.
+
+- The form is filled from `scope` of the code (`kind`, `categories`, `brands`). A category deleted since (`name: null`) reads "Deleted category".
+- Create sends `categoryIds` and `brands` when a scope exists and neither when the code is for all products. A change sends a list that changed, whole; an emptied list as `[]`. Back to "All products" sends both lists empty.
+- A scoped code that becomes a free-delivery code sends both lists empty in the same request: the API refuses a scope on free delivery also when only the kind changes.
+- `400 DISCOUNT_SCOPE_INVALID` is shown at Categories: "A selected category no longer exists." when the answer names `details.categoryIds`, else "A free-delivery code cannot be limited to categories or brands."
+- The scope stands in the list, and as "Applies to" in "Uses and state" on the page of the code.
+- The list of categories needs `catalog.read`; without it the field says so and shows what the code already holds. The pickers are `CategoriesField` and `BrandsField` in `src/features/discounts/scope-fields.tsx`, shared with [automatic discounts](automatic-discounts.md).
 
 ### Free delivery
 
@@ -99,6 +111,7 @@ Limits are `DISCOUNT_RULES` in `src/lib/api/types/discounts.ts`; the schema is `
 | Minimum goods value | 1 cent to 10,000,000 cents, or empty. |
 | Maximum uses | 1 to 1,000,000, or empty. |
 | Period | The end must come after the start. |
+| Categories, Brands | Up to 200 each (`DISCOUNT_RULES.scopeMax`). |
 
 The state of a code and the state of a use come from the API and are never worked out in the panel. What a code takes off an order, how it is split over lines and VAT rates, and what happens on returns is the API's arithmetic: `discount-codes.md`, section 3, and [`business-logic/discounts-and-rewards.md`](../business-logic/discounts-and-rewards.md). Money: [`business-logic/money-vat-and-units.md`](../business-logic/money-vat-and-units.md).
 
@@ -117,7 +130,7 @@ All in `discountsApi` (`src/lib/api/endpoints/discounts.ts`), reached as `api.di
 
 Query keys: `discounts.list(query)`, `discounts.detail(id)`, `discounts.uses(id, query)`. A write puts the answered code into the detail and into every cached list page (`keepDiscount`) and invalidates `invalidation.discount` (`discounts.all`). Orders are not invalidated: they keep what they were made with.
 
-Errors placed at a field (`discountErrorField`): `DISCOUNT_CODE_TAKEN` and `DISCOUNT_IN_USE` at Code, `DISCOUNT_VALUE_INVALID` at the value (the API's own message is shown, since two rules answer with this code), `DISCOUNT_SCHEDULE_INVALID` at End. `DISCOUNT_NOT_FOUND` on the page shows "This code does not exist". See [`api/README.md`](../api/README.md).
+Errors placed at a field (`discountErrorField`): `DISCOUNT_CODE_TAKEN` and `DISCOUNT_IN_USE` at Code, `DISCOUNT_VALUE_INVALID` at the value (the API's own message is shown, since two rules answer with this code), `DISCOUNT_SCHEDULE_INVALID` at End, `DISCOUNT_SCOPE_INVALID` at Categories. `DISCOUNT_NOT_FOUND` on the page shows "This code does not exist". See [`api/README.md`](../api/README.md).
 
 ## Source files
 
@@ -127,6 +140,7 @@ Errors placed at a field (`discountErrorField`): `DISCOUNT_CODE_TAKEN` and `DISC
 | `src/features/discounts/discount-view.tsx` | The form, the facts, the uses, the two pages, delete and switch off. |
 | `src/features/discounts/discount-schema.ts` | Schema, `toDiscountInput`, `toDiscountPatch`, error placement. |
 | `src/features/discounts/rules.ts` | Labels and texts: `valueText`, `usesText`, `periodText`, `inUse`. |
+| `src/features/discounts/scope-fields.tsx` | The pickers for categories and brands, `scopeText`, `useBrands`. |
 | `src/features/discounts/queries.ts` | Queries and mutations. |
 | `src/features/orders/order-columns.tsx`, `src/features/orders/order-items.tsx` | The code on an order. |
 | `src/features/discounts/discount-flows.test.tsx`, `discount-schema.test.ts` | Tests. |
@@ -135,7 +149,7 @@ Errors placed at a field (`discountErrorField`): `DISCOUNT_CODE_TAKEN` and `DISC
 
 ## Not built, limits and known gaps
 
-- A code cannot be limited to products, categories or customers; the API has no such rule.
+- A code cannot be limited to single products or to customers; the API has no such rule. Categories and brands: see above.
 - No export of the uses and no totals over all codes.
 - An order cannot be given a code, or lose one, in the panel; only the customer applies a code at checkout.
 - The link from an order leads to the code list searched by the code, not straight to the page of the code: the order carries the text of the code, not its id.

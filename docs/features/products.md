@@ -95,7 +95,11 @@ The Stock card (`StockPanel`) shows one pack size at a time (a select when there
 
 ### Price history
 
-`PriceHistoryPanel` lists the prices one pack size had (`GET …/price-history`), newest first, each described against the entry before it ("Regular price was …", "Sale started", "VAT was …"). Six entries are shown, the rest on request. The API returns the newest 200.
+`PriceHistoryPanel` lists the prices one pack size had (`GET …/price-history`), newest first, each described against the entry before it ("Regular price was …", "Sale started", "VAT was …"). Six entries are shown, the rest on request. The API returns the newest 200. An entry written by an automatic discount (`automaticDiscountId`) is labelled "Automatic discount", the entry after it "Automatic discount ended"; such entries have no admin.
+
+### Automatic discount on a price
+
+Since 15 December 2026 a rule of the page [automatic discounts](automatic-discounts.md) can give the price of a pack size. `pricing.price` is what the customer pays and is the price the panel shows; `pricing.salePrice` is only what was typed on the pack size and is what the sale fields are bound to. While `pricing.automaticDiscount` is set, the badge "Automatic discount −N %" stands under the price in the list and next to "Now …" in the pack-size row, as a link to the rule for an admin with `discounts.read`. The rule's price is never written into the sale fields, so saving the product leaves them as they were.
 
 ### Pictures per pack size
 

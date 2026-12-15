@@ -43,6 +43,7 @@ import { priceFromCost } from "./pricing.ts";
 import { seedAccounts } from "./modules/accounts.ts";
 import { seedBlog } from "./modules/blog.ts";
 import { seedFaq } from "./modules/faq.ts";
+import { seedAutomaticDiscounts } from "./modules/automatic-discounts.ts";
 import { seedSearchSynonyms } from "./modules/search.ts";
 import { seedFulfilment } from "./modules/fulfilment.ts";
 import {
@@ -1057,6 +1058,7 @@ export function seed(options: SeedOptions): Db {
           regularPrice,
           salePrice: null as number | null,
           price: regularPrice,
+          automaticDiscountId: null as string | null,
           vatRate: 700,
           changedBy: owner.id,
           changedAt: iso(at),
@@ -1067,6 +1069,7 @@ export function seed(options: SeedOptions): Db {
           regularPrice,
           salePrice,
           price: salePrice,
+          automaticDiscountId: null,
           vatRate: 700,
           changedBy: owner.id,
           changedAt: iso(now - 12 * DAY),
@@ -2258,6 +2261,9 @@ export function seed(options: SeedOptions): Db {
   seedDeliveries(db);
   // --- Tax & Accounting (38): the books of the demo ----------------------------
   seedAccounting(db, now);
+  // --- Automatic discounts (40): a rule in every state, last, so that the
+  // orders of the demo keep the prices they were made with -------------------
+  seedAutomaticDiscounts(db, now, owner);
 
   return db;
 }

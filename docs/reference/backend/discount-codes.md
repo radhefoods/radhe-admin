@@ -5,13 +5,13 @@ Promotional codes of the retail shop: the admin creates them in the panel, a cus
 | | |
 | --- | --- |
 | **Status** | Implemented |
-| **Since** | 2026-10-28; guests 2026-11-01; free-delivery codes 2026-11-20; a code is used only by a paid order, and an unpaid checkout no longer blocks it, since 2026-12-08 (section 1.1) |
+| **Since** | 2026-10-28; codes for categories and brands 2026-12-14 (section 2.1); guests 2026-11-01; free-delivery codes 2026-11-20; a code is used only by a paid order, and an unpaid checkout no longer blocks it, since 2026-12-08 (section 1.1) |
 | **Code** | `src/modules/discounts`; the arithmetic in `src/modules/discounts/discount-rules.ts`; priced into a bill by `src/modules/cart/quote.service.ts` |
 | **Collections** | `discountCodes`, `discountUses` |
 | **Permissions** | `discounts.read`, `discounts.manage` |
 | **Admin panel** | Built for percentage and fixed codes; the type `free_delivery` is part of the open [box-based shipping](shipping/README.md) work |
 | **Retail website** | Built for percentage and fixed codes; `free_delivery` as above |
-| **Tests** | `test/discounts.e2e-spec.ts`, `test/discount-redemption.e2e-spec.ts`, `test/shipping.e2e-spec.ts`, `src/modules/discounts/discount-rules.spec.ts` |
+| **Tests** | `test/discount-scope.e2e-spec.ts`, `test/discounts.e2e-spec.ts`, `test/discount-redemption.e2e-spec.ts`, `test/shipping.e2e-spec.ts`, `src/modules/discounts/discount-rules.spec.ts` |
 
 ## 1. How it works
 
@@ -73,6 +73,7 @@ A paid order keeps its use, also when it is cancelled or refunded later.
 | Rule | Field | Meaning |
 | --- | --- | --- |
 | Kind and size | `type`, `value` | `percent` with a whole percent (1–100), or `fixed` with cents (up to 1,000,000 = 10,000 €). A fixed amount never exceeds the value of the goods it applies to. Since 2026-11-20 also `free_delivery` with the value 0: nothing off the goods, and the order is delivered free ([shipping](shipping/README.md), section 6). |
+| Scope | `categoryIds`, `brands` | Which products the code is for: all (both empty, as every code made before 2026-12-14), some categories, some brands, or both. Section 2.1. Not for `free_delivery`. |
 | Products on sale | `appliesToSaleItems` | `true` (default): every product gets the discount, on its sale price where there is one. `false`: lines whose unit price is a reduced one are left out. |
 | Minimum | `minOrderValue` | Cents the goods in the cart must be worth **before** the discount (all lines that can be ordered, delivery not counted). |
 | Period | `startsAt`, `expiresAt` | Optional instants. Before `startsAt` the code is `scheduled`; from `expiresAt` on it is `expired`. |
@@ -81,6 +82,27 @@ A paid order keeps its use, also when it is cancelled or refunded later.
 | Switch | `isActive` | Off: the code cannot be applied, whatever else. Orders that used it are not affected. |
 
 **State** (derived, in this order): `inactive` → `scheduled` → `expired` → `exhausted` → `active`.
+
+### 2.1 Codes for categories and brands
+
+A code can be for selected categories, selected brands, or both. Several categories and several brands can be named on one code.
+
+| Code | `categoryIds` | `brands` | Takes its discount off |
+| --- | --- | --- | --- |
+| `ALL10` | | | every product (as before) |
+| `RICE10` | Rice | | the rice in the cart |
+| `SNACKS10` | Snacks, Sweets | | the products of either category |
+| `DAAWAT15` | | Daawat | Daawat products of any category |
+| `BRANDS20` | | Balaji, Haldiram | the products of either brand |
+| `RICE5` | Rice | Daawat | Daawat rice only: a product must match a category **and** a brand |
+
+- **Only the products in the scope are reduced.** The percentage is taken off their lines; a fixed amount is spread over their lines and is never more than they cost. The rest of the cart is paid in full: `lines[].discountAmount` is 0 there.
+- **A category includes its sub-categories.** A product carries its category and every category above it, so a code for "Snacks" counts a product of "Snacks › Namkeen".
+- **Brands are compared as the products name them**, exactly, like the brand filter of the shop. `GET /v1/admin/automatic-discounts/brands` lists them with their number of products.
+- **Every other setting works as before, inside the scope.** `appliesToSaleItems: false` leaves out the reduced products of the scope (reduced by a sale price or by an [automatic discount](automatic-discounts.md)). `minOrderValue` still counts the goods of the whole cart. Period, limit, once per customer and the counting of uses with the payment are untouched.
+- **A cart with none of its products** is refused with the reason `no_matching_products`.
+- **Free delivery is for the order.** A code of the type `free_delivery` cannot have a scope (`400 DISCOUNT_SCOPE_INVALID`).
+- **Codes made before** have no scope and are for all products; nothing was migrated.
 
 **Code text:** letters, digits and hyphens, 4 to 20 characters, stored upper case. Customers may type it in any case. A generated code has 8 characters from `A–Z 2–9` without `I`, `O`, `0`, `1`.
 
@@ -94,7 +116,7 @@ The discount comes off the **goods**, never off the delivery fee, and is spread 
 - `totals.subtotal` is the goods **before** the discount, `totals.discount` the amount taken off, `totals.total = subtotal − discount + deliveryFee`.
 - **Free delivery** is reached with what is paid for the goods after the discount.
 - **Returns and corrections:** a returned unit is refunded at what was paid for it: unit price less the proportional part of the line's discount (`round(discountAmount × units / quantity)`). `finalTotals` carries `discount` the same way, so credit notes stay exact.
-- **Invoices and credit notes** list the products at their unit prices and then one negative line per VAT rate, `Discount DIWALI10` / `Rabatt DIWALI10`, so the reduction is on the document and the VAT summary matches. The PDF shows a "Discount" row between "Goods" and "Delivery".
+- **Invoices and credit notes** list the products at their unit prices and then one negative line per VAT rate, `Discount DIWALI10` / `Rabatt DIWALI10`, so the reduction is on the document and the VAT summary matches. The PDF shows these lines once, as the row "Discount DIWALI10" of its bill between "Subtotal" and "Shipping", not as rows of its table.
 
 Example (10 % on 2 × 3.99 at 7 % and 1 × 9.99 at 19 %, delivery 4.99):
 
@@ -119,6 +141,8 @@ One bag of atta returned: refund 3.99 − 0.40 = **3.59**; the credit note shows
 | `type` | `percent` \| `fixed` \| `free_delivery` | `free_delivery`: `value` and `amount` are 0; the delivery fee of the bill is 0 |
 | `value` | int | whole percent, or cents |
 | `appliesToSaleItems` | boolean | default true |
+| `categoryIds` | ObjectId[] | the categories the code is for, sub-categories included; empty or absent = every category |
+| `brands` | string[] | the brands the code is for; empty or absent = every brand |
 | `minOrderValue` | int? | cents, goods before the discount |
 | `startsAt`, `expiresAt` | Date? | |
 | `maxUses` | int? | nothing = unlimited |
@@ -172,9 +196,11 @@ All with the customer session. The answer of every call below is **the full bill
   "lines": [{ "…": "", "unitPrice": 399, "discountAmount": 80, "lineTotal": 718, "vatAmount": 47 }],
   "totals": { "currency": "EUR", "subtotal": 1797, "discount": 180, "deliveryFee": 499, "total": 2116, "netTotal": 1886, "vatTotal": 230, "vat": ["…"] },
   "delivery": { "fee": 499, "freeFrom": 5000, "missingForFree": 3383 },
-  "discount": { "code": "DIWALI10", "type": "percent", "value": 10, "amount": 180, "applied": true, "reason": null }
+  "discount": { "code": "DIWALI10", "type": "percent", "value": 10, "amount": 180, "applied": true, "reason": null, "scope": null }
 }
 ```
+
+`discount.scope` is `null` for a code for all products, else `{ categories: [{ id, slug, name }], brands: [] }` in the language of the request: what the code is for, so the page can say "10 % off Rice". Only the lines of those products carry a `discountAmount`.
 
 `discount` is `null` while no code is entered. When a code was applied and later stops applying (the cart shrank below the minimum, the code ran out), it stays on the bill with `applied: false`, `amount: 0` and a `reason`, so the page can say so; the checkout then refuses and removes it (below).
 
@@ -183,7 +209,7 @@ All with the customer session. The answer of every call below is **the full bill
 Body `{ "code": "diwali10" }` (any case, ≤ 40 characters). Checks the code against the current cart and keeps it with the cart. Rate limit 20 per minute.
 
 - `200`: the bill with the discount.
-- `400 DISCOUNT_NOT_APPLICABLE` with `details: { code, reason }`; nothing is kept. `reason` is one of `not_found`, `inactive`, `not_started`, `expired`, `exhausted`, `already_used`, `below_minimum`, `nothing_eligible` (every product in the cart is on sale and the code excludes those). `already_used` means the customer **paid** an order with a once-per-customer code; an unpaid order of theirs never causes it. `exhausted` does not count the customer's own unpaid order either.
+- `400 DISCOUNT_NOT_APPLICABLE` with `details: { code, reason }`; nothing is kept. `reason` is one of `not_found`, `inactive`, `not_started`, `expired`, `exhausted`, `already_used`, `below_minimum`, `nothing_eligible` (every product in the cart that the code is for is on sale, and the code excludes those), `no_matching_products` (the code is for some categories or brands, and the cart has none of their products). `already_used` means the customer **paid** an order with a once-per-customer code; an unpaid order of theirs never causes it. `exhausted` does not count the customer's own unpaid order either.
 
 ### `DELETE /v1/store/checkout/discount`
 
@@ -218,6 +244,7 @@ Base `/v1/admin/discounts`. The code object:
 {
   "id": "6720…", "code": "DIWALI10", "note": "Diwali newsletter",
   "type": "percent", "value": 10, "appliesToSaleItems": true,
+  "scope": { "kind": "categories", "categories": [{ "id": "6701…", "name": { "en": "Rice", "de": "Reis" } }], "brands": [] },
   "minOrderValue": null, "startsAt": null, "expiresAt": "2026-11-15T23:00:00.000Z",
   "maxUses": 100, "oncePerCustomer": true, "isActive": true,
   "usedCount": 12, "reservedCount": 1, "remainingUses": 87, "state": "active",
@@ -228,11 +255,13 @@ Base `/v1/admin/discounts`. The code object:
 | Endpoint | Permission | Body / query | Answer |
 | --- | --- | --- | --- |
 | `GET /v1/admin/discounts?q=&status=&page=&limit=` | `discounts.read` | `q` searches code and note; `status` one of `active`, `inactive`, `scheduled`, `expired`, `exhausted` | page `{ items, page, limit, total, totalPages }`, newest first |
-| `POST /v1/admin/discounts` | `discounts.manage` | `{ code?, note?, type, value, appliesToSaleItems?, minOrderValue?, startsAt?, expiresAt?, maxUses?, oncePerCustomer?, isActive? }`; without `code` one is generated | `201 { discount }` |
+| `POST /v1/admin/discounts` | `discounts.manage` | `{ code?, note?, type, value, appliesToSaleItems?, categoryIds?, brands?, minOrderValue?, startsAt?, expiresAt?, maxUses?, oncePerCustomer?, isActive? }`; without `code` one is generated | `201 { discount }` |
 | `GET /v1/admin/discounts/{id}` | `discounts.read` | | `{ discount }` |
-| `PATCH /v1/admin/discounts/{id}` | `discounts.manage` | any field of the create body; a field that is left out stays as it is; `null` removes `note`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (an empty `note` removes it too); `isActive` switches the code on or off | `{ discount }` |
+| `PATCH /v1/admin/discounts/{id}` | `discounts.manage` | any field of the create body; a field that is left out stays as it is; `null` removes `note`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (an empty `note` removes it too); `isActive` switches the code on or off; `categoryIds` and `brands` replace the list that was there, and `null` or `[]` opens the code to every category or brand | `{ discount }` |
 | `DELETE /v1/admin/discounts/{id}` | `discounts.manage` | | `204`; `409 DISCOUNT_IN_USE` once an order used or reserved it (switch it off instead) |
 | `GET /v1/admin/discounts/{id}/uses?page=&limit=` | `discounts.read` | | page of `{ id, orderId, orderNumber, customer { id, email }, amount, state, at, settledAt }`, newest first |
+
+`scope.kind` is `all`, `categories`, `brands` or `categories_and_brands`. `scope.categories[].name` is `null` for a category deleted since. The choices for a form: the category tree of `GET /v1/admin/categories`, and the brands of `GET /v1/admin/automatic-discounts/brands`.
 
 Orders (`GET /v1/admin/orders`, `…/{id}`) carry `discountCode` in the summary and `discount { code, type, value, amount, state }`, `items[].discountAmount`, `totals.discount`, `finalTotals.discount` in the detail.
 
@@ -243,6 +272,8 @@ Orders (`GET /v1/admin/orders`, `…/{id}`) carry `discountCode` in the summary 
 | `code` 4–20 characters of `A–Z 0–9 -`, starting and ending with a letter or digit | `400 VALIDATION_FAILED` |
 | `value` 1–1,000,000 for `percent` and `fixed` (0 is refused with `400 DISCOUNT_VALUE_INVALID`); a `percent` value at most 100; `free_delivery` is stored with 0 whatever is sent | `400 VALIDATION_FAILED` / `400 DISCOUNT_VALUE_INVALID` |
 | `expiresAt` after `startsAt` | `400 DISCOUNT_SCHEDULE_INVALID` |
+| `categoryIds` are ObjectIds, at most 200; `brands` texts of at most 80 characters, at most 200 | `400 VALIDATION_FAILED` |
+| a category that does not exist (`details.categoryIds`), or a scope on a `free_delivery` code | `400 DISCOUNT_SCOPE_INVALID` |
 | the code text exists | `409 DISCOUNT_CODE_TAKEN` |
 | the text of a used code, or deleting a used code | `409 DISCOUNT_IN_USE` (details `usedCount`, `reservedCount`) |
 | unknown id | `404 DISCOUNT_NOT_FOUND` |
@@ -258,6 +289,8 @@ A visitor can order without an account ([customer accounts](customer-accounts.md
 
 ## 10. Admin panel and retail website
 
+**Open since 2026-12-14:** the scope in the form and the list of the panel ([prompt](../integration/prompts/admin-panel-automatic-discounts.md)), and the reason `no_matching_products` and `discount.scope` on the checkout page ([prompt](../integration/prompts/retail-website-discounts.md)). Until then codes for all products work as before; a code with a scope can only be made through the API.
+
 **Admin panel:** a "Discount codes" page under the shop's marketing or catalogue area with the list (code, kind and value, state badge, uses "12 of 100 · 1 at checkout" (`usedCount`, `maxUses`, `reservedCount`: a held use is a customer at the payment page, not a redemption, and goes away by itself), period, switch), a form (code with "Generate" button, kind, value, applies to sale items, minimum, period, limit, once per customer, note, active), and a detail with the uses table. Delete only when `usedCount + reservedCount === 0`; otherwise offer "Switch off". Add `discounts.read` / `discounts.manage` to the roles form. On the order detail show the code and the discount row.
 
 **Retail website:** on the checkout page a "Discount code" field with Apply, calling `PUT /v1/store/checkout/discount`; on success render the bill it answers (a "Discount DIWALI10 −€1.80" row between goods and delivery, the per-line amounts optional) and a "Remove" link calling `DELETE`; on `400` show a message by `reason`. Send `expectedTotal` from that bill. On `409 DISCOUNT_NOT_APPLICABLE` at checkout, reload the bill and tell the customer the code was removed. The cart page shows no field, but may show the applied code and the discount row since the bill carries them. Order and invoice pages show the discount row.
@@ -270,11 +303,11 @@ A visitor can order without an account ([customer accounts](customer-accounts.md
 | --- | --- | --- |
 | `src/modules/discounts/admin-discounts.controller.ts` | Controller | 6 routes under `/v1/admin/discounts`. |
 | `src/modules/discounts/discount-code.schema.ts` | Schema | A discount code of the retail shop. |
-| `src/modules/discounts/discount-rules.spec.ts` | Unit tests | 8 tests |
+| `src/modules/discounts/discount-rules.spec.ts` | Unit tests | 11 tests |
 | `src/modules/discounts/discount-rules.ts` | Rules and helpers | The arithmetic and the rules of a discount code, with no database in sight. |
 | `src/modules/discounts/discount-use.schema.ts` | Schema | One order made with a discount code. |
 | `src/modules/discounts/discounts.module.ts` | Module | Discount codes of the retail shop. |
 | `src/modules/discounts/discounts.service.ts` | Service | Discount codes of the retail shop. |
-| `src/modules/discounts/dto/discount.dto.ts` | Requests | Everything may change; `null` removes a minimum, a date or the limit. |
+| `src/modules/discounts/dto/discount.dto.ts` | Requests | Everything may change; `null` removes a minimum, a date or the limit, and `null` or an empty list opens the code to every category or brand. |
 
 <!-- docs:end -->

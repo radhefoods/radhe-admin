@@ -39,6 +39,7 @@ import type {
   ReviewRecord,
 } from "./modules/accounts.ts";
 import { DEFAULT_SHIPPING } from "./shipping.ts";
+import type { AutomaticDiscountRecord } from "./modules/automatic-discounts.ts";
 import type { BlogCategoryRecord, BlogPostRecord } from "./modules/blog.ts";
 import type {
   DiscountCodeRecord,
@@ -138,6 +139,17 @@ export interface VariantRecord {
   stock: StockRecord;
   /** Every pack travels as a parcel of its own (34); absent: no. */
   shipsSeparately?: boolean;
+  /**
+   * The automatic discount that reaches the pack size (40), written by
+   * `syncAutomaticPrices`; absent or `null`: none. `priorPrice` is the
+   * lowest price of the 30 days before `since`.
+   */
+  automaticDiscount?: {
+    ruleId: string;
+    percent: number;
+    since: string;
+    priorPrice: number;
+  } | null;
   /** In the admin's order, at most 8. */
   images: AdminImage[];
   createdAt: string;
@@ -290,6 +302,8 @@ export interface Db {
   /** Discount codes of the retail shop (26) and their uses by orders. */
   discountCodes: DiscountCodeRecord[];
   discountUses: DiscountUseRecord[];
+  /** Automatic discounts of the retail shop (40): the rules; what they give stands on the pack sizes. */
+  automaticDiscounts: AutomaticDiscountRecord[];
   /** Referrals (27), order reviews (28) and problem reports (29). */
   referrals: ReferralRecord[];
   reviews: ReviewRecord[];
@@ -413,6 +427,7 @@ export function emptyDb(config: MockConfig): Db {
     wholesaleProducts: [],
     wholesaleStockMovements: [],
     discountCodes: [],
+    automaticDiscounts: [],
     discountUses: [],
     referrals: [],
     reviews: [],

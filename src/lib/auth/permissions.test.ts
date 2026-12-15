@@ -92,6 +92,16 @@ describe("the navigation follows the permissions", () => {
     ]);
   });
 
+  it("shows both discount pages to a role that may read the discounts", () => {
+    // Automatic discounts (40) stand next to the discount codes, not inside them.
+    expect(labels(["discounts.read"])).toEqual([
+      "Today",
+      "Discount codes",
+      "Automatic discounts",
+    ]);
+    expect(labels(["catalog.read"])).not.toContain("Automatic discounts");
+  });
+
   it("opens the shop settings for a section with a permission of its own", () => {
     // "Order costs" belongs to costs and profit (32).
     expect(labels(["finance.read"])).toEqual(["Today", "Shop settings"]);

@@ -79,7 +79,8 @@ export const RESOURCE_LABELS: Record<
   },
   discounts: {
     label: "Discount codes",
-    covers: "The promotional codes of the retail shop and their uses",
+    covers:
+      "The promotional codes of the retail shop and their uses, the automatic discounts",
   },
   reviews: {
     label: "Order reviews",

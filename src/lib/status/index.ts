@@ -10,6 +10,7 @@ import type {
   BannerStatus,
   BlogVisibility,
   CustomerStatus,
+  AutomaticDiscountState,
   DiscountState,
   DiscountUseState,
   InvoiceType,
@@ -218,6 +219,17 @@ export const DISCOUNT_STATE = table<DiscountState>({
 });
 
 /**
+ * A rule that reduces prices right now is active; a scheduled one waits
+ * for its start; an expired one is over; inactive is switched off (40).
+ */
+export const AUTOMATIC_DISCOUNT_STATE = table<AutomaticDiscountState>({
+  active: "success",
+  scheduled: "planned",
+  expired: "neutral",
+  inactive: "neutral",
+});
+
+/**
  * A use is held while the customer is at the payment page, counted once
  * the order is paid, and released when the payment did not come.
  */
@@ -364,6 +376,7 @@ export const STATUS_TABLES = {
   blogPost: BLOG_VISIBILITY,
   quotation: QUOTATION_STATUS,
   discount: DISCOUNT_STATE,
+  automaticDiscount: AUTOMATIC_DISCOUNT_STATE,
   discountUse: DISCOUNT_USE_STATE,
   issue: ISSUE_STATUS,
   review: REVIEW_STATUS,

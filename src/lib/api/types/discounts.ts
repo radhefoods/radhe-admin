@@ -2,7 +2,14 @@
 // the rules, the arithmetic and the full objects. The wholesale site is
 // not involved.
 
-import type { AdminRef, Cents, Id, IsoDateTime, PageQuery } from "./common";
+import type {
+  AdminRef,
+  Cents,
+  Id,
+  IsoDateTime,
+  PageQuery,
+  Translated,
+} from "./common";
 
 /**
  * A whole percent of the eligible goods, a fixed amount in cents, or
@@ -38,6 +45,28 @@ export const DISCOUNT_STATES: readonly DiscountState[] = [
  */
 export type DiscountUseState = "reserved" | "used" | "released";
 
+/**
+ * Which products a discount is for (26, section 2.1; 40): `all`, some
+ * categories (their sub-categories included), some brands, or both at
+ * once. With both, a product must be in one of the categories and of one
+ * of the brands. An automatic discount is never `all`.
+ */
+export type DiscountScopeKind =
+  "all" | "categories" | "brands" | "categories_and_brands";
+
+/** A category of a scope. `name` is `null` for one deleted since. */
+export interface ScopeCategory {
+  id: Id;
+  name: Translated | null;
+}
+
+export interface DiscountScope {
+  kind: DiscountScopeKind;
+  categories: ScopeCategory[];
+  /** The brands as the products name them. */
+  brands: string[];
+}
+
 /** The limits of the API (sections 2 and 7). */
 export const DISCOUNT_RULES = {
   codeMinLength: 4,
@@ -53,6 +82,8 @@ export const DISCOUNT_RULES = {
   minOrderValueMax: 10_000_000,
   maxUsesMin: 1,
   maxUsesMax: 1_000_000,
+  /** The most categories or brands one code can name. */
+  scopeMax: 200,
   /** `limit` default of the lists. */
   pageLimit: 24,
 } as const;
@@ -68,6 +99,8 @@ export interface DiscountCode {
   value: number;
   /** `false`: lines sold at a reduced price are left out. */
   appliesToSaleItems: boolean;
+  /** Which products the code is for; `all` on every code made before 2026-12-14. */
+  scope: DiscountScope;
   /** Cents the goods must be worth before the discount; `null`: none. */
   minOrderValue: Cents | null;
   startsAt: IsoDateTime | null;
@@ -98,6 +131,10 @@ export interface DiscountInput {
   type: DiscountType;
   value: number;
   appliesToSaleItems?: boolean;
+  /** Ids of categories, sub-categories included. Left out or empty: every category. Not for `free_delivery`. */
+  categoryIds?: Id[];
+  /** Brand names as the products carry them. Left out or empty: every brand. Not for `free_delivery`. */
+  brands?: string[];
   minOrderValue?: Cents;
   startsAt?: IsoDateTime;
   expiresAt?: IsoDateTime;
@@ -113,6 +150,10 @@ export interface DiscountPatch {
   type?: DiscountType;
   value?: number;
   appliesToSaleItems?: boolean;
+  /** Replaces the list that was there; `[]` opens the code to every category. */
+  categoryIds?: Id[];
+  /** Replaces the list that was there; `[]` opens the code to every brand. */
+  brands?: string[];
   minOrderValue?: Cents | null;
   startsAt?: IsoDateTime | null;
   expiresAt?: IsoDateTime | null;

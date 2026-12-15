@@ -43,6 +43,12 @@ export const discountSchema = z
     /** A whole percent, or euros. A free-delivery code has no value: 0 is sent (34). */
     value: z.string().trim(),
     appliesToSaleItems: z.boolean(),
+    /** Every product, or the products of some categories and brands (section 2.1). */
+    scopeMode: z.enum(["all", "selected"]),
+    /** The ids of the categories; counted with `scopeMode: "selected"` only. */
+    categoryIds: z.array(z.string()).max(DISCOUNT_RULES.scopeMax),
+    /** The names of the brands; counted with `scopeMode: "selected"` only. */
+    brands: z.array(z.string()).max(DISCOUNT_RULES.scopeMax),
     /** Euros, or nothing. */
     minOrderValue: z.string().trim(),
     startsAt: moment,
@@ -113,6 +119,17 @@ export const discountSchema = z
       }
     }
 
+    if (
+      values.type !== "free_delivery" &&
+      values.scopeMode === "selected" &&
+      values.categoryIds.length + values.brands.length === 0
+    ) {
+      issue(
+        "categoryIds",
+        "Choose at least one category or brand, or let the code apply to all products.",
+      );
+    }
+
     if (values.minOrderValue !== "") {
       const cents = parseEuros(values.minOrderValue);
       if (cents === null) {
@@ -169,6 +186,9 @@ export function discountDefaults(code?: DiscountCode): DiscountFormValues {
     type: code?.type ?? "percent",
     value: code ? valueInput(code) : "",
     appliesToSaleItems: code?.appliesToSaleItems ?? true,
+    scopeMode: code && code.scope.kind !== "all" ? "selected" : "all",
+    categoryIds: code?.scope.categories.map((category) => category.id) ?? [],
+    brands: code?.scope.brands ?? [],
     minOrderValue: centsToInput(code?.minOrderValue ?? null),
     startsAt: toLocalInput(code?.startsAt ?? null),
     expiresAt: toLocalInput(code?.expiresAt ?? null),
@@ -186,6 +206,9 @@ interface Complete {
   type: DiscountCode["type"];
   value: number;
   appliesToSaleItems: boolean;
+  /** Both empty: the code is for all products. */
+  categoryIds: string[];
+  brands: string[];
   minOrderValue: number | null;
   startsAt: string | null;
   expiresAt: string | null;
@@ -194,7 +217,14 @@ interface Complete {
   isActive: boolean;
 }
 
+/** The same entries, in whatever order: a scope is a set. */
+function sameEntries(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((entry) => b.includes(entry));
+}
+
 function complete(values: DiscountFormValues): Complete {
+  const scoped =
+    values.type !== "free_delivery" && values.scopeMode === "selected";
   return {
     code: values.code.trim().toUpperCase(),
     note: values.note.trim(),
@@ -207,6 +237,9 @@ function complete(values: DiscountFormValues): Complete {
           ? Number(values.value)
           : (parseEuros(values.value) ?? 0),
     appliesToSaleItems: values.appliesToSaleItems,
+    // Free delivery is for the order: it cannot be limited to products.
+    categoryIds: scoped ? values.categoryIds : [],
+    brands: scoped ? values.brands : [],
     minOrderValue:
       values.minOrderValue.trim() === ""
         ? null
@@ -231,6 +264,11 @@ export function toDiscountInput(values: DiscountFormValues): DiscountInput {
   // "Products on sale" means nothing for a code that leaves the goods alone.
   if (all.type !== "free_delivery") {
     input.appliesToSaleItems = all.appliesToSaleItems;
+  }
+  // A code for some products names both lists; one of them may be empty.
+  if (all.categoryIds.length + all.brands.length > 0) {
+    input.categoryIds = all.categoryIds;
+    input.brands = all.brands;
   }
   if (!values.generate && all.code) input.code = all.code;
   if (all.note) input.note = all.note;
@@ -261,6 +299,12 @@ export function toDiscountPatch(
   ) {
     patch.appliesToSaleItems = next.appliesToSaleItems;
   }
+  // A list that changed is sent whole and replaces the one that was
+  // there; an emptied one is sent as `[]`.
+  if (!sameEntries(next.categoryIds, before.categoryIds)) {
+    patch.categoryIds = next.categoryIds;
+  }
+  if (!sameEntries(next.brands, before.brands)) patch.brands = next.brands;
   if (next.minOrderValue !== before.minOrderValue) {
     patch.minOrderValue = next.minOrderValue;
   }
@@ -277,10 +321,11 @@ export function toDiscountPatch(
 /** The field a documented refusal of the API belongs to. */
 export function discountErrorField(
   error: unknown,
-): "code" | "value" | "expiresAt" | null {
+): "code" | "value" | "expiresAt" | "categoryIds" | null {
   if (hasErrorCode(error, "DISCOUNT_CODE_TAKEN")) return "code";
   if (hasErrorCode(error, "DISCOUNT_IN_USE")) return "code";
   if (hasErrorCode(error, "DISCOUNT_VALUE_INVALID")) return "value";
   if (hasErrorCode(error, "DISCOUNT_SCHEDULE_INVALID")) return "expiresAt";
+  if (hasErrorCode(error, "DISCOUNT_SCOPE_INVALID")) return "categoryIds";
   return null;
 }

@@ -28,6 +28,8 @@ function variant(overrides: Partial<ProductVariant> = {}): ProductVariant {
       onSale: false,
       discountPercent: null,
       discountAmount: null,
+      automaticDiscount: null,
+      lowestPriorPrice: null,
       vatIncluded: true,
       vatRate: 700,
       vatPercent: 7,

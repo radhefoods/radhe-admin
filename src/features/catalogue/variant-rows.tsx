@@ -31,6 +31,7 @@ import {
 import { cn } from "@/lib/cn";
 import { centsToInput, formatMoney } from "@/lib/format/money";
 import { PACK_UNIT_LABEL, plural } from "@/lib/format/names";
+import { AutomaticDiscountBadge } from "./automatic-discount-badge";
 import { CopyPictures } from "./copy-pictures";
 import { ImageManager } from "./image-manager";
 import type { SizeReader } from "./image-rules";
@@ -456,16 +457,25 @@ function Row({
                 >
                   Change
                 </ActionButton>
-                <span className="text-13 text-ink-subtle">
-                  Now {formatMoney(variant.pricing.price)}
-                  {variant.pricing.basePrice
-                    ? `, ${formatMoney(variant.pricing.basePrice.amount)} per ${
-                        variant.pricing.basePrice.per === "pcs"
-                          ? "piece"
-                          : variant.pricing.basePrice.per
-                      }`
-                    : ""}
-                  .
+                <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-13 text-ink-subtle">
+                  <span>
+                    Now {formatMoney(variant.pricing.price)}
+                    {variant.pricing.basePrice
+                      ? `, ${formatMoney(variant.pricing.basePrice.amount)} per ${
+                          variant.pricing.basePrice.per === "pcs"
+                            ? "piece"
+                            : variant.pricing.basePrice.per
+                        }`
+                      : ""}
+                    .
+                  </span>
+                  {/* The price a rule gives (40). It is never written into
+                      the sale-price field: that stays what was entered. */}
+                  {variant.pricing.automaticDiscount ? (
+                    <AutomaticDiscountBadge
+                      applied={variant.pricing.automaticDiscount}
+                    />
+                  ) : null}
                 </span>
               </div>
             ) : (

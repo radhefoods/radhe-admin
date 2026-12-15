@@ -49,6 +49,8 @@ From [`CONTRIBUTING.md`](../../CONTRIBUTING.md): a flow that can lose money or d
 
 ## What has not been run
 
+As of 15 December 2026: Automatic discounts and the scope of a discount code have component tests and no browser spec; the two new addresses in `e2e/accessibility.spec.ts` have never been run. On that day every Vitest suite of the project was run in parts with one worker and passed, but for one test: "says that the month is closed when a movement of a closed month is changed" in `src/features/accounting/payments/payment-flows.test.tsx`. It depends on the day it runs: the demo dates its unassigned movement 75 days back (`mocks/accounting/money.ts`), and only months that ended more than 60 days ago are closed, so the movement is in a closed month on some days of a month and not on others (it was on 13 December, it is not from 15 December). It was left as it is. The browser tests were not run.
+
 As of 14 December 2026: the page Search synonyms has component tests and no browser spec; its entry in `e2e/accessibility.spec.ts` has never been run. On that day its tests and the tests of `src/lib`, `src/components`, the mock, the roles and the global search passed (24 files, 295 tests); the other feature suites were not run again.
 
 As of 13 December 2026: Tax & Accounting has no browser spec, and its 18 pages in `e2e/accessibility.spec.ts` have never been run. On that day the tests of Tax & Accounting, the shell, `src/lib`, `src/components`, the mock and the team, roles, search and profile pages passed; the other feature suites were not run again after that work (a background run was stopped by the machine for lack of memory).

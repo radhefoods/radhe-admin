@@ -16,8 +16,10 @@ import {
   categoryView,
   defaultVariantOf,
   descendantIds,
+  effectivePriceOf,
   orderedCategories,
   packLabel,
+  priceView,
   productDetail,
   productInUse,
   productSummary,
@@ -51,6 +53,7 @@ import {
 } from "../pricing.ts";
 import type { Router } from "../router.ts";
 import { iso } from "../time.ts";
+import { syncAutomaticPrices } from "./automatic-discounts.ts";
 import { recordMovement } from "./stock.ts";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -538,10 +541,13 @@ export function logPrice(
   now: number,
 ): void {
   const history = db.priceChanges.get(variant.id) ?? [];
+  // What the customer pays, which a rule may have lowered (40).
+  const applied = priceView(variant, product.vatRate).automaticDiscount;
   history.unshift({
     regularPrice: variant.regularPrice,
     salePrice: variant.salePrice,
-    price: variant.salePrice ?? variant.regularPrice,
+    price: effectivePriceOf(variant),
+    automaticDiscountId: applied?.ruleId ?? null,
     vatRate: product.vatRate,
     changedBy: adminId,
     changedAt: iso(now),
@@ -1113,8 +1119,7 @@ export function registerCatalog(router: Router): void {
       ? new Set(descendantIds(ctx.db, categoryId))
       : null;
     const priceFrom = (product: ProductRecord) => {
-      const variant = defaultVariantOf(product);
-      return variant.salePrice ?? variant.regularPrice;
+      return effectivePriceOf(defaultVariantOf(product));
     };
     const smallestSku = (product: ProductRecord) =>
       [...product.variants.map((variant) => variant.sku)].sort()[0] ?? "";
@@ -1126,7 +1131,9 @@ export function registerCatalog(router: Router): void {
           (isAvailable === undefined || product.isAvailable === isAvailable) &&
           (onSale === undefined ||
             product.variants.some(
-              (variant) => variant.isEnabled && variant.salePrice !== null,
+              (variant) =>
+                variant.isEnabled &&
+                effectivePriceOf(variant) < variant.regularPrice,
             ) === onSale) &&
           (lowStock === undefined ||
             stockOverview(product).isLow === lowStock) &&
@@ -1205,6 +1212,8 @@ export function registerCatalog(router: Router): void {
       createVariant(ctx.db, product, variant, ctx.admin.id, ctx.now);
     }
     ctx.db.products.push(product);
+    // A new product of a brand or category on offer is on offer (40).
+    syncAutomaticPrices(ctx.db, ctx.now);
     return json({ product: productDetail(ctx.db, product) }, 201);
   });
 
@@ -1283,6 +1292,8 @@ export function registerCatalog(router: Router): void {
       if (ruleChanged) {
         repriceProducts(ctx.db, [product], ctx.admin.id, ctx.now);
       }
+      // Another brand or category, another price: the rules are asked again (40).
+      syncAutomaticPrices(ctx.db, ctx.now);
       return json({ product: productDetail(ctx.db, product) });
     },
   );
@@ -1335,6 +1346,7 @@ export function registerCatalog(router: Router): void {
       assertProductSlugFree(ctx.db, product.slug, [input.packSize], product.id);
       createVariant(ctx.db, product, input, ctx.admin.id, ctx.now);
       product.updatedAt = iso(ctx.now);
+      syncAutomaticPrices(ctx.db, ctx.now);
       return json({ product: productDetail(ctx.db, product) }, 201);
     },
   );
@@ -1347,6 +1359,7 @@ export function registerCatalog(router: Router): void {
       const product = productById(ctx.db, ctx.params.id ?? "");
       const variant = variantById(product, ctx.params.variantId ?? "");
       applyVariantPatch(ctx.db, product, variant, input, ctx.admin.id, ctx.now);
+      syncAutomaticPrices(ctx.db, ctx.now);
       return json({ product: productDetail(ctx.db, product) });
     },
   );

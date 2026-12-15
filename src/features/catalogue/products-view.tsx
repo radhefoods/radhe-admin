@@ -51,6 +51,7 @@ import { translated } from "@/lib/format/names";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes, withQuery } from "@/lib/routes";
 import { PRODUCT_STATUS, statusOptions } from "@/lib/status";
+import { AutomaticDiscountBadge } from "./automatic-discount-badge";
 import { PRODUCT_STATUSES } from "./product-schema";
 import { ImportExportButton } from "./import-export-dialog";
 import { overviewState } from "./stock";
@@ -98,7 +99,8 @@ export function ProductPrice({
     >
       <span className="inline-flex items-center gap-1.5">
         {prefix}
-        {pricing.discountPercent !== null ? (
+        {/* A price a rule gives names the rule below, with its percentage (40). */}
+        {pricing.discountPercent !== null && !pricing.automaticDiscount ? (
           <Badge tone="neutral" dot={false} className="h-[18px] px-1.5">
             <span className="sr-only">On sale: </span>−{pricing.discountPercent}{" "}
             %
@@ -112,6 +114,12 @@ export function ProductPrice({
           <Money cents={pricing.regularPrice} />
         </s>
       </span>
+      {pricing.automaticDiscount ? (
+        <AutomaticDiscountBadge
+          applied={pricing.automaticDiscount}
+          className="mt-0.5"
+        />
+      ) : null}
     </span>
   );
 }

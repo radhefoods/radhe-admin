@@ -8,6 +8,7 @@ import {
   BookOpenText,
   CalendarClock,
   CircleHelp,
+  CirclePercent,
   Coins,
   CreditCard,
   FileSpreadsheet,
@@ -278,6 +279,14 @@ export const NAVIGATION: NavGroup[] = [
         icon: BadgePercent,
         requires: "discounts.read",
         keywords: "promotion voucher coupon percent off checkout uses",
+      },
+      {
+        label: "Automatic discounts",
+        href: routes.automaticDiscounts,
+        icon: CirclePercent,
+        requires: "discounts.read",
+        keywords:
+          "sale offer rule brand category percent off prices reduced without code",
       },
     ],
   },

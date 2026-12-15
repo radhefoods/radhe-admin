@@ -1,6 +1,7 @@
 import type {
   AnalyticsQuery,
   AnnouncementQuery,
+  AutomaticDiscountQuery,
   FulfilmentAdjustmentQuery,
   FulfilmentFilters,
   FulfilmentOrdersQuery,
@@ -16,6 +17,7 @@ import type {
   NotificationQuery,
   OrderQuery,
   PageQuery,
+  PreviewQuery,
   ProductQuery,
   QuotationQuery,
   ReferralQuery,
@@ -299,6 +301,18 @@ export const queryKeys = {
     uses: (id: Id, query: PageQuery = {}) =>
       ["discounts", "uses", id, query] as const,
   },
+  /** Automatic discounts of the retail shop (40). */
+  automaticDiscounts: {
+    all: ["automatic-discounts"] as const,
+    list: (query: AutomaticDiscountQuery = {}) =>
+      ["automatic-discounts", "list", query] as const,
+    detail: (id: Id) => ["automatic-discounts", "detail", id] as const,
+    /** The brands of the catalogue: the choices of a rule and of a discount code. */
+    brands: () => ["automatic-discounts", "brands"] as const,
+    /** A preview: of what a form holds, or of a rule as it is saved. */
+    preview: (subject: unknown, query: PreviewQuery = {}) =>
+      ["automatic-discounts", "preview", subject, query] as const,
+  },
   /** The wholesale catalogue (25). */
   wholesale: {
     all: ["wholesale"] as const,
@@ -363,6 +377,8 @@ export const invalidation = {
     queryKeys.products.all,
     queryKeys.categories.all,
     queryKeys.attention,
+    // What a rule gives the price of, its preview and the brands follow the products (40).
+    queryKeys.automaticDiscounts.all,
   ],
   /** A stock change: the product, its ledger, and the low-stock group of the start page. */
   stock: [queryKeys.products.all, queryKeys.attention],
@@ -384,6 +400,11 @@ export const invalidation = {
   wholesale: [queryKeys.wholesale.all, queryKeys.quotations.all],
   /** A discount code: its list and its page. Orders keep what they were made with. */
   discount: [queryKeys.discounts.all],
+  /**
+   * An automatic discount (40): its list, its page and every preview, and
+   * the products, whose prices follow the rules at once.
+   */
+  automaticDiscount: [queryKeys.automaticDiscounts.all, queryKeys.products.all],
   /** A decided or answered review: its lists and the start page; a published one earns coins, a rejected or deleted one loses them (30). */
   review: [queryKeys.reviews.all, queryKeys.attention, queryKeys.rewards.all],
   /** Coins adjusted by hand: the account, the lists, the overview. */

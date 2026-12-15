@@ -114,27 +114,74 @@ export function variantSlug(
   };
 }
 
+/** The prices of a pack size as the admin set them, with the rule that may lower them (40). */
+interface Priced {
+  regularPrice: number;
+  salePrice: number | null;
+  automaticDiscount?: {
+    ruleId: string;
+    percent: number;
+    since: string;
+    priorPrice: number;
+  } | null;
+}
+
+/** What the admin's own prices give: the sale price, else the regular price. */
+export function manualPriceOf(
+  variant: Pick<Priced, "regularPrice" | "salePrice">,
+): number {
+  return variant.salePrice ?? variant.regularPrice;
+}
+
+/** A percentage off the regular price, rounded down to the cent (40). */
+export function rulePriceOf(regularPrice: number, percent: number): number {
+  return Math.floor((regularPrice * (100 - percent)) / 100);
+}
+
+/** The automatic discount on a pack size, when it is what gives the price. */
+function appliedRule(variant: Priced): Priced["automaticDiscount"] {
+  const applied = variant.automaticDiscount;
+  if (!applied) return null;
+  const reduced = rulePriceOf(variant.regularPrice, applied.percent);
+  // A sale price that is as low stays the price; a price below one cent is none.
+  return reduced >= 1 && reduced < manualPriceOf(variant) ? applied : null;
+}
+
+/** What the customer pays: the lower of the admin's price and the price of a rule (40). */
+export function effectivePriceOf(variant: Priced): number {
+  const applied = appliedRule(variant);
+  return applied
+    ? rulePriceOf(variant.regularPrice, applied.percent)
+    : manualPriceOf(variant);
+}
+
 export function priceView(
-  variant: {
-    regularPrice: number;
-    salePrice: number | null;
-    packSize: { value: number; unit: string };
-  },
+  variant: Priced & { packSize: { value: number; unit: string } },
   vatRate: number,
 ): PriceView {
-  const price = variant.salePrice ?? variant.regularPrice;
-  const onSale = variant.salePrice !== null;
+  const price = effectivePriceOf(variant);
+  const applied = appliedRule(variant);
+  const onSale = price < variant.regularPrice;
   const base = PER[variant.packSize.unit];
   return {
     currency: "EUR",
     price,
     regularPrice: variant.regularPrice,
+    // The sale price typed on the pack size, never the price of a rule (40).
     salePrice: variant.salePrice,
     onSale,
     discountPercent: onSale
       ? Math.round((1 - price / variant.regularPrice) * 100)
       : null,
     discountAmount: onSale ? variant.regularPrice - price : null,
+    automaticDiscount: applied
+      ? {
+          ruleId: applied.ruleId,
+          percent: applied.percent,
+          since: applied.since,
+        }
+      : null,
+    lowestPriorPrice: applied ? applied.priorPrice : null,
     vatIncluded: true,
     vatRate,
     vatPercent: vatRate / 100,

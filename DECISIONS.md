@@ -400,6 +400,36 @@ Where the API answers something else than the guide says (the panel follows the 
 
 - **Not verified:** nobody has seen these screens in a browser, and nothing of them has met the real API: every figure in the tests comes from the mock. The browser tests were not run and have no spec for this menu.
 
+## Automatic discounts, and discount codes for categories and brands (15 December 2026)
+
+The backend's brief of 15 December 2026 (`radhe-api/docs/integration/prompts/admin-panel-automatic-discounts.md`). What the screens do is in [`docs/features/automatic-discounts.md`](docs/features/automatic-discounts.md) and [`docs/features/discount-codes.md`](docs/features/discount-codes.md). Nothing of the look changed.
+
+Decided while building:
+
+- **A page per rule, as for a discount code.** The brief asks for a list and a form; the form with its preview is too large for a dialog, and the preview of a saved rule needs a place. "Edit" in the list opens that page.
+- **One picker for several choices, new, shared by both features.** The panel had a category select for one category and no picker for several. `ChoicePicker` (`src/features/discounts/scope-fields.tsx`) is built from what the panel has (the popover and the command list of the product picker, the chips of the tag field). No package was added.
+- **Categories and the product search need `catalog.read`.** `GET /categories` and `GET /products` are the catalogue's. A role with `discounts.*` alone sees the rule with its names, chooses brands, and reads the preview; the two fields say what is missing.
+- **The preview of a saved, untouched rule is `GET {id}/preview`; of anything else `POST preview`.** With `ruleId` when a rule is edited, so that the rule is not counted against itself. The form rests 400 ms before a draft is asked for.
+- **Ten products per page in the preview**, not the API's default of 24: a product has several rows.
+- **The start cannot be emptied on an existing rule.** See the table below.
+- **The badge on a product replaces the "−N %" badge of a sale while a rule gives the price**, so that the percentage is not said twice.
+- **The mock runs the price run of the shop** (`syncAutomaticPrices`), before every request and after every write to a product, written from the backend's source: the highest rule, older first on a tie, the price rounded down, only when lower than the admin's price.
+
+Where the documents and the API's source differ (the panel has only met the mock):
+
+| Subject                                     | The documents say     | The source does                                                                                                        |
+| ------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Start of a rule                             | "empty = now"         | Only on create. `PATCH` with `startsAt: null` keeps the stored start, so the form asks for a start on an existing rule |
+| `exclusions.variants[].productId`           | an id                 | `null` for a pack size deleted since                                                                                   |
+| Preview, `category.name`                    | a name                | can be `null`                                                                                                          |
+| A scoped code that becomes free delivery    | not mentioned         | Refused with `DISCOUNT_SCOPE_INVALID` unless both lists are sent empty in the same request; the panel sends them       |
+| `DISCOUNT_SCOPE_INVALID`                    | `details.categoryIds` | Only for a missing category; the free-delivery case has no details. The panel tells the two apart by that              |
+| Price history of a rule                     | `automaticDiscountId` | Also `changedBy: null`: no admin                                                                                       |
+| `pricing.discountPercent`, `discountAmount` | numbers               | `0` when nothing is reduced; the panel's type says they can be `null` (older, not changed here)                        |
+| Changing only `brands` of a code            | not mentioned         | The stored categories are not checked again; only a sent `categoryIds` is                                              |
+
+- **Not verified:** nobody has seen these screens in a browser, and nothing of them has met the real API. The browser tests were not run and have no spec for these pages.
+
 ## Open items
 
 | Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Needed before                                   |

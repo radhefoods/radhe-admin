@@ -20,6 +20,8 @@ const PAGES = [
   "/catalogue/products/new",
   "/catalogue/categories",
   "/catalogue/search-synonyms",
+  "/catalogue/automatic-discounts",
+  "/catalogue/automatic-discounts/new",
   "/communication/notifications",
   "/communication/announcements",
   "/communication/back-in-stock",
