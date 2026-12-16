@@ -1,7 +1,3 @@
-import { accountingDocumentsApi } from "./endpoints/accounting-documents";
-import { accountingFiguresApi } from "./endpoints/accounting-figures";
-import { accountingMoneyApi } from "./endpoints/accounting-money";
-import { accountingSetupApi } from "./endpoints/accounting-setup";
 import { issuesApi, referralsApi, reviewsApi } from "./endpoints/accounts";
 import { adminUsersApi, authApi, rolesApi } from "./endpoints/auth";
 import { analyticsApi } from "./endpoints/analytics";
@@ -86,16 +82,6 @@ export function createAdminApi(transport: SessionTransport) {
     stockAlerts: stockAlertsApi(transport),
     trustpilot: trustpilotApi(transport),
     searchSynonyms: searchSynonymsApi(transport),
-    /**
-     * Tax & Accounting (38): every route under `/v1/admin/accounting`, in
-     * groups named after what they keep (`accounting.documents.list`).
-     */
-    accounting: {
-      ...accountingSetupApi(transport),
-      ...accountingDocumentsApi(transport),
-      ...accountingMoneyApi(transport),
-      ...accountingFiguresApi(transport),
-    },
     // Temporary (37): removed once the design of the emails is chosen.
     emailTesting: emailTestingApi(transport),
   };

@@ -7,7 +7,7 @@ import {
   type SearchSynonymPatch,
 } from "@/lib/api/types";
 
-// The rules of the API for a synonym group (39). What a name is made of
+// The rules of the API for a synonym group (38). What a name is made of
 // (a letter or a digit) is the API's to judge: it answers
 // `SEARCH_SYNONYM_INVALID` and the form shows its reason at the names.
 

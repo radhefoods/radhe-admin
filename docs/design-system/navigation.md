@@ -95,8 +95,6 @@ From `NAVIGATION` in `src/components/shell/nav.ts`. "Count" is what the attentio
 | Settings | Team | `/settings/team` | `admin_users.read` | |
 | Settings | Roles | `/settings/roles` | `roles.read` | |
 
-"Tax & Accounting" is a group of its own, outside `NAVIGATION`: `ACCOUNTING_NAVIGATION` with 18 entries (`/accounting`, `/accounting/sales-invoices`, … `/accounting/settings`), none with a `requires`. `visibleNavigation(can, accounting)` puts it before "Settings" for the owner (`"owner"`), answers it alone for a tax adviser (`"adviser"`), and leaves it out for everyone else (`"none"`). The value comes from `useAccountingAccess()`. The command palette follows the same list and searches no records for a tax adviser. See [Tax & Accounting](../features/tax-accounting.md).
-
 Pages that are not in the navigation: `/profile` (account menu), `/styleguide` (typed), and every record page under its list.
 
 Each entry also has `keywords`, the words the search finds the page by. A new page gets an entry here, a route in `src/lib/routes.ts`, and, when its address starts like another entry's, an `except` on that entry.

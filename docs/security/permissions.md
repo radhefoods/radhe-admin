@@ -38,9 +38,6 @@ The permission model is the API's (sections 0.5 and 3 of the [API reference](../
 
 Some screens need a permission of another resource than their place in the navigation suggests, because the API says so: the pricing settings are `catalog`, the order costs are `finance`, the shipping calculator asks `settings.read`. Each feature document lists the permission of every action.
 
-## Tax & Accounting: not a permission of a role
-
-The menu "Tax & Accounting" is not gated by `can()`. The API decides with `GET /v1/admin/accounting/access/me`: the owner gets everything, an admin with the role `steuerberater` reads and exports and gets further activities as grants of the owner, and everyone else is answered `403 ACCOUNTING_ACCESS_DENIED`, also with a role that has every permission. The 20 activities (`accounting.read`, `accounting.approve`, …) come with that answer and are not part of the role editor or of the 33 permissions above. A tax adviser sees nothing else of the panel. `useAccountingAccess()` and `AccountingAction` do the gating: see [Tax & Accounting](../features/tax-accounting.md).
 ## Sensitive figures
 
 Buying prices, margins and price rules are internal: they are shown only with `catalog.read`. The costs and profit of an order are shown only with `finance.read`; without it the card is not rendered and the request is not sent ([order costs and profit](../features/order-costs-and-profit.md), [pricing and supplier](../features/pricing-and-supplier.md)).
@@ -63,7 +60,6 @@ A query for data the role may not read is disabled (`enabled: can(...)`) rather 
 There is no route protection on the server and none is needed: a page shell contains no data. Protection happens in two places:
 
 1. `PanelGate` (`src/components/shell/app-shell.tsx`) wraps every page under `src/app/(panel)`. Without a session it redirects to `/sign-in` with `returnTo`; with a pending password change to `/change-password`.
-   It also waits for the answer on Tax & Accounting and sends a tax adviser to `/accounting` from every address that is not under `/accounting` or `/profile`.
 2. Every request for data is authorised by the API with the session cookie and the role.
 
 `src/proxy.ts` sets the content security policy only; it does not look at the session.

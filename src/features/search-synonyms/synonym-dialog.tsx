@@ -44,7 +44,7 @@ import {
 export type SynonymEdit =
   { mode: "new" } | { mode: "edit"; group: SearchSynonym };
 
-/** When the shop follows a saved group (39). */
+/** When the shop follows a saved group (38). */
 export function shopFollows(group: SearchSynonym): string {
   return group.isActive
     ? "The shop finds by it within about ten seconds."

@@ -6,7 +6,7 @@ import type {
 } from "@/lib/api/types";
 import { plural } from "@/lib/format/names";
 
-// What the panel says about an automatic discount (40): its size, its
+// What the panel says about an automatic discount (39): its size, its
 // period, what it reaches. The state and every number come from the API.
 
 /** "−10 %". */

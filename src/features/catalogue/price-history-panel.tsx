@@ -32,7 +32,7 @@ export function describePriceChange(
   previous: PriceChange | undefined,
   oldestKnown = false,
 ): string {
-  // A price a rule gave (40): the rule did it, whatever else the entry says.
+  // A price a rule gave (39): the rule did it, whatever else the entry says.
   const byRule = entry.automaticDiscountId !== null;
   if (!previous) {
     if (byRule) return AUTOMATIC_DISCOUNT;

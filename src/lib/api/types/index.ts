@@ -32,9 +32,3 @@ export * from "./shipping";
 export * from "./stock-alerts";
 export * from "./trustpilot";
 export * from "./search";
-// Tax & Accounting (38), read from the source of the API.
-export * from "./accounting-common";
-export * from "./accounting-setup";
-export * from "./accounting-documents";
-export * from "./accounting-money";
-export * from "./accounting-figures";

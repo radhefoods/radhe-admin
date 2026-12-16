@@ -201,7 +201,7 @@ function ProductRows({
 }
 
 /**
- * The preview of a rule (40): every product in its scope with its pack
+ * The preview of a rule (39): every product in its scope with its pack
  * sizes, what each costs now and would cost, and why a pack size does not
  * get the rule. Every figure is the API's; nothing is saved by looking.
  */

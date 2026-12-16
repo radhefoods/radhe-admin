@@ -4,7 +4,6 @@ import { ExternalLink, Menu, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/surface";
 import { env } from "@/config/env";
-import { useAccountingAccess } from "@/lib/auth/accounting-access";
 import { AccountMenu } from "./account-menu";
 
 /**
@@ -20,8 +19,6 @@ export function Topbar({
   onOpenMenu: () => void;
   onOpenSearch: () => void;
 }) {
-  // A tax adviser has the books and nothing else to search (38).
-  const { adviser } = useAccountingAccess();
   return (
     <header className="topbar-veil sticky top-0 z-20 shrink-0 lg:pt-3 lg:pr-3">
       <div className="glass-panel flex h-14 items-center gap-2 px-3 max-lg:border-x-0 max-lg:border-t-0 max-lg:shadow-none sm:gap-3 sm:px-5 lg:rounded-2xl lg:pr-2.5 lg:pl-2.5">
@@ -46,9 +43,7 @@ export function Topbar({
             className="size-4 shrink-0 transition-colors group-hover:text-accent-text"
           />
           <span className="hidden truncate sm:inline">
-            {adviser
-              ? "Find a page of Tax & Accounting"
-              : "Order number, customer email, product"}
+            Order number, customer email, product
           </span>
           <Kbd className="ml-auto hidden sm:inline-flex">/</Kbd>
         </button>

@@ -99,7 +99,7 @@ export function ProductPrice({
     >
       <span className="inline-flex items-center gap-1.5">
         {prefix}
-        {/* A price a rule gives names the rule below, with its percentage (40). */}
+        {/* A price a rule gives names the rule below, with its percentage (39). */}
         {pricing.discountPercent !== null && !pricing.automaticDiscount ? (
           <Badge tone="neutral" dot={false} className="h-[18px] px-1.5">
             <span className="sr-only">On sale: </span>−{pricing.discountPercent}{" "}

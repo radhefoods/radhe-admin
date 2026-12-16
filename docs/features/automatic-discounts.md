@@ -1,7 +1,7 @@
 # Automatic discounts
 
 **Status:** Implemented (met only the mock API so far; not seen in a browser)
-**API reference:** section 40 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/automatic-discounts.md`](../reference/backend/automatic-discounts.md)
+**API reference:** section 39 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/automatic-discounts.md`](../reference/backend/automatic-discounts.md)
 
 A rule that takes a whole percentage off the regular price of every pack size of some brands or categories, for a period, without a code. The customer sees the reduced price everywhere in the retail shop, with the regular price crossed out. An admin creates rules here, sees what each would do before saving it, switches them and deletes them. The wholesale site is not involved. Discount codes are a different thing with a page of their own: [`discount-codes.md`](discount-codes.md).
 

@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { routes } from "@/lib/routes";
 
 /**
- * "Automatic discount −10 %" next to a price a rule gives (40). It leads
+ * "Automatic discount −10 %" next to a price a rule gives (39). It leads
  * to the rule for an admin who may see the discounts. The price itself is
  * `pricing.price`; the sale-price field of the pack size stays what the
  * admin entered.

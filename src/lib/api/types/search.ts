@@ -1,9 +1,9 @@
-// Section 39: the names the search of the shop treats as one.
+// Section 38: the names the search of the shop treats as one.
 // docs/reference/backend/search.md has the rules (7) and the calls (9).
 
 import type { Id, IsoDateTime } from "./common";
 
-/** What the API takes for a group (39). */
+/** What the API takes for a group (38). */
 export const SEARCH_SYNONYM_RULES = {
   minTerms: 2,
   maxTerms: 20,

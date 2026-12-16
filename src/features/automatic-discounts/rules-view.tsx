@@ -141,7 +141,7 @@ function RuleCard({
   );
 }
 
-/** Automatic discounts (40): the rules with the API's search and state filter, by page. */
+/** Automatic discounts (39): the rules with the API's search and state filter, by page. */
 export function AutomaticDiscountsView() {
   const manage = useCan()("discounts.manage");
   const [state, setState, clear] = useUrlState({

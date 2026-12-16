@@ -1,11 +1,4 @@
 import type {
-  AccountingAccessRequestStatus,
-  AccountingCampaignStatus,
-  AccountingDocumentPaymentStatus,
-  AccountingDocumentStatus,
-  AccountingNotificationSeverity,
-  AccountingObligationState,
-  AccountingPeriodStatus,
   AdminStatus,
   BannerStatus,
   BlogVisibility,
@@ -220,7 +213,7 @@ export const DISCOUNT_STATE = table<DiscountState>({
 
 /**
  * A rule that reduces prices right now is active; a scheduled one waits
- * for its start; an expired one is over; inactive is switched off (40).
+ * for its start; an expired one is over; inactive is switched off (39).
  */
 export const AUTOMATIC_DISCOUNT_STATE = table<AutomaticDiscountState>({
   active: "success",
@@ -301,65 +294,6 @@ export const TRUSTPILOT_INVITATION_STATUS = table<TrustpilotInvitationStatus>(
   { cancelled: "Withdrawn" },
 );
 
-// --- Tax & Accounting (38) ----------------------------------------------------
-
-/** A document of the books: what waits for a person is the colour of time. */
-export const ACCOUNTING_DOCUMENT_STATUS = table<AccountingDocumentStatus>({
-  uploaded: "planned",
-  processing: "moving",
-  pending_review: "attention",
-  needs_correction: "danger",
-  approved: "success",
-});
-
-/** What the money movements say about a document; nothing to pay is grey. */
-export const ACCOUNTING_DOCUMENT_PAYMENT_STATUS =
-  table<AccountingDocumentPaymentStatus>(
-    {
-      unpaid: "attention",
-      partial: "moving",
-      paid: "success",
-      not_applicable: "neutral",
-    },
-    { partial: "Partly paid", not_applicable: "Nothing to pay" },
-  );
-
-/** A deadline of the tax office, as the API works its state out. */
-export const ACCOUNTING_OBLIGATION_STATE = table<AccountingObligationState>({
-  upcoming: "planned",
-  due_soon: "attention",
-  overdue: "danger",
-  filed: "moving",
-  done: "success",
-});
-
-export const ACCOUNTING_CAMPAIGN_STATUS = table<AccountingCampaignStatus>({
-  planned: "planned",
-  active: "success",
-  paused: "attention",
-  completed: "neutral",
-});
-
-/** A month of the books: closed is locked, which is the good end. */
-export const ACCOUNTING_PERIOD_STATUS = table<AccountingPeriodStatus>({
-  open: "planned",
-  closed: "success",
-});
-
-export const ACCOUNTING_ACCESS_REQUEST_STATUS =
-  table<AccountingAccessRequestStatus>({
-    pending: "attention",
-    approved: "success",
-    declined: "neutral",
-  });
-
-/** How urgent a notification of the books is. */
-export const ACCOUNTING_NOTIFICATION_SEVERITY =
-  table<AccountingNotificationSeverity>(
-    { danger: "danger", warning: "attention", info: "planned" },
-    { danger: "Urgent", warning: "Look at it", info: "For information" },
-  );
-
 export const STATUS_TABLES = {
   order: ORDER_STATUS,
   payment: PAYMENT_STATUS,
@@ -385,13 +319,6 @@ export const STATUS_TABLES = {
   rewardUse: REWARD_USE_STATE,
   stockAlert: STOCK_ALERT_STATUS,
   trustpilotInvitation: TRUSTPILOT_INVITATION_STATUS,
-  accountingDocument: ACCOUNTING_DOCUMENT_STATUS,
-  accountingPayment: ACCOUNTING_DOCUMENT_PAYMENT_STATUS,
-  accountingObligation: ACCOUNTING_OBLIGATION_STATE,
-  accountingCampaign: ACCOUNTING_CAMPAIGN_STATUS,
-  accountingPeriod: ACCOUNTING_PERIOD_STATUS,
-  accountingRequest: ACCOUNTING_ACCESS_REQUEST_STATUS,
-  accountingSeverity: ACCOUNTING_NOTIFICATION_SEVERITY,
 } as const;
 
 export type StatusKind = keyof typeof STATUS_TABLES;

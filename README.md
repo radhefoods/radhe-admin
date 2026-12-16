@@ -28,14 +28,12 @@ Sign in with `owner@radhefoods.de` / `radhe-owner-2026` and the code `000000`.
 
 The mock keeps demo data in memory: products with their stock, orders in every status from the open payment page to the delivered parcel, returns, refunds waiting for a decision, failed messages. A restart brings it back. More sign-ins:
 
-| Email                         | Password             | What it shows                                                                                |
-| ----------------------------- | -------------------- | -------------------------------------------------------------------------------------------- |
-| `owner@radhefoods.de`         | `radhe-owner-2026`   | Super admin: everything                                                                      |
-| `orders@radhefoods.de`        | `radhe-orders-2026`  | Order manager: manages orders, reads the rest; no settings, team or roles                    |
-| `viewer@radhefoods.de`        | `radhe-viewer-2026`  | Reads everything, changes nothing: every action is disabled with a hint                      |
-| `new@radhefoods.de`           | `temporary-pass-123` | First sign-in: authenticator setup with QR code, then the forced password change             |
-| `steuerberater@radhefoods.de` | `radhe-adviser-2026` | A tax adviser without grants: sees only Tax & Accounting, reads and exports, changes nothing |
-| `kanzlei@radhefoods.de`       | `radhe-kanzlei-2026` | A tax adviser the owner allowed more: some buttons that change the books are there           |
+| Email                  | Password             | What it shows                                                                    |
+| ---------------------- | -------------------- | -------------------------------------------------------------------------------- |
+| `owner@radhefoods.de`  | `radhe-owner-2026`   | Super admin: everything                                                          |
+| `orders@radhefoods.de` | `radhe-orders-2026`  | Order manager: manages orders, reads the rest; no settings, team or roles        |
+| `viewer@radhefoods.de` | `radhe-viewer-2026`  | Reads everything, changes nothing: every action is disabled with a hint          |
+| `new@radhefoods.de`    | `temporary-pass-123` | First sign-in: authenticator setup with QR code, then the forced password change |
 
 Every demo admin accepts the code `000000`; a real authenticator code works as well (scan the QR code of the newcomer).
 

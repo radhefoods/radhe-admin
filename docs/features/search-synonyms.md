@@ -1,7 +1,7 @@
 # Search synonyms
 
 **Status:** Implemented (met only the mock API so far; not seen in a browser)
-**API reference:** section 39 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/search.md`](../reference/backend/search.md), sections 7 and 9
+**API reference:** section 38 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/search.md`](../reference/backend/search.md), sections 7 and 9
 
 The search of the shop treats some names as one thing: a search for "chickpeas" also finds the products named "chana" or "Kichererbsen". Such names are a group. 127 groups come with the API (the built-in ones); the admin adds own groups on this page. Nothing else of the panel changed with the new search of the shop: the product search of the panel (`GET /v1/admin/products?q=`) works as before.
 

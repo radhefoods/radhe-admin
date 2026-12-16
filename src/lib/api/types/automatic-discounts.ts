@@ -1,4 +1,4 @@
-// Section 40: automatic discounts of the retail shop. Rules that reduce
+// Section 39: automatic discounts of the retail shop. Rules that reduce
 // the prices of brands and categories for a period, without a code.
 // docs/reference/backend/automatic-discounts.md has the rules of the shop
 // and the full objects. The wholesale site is not involved.

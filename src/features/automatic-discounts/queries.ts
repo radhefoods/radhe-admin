@@ -22,7 +22,7 @@ import type {
 } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
 
-// Automatic discounts (40): every read and every change. A change loads
+// Automatic discounts (39): every read and every change. A change loads
 // the rules, their previews and the products again: the prices of the shop
 // follow a rule before the request answers.
 

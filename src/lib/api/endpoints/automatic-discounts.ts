@@ -1,4 +1,4 @@
-// Section 40: automatic discounts of the retail shop.
+// Section 39: automatic discounts of the retail shop.
 
 import type { Query } from "../http";
 import type { SessionTransport } from "../session";

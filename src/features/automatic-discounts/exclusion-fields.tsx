@@ -24,7 +24,7 @@ import type {
   RuleFormValues,
 } from "./rule-schema";
 
-// What a rule leaves out (40): whole products, and single pack sizes. Both
+// What a rule leaves out (39): whole products, and single pack sizes. Both
 // are chosen by searching the catalogue, never by a typed name or weight.
 
 export type RuleForm = UseFormReturn<RuleFormValues, unknown, FieldValues>;

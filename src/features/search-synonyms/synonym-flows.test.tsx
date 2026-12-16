@@ -51,7 +51,7 @@ beforeEach(async () => {
   api.calls.length = 0;
 });
 
-describe("the mock API keeps the rules of the API (39)", () => {
+describe("the mock API keeps the rules of the API (38)", () => {
   it("answers the groups of the admin, the newest first, and the built-in ones without an id", () => {
     expect(list.items.length).toBeGreaterThanOrEqual(2);
     const created = list.items.map((entry) => entry.createdAt);

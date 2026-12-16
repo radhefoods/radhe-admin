@@ -166,7 +166,7 @@ export interface PackSize {
 
 /**
  * The automatic discount that gives the price of a pack size at the
- * moment (40): the rule, its percentage, and since when a rule reduces the
+ * moment (39): the rule, its percentage, and since when a rule reduces the
  * pack size without a break.
  */
 export interface AppliedAutomaticDiscount {
@@ -177,7 +177,7 @@ export interface AppliedAutomaticDiscount {
 
 /**
  * The prices of a pack size as the admin manages them. Since 2026-12-14
- * (40) `price` is what the customer pays, which an automatic discount may
+ * (39) `price` is what the customer pays, which an automatic discount may
  * have lowered, and `salePrice` is only the sale price typed on the pack
  * size: a form that saves it back saves what the admin entered.
  */
@@ -192,7 +192,7 @@ export interface PriceView {
   onSale: boolean;
   discountPercent: number | null;
   discountAmount: Cents | null;
-  /** The rule that gives the price, or `null` (40). */
+  /** The rule that gives the price, or `null` (39). */
   automaticDiscount: AppliedAutomaticDiscount | null;
   /**
    * The lowest price of the 30 days before an automatic discount began
@@ -565,7 +565,7 @@ export interface PriceChange {
   regularPrice: Cents;
   salePrice: Cents | null;
   price: Cents;
-  /** The automatic discount that gave the price (40), or `null`. */
+  /** The automatic discount that gave the price (39), or `null`. */
   automaticDiscountId: Id | null;
   vatRate: VatRate;
   changedBy: Id | null;

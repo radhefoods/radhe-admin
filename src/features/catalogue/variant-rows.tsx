@@ -469,7 +469,7 @@ function Row({
                       : ""}
                     .
                   </span>
-                  {/* The price a rule gives (40). It is never written into
+                  {/* The price a rule gives (39). It is never written into
                       the sale-price field: that stays what was entered. */}
                   {variant.pricing.automaticDiscount ? (
                     <AutomaticDiscountBadge

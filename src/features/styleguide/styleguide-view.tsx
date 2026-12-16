@@ -77,13 +77,6 @@ const PANES = [
 
 const STATUS_TITLES: Record<StatusKind, string> = {
   automaticDiscount: "Automatic discount",
-  accountingDocument: "Accounting document",
-  accountingPayment: "Payment of a document",
-  accountingObligation: "Tax obligation",
-  accountingCampaign: "Marketing campaign",
-  accountingPeriod: "Month of the books",
-  accountingRequest: "Permission request",
-  accountingSeverity: "Accounting notification",
   blogPost: "Blog post",
   quotation: "Quotation",
   order: "Order",

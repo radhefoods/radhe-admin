@@ -2,7 +2,6 @@
 // objects wherever possible, plus what the API never shows (passwords,
 // authenticator secrets, sessions). Everything is lost on restart.
 
-import type { AccountingState } from "./accounting/state.ts";
 import type {
   AdminImage,
   AdminStatus,
@@ -140,7 +139,7 @@ export interface VariantRecord {
   /** Every pack travels as a parcel of its own (34); absent: no. */
   shipsSeparately?: boolean;
   /**
-   * The automatic discount that reaches the pack size (40), written by
+   * The automatic discount that reaches the pack size (39), written by
    * `syncAutomaticPrices`; absent or `null`: none. `priorPrice` is the
    * lowest price of the 30 days before `since`.
    */
@@ -288,7 +287,7 @@ export interface Db {
   /** The FAQ (22): the groups and the questions. */
   faqGroups: FaqGroupRecord[];
   faqs: FaqRecord[];
-  /** The synonym groups the admin added to the shop's search (39), the oldest first. */
+  /** The synonym groups the admin added to the shop's search (38), the oldest first. */
   searchSynonyms: SearchSynonymRecord[];
   /** The blog (23). */
   blogCategories: BlogCategoryRecord[];
@@ -302,7 +301,7 @@ export interface Db {
   /** Discount codes of the retail shop (26) and their uses by orders. */
   discountCodes: DiscountCodeRecord[];
   discountUses: DiscountUseRecord[];
-  /** Automatic discounts of the retail shop (40): the rules; what they give stands on the pack sizes. */
+  /** Automatic discounts of the retail shop (39): the rules; what they give stands on the pack sizes. */
   automaticDiscounts: AutomaticDiscountRecord[];
   /** Referrals (27), order reviews (28) and problem reports (29). */
   referrals: ReferralRecord[];
@@ -325,8 +324,6 @@ export interface Db {
   trustpilotSettings: TrustpilotSettings;
   trustpilotInvitations: TrustpilotInvitationRecord[];
   trustpilotSnapshot: TrustpilotSnapshotRecord | null;
-  /** Tax & Accounting (38): filled by `seedAccounting`. */
-  accounting: AccountingState;
   /** Pictures uploaded while the mock runs, by the key in their address. */
   files: Map<string, StoredFile>;
   counters: {
@@ -472,8 +469,6 @@ export function emptyDb(config: MockConfig): Db {
     },
     trustpilotInvitations: [],
     trustpilotSnapshot: null,
-    // Set by the seed, which needs the admins and the clock.
-    accounting: undefined as unknown as AccountingState,
     files: new Map(),
     counters: {
       order: 1000,

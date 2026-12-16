@@ -46,9 +46,8 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 35. Back-in-stock emails (rules, demand, requests, "notify now")
 36. Trustpilot (connection, settings, figures, review invitations)
 37. Email testing (temporary: any email of the shop to an address of your own, in one of 21 designs)
-38. Tax & Accounting (the books for the owner and the tax adviser: documents, VAT, Profit & Loss, payments, tax calendar, closing, reports and export)
-39. Search synonyms (the names the search of the shop treats as one)
-40. Automatic discounts (prices reduced by brand and category, without a code)
+38. Search synonyms (the names the search of the shop treats as one)
+39. Automatic discounts (prices reduced by brand and category, without a code)
 
 Added on 2026-11-01 ([customer-accounts.md](../features/customer-accounts.md) has the long version): guest orders and deleted accounts (sections 4 and 9), referrals (27), reviews (28), problem reports (29), the attention overview with reports and reviews (15), `issueWindowDays` in the return policy (5), the permissions `reviews.read` and `reviews.manage`.
 
@@ -973,7 +972,7 @@ Every pack size has a stock: `stock.quantity` is the number of packs on the shel
 { "currency": "EUR", "price": 1999, "regularPrice": 2499, "salePrice": 1999, "onSale": true, "discountPercent": 20, "discountAmount": 500, "vatIncluded": true, "vatRate": 700, "vatPercent": 7, "vatAmount": 131, "basePrice": { "amount": 400, "per": "kg" } }
 ```
 
-Since 2026-12-14 the `pricing` of a pack size in the admin answers also carries `lowestPriorPrice` and `automaticDiscount`, and two fields mean something more exact: `salePrice` is the sale price **typed on the pack size** (or `null`), never the price of an automatic discount, so a form that saves it back saves what the admin entered; `price` is what the customer pays, which an automatic discount may have lowered; `onSale`, `discountPercent` and `discountAmount` compare `price` with `regularPrice`. `automaticDiscount` is `{ ruleId, percent, since }` while a rule gives the price, else `null` (section 40). The entries of the price history carry `automaticDiscountId`.
+Since 2026-12-14 the `pricing` of a pack size in the admin answers also carries `lowestPriorPrice` and `automaticDiscount`, and two fields mean something more exact: `salePrice` is the sale price **typed on the pack size** (or `null`), never the price of an automatic discount, so a form that saves it back saves what the admin entered; `price` is what the customer pays, which an automatic discount may have lowered; `onSale`, `discountPercent` and `discountAmount` compare `price` with `regularPrice`. `automaticDiscount` is `{ ruleId, percent, since }` while a rule gives the price, else `null` (section 39). The entries of the price history carry `automaticDiscountId`.
 
 **Admin image:**
 
@@ -2114,7 +2113,7 @@ Documented so the whole surface is known.
 
 ### `POST /v1/jobs/run`
 
-**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the prices of the automatic discounts (section 40; the answer carries `automaticDiscounts { products, variants }`, the prices this run changed), then the checkout cleanup, then the back-in-stock emails (section 35), the notification queue, the expiry of coins, the deletion of picture files that were replaced or removed a day ago, and Trustpilot (section 36). The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every minute, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
+**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the prices of the automatic discounts (section 39; the answer carries `automaticDiscounts { products, variants }`, the prices this run changed), then the checkout cleanup, then the back-in-stock emails (section 35), the notification queue, the expiry of coins, the deletion of picture files that were replaced or removed a day ago, and Trustpilot (section 36). The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every minute, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
 
 The checkout cleanup gives up orders whose payment page expired and whose grace time passed (`cancelled`, reason `payment_not_completed`, no email; an open Stripe page is expired) and finishes orders whose payment was approved but never settled (a crash in between): they are settled late or, when sold out meanwhile, cancelled with `sold_out`.
 
@@ -2431,7 +2430,7 @@ Promotional codes for the retail shop: percentage, fixed-amount or free delivery
 
 The code: `id`, `code` (upper case), `note`, `type`, `value` (whole percent, or cents), `appliesToSaleItems`, `scope` (below), `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (`null` = unlimited), `oncePerCustomer`, `isActive`, `usedCount` (paid orders: the only thing that uses a code), `reservedCount` (uses held right now by orders at the payment page; a hold is released when the page closes unpaid, the order is cancelled or the customer checks out again, and is never a redemption), `remainingUses` (`null` when unlimited), `state`, `createdBy`, `createdAt`, `updatedAt`.
 
-**Codes for categories and brands (since 2026-12-14).** `categoryIds` (ids of categories, up to 200) and `brands` (brand names as the products carry them, up to 200) limit a code to those products; left out or empty, the code is for all products, as every code made before. A category includes its sub-categories. With both lists, a product must be in one of the categories **and** of one of the brands. The discount is then taken off the lines of those products only: a percentage of them, or a fixed amount that is never more than they cost. `appliesToSaleItems: false` leaves out their reduced products; `minOrderValue` still counts the whole cart. Not for `free_delivery`. The code answers `scope { kind: "all" | "categories" | "brands" | "categories_and_brands", categories: [{ id, name { en, de } }], brands: [] }`; `name` is `null` for a category deleted since. The choices for a form: the category tree (section 7) and `GET /v1/admin/automatic-discounts/brands` (section 40). In full: [discount-codes.md](../features/discount-codes.md), section 2.1.
+**Codes for categories and brands (since 2026-12-14).** `categoryIds` (ids of categories, up to 200) and `brands` (brand names as the products carry them, up to 200) limit a code to those products; left out or empty, the code is for all products, as every code made before. A category includes its sub-categories. With both lists, a product must be in one of the categories **and** of one of the brands. The discount is then taken off the lines of those products only: a percentage of them, or a fixed amount that is never more than they cost. `appliesToSaleItems: false` leaves out their reduced products; `minOrderValue` still counts the whole cart. Not for `free_delivery`. The code answers `scope { kind: "all" | "categories" | "brands" | "categories_and_brands", categories: [{ id, name { en, de } }], brands: [] }`; `name` is `null` for a category deleted since. The choices for a form: the category tree (section 7) and `GET /v1/admin/automatic-discounts/brands` (section 39). In full: [discount-codes.md](../features/discount-codes.md), section 2.1.
 
 Orders carry the code: `discountCode` in the summary (section 9.2), and in the detail `discount { code, type, value, amount, state }`, `items[].discountAmount`, `totals.discount` and `finalTotals.discount` (0 on orders from before discount codes). Invoices and credit notes list the discount as negative lines per VAT rate (`Discount DIWALI10`) and carry `totals.discount`. Guest orders take a code too (`discountCode` of the guest checkout).
 
@@ -2734,60 +2733,7 @@ Added on 2026-12-09 ([email-testing.md](../features/email-testing.md) has the lo
 
 ---
 
-## 38. Tax & Accounting
-
-Added on 2026-12-12. The books of the shop for the owner and the tax adviser: documents, sales, payments, VAT, Profit & Loss, Gewerbesteuer, tax calendar, monthly closing, reports and the export for the tax adviser. The long versions: [features/accounting/README.md](../features/accounting/README.md) (rules, formulas, every route with its permission) and [features/accounting/admin-panel.md](../features/accounting/admin-panel.md) (screen by screen, with the fields of every answer). This section is the overview.
-
-**Who.** Only the owner (role `super_admin`) and admins with the system role `steuerberater` reach these routes; everyone else answers `403 ACCOUNTING_ACCESS_DENIED`, also a role with `*`. The owner holds all 20 permissions `accounting.*`. A tax adviser always holds `accounting.read` and `accounting.export`; every other one is a grant of the owner to that person. `GET /v1/admin/accounting/access/me` answers `{ role, permissions[], grants[], grantable[] }`: the panel calls it once and shows buttons by `permissions`. An `accounting.*` permission cannot be put into a role.
-
-**Conventions.** Amounts are whole cents; rates hundredths of a percent (`700` is 7 %); days `YYYY-MM-DD`. Every figure route takes the date filter `range=today|yesterday|week|two_weeks|month|quarter|custom` (+ `from`, `to`; left out: `month`) and most also `period=2026|2026-Q4|2026-11`, which wins. The answer says what it covers: `range`, `period`, `from`, `to`, `days`, `timeZone`, `previous { from, to }`. Lists take `limit` and `cursor` and answer `items` and `nextCursor`.
-
-All paths below are under `/v1/admin/accounting`.
-
-| Area | Calls | Permission to change |
-| --- | --- | --- |
-| Access | `GET access/me`, `GET access`, `PUT access/advisers/{adminId}/grants`, `DELETE access/advisers/{adminId}/grants/{permission}`, `POST access/requests`, `GET access/requests`, `POST access/requests/{id}/decide`, `GET audit` | `accounting.access` (asking for permissions: `accounting.read`) |
-| Settings | `GET settings` (also answers `books`: the Accounting Start Date), `GET settings/history`, `PATCH settings`, `PUT settings/books` `{ startDate?, taxObligationsFrom?, note? }`, `GET` `POST options/{list}`, `PATCH` `DELETE options/{list}/{id}` (`list`: `marketing_channel`, `payment_method`) | `accounting.settings` |
-| Categories | `GET categories`, `POST categories`, `PUT categories/order`, `PATCH` `DELETE categories/{id}`, `POST categories/{id}/activate`, `/deactivate`, and the same under `categories/{id}/subcategories[/{subcategoryId}]` | `accounting.categories_create`, `_edit`, `_deactivate`, `_delete` |
-| Documents | `GET documents`, `GET documents/counts`, `GET documents/{id}`, `GET documents/{id}/file`, `POST documents` (multipart `files`, `categoryId`), `POST documents/manual`, `PATCH documents/{id}`, `PUT documents/{id}/classification`, `POST documents/{id}/file`, `/extract`, `/needs-correction`, `/approve`, `/reopen`, `/comments`, `/comments/{commentId}/resolve`, `DELETE documents/{id}`, `POST documents/download` | `accounting.upload`, `records`, `correct`, `classify`, `approve`, `edit`, `comment`, `export` |
-| Sales of the shop | `GET sales-invoices`, `GET sales-invoices/summary`, `GET sales-invoices/{number}/pdf`, `POST sales-invoices/download`, `GET sync`, `POST sync` | `accounting.export` (download), `accounting.records` (sync) |
-| Payments | `GET` `POST accounts`, `PATCH` `DELETE accounts/{id}`, `GET transactions`, `GET transactions/summary`, `GET transactions/{id}`, `GET transactions/{id}/suggestions`, `POST transactions`, `POST transactions/transfer`, `PATCH` `DELETE transactions/{id}`, `PUT transactions/{id}/allocations`, `POST transactions/import`, `POST transactions/auto-match` | `accounting.payments`, `accounting.reconcile` |
-| Figures | `GET dashboard`, `GET notifications`, `GET entries`, `GET profit-loss?view=management|tax`, `GET profitability?by=product|category|brand`, `GET purchases/summary`, `GET expenses/summary`, `GET costs/delivery`, `GET costs/supplier`, `GET costs/packaging`, `GET refunds`, `GET cash-flow` | read only |
-| Inventory | `GET inventory`, `GET inventory/ownership`, `PUT inventory/ownership` `{ items: [{ variantId, ownership: "own" \| "supplier" \| "default", ownQuantity? }], note? }`, `GET inventory/snapshots`, `GET inventory/snapshots/{id}`, `POST inventory/snapshots` | `accounting.records` |
-| Document security | `GET security`, `POST security/verify`, `POST security/reencrypt`, `POST security/backup` (→ a ZIP), `POST security/restore` (multipart `file`) | `accounting.settings` (also to read) |
-| Marketing | `GET marketing/overview`, `GET marketing/campaigns`, `GET marketing/campaigns/{id}`, `POST marketing/campaigns`, `PATCH` `DELETE marketing/campaigns/{id}` | `accounting.records` |
-| Taxes | `GET vat`, `GET vat/history`, `GET trade-tax`, `GET trade-tax/history`, `PUT trade-tax/{year}/adjustments`, `GET tax-calendar`, `GET tax-calendar/{id}`, `POST tax-calendar`, `PATCH` `DELETE tax-calendar/{id}` | `accounting.tax` |
-| Monthly closing | `GET periods?year=`, `GET periods/{month}`, `POST periods/{month}/confirmations`, `POST periods/{month}/close`, `POST periods/{month}/reopen` | `accounting.close`, `accounting.reopen` |
-| Reports | `GET reports`, `GET reports/{id}`, `POST reports/export` `{ format: "pdf" \| "xlsx" \| "csv" \| "datev" \| "zip", reports?, documents?, range \| period }` → a file | `accounting.export` |
-
-Every `GET` needs `accounting.read`, except `GET security` (`accounting.settings`).
-
-**Changed on 2026-12-13** (after the owner's review; the panel guide marks each place):
-
-| What | Change |
-| --- | --- |
-| `GET sync` | Now `{ status: "ok" \| "failed" \| "never", running, lastSyncAt, lastAttemptAt, failures, lastError, lastResult, lastInvoiceId, automatic: { everySeconds, nextRunAt, retryInSeconds } }`. The shop is read in the background every five minutes |
-| `POST sync` | Answers the result plus `sync` (the status); `503 ACCOUNTING_SYNC_FAILED` when the shop could not be read |
-| `POST reports/export` | `503 ACCOUNTING_SYNC_FAILED` instead of a report on figures that may be behind |
-| `GET notifications` | Severity is `info`, `warning` or `danger`. New keys `sync_failed`, `files_key_missing`, `files_no_dedicated_key`, `files_reencrypt_pending` |
-| `GET settings` | New block `books { startDate, configured, taxObligationsFrom, effectiveTaxObligationsFrom, setAt }`; `costOfGoods` has the values `supplier_invoices` (new default), `inventory_change`, `order_costs` |
-| `GET profit-loss` | `costOfGoods` gains `certainty`, `confirmed`, `estimated`, `notInvoiced` |
-| `GET profitability` | Gains `costBasis: "order_costs"`, `certainty: "estimated"` |
-| `GET entries` | Each entry has `certainty`; filter `certainty=confirmed\|estimated` |
-| `GET inventory` | `current.ownership` is now `current.defaultOwnership`; new `ownUnits`, `ownValue`, `supplierUnits`, `supplierValue`; items carry `ownership` (`own`, `supplier`, `mixed`), `ownershipSet`, `ownQuantity`, `supplierQuantity`, `ownValue`, `supplierValue` |
-| `GET trade-tax`, dashboard `tradeTax` | New `alertThresholds[] { level, amount }`; `usedAllowance`, `utilization` and `alert` follow the exact Gewerbeertrag, the tax the one rounded down to 100 € |
-| Documents | `data` gains `receivedDate`, `taxDate` (both can be sent) and the read-only `taxRecognition { date, rule, receivedDate, receivedAssumed, performedDate, onPayment }`; lines gain the read-only `taxDate`. New warnings `RECEIVED_BEFORE_INVOICE`, `PAYMENT_FEES_ALREADY_BOOKED`. `503 ACCOUNTING_FILES_KEY_MISSING` on an upload, `503 ACCOUNTING_FILE_UNREADABLE` on a file |
-| `POST /v1/jobs/run` | The answer gains `accounting` (the outcome of the sync) |
-
-**Files.** `GET documents/{id}/file`, `GET sales-invoices/{number}/pdf`, `POST documents/download`, `POST sales-invoices/download`, `POST security/backup` and `POST reports/export` answer a file with `Content-Disposition`; save it under that name.
-
-**Possible Errors:** `403 ACCOUNTING_ACCESS_DENIED`, `403 ADMIN_PERMISSION_DENIED` (a tax adviser without the grant), `400 VALIDATION_FAILED`, `400 ACCOUNTING_RANGE_INVALID`, and per area the codes in [the feature document](../features/accounting/README.md#errors): `ACCOUNTING_DOCUMENT_*`, `ACCOUNTING_CATEGORY_*`, `ACCOUNTING_ALLOCATION_INVALID`, `ACCOUNTING_PERIOD_CLOSED`, `ACCOUNTING_PERIOD_NOT_READY`, `ACCOUNTING_CAMPAIGN_IN_USE`, `ACCOUNTING_REPORT_UNKNOWN` and others. All are listed in [error-codes.md](error-codes.md).
-
-**In the panel:** a menu "Tax & Accounting" with 18 sections, shown only to the owner and to tax advisers; a tax adviser sees nothing else of the panel. The panel calculates no amount: it shows what the API answers. The guide is [admin-panel.md](../features/accounting/admin-panel.md).
-
----
-
-## 39. Search synonyms
+## 38. Search synonyms
 
 Added on 2026-12-14. The search of the shop understands slips, spellings that sound the same and other names of a thing; the names it treats as one are groups. 127 groups come with the API; the admin adds own ones here. [search.md](../features/search.md) has the rules (section 7), the objects and the panel workflow (sections 9 and 11). **Permissions:** `catalog.read` to see, `catalog.manage` to change. Nothing else changed for the panel: `GET /v1/admin/products?q=` finds by the beginning of words, as before.
 
@@ -2810,7 +2756,7 @@ The synonym object: `id`, `terms` (the names), `note` (text or `null`), `isActiv
 **In the panel:** a page "Search synonyms" in the catalogue part of the menu: the groups of the admin (add, edit, switch on or off, delete) and the built-in groups to read.
 ---
 
-## 40. Automatic discounts
+## 39. Automatic discounts
 
 Added on 2026-12-14. Rules that reduce the prices of brands and categories for a period, **without a code**: every pack size in the scope of a rule is shown and sold at the reduced price everywhere (lists, search, product page, cart, checkout, Stripe, orders, invoices, emails), with the regular price crossed out. A feature of its own next to the discount codes (section 26). In full: [automatic-discounts.md](../features/automatic-discounts.md).
 

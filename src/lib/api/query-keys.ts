@@ -235,7 +235,7 @@ export const queryKeys = {
    * Trustpilot (36): the setting, how the account stands, its templates,
    * the figures of the profile, the invitations.
    */
-  /** The synonym groups of the shop's search (39). */
+  /** The synonym groups of the shop's search (38). */
   searchSynonyms: {
     all: ["search-synonyms"] as const,
     list: () => ["search-synonyms", "list"] as const,
@@ -253,24 +253,6 @@ export const queryKeys = {
       ["trustpilot", "invitations", "count", query] as const,
     invitation: (id: Id) =>
       ["trustpilot", "invitations", "detail", id] as const,
-  },
-  /**
-   * Tax & Accounting (38). One set of entries feeds every screen, so one
-   * change can move the figures of all of them: a write names
-   * `accounting.all` as stale. `part` is the key of one answer under its
-   * filters (`part("vat", { period })`); a cursor list keeps its pages
-   * under `[...part("documents", query), "pages"]`.
-   */
-  accounting: {
-    all: ["accounting"] as const,
-    access: {
-      /** What the signed-in person may do; asked once after the sign-in. */
-      me: ["accounting", "access", "me"] as const,
-    },
-    part: (name: string, query: unknown = null) =>
-      ["accounting", name, query] as const,
-    record: (name: string, id: string) =>
-      ["accounting", name, "record", id] as const,
   },
   /** Points and rewards (30): the rules, the overview, the accounts, the ledger. */
   rewards: {
@@ -301,7 +283,7 @@ export const queryKeys = {
     uses: (id: Id, query: PageQuery = {}) =>
       ["discounts", "uses", id, query] as const,
   },
-  /** Automatic discounts of the retail shop (40). */
+  /** Automatic discounts of the retail shop (39). */
   automaticDiscounts: {
     all: ["automatic-discounts"] as const,
     list: (query: AutomaticDiscountQuery = {}) =>
@@ -377,7 +359,7 @@ export const invalidation = {
     queryKeys.products.all,
     queryKeys.categories.all,
     queryKeys.attention,
-    // What a rule gives the price of, its preview and the brands follow the products (40).
+    // What a rule gives the price of, its preview and the brands follow the products (39).
     queryKeys.automaticDiscounts.all,
   ],
   /** A stock change: the product, its ledger, and the low-stock group of the start page. */
@@ -401,7 +383,7 @@ export const invalidation = {
   /** A discount code: its list and its page. Orders keep what they were made with. */
   discount: [queryKeys.discounts.all],
   /**
-   * An automatic discount (40): its list, its page and every preview, and
+   * An automatic discount (39): its list, its page and every preview, and
    * the products, whose prices follow the rules at once.
    */
   automaticDiscount: [queryKeys.automaticDiscounts.all, queryKeys.products.all],
@@ -414,11 +396,6 @@ export const invalidation = {
    * and their counts, and the emails that were queued.
    */
   stockAlert: [queryKeys.stockAlerts.all, queryKeys.notifications.all],
-  /**
-   * Anything written in Tax & Accounting (38): the books feed every screen
-   * of it, and a grant changes what the buttons show.
-   */
-  accounting: [queryKeys.accounting.all],
   /** An invitation sent again or withdrawn (36): the lists, and the counts of the status. */
   trustpilotInvitation: [
     queryKeys.trustpilot.invitationsAll,

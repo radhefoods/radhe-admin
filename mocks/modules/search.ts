@@ -1,4 +1,4 @@
-// Section 39: the names the search of the shop treats as one.
+// Section 38: the names the search of the shop treats as one.
 // docs/reference/backend/search.md, sections 7 and 9.
 
 import { z } from "zod";

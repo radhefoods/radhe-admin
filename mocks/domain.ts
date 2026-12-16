@@ -114,7 +114,7 @@ export function variantSlug(
   };
 }
 
-/** The prices of a pack size as the admin set them, with the rule that may lower them (40). */
+/** The prices of a pack size as the admin set them, with the rule that may lower them (39). */
 interface Priced {
   regularPrice: number;
   salePrice: number | null;
@@ -133,7 +133,7 @@ export function manualPriceOf(
   return variant.salePrice ?? variant.regularPrice;
 }
 
-/** A percentage off the regular price, rounded down to the cent (40). */
+/** A percentage off the regular price, rounded down to the cent (39). */
 export function rulePriceOf(regularPrice: number, percent: number): number {
   return Math.floor((regularPrice * (100 - percent)) / 100);
 }
@@ -147,7 +147,7 @@ function appliedRule(variant: Priced): Priced["automaticDiscount"] {
   return reduced >= 1 && reduced < manualPriceOf(variant) ? applied : null;
 }
 
-/** What the customer pays: the lower of the admin's price and the price of a rule (40). */
+/** What the customer pays: the lower of the admin's price and the price of a rule (39). */
 export function effectivePriceOf(variant: Priced): number {
   const applied = appliedRule(variant);
   return applied
@@ -167,7 +167,7 @@ export function priceView(
     currency: "EUR",
     price,
     regularPrice: variant.regularPrice,
-    // The sale price typed on the pack size, never the price of a rule (40).
+    // The sale price typed on the pack size, never the price of a rule (39).
     salePrice: variant.salePrice,
     onSale,
     discountPercent: onSale

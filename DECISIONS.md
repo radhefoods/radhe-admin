@@ -345,60 +345,9 @@ The owner checked an order of thirteen lines whose goods cost 36.89: 7 % of that
 - **Widths were not touched.** Each of the three columns is one digit wider. Whether the thirteen columns still fit the owner's screen was not seen in a browser; where they do not, the section becomes the labelled list by itself (`useFits`).
 - **Not verified:** nobody has seen this in a browser or against the real API. The browser tests were not run.
 
-## Tax & Accounting (13 December 2026)
+## Tax & Accounting removed (16 December 2026)
 
-The backend's brief of 12 December 2026 (`docs/archive/prompts/2026-12-tax-accounting.md`): a menu with 18 sections for the owner and tax advisers. What the screens do is in [`docs/features/tax-accounting.md`](docs/features/tax-accounting.md). Nothing of the look changed; no existing screen changed.
-
-Decided while building:
-
-- **Who gets in is asked of the API, once, and the shell waits for it.** `GET accounting/access/me` after the sign-in (`useAccountingAccess`). The menu is not an entry of `NAVIGATION` with a `requires`, because no permission of a role decides. `PanelGate` waits for the first answer before it draws anything, so a tax adviser never sees the panel flash by. A refusal is an answer and is kept: it is not asked again when a part of the shell appears (`retryOnMount: false`), and a refused request elsewhere asks again only for someone who is in the books. Without that, the gate closed and opened the panel without end for every other employee; a test of the shell holds it (`src/components/shell/app-shell.test.tsx`).
-- **A tax adviser has one menu and no other page.** The navigation is that group alone, the command palette lists only its pages and searches no records, the attention counts are not asked for, and every other address leads to `/accounting`. The profile stays reachable (password, authenticator). An entry never links a tax adviser to an order page.
-- **Buttons follow the 20 activities of the answer, through one component.** `<AccountingAction permission>` renders the button, or for a tax adviser "Request permission" in its place. That replacement is shown once per screen at the main actions; the actions of rows and dialogs render nothing (`quiet`), so that a list is not a column of the same button.
-- **English only, German tax terms kept.** The brief asks for English and German "as the panel does it"; the panel has no German interface. Umsatzsteuer, Vorsteuer, Zahllast, EÜR, Gewerbesteuer, Freibetrag, Hebesatz and Steuerberater are written as they are. Money and days are printed as everywhere in the panel, not in the German form of the guide's examples.
-- **Nothing is worked out, also not where it would be easy.** No sum of rows, no difference, no percentage. Where the API answers the figures of the span before without a `change`, no change is shown. A form sends what was typed: net, VAT and gross are separate fields, and the allocations of a movement are not checked against its amount (the API answers `ACCOUNTING_ALLOCATION_INVALID`).
-- **A figure opens only where a filter of `GET entries` names exactly its entries.** Otherwise the dialog would show a list whose sum is not the figure. Differences, figures from money movements, orders and inventories, and rows without a category stay plain. Several filters were taken from the API's source, because the guide does not name the filter of each figure.
-- **The types were written from the API's source** (`radhe-api/src/modules/accounting`), where it says more than the guide; the list below is what differed.
-- **Series are tables.** The panel has no chart for these answers and the brief asked for no new look.
-- **The mock keeps books of its own.** Its entries, invoices and orders of the accounting part are seeded for it and do not come from the mock shop's orders, so the figures of the accounting screens and of the Finance screens of the mock do not agree. The routes are registered for every signed-in admin and guarded inside.
-- **The shared sentence of `FILE_TOO_LARGE`** now names the three limits (a picture 10 MB, a document of the books 15 MB, a bank statement 5 MB).
-
-Written down for the backend, not worked around:
-
-- **`Content-Disposition` cannot be read by the panel.** The API's CORS setting exposes only `X-Request-Id`. A browser on `admin.…` therefore never sees the file name of an export, a ZIP or a document; the panel saves under a name of its own (`saveFile`). Needs `Access-Control-Expose-Headers: Content-Disposition` on the API.
-- **No record says that its month is closed.** Documents, movements and obligations carry no lock flag; the panel learns it from the `409`.
-- **People without names:** `closedBy`, `confirmedBy`, the events of a month, `grantedBy`, `updatedBy` of a settings version and `createdBy` of an inventory are admin ids. The panel prints "you" or the id.
-- **`previous` without `change`** on the cost summaries, the management view of Profit & Loss, Cash Flow and the marketing spending: no change is shown there.
-- **`GET sales-invoices`, `GET transactions` and the ZIP of invoices take `from` and `to`, not `range`.** The lists use the days the summary of the same screen answers.
-- **`GET entries` has no filter for** "without category", "without campaign", a marketing channel, a `treatment` (reverse charge, not deductible) or two source types at once.
-- **The checklist of a month names no screen for a point,** and a report does not say whether it takes a period or which formats it has. The panel maps 15 of the 16 points to a screen itself.
-- **A tax obligation's note cannot be removed** (an empty text counts as not sent), and a movement's account, day and amount cannot be changed (delete and record again).
-- **Amounts that may be negative** (an obligation, an adjustment of the Gewerbesteuer, an opening balance) meet a money field that takes no minus; the screens that need one read the sign themselves.
-
-Where the API answers something else than the guide says (the panel follows the API):
-
-| Topic                                                   | The guide                                             | The API                                                                                                                                           |
-| ------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Severity of a notification                              | `critical`                                            | `info`, `warning`, `danger`                                                                                                                       |
-| Link of a notification                                  | the filter beside `section` in `link`                 | under `link.filter`                                                                                                                               |
-| Buckets of the dashboard's analysis                     | day, week, month                                      | `day`, `month`                                                                                                                                    |
-| `GET entries`                                           | `limit` up to 100                                     | up to 200, default 50; also answers `totals` and takes `by=date\|vatDate`                                                                         |
-| `GET vat`                                               | the date filter                                       | only `period`                                                                                                                                     |
-| Unknown query parameters                                | not mentioned                                         | refused with `400` on every accounting route                                                                                                      |
-| `POST documents/{id}/file`                              | "Replace or add"                                      | Never replaces: `409 ACCOUNTING_DOCUMENT_STATUS_INVALID` when a file exists; the new file is not read until "Read again"                          |
-| Reading a PDF                                           | "a PDF with text is searched"                         | No reader for it: a PDF without an embedded invoice comes back unread (`skipped`) and `readerAvailable` is always false                           |
-| More than 20 files, a file above 15 MB                  | `ACCOUNTING_DOCUMENT_FILE_INVALID`                    | `400 BAD_REQUEST`, `413 FILE_TOO_LARGE`                                                                                                           |
-| Deleting a document with payments                       | `409 ACCOUNTING_DOCUMENT_HAS_PAYMENTS`                | Deleting never answers that code: a document that is or ever was approved is refused with `409 ACCOUNTING_DOCUMENT_STATUS_INVALID`                |
-| `purchases/summary`                                     | purchases                                             | The same answer as `costs/supplier` (`section: "supplier"`)                                                                                       |
-| A category of the kind cost of goods sold               | under purchases                                       | Under purchases, supplier costs and expenses                                                                                                      |
-| Sales outside the shop (`channel=offline`, `wholesale`) | the fields are not listed                             | A row of its own shape (`documentId`, `status`, `payment`, `hasPdf`; no `paidAt`, `invoiceNumber`, `vat[]`, `deliveryFee`)                        |
-| Tax calendar                                            | four types named for an obligation added by hand, "…" | `POST` accepts all eight types; a system obligation ignores a new title; `404 ACCOUNTING_OBLIGATION_NOT_FOUND` is missing from the table of codes |
-| `409 ACCOUNTING_PERIOD_NOT_READY`                       | "with open points: list them"                         | `details.open` only when points are open; a month that still runs answers the code without details                                                |
-| An unknown report                                       | not mentioned                                         | `400 ACCOUNTING_REPORT_UNKNOWN` with the known ids; at most 40 ids, an empty list means all                                                       |
-| Settings                                                | the fields of the guide                               | also `businessType`, `currency`, `notifications`; `choices` lists neither the federal states nor the stock ownership                              |
-| An owner asking for a permission, approving none        | not mentioned                                         | `ACCOUNTING_GRANT_INVALID`                                                                                                                        |
-| Marketing overview without a date filter                | not mentioned                                         | Spending covers 30 days, campaign figures everything: the panel always sends a filter                                                             |
-
-- **Not verified:** nobody has seen these screens in a browser, and nothing of them has met the real API: every figure in the tests comes from the mock. The browser tests were not run and have no spec for this menu.
+The backend discontinued the feature on 15 December 2026 and the panel followed: the menu, its 18 pages, the API client, the mock, the tests and the documents are gone. The code stays in the history of the repository, up to commit `302f1e4`.
 
 ## Automatic discounts, and discount codes for categories and brands (15 December 2026)
 

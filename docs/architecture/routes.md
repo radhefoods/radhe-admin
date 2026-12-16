@@ -30,7 +30,6 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/referrals`                          | `referrals/referrals-view`             | `customers.read`     | [referrals](../features/referrals.md) |
 | `/reviews`, `/reviews/[id]`           | `reviews/reviews-view`, `review-view`  | `reviews.read`       | [reviews](../features/reviews.md) |
 | `/trustpilot`                         | `trustpilot/trustpilot-view`           | `reviews.read`       | [Trustpilot](../features/trustpilot.md) |
-| `/accounting` and 17 pages below it, `/accounting/documents/[id]` | `accounting/<section>/…-view` (the table in the feature document) | none of the role: the owner and tax advisers only (`GET accounting/access/me`) | [Tax & Accounting](../features/tax-accounting.md) |
 | `/rewards`, `/rewards/accounts/[customerId]` | `rewards/rewards-view`, `reward-account-view` | `rewards.read` | [rewards](../features/rewards.md) |
 | `/catalogue/products`, `/new`, `/[id]` | `catalogue/products-view`, `product-new-view`, `product-view` | `catalog.read` (`new`: `catalog.manage`) | [products](../features/products.md) |
 | `/catalogue/categories`               | `catalogue/categories-view`            | `catalog.read`       | [categories](../features/categories.md) |

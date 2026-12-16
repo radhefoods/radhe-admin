@@ -140,7 +140,7 @@ function columnsFor(actions: Actions): Column<SearchSynonym>[] {
 }
 
 /**
- * Search synonyms (39): the groups of names the search of the shop treats
+ * Search synonyms (38): the groups of names the search of the shop treats
  * as one. The admin keeps own groups; the ones that come with the API are
  * shown to read. The filter narrows both lists in the browser.
  */

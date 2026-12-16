@@ -541,7 +541,7 @@ export function logPrice(
   now: number,
 ): void {
   const history = db.priceChanges.get(variant.id) ?? [];
-  // What the customer pays, which a rule may have lowered (40).
+  // What the customer pays, which a rule may have lowered (39).
   const applied = priceView(variant, product.vatRate).automaticDiscount;
   history.unshift({
     regularPrice: variant.regularPrice,
@@ -1212,7 +1212,7 @@ export function registerCatalog(router: Router): void {
       createVariant(ctx.db, product, variant, ctx.admin.id, ctx.now);
     }
     ctx.db.products.push(product);
-    // A new product of a brand or category on offer is on offer (40).
+    // A new product of a brand or category on offer is on offer (39).
     syncAutomaticPrices(ctx.db, ctx.now);
     return json({ product: productDetail(ctx.db, product) }, 201);
   });
@@ -1292,7 +1292,7 @@ export function registerCatalog(router: Router): void {
       if (ruleChanged) {
         repriceProducts(ctx.db, [product], ctx.admin.id, ctx.now);
       }
-      // Another brand or category, another price: the rules are asked again (40).
+      // Another brand or category, another price: the rules are asked again (39).
       syncAutomaticPrices(ctx.db, ctx.now);
       return json({ product: productDetail(ctx.db, product) });
     },

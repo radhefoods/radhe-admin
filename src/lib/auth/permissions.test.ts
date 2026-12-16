@@ -93,7 +93,7 @@ describe("the navigation follows the permissions", () => {
   });
 
   it("shows both discount pages to a role that may read the discounts", () => {
-    // Automatic discounts (40) stand next to the discount codes, not inside them.
+    // Automatic discounts (39) stand next to the discount codes, not inside them.
     expect(labels(["discounts.read"])).toEqual([
       "Today",
       "Discount codes",

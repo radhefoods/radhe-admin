@@ -10,17 +10,14 @@ import { StaticAuthProvider } from "@/lib/auth/auth-provider";
 import { createQueryClient } from "@/lib/query/client";
 import { testNavigation } from "./navigation";
 
-export function testAdmin(
-  permissions: string[] = ["*"],
-  roleKey = "test",
-): AdminWithRole {
+export function testAdmin(permissions: string[] = ["*"]): AdminWithRole {
   return {
     id: "aaaaaaaaaaaaaaaaaaaaaaaa",
     email: "tester@radhefoods.de",
     name: "Test Admin",
     status: "active",
     roleId: "bbbbbbbbbbbbbbbbbbbbbbbb",
-    role: { key: roleKey, name: "Test role", permissions },
+    role: { key: "test", name: "Test role", permissions },
     mfaEnabled: true,
     mustChangePassword: false,
     lastLoginAt: null,
@@ -32,8 +29,6 @@ export function testAdmin(
 export interface RenderOptions {
   /** The permissions of the signed-in admin. Default: everything. */
   permissions?: string[];
-  /** The key of the admin's role (`steuerberater` for a tax adviser). */
-  role?: string;
   /** The address the component is rendered at. */
   path?: string;
   /** The parameters of the route (`{ id }`). */
@@ -61,9 +56,7 @@ export function renderPanel(
   const result = render(
     <ThemeProvider>
       <QueryClientProvider client={client}>
-        <StaticAuthProvider
-          admin={testAdmin(options.permissions, options.role)}
-        >
+        <StaticAuthProvider admin={testAdmin(options.permissions)}>
           <TooltipProvider delayDuration={0}>{ui}</TooltipProvider>
           <Toaster />
         </StaticAuthProvider>

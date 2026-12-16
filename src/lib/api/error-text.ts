@@ -112,8 +112,7 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   IMAGE_ORDER_INVALID:
     "The pictures changed in the meantime. The product was loaded again.",
   IMAGE_NOT_FOUND: "This picture does not exist (any more).",
-  FILE_TOO_LARGE:
-    "The file is too large. A picture may have 10 MB at most, a document of the books 15 MB, a bank statement 5 MB.",
+  FILE_TOO_LARGE: "The file is too large. A picture may have 10 MB at most.",
   STORAGE_UNAVAILABLE:
     "The picture storage is not available at the moment. Try again shortly.",
   // orders
@@ -222,7 +221,7 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   // One code, two rules (26): `errorMessage` says which was broken.
   DISCOUNT_SCOPE_INVALID:
     "A free-delivery code cannot be limited to categories or brands.",
-  // automatic discounts (40)
+  // automatic discounts (39)
   AUTOMATIC_DISCOUNT_NOT_FOUND:
     "This automatic discount does not exist (any more).",
   AUTOMATIC_DISCOUNT_INVALID: "A selected entry no longer exists.",
@@ -257,85 +256,10 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   TRUSTPILOT_INVITATION_NOT_FOUND: "This invitation does not exist (any more).",
   TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED:
     "This is not possible for the invitation in its status. It was loaded again.",
-  // search synonyms (39)
+  // search synonyms (38)
   SEARCH_SYNONYM_NOT_FOUND: "This group no longer exists.",
   SEARCH_SYNONYM_INVALID: "A group needs at least two different names.",
-  // Tax & Accounting
-  ACCOUNTING_ACCESS_DENIED:
-    "Tax & Accounting is open to the owner and to tax advisers only.",
-  ACCOUNTING_ADVISER_NOT_FOUND:
-    "This tax adviser does not exist (any more), or the admin does not have the role Steuerberater.",
-  ACCOUNTING_GRANT_INVALID: "This permission cannot be granted.",
-  ACCOUNTING_REQUEST_NOT_FOUND:
-    "This permission request does not exist (any more).",
-  ACCOUNTING_REQUEST_DECIDED: "This permission request was answered already.",
-  ACCOUNTING_SETTINGS_INVALID: "These accounting settings do not fit together.",
-  ACCOUNTING_CATEGORY_NOT_FOUND: "This category does not exist (any more).",
-  ACCOUNTING_CATEGORY_NAME_TAKEN: "A category with this name exists already.",
-  ACCOUNTING_CATEGORY_IN_USE:
-    "Records are filed under this, so it cannot be deleted. Deactivate it instead.",
-  ACCOUNTING_CATEGORY_INACTIVE:
-    "This category is switched off and takes no new record.",
-  ACCOUNTING_SUBCATEGORY_NOT_FOUND:
-    "This subcategory does not exist (any more).",
-  ACCOUNTING_OPTION_NOT_FOUND: "This entry does not exist (any more).",
-  ACCOUNTING_OPTION_NAME_TAKEN: "An entry with this name exists already.",
-  ACCOUNTING_OPTION_IN_USE:
-    "This entry is in use, so it cannot be deleted. Switch it off instead.",
-  ACCOUNTING_ACCOUNT_NOT_FOUND: "This account does not exist (any more).",
-  ACCOUNTING_ACCOUNT_IN_USE:
-    "This account has movements, or is one of the two the books need, so it cannot be deleted.",
-  ACCOUNTING_DOCUMENT_NOT_FOUND: "This document does not exist (any more).",
-  ACCOUNTING_DOCUMENT_FILE_INVALID:
-    "The file was not accepted: a PDF, JPEG, PNG or XML of at most 15 MB.",
-  ACCOUNTING_DOCUMENT_FILE_MISSING: "This record has no file.",
-  ACCOUNTING_DOCUMENT_STATUS_INVALID:
-    "This step does not fit the status of the document. It was loaded again.",
-  ACCOUNTING_DOCUMENT_INVALID:
-    "The document still has errors, so it cannot be approved.",
-  ACCOUNTING_DOCUMENT_DUPLICATE:
-    "This looks like a document that is in the books already.",
-  ACCOUNTING_DOCUMENT_HAS_PAYMENTS:
-    "Payments are assigned to this document. Take them off first.",
-  ACCOUNTING_PERIOD_CLOSED:
-    "This belongs to a month that is closed. A closed month takes no change.",
-  ACCOUNTING_PERIOD_NOT_READY: "This month cannot be closed yet.",
-  ACCOUNTING_PERIOD_STATUS_INVALID:
-    "This step does not fit the status of the month. It was loaded again.",
-  ACCOUNTING_TRANSACTION_NOT_FOUND: "This movement does not exist (any more).",
-  ACCOUNTING_ALLOCATION_INVALID: "What the movement is to pay does not add up.",
-  ACCOUNTING_IMPORT_INVALID:
-    "The statement could not be read: a CSV of the bank or a CAMT.053 XML of at most 5 MB.",
-  ACCOUNTING_CAMPAIGN_NOT_FOUND: "This campaign does not exist (any more).",
-  ACCOUNTING_CAMPAIGN_IN_USE:
-    "Another campaign has this discount code or order already, or a document names this campaign.",
-  ACCOUNTING_OBLIGATION_NOT_FOUND:
-    "This tax obligation does not exist (any more).",
-  ACCOUNTING_REPORT_UNKNOWN: "The API does not know this report.",
-  ACCOUNTING_RANGE_INVALID: "These dates cannot be read as a range.",
-  ACCOUNTING_ENTRY_NOT_FOUND: "This entry does not exist (any more).",
 };
-
-/**
- * Codes of Tax & Accounting under which several rules answer: the API
- * names the one that was broken, and the panel says it after its own
- * sentence (38).
- */
-const ACCOUNTING_REASONED = [
-  "ACCOUNTING_GRANT_INVALID",
-  "ACCOUNTING_SETTINGS_INVALID",
-  "ACCOUNTING_DOCUMENT_FILE_INVALID",
-  "ACCOUNTING_DOCUMENT_FILE_MISSING",
-  "ACCOUNTING_DOCUMENT_STATUS_INVALID",
-  "ACCOUNTING_DOCUMENT_HAS_PAYMENTS",
-  "ACCOUNTING_PERIOD_CLOSED",
-  "ACCOUNTING_PERIOD_STATUS_INVALID",
-  "ACCOUNTING_ALLOCATION_INVALID",
-  "ACCOUNTING_IMPORT_INVALID",
-  "ACCOUNTING_CAMPAIGN_IN_USE",
-  "ACCOUNTING_ACCOUNT_IN_USE",
-  "ACCOUNTING_RANGE_INVALID",
-] as const satisfies readonly ErrorCode[];
 
 function list(values: readonly string[]): string {
   return values.map((value) => humanize(value).toLowerCase()).join(", ");
@@ -347,14 +271,6 @@ export function errorMessage(error: unknown): string {
     return "Something went wrong in the panel. Reload the page and try again.";
   }
 
-  if (hasErrorCode(error, ...ACCOUNTING_REASONED)) {
-    const reason = error.message.trim();
-    const sentence = ERROR_TEXT[error.code];
-    // The API's sentence is English and names the rule; a bare code says nothing.
-    return reason === "" || reason === error.code || sentence.includes(reason)
-      ? sentence
-      : `${sentence} The API says: ${reason}`;
-  }
   // The API names the reason: which figure would be wrong, with its numbers (33).
   if (hasErrorCode(error, "FULFILMENT_ADJUSTMENT_INVALID") && error.message) {
     return error.message;
@@ -466,14 +382,14 @@ export function errorMessage(error: unknown): string {
       ? "A selected category no longer exists."
       : ERROR_TEXT.DISCOUNT_SCOPE_INVALID;
   }
-  // One code, three rules (40): `details.field` says which was broken.
+  // One code, three rules (39): `details.field` says which was broken.
   if (hasErrorCode(error, "AUTOMATIC_DISCOUNT_INVALID")) {
     const field = error.details?.field;
     if (field === "scope") return "Choose at least one brand or category.";
     if (field === "endsAt") return "The end must be after the start.";
     return ERROR_TEXT.AUTOMATIC_DISCOUNT_INVALID;
   }
-  // One code, two rules (39): a name the search cannot read is named.
+  // One code, two rules (38): a name the search cannot read is named.
   if (hasErrorCode(error, "SEARCH_SYNONYM_INVALID")) {
     const term = error.details?.term;
     if (typeof term === "string" && term !== "") {

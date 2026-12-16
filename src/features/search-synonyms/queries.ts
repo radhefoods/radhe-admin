@@ -18,7 +18,7 @@ import type {
 } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
 
-/** The groups of the admin, the newest first, and the built-in ones (39). */
+/** The groups of the admin, the newest first, and the built-in ones (38). */
 export function useSearchSynonyms() {
   const can = useCan();
   return useQuery({

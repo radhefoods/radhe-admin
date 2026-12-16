@@ -1,4 +1,4 @@
-// Section 39: the synonym groups of the shop's search.
+// Section 38: the synonym groups of the shop's search.
 
 import type { SessionTransport } from "../session";
 import type {

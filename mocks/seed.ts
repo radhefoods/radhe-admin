@@ -26,7 +26,6 @@ import type {
   ProductRecord,
   VariantRecord,
 } from "./db.ts";
-import { seedAccounting } from "./accounting/state.ts";
 import { emptyDb } from "./db.ts";
 import {
   deliveryFeeFor,
@@ -120,16 +119,6 @@ export const DEMO_ADMINS = {
   /** First sign-in: authenticator setup, then the forced password change. */
   newcomer: { email: "new@radhefoods.de", password: "temporary-pass-123" },
   disabled: { email: "former@radhefoods.de", password: "radhe-former-2026" },
-  /** A tax adviser without grants (38): reads and exports, and sees nothing but Tax & Accounting. */
-  adviser: {
-    email: "steuerberater@radhefoods.de",
-    password: "radhe-adviser-2026",
-  },
-  /** A tax adviser the owner allowed more (38): some grants, one of them with an end. */
-  adviserGranted: {
-    email: "kanzlei@radhefoods.de",
-    password: "radhe-kanzlei-2026",
-  },
 } as const;
 
 /** A small, fast, repeatable random source. */
@@ -669,23 +658,7 @@ export function seed(options: SeedOptions): Db {
     "Reads everything, changes nothing.",
     ALL_PERMISSIONS.filter((p) => p.endsWith(".read")),
   );
-  // The system role of a tax adviser (38). What it lists opens nothing by
-  // itself: Tax & Accounting asks its own guard, and the rest of the API
-  // has no `accounting.*` route.
-  const steuerberater = role(
-    "steuerberater",
-    "Steuerberater",
-    "A tax adviser: Tax & Accounting only. What they may change is granted per person.",
-    ["accounting.read", "accounting.export"],
-    true,
-  );
-  db.roles.push(
-    superAdmin,
-    orderManager,
-    catalogueEditor,
-    viewer,
-    steuerberater,
-  );
+  db.roles.push(superAdmin, orderManager, catalogueEditor, viewer);
 
   const admin = (
     key: keyof typeof DEMO_ADMINS,
@@ -729,12 +702,6 @@ export function seed(options: SeedOptions): Db {
     admin("disabled", "Jan Former", orderManager.id, {
       status: "disabled",
       lastLoginAt: iso(now - 60 * DAY),
-    }),
-    admin("adviser", "Dr. Miriam Vogt", steuerberater.id, {
-      lastLoginAt: iso(now - 2 * DAY),
-    }),
-    admin("adviserGranted", "Kanzlei Weber", steuerberater.id, {
-      lastLoginAt: iso(now - 6 * DAY),
     }),
   );
 
@@ -2239,7 +2206,7 @@ export function seed(options: SeedOptions): Db {
 
   // --- FAQ (22) and blog (23) -----------------------------------------------
   seedFaq(db, now);
-  // --- The synonym groups of the shop's search (39) --------------------------
+  // --- The synonym groups of the shop's search (38) --------------------------
   seedSearchSynonyms(db, now);
   seedBlog(db, now, owner);
   // --- The wholesale catalogue (25) and its quotations (24) ------------------
@@ -2259,9 +2226,7 @@ export function seed(options: SeedOptions): Db {
   seedTrustpilot(db, now, owner.id);
   // --- What became of the emails the provider took (13.2) ----------------------
   seedDeliveries(db);
-  // --- Tax & Accounting (38): the books of the demo ----------------------------
-  seedAccounting(db, now);
-  // --- Automatic discounts (40): a rule in every state, last, so that the
+  // --- Automatic discounts (39): a rule in every state, last, so that the
   // orders of the demo keep the prices they were made with -------------------
   seedAutomaticDiscounts(db, now, owner);
 
