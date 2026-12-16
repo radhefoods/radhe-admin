@@ -25,15 +25,15 @@ export function Toaster() {
         unstyled: true,
         classNames: {
           toast:
-            "group pointer-events-auto flex w-[min(100vw-2rem,24rem)] items-start gap-3 rounded-lg glass-float px-3.5 py-3 text-sm text-ink",
+            "group pointer-events-auto flex w-[min(100vw-2rem,24rem)] items-start gap-2.5 rounded-lg glass-float px-3 py-2.5 text-13 text-ink",
           title: "font-semibold leading-snug",
           description: "mt-0.5 text-13 leading-snug text-ink-muted",
           icon: "mt-0.5 shrink-0",
           content: "min-w-0 flex-1",
           closeButton:
-            "!static order-last !ml-auto flex size-6 shrink-0 !translate-none items-center justify-center !rounded-full !border-0 !bg-transparent !text-ink-subtle hover:!bg-sunken hover:!text-ink",
+            "!static order-last !ml-auto flex size-6 shrink-0 !translate-none items-center justify-center !rounded-sm !border-0 !bg-transparent !text-ink-subtle hover:!bg-sunken hover:!text-ink",
           actionButton:
-            "mt-2 inline-flex h-7 items-center rounded-ctl bg-accent bg-grad-accent px-3 text-13 font-semibold text-accent-fg shadow-glow",
+            "mt-2 inline-flex h-7 items-center rounded-ctl bg-accent bg-grad-accent px-2.5 text-13 font-semibold text-accent-fg shadow-glow",
         },
       }}
       icons={{

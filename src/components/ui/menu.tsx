@@ -29,7 +29,7 @@ export function DropdownMenuContent({
       <MenuPrimitive.Content
         sideOffset={sideOffset}
         align={align}
-        className={cn(surfaceClass, "min-w-44 p-1.5", className)}
+        className={cn(surfaceClass, "min-w-44 p-1", className)}
         {...props}
       />
     </MenuPrimitive.Portal>
@@ -37,7 +37,7 @@ export function DropdownMenuContent({
 }
 
 const itemClass =
-  "flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-13 font-medium transition-colors duration-100 outline-none select-none data-[highlighted]:bg-ink/6 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-ink-subtle";
+  "flex min-h-ctl cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1 text-13 font-medium transition-colors duration-100 outline-none select-none data-[highlighted]:bg-ink/7 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-ink-subtle";
 
 export function DropdownMenuItem({
   className,
@@ -98,7 +98,7 @@ export function DropdownMenuSeparator({
 }: ComponentProps<typeof MenuPrimitive.Separator>) {
   return (
     <MenuPrimitive.Separator
-      className={cn("-mx-1.5 my-1 h-px bg-line", className)}
+      className={cn("-mx-1 my-1 h-px bg-line", className)}
       {...props}
     />
   );
@@ -158,7 +158,7 @@ export function Tooltip({
           side={side}
           align={align}
           sideOffset={6}
-          className="z-[60] max-w-64 rounded-md bg-ink px-2.5 py-1.5 text-xs leading-snug font-medium text-canvas shadow-pop data-[state=closed]:animate-fade-out data-[state=delayed-open]:animate-fade-in"
+          className="z-[60] max-w-64 rounded-sm bg-ink px-2 py-1 text-xs leading-snug font-medium text-canvas shadow-pop data-[state=closed]:animate-fade-out data-[state=delayed-open]:animate-fade-in"
         >
           {content}
         </TooltipPrimitive.Content>

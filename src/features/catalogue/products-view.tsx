@@ -197,7 +197,7 @@ function SortMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-8">
+        <Button variant="ghost">
           <ArrowUpDown />
           <span className="sr-only">Sorted by: </span>
           {current?.label}

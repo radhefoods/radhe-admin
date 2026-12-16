@@ -17,7 +17,7 @@ export interface PageGap {
 }
 
 /**
- * The pages a pager shows as pills: the first, the last, the current one
+ * The pages a pager shows as buttons: the first, the last, the current one
  * and its neighbours. Everything between is a gap. Up to seven pages are
  * all shown; a gap of one page is shown as that page.
  */
@@ -52,14 +52,14 @@ export function pageWindow(
 }
 
 const pillClass =
-  "flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-13 font-semibold tabular transition-[background-color,color,box-shadow] duration-150 sm:h-9 sm:min-w-9";
+  "flex h-ctl-sm min-w-7 items-center justify-center rounded-sm px-1.5 text-13 font-semibold tabular transition-[background-color,color,box-shadow] duration-150 pointer-coarse:min-w-9";
 
 const quietPillClass =
-  "text-ink-muted hover:bg-ink/6 hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-muted";
+  "text-ink-muted hover:bg-ink/7 hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-muted";
 
 /**
  * Pages of a list the API counts (products): "25 to 48 of 57 products" and
- * a bar of numbered pills, with the pages between behind "…".
+ * a bar of numbered buttons, with the pages between behind "…".
  */
 export function Pagination({
   page,
@@ -96,7 +96,7 @@ export function Pagination({
           : `${first.toLocaleString("en")} to ${last.toLocaleString("en")} of ${plural(total, noun)}`}
       </p>
       {totalPages > 1 ? (
-        <div className="glass-card flex items-center gap-0.5 rounded-full p-1">
+        <div className="glass-card flex items-center gap-0.5 rounded-lg p-0.5">
           <button
             type="button"
             aria-label="Previous"
@@ -173,7 +173,7 @@ function GapPages({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label={`Pages ${gap.from} to ${gap.to}`}
-        className={cn(pillClass, quietPillClass, "min-w-7 px-0 sm:min-w-8")}
+        className={cn(pillClass, quietPillClass, "px-0")}
       >
         …
       </PopoverTrigger>
@@ -207,7 +207,7 @@ function GapPages({
               value={text}
               onChange={(event) => setText(event.target.value.trim())}
               placeholder={`${gap.from} to ${gap.to}`}
-              className="h-8 tabular"
+              className="tabular"
             />
             <Button type="submit" size="sm" variant="primary" disabled={!valid}>
               Go

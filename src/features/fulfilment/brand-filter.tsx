@@ -87,7 +87,7 @@ export function BrandFilter({
             </label>
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-2 left-3 size-4 text-ink-subtle"
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-subtle"
             />
             <input
               id={`${id}-search`}
@@ -97,7 +97,7 @@ export function BrandFilter({
               placeholder="Search the brands"
               autoComplete="off"
               spellCheck={false}
-              className={cn(searchInputClass, "pr-3 pl-9")}
+              className={cn(searchInputClass, "pr-2.5 pl-8")}
             />
           </div>
           {brands === undefined || (loading && options.length === 0) ? (

@@ -4,9 +4,12 @@ import { Eye, EyeOff } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
-/** The frame of a field: a pill of frosted white with a line of light on top. */
+/**
+ * The frame of a field: a bright rounded rectangle with a hairline. Under a
+ * finger the text is 16 px, so a phone does not zoom into the field.
+ */
 export const controlClass = cn(
-  "w-full rounded-ctl border border-line-strong bg-field text-ink shadow-card",
+  "w-full rounded-ctl border border-line-strong bg-field text-ink shadow-card pointer-coarse:text-base",
   "placeholder:text-ink-subtle",
   "transition-[border-color,box-shadow,background-color] duration-150",
   "hover:border-ink-subtle",
@@ -21,7 +24,7 @@ export function Input({ className, type, ...props }: ComponentProps<"input">) {
   return (
     <input
       type={type ?? "text"}
-      className={cn(controlClass, "h-9 px-3.5 text-sm", className)}
+      className={cn(controlClass, "h-ctl px-2.5 text-sm", className)}
       {...props}
     />
   );
@@ -42,16 +45,16 @@ export function InputGroup({
   return (
     <div className={cn("relative flex items-center", className)}>
       {before ? (
-        <span className="pointer-events-none absolute left-3.5 flex items-center text-ink-subtle [&_svg]:size-4">
+        <span className="pointer-events-none absolute left-2.5 flex items-center text-ink-subtle [&_svg]:size-4">
           {before}
         </span>
       ) : null}
       <Input
-        className={cn(before && "pl-9", after && "pr-10", inputClassName)}
+        className={cn(before && "pl-8", after && "pr-9", inputClassName)}
         {...props}
       />
       {after ? (
-        <span className="absolute right-3 flex items-center text-ink-subtle [&_svg]:size-4">
+        <span className="absolute right-2.5 flex items-center text-ink-subtle [&_svg]:size-4">
           {after}
         </span>
       ) : null}
@@ -69,7 +72,7 @@ export function PasswordInput({
     <div className="relative">
       <Input
         type={visible ? "text" : "password"}
-        className={cn("pr-10", className)}
+        className={cn("pr-9", className)}
         {...props}
       />
       <button
@@ -77,7 +80,7 @@ export function PasswordInput({
         onClick={() => setVisible((value) => !value)}
         aria-label={visible ? "Hide the password" : "Show the password"}
         aria-pressed={visible}
-        className="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-sunken hover:text-ink"
+        className="absolute top-1/2 right-0.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-sm text-ink-subtle transition-colors hover:bg-sunken hover:text-ink"
       >
         {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
       </button>
@@ -90,8 +93,7 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
     <textarea
       className={cn(
         controlClass,
-        // Several lines do not fit a pill: the corner of a frame.
-        "min-h-20 rounded-lg px-3.5 py-2 text-sm leading-relaxed",
+        "min-h-20 px-2.5 py-1.5 text-sm leading-relaxed",
         className,
       )}
       {...props}
@@ -110,7 +112,7 @@ export function Select({
       <select
         className={cn(
           controlClass,
-          "h-9 appearance-none py-0 pr-9 pl-3.5 text-sm",
+          "h-ctl appearance-none py-0 pr-8 pl-2.5 text-sm",
           className,
         )}
         {...props}
@@ -120,7 +122,7 @@ export function Select({
       <svg
         viewBox="0 0 16 16"
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-subtle"
+        className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-ink-subtle"
       >
         <path
           d="M4 6l4 4 4-4"

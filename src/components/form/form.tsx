@@ -85,7 +85,7 @@ export function Field({
     <FieldContext.Provider
       value={{ controlId, describedBy, invalid: Boolean(error) }}
     >
-      <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <div className={cn("flex min-w-0 flex-col gap-1", className)}>
         <div className="flex items-baseline justify-between gap-2">
           <label htmlFor={controlId} className="text-13 font-medium text-ink">
             {label}
@@ -109,7 +109,7 @@ export function Field({
           </p>
         ) : null}
         {hint ? (
-          <p id={hintId} className="text-13 text-ink-subtle">
+          <p id={hintId} className="text-xs leading-snug text-ink-subtle">
             {hint}
           </p>
         ) : null}

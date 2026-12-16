@@ -35,7 +35,8 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center gap-1.5 rounded-ctl px-2 text-xs font-semibold whitespace-nowrap",
+        // A state is a pill: the one place the panel keeps the shape.
+        "inline-flex h-5.5 items-center gap-1.5 rounded-full px-2 text-xs font-semibold whitespace-nowrap",
         classes.badge,
         className,
       )}
@@ -70,7 +71,7 @@ export function CountBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-2xs font-semibold tabular",
+        "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1.25 text-2xs font-semibold tabular",
         toneClass[tone].badge,
         className,
       )}

@@ -8,7 +8,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <main className="flex flex-col px-5 py-8 sm:px-10">
         <Logo height={40} />
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
-          <div className="edge-brand glass-panel animate-rise-in rounded-2xl p-6 sm:p-8">
+          <div className="edge-brand glass-panel animate-rise-in rounded-2xl p-6 shadow-glass sm:p-8">
             {children}
           </div>
         </div>

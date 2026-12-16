@@ -79,7 +79,7 @@ function PositionInput({
           commit();
         }
       }}
-      className="h-8 w-13 px-1 text-center tabular"
+      className="w-13 px-1 text-center tabular"
     />
   );
 }

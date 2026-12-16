@@ -7,37 +7,37 @@ import { Spinner } from "./spinner";
 export const buttonVariants = cva(
   [
     "relative inline-flex shrink-0 items-center justify-center gap-1.5 font-semibold whitespace-nowrap select-none",
-    // A control is a pill.
-    "rounded-ctl border transition-[background-color,border-color,color,box-shadow,translate,filter] duration-150 ease-out",
-    "active:translate-y-px disabled:active:translate-y-0 aria-disabled:active:translate-y-0",
+    // A control is a compact rounded rectangle.
+    "rounded-ctl border transition-[background-color,border-color,color,box-shadow,filter] duration-150 ease-out",
     "disabled:opacity-55 aria-disabled:opacity-55",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0",
   ],
   {
     variants: {
       variant: {
-        // The one primary action of a screen: the leaf gradient with its glow.
+        // The one primary action of a screen: the leaf, lit from above.
         primary:
-          "border-transparent bg-accent bg-grad-accent text-accent-fg shadow-glow hover:shadow-glow-strong hover:brightness-[1.06] disabled:shadow-none disabled:hover:brightness-100 aria-disabled:shadow-none aria-disabled:hover:brightness-100",
+          "border-transparent bg-accent bg-grad-accent text-accent-fg shadow-glow hover:shadow-glow-strong hover:brightness-[1.07] active:brightness-95 disabled:shadow-none disabled:hover:brightness-100 aria-disabled:shadow-none aria-disabled:hover:brightness-100",
         secondary:
-          "border-line-strong bg-field text-ink shadow-card hover:border-ink-subtle hover:bg-surface",
+          "border-line-strong bg-field text-ink shadow-card hover:border-ink-subtle hover:bg-sunken active:bg-neutral-bg",
         ghost:
-          "border-transparent bg-transparent text-ink-muted hover:bg-ink/6 hover:text-ink",
-        soft: "border-transparent bg-accent-soft text-accent-text hover:brightness-[0.97]",
+          "border-transparent bg-transparent text-ink-muted hover:bg-ink/7 hover:text-ink active:bg-ink/10",
+        soft: "border-transparent bg-accent-soft text-accent-text hover:brightness-[0.96]",
         danger:
-          "border-transparent bg-danger-solid bg-grad-danger text-accent-fg shadow-glow-danger hover:brightness-[1.06] disabled:shadow-none disabled:hover:brightness-100",
+          "border-transparent bg-danger-solid bg-grad-danger text-accent-fg shadow-glow-danger hover:brightness-[1.07] active:brightness-95 disabled:shadow-none disabled:hover:brightness-100",
         "danger-outline":
           "border-line-strong bg-field text-danger-fg shadow-card hover:border-danger-dot hover:bg-danger-bg",
-        link: "h-auto rounded-sm border-transparent p-0 text-link underline-offset-4 hover:underline active:translate-y-0",
+        link: "h-auto rounded-sm border-transparent p-0 text-link underline-offset-4 hover:underline",
       },
       size: {
-        sm: "h-7 px-3 text-13 [&_svg]:size-3.5",
-        md: "h-9 px-4 text-sm [&_svg]:size-4",
-        lg: "h-11 px-5 text-sm [&_svg]:size-4",
+        sm: "h-ctl-sm px-2.5 text-13 [&_svg]:size-3.5",
+        md: "h-ctl px-3 text-13 [&_svg]:size-4",
+        // The answer of a dialog and the save of a form: a size up.
+        lg: "h-9 px-4 text-sm pointer-coarse:h-11 [&_svg]:size-4",
         // For the jobs of the road, pressed with a thumb.
         xl: "h-12 px-6 text-base [&_svg]:size-5",
-        icon: "size-9 [&_svg]:size-4",
-        "icon-sm": "size-7 [&_svg]:size-3.5",
+        icon: "size-ctl [&_svg]:size-4",
+        "icon-sm": "size-ctl-sm [&_svg]:size-3.5",
       },
     },
     compoundVariants: [{ variant: "link", class: "h-auto px-0" }],

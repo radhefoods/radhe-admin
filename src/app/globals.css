@@ -1,24 +1,24 @@
 @import "tailwindcss";
 
 /*
- * Design tokens of the Radhe Foods admin panel: Leaf Glass.
+ * Design tokens of the Radhe Foods admin panel: Leaf Glass, the workbench cut.
  *
- * The look the owner chose in the Admin UI Lab (design 01 for every part):
- * the shop's own frosted glass on a soft green canvas. Translucent white
- * panes with a white edge and a line of light along the top, leaf-green
- * gradient actions, pill controls. The dark theme is its sibling from the
- * same palette (Night Leaf): dark glass lit by green glows.
+ * The brand's frosted glass frames the work and steps back from it. The
+ * sidebar and the top bar are glass that sits flush against the edges of
+ * the window; the page itself is a calm, bright work surface, so the whole
+ * width belongs to the data. Cards are flat panes with a hairline, controls
+ * are compact rounded rectangles, and a pill is kept for one thing only:
+ * the state of something (a status, a count).
  *
- * Five panes of glass, each a class below:
+ * Five panes, each a class below:
  *   glass-panel   what frames the page: the sidebar, the top bar (blurred)
- *   glass-sheet   the work area of a page, one large pane
- *   glass-card    what lies on the sheet: cards, tables, tiles
- *   glass-inset   a frame inside a card or a dialog
+ *   glass-sheet   a large quiet pane (the sign-in, the styleguide)
+ *   glass-card    what lies on the page: cards, tables, tiles
+ *   glass-inset   a frame inside a card or a dialog: a fill, no line
  *   glass-float   what floats over the page: dialogs, menus, toasts (blurred)
  *
  * Blur is spent only where something really lies behind the glass (bars
- * the page scrolls under, things that float). A card over the canvas has
- * nothing sharp behind it, so it is translucent and not blurred.
+ * the page scrolls under, things that float).
  *
  * Every colour is a variable with a light and a dark value. Components only
  * ever use the names below, and the default Tailwind palette is switched
@@ -33,15 +33,15 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  --canvas: #eaf3ec;
+  --canvas: #f1f5f2;
   --surface: #ffffff;
   /* Opaque on purpose: disabled fields, fills under the pointer. */
-  --sunken: #edf3ee;
+  --sunken: #ecf1ed;
   /* The head of a table: the colour of the pane it lies on, but opaque,
      because it sticks while the rows scroll under it. */
-  --head: #f5f9f6;
-  --line: rgb(23 33 27 / 0.09);
-  --line-strong: rgb(23 33 27 / 0.18);
+  --head: #f6f9f7;
+  --line: rgb(23 33 27 / 0.1);
+  --line-strong: rgb(23 33 27 / 0.2);
 
   --ink: #17211b;
   --ink-muted: #475149;
@@ -90,23 +90,30 @@
   --shadow-strength: 1;
 
   /* Glass: the fill of each depth, its edge, and the light along its top. */
-  --glass: rgb(255 255 255 / 0.55);
-  --glass-sheet: rgb(255 255 255 / 0.42);
-  --glass-raised: rgb(255 255 255 / 0.62);
-  --glass-inset: rgb(23 33 27 / 0.035);
-  --glass-float: rgb(255 255 255 / 0.86);
-  --glass-line: rgb(255 255 255 / 0.7);
-  --glass-shine: rgb(255 255 255 / 0.85);
-  /* The hairline that parts a white-edged pane from the canvas. */
-  --glass-ring: rgb(23 33 27 / 0.05);
-  --glass-blur: blur(20px) saturate(1.5);
-  --glass-blur-float: blur(24px) saturate(1.6);
+  --glass: rgb(255 255 255 / 0.62);
+  --glass-sheet: rgb(255 255 255 / 0.5);
+  --glass-raised: rgb(255 255 255 / 0.84);
+  --glass-inset: rgb(23 33 27 / 0.04);
+  --glass-float: rgb(255 255 255 / 0.94);
+  /* The edge of a pane: a hairline of ink. */
+  --glass-line: rgb(23 33 27 / 0.1);
+  --glass-shine: rgb(255 255 255 / 0.9);
+  /* A second line around a pane, for the theme that needs one. */
+  --glass-ring: rgb(23 33 27 / 0);
+  --glass-blur: blur(18px) saturate(1.5);
+  --glass-blur-float: blur(22px) saturate(1.5);
 
   /* The fill of a field, and of an entry of the menu. */
-  --field: rgb(255 255 255 / 0.7);
-  --nav-hover: rgb(255 255 255 / 0.65);
-  --nav-active: rgb(21 122 75 / 0.12);
+  --field: rgb(255 255 255 / 0.92);
+  --nav-hover: rgb(23 33 27 / 0.055);
+  --nav-active: rgb(21 122 75 / 0.11);
   --nav-active-fg: #0f5c38;
+
+  /* The height of a control, and of the bar over every page. A finger
+     needs more than a pointer: see the media query under the themes. */
+  --ctl-h: 2rem;
+  --ctl-h-sm: 1.75rem;
+  --bar-h: 3rem;
 
   /* The colours that glow, as channels: leaf, teal, wheat, coral. */
   --glow-accent: 21 122 75;
@@ -121,26 +128,22 @@
   --grad-brand: linear-gradient(90deg, #157a4b 0%, #46a877 55%, #d9b46a 100%);
   --grad-title: linear-gradient(100deg, #17211b 40%, #157a4b 150%);
 
-  /* The light behind everything: leaf, wheat, a breath of coral. */
+  /* The light behind everything: leaf and wheat at the edges, where the
+     glass of the frame is; the middle, where the work is, stays calm. */
   --ambient:
     radial-gradient(
-      60rem 40rem at 6% -10%,
-      rgb(201 232 213 / 0.85),
+      46rem 30rem at 0% -8%,
+      rgb(201 232 213 / 0.8),
       rgb(201 232 213 / 0) 62%
     ),
     radial-gradient(
-      50rem 36rem at 104% 4%,
-      rgb(247 240 224 / 0.95),
+      40rem 26rem at 100% -8%,
+      rgb(247 240 224 / 0.8),
       rgb(247 240 224 / 0) 60%
     ),
     radial-gradient(
-      40rem 30rem at 86% 78%,
-      rgb(251 226 212 / 0.5),
-      rgb(251 226 212 / 0) 60%
-    ),
-    radial-gradient(
-      50rem 34rem at 26% 112%,
-      rgb(228 243 234 / 0.95),
+      40rem 30rem at 0% 108%,
+      rgb(228 243 234 / 0.9),
       rgb(228 243 234 / 0) 62%
     );
 
@@ -148,12 +151,12 @@
 }
 
 [data-theme="dark"] {
-  --canvas: #07120c;
-  --surface: #101c15;
-  --sunken: #15231b;
-  --head: #101d16;
-  --line: rgb(255 255 255 / 0.08);
-  --line-strong: rgb(255 255 255 / 0.17);
+  --canvas: #09120d;
+  --surface: #111c16;
+  --sunken: #17241c;
+  --head: #141d18;
+  --line: rgb(255 255 255 / 0.09);
+  --line-strong: rgb(255 255 255 / 0.18);
 
   --ink: #eaf3ec;
   --ink-muted: #a9b9ad;
@@ -197,16 +200,16 @@
   --shadow-color: 0 0 0;
   --shadow-strength: 3;
 
-  --glass: rgb(8 20 13 / 0.5);
+  --glass: rgb(9 20 14 / 0.62);
   --glass-sheet: rgb(255 255 255 / 0.025);
-  --glass-raised: rgb(255 255 255 / 0.055);
-  --glass-inset: rgb(255 255 255 / 0.04);
-  --glass-float: rgb(16 30 22 / 0.88);
-  --glass-line: rgb(255 255 255 / 0.1);
-  --glass-shine: rgb(255 255 255 / 0.08);
-  --glass-ring: rgb(255 255 255 / 0.05);
-  --glass-blur: blur(22px) saturate(1.4);
-  --glass-blur-float: blur(26px) saturate(1.5);
+  --glass-raised: rgb(255 255 255 / 0.045);
+  --glass-inset: rgb(255 255 255 / 0.045);
+  --glass-float: rgb(17 30 23 / 0.95);
+  --glass-line: rgb(255 255 255 / 0.09);
+  --glass-shine: rgb(255 255 255 / 0.06);
+  --glass-ring: rgb(255 255 255 / 0);
+  --glass-blur: blur(18px) saturate(1.4);
+  --glass-blur-float: blur(22px) saturate(1.4);
 
   --field: rgb(255 255 255 / 0.06);
   --nav-hover: rgb(255 255 255 / 0.06);
@@ -226,22 +229,31 @@
 
   --ambient:
     radial-gradient(
-      50rem 36rem at 0% 0%,
-      rgb(21 122 75 / 0.38),
+      46rem 32rem at 0% -6%,
+      rgb(21 122 75 / 0.32),
       rgb(21 122 75 / 0) 60%
     ),
     radial-gradient(
-      44rem 34rem at 100% 100%,
-      rgb(14 124 134 / 0.28),
+      40rem 30rem at 100% 104%,
+      rgb(14 124 134 / 0.2),
       rgb(14 124 134 / 0) 62%
     ),
     radial-gradient(
-      36rem 26rem at 90% 0%,
-      rgb(226 204 160 / 0.1),
+      34rem 24rem at 100% -6%,
+      rgb(226 204 160 / 0.08),
       rgb(226 204 160 / 0) 60%
     );
 
   color-scheme: dark;
+}
+
+/* A finger needs a larger target than a pointer: on a phone or a tablet
+   every control is a quarter taller. */
+@media (pointer: coarse) {
+  :root {
+    --ctl-h: 2.5rem;
+    --ctl-h-sm: 2.25rem;
+  }
 }
 
 @theme inline {
@@ -310,25 +322,26 @@
   --font-mono:
     ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
 
-  /* The scale: 11 for small caps labels, 13 for table cells and hints, 14
-     for the interface, 16 for section titles; the larger sizes are set
-     with `font-display`. Line heights stay on the 4 px grid. */
+  /* The scale: 11 for the smallest labels, 12 for table heads and hints of
+     a figure, 13 for table cells, controls and hints, 14 for the interface;
+     the larger sizes are set with `font-display`. Line heights stay on the
+     4 px grid. */
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
   --text-13: 0.8125rem;
   --text-13--line-height: 1.25rem;
 
-  /* Soft corners all the way up: a frame inside a card 14, a card 22, a
-     pane of the shell 28. A control (button, field, chip, tab) is a pill:
-     `rounded-ctl`. */
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 22px;
-  --radius-2xl: 28px;
-  --radius-3xl: 34px;
-  --radius-ctl: 999px;
+  /* Corners that stay out of the way: a control 8, a frame inside a card
+     10, a card 12, a dialog 16. Only what says a state (a status, a count)
+     is a pill: `rounded-full`. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 22px;
+  --radius-ctl: 8px;
 
   --color-glass: var(--glass);
   --color-glass-raised: var(--glass-raised);
@@ -339,43 +352,45 @@
   --color-nav-active: var(--nav-active);
   --color-nav-active-fg: var(--nav-active-fg);
 
-  /* A control sits on the glass with a line of light on top; a pane is
-     lifted off the canvas; what floats throws the longest shadow. */
+  /* A control sits on the page with a line of light on top; a pane barely
+     leaves it; only what floats throws a real shadow. */
   --shadow-card:
     inset 0 1px 0 var(--glass-shine),
-    0 1px 2px rgb(var(--shadow-color) / calc(0.05 * var(--shadow-strength)));
+    0 1px 1px rgb(var(--shadow-color) / calc(0.04 * var(--shadow-strength)));
   --shadow-glass:
-    inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-ring),
-    0 12px 32px -16px
-      rgb(var(--shadow-color) / calc(0.16 * var(--shadow-strength)));
+    0 0 0 1px var(--glass-ring),
+    0 1px 2px rgb(var(--shadow-color) / calc(0.04 * var(--shadow-strength))),
+    0 6px 16px -10px
+      rgb(var(--shadow-color) / calc(0.1 * var(--shadow-strength)));
   --shadow-glass-hover:
-    inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-ring),
-    0 20px 40px -18px
-      rgb(var(--shadow-color) / calc(0.26 * var(--shadow-strength)));
+    0 0 0 1px var(--glass-ring),
+    0 1px 2px rgb(var(--shadow-color) / calc(0.05 * var(--shadow-strength))),
+    0 12px 24px -12px
+      rgb(var(--shadow-color) / calc(0.2 * var(--shadow-strength)));
   --shadow-pop:
-    inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-ring),
-    0 22px 44px -22px
-      rgb(var(--shadow-color) / calc(0.28 * var(--shadow-strength)));
+    0 0 0 1px var(--glass-ring),
+    0 2px 6px rgb(var(--shadow-color) / calc(0.06 * var(--shadow-strength))),
+    0 14px 30px -14px
+      rgb(var(--shadow-color) / calc(0.26 * var(--shadow-strength)));
   --shadow-float:
     inset 0 1px 0 var(--glass-shine), 0 0 0 1px var(--glass-ring),
-    0 2px 8px rgb(var(--shadow-color) / calc(0.05 * var(--shadow-strength))),
-    0 24px 60px -24px
-      rgb(var(--shadow-color) / calc(0.32 * var(--shadow-strength)));
+    0 2px 8px rgb(var(--shadow-color) / calc(0.06 * var(--shadow-strength))),
+    0 24px 56px -24px
+      rgb(var(--shadow-color) / calc(0.34 * var(--shadow-strength)));
 
-  /* Glows: under the primary action, under what is switched on, around
-     the field that has the focus. */
+  /* The primary action is lit from above and stands a little off the page;
+     what is switched on and the field in use carry a soft ring. */
   --shadow-glow:
-    inset 0 1px 0 rgb(255 255 255 / 0.25),
-    0 6px 16px -6px rgb(var(--glow-accent) / 0.55);
-  --shadow-glow-strong:
-    inset 0 1px 0 rgb(255 255 255 / 0.3),
-    0 10px 22px -6px rgb(var(--glow-accent) / 0.62);
-  --shadow-glow-danger:
     inset 0 1px 0 rgb(255 255 255 / 0.22),
-    0 6px 16px -6px rgb(var(--glow-danger) / 0.5);
-  --shadow-glow-sm: 0 0 0 3px rgb(var(--glow-accent) / 0.16);
-  --shadow-focus:
-    inset 0 1px 0 var(--glass-shine), 0 0 0 3px rgb(var(--glow-accent) / 0.2);
+    0 1px 2px rgb(var(--glow-accent) / 0.4);
+  --shadow-glow-strong:
+    inset 0 1px 0 rgb(255 255 255 / 0.26),
+    0 4px 12px -4px rgb(var(--glow-accent) / 0.5);
+  --shadow-glow-danger:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 1px 2px rgb(var(--glow-danger) / 0.4);
+  --shadow-glow-sm: 0 0 0 3px rgb(var(--glow-accent) / 0.14);
+  --shadow-focus: 0 0 0 3px rgb(var(--glow-accent) / 0.18);
 
   --breakpoint-xs: 26rem;
 
@@ -387,7 +402,7 @@
   --animate-sheet-out: sheet-out 160ms ease-in;
   --animate-drawer-in: drawer-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-drawer-out: drawer-out 160ms ease-in;
-  --animate-rise-in: rise-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-rise-in: rise-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-drift: drift 28s ease-in-out infinite alternate;
   --animate-shimmer: shimmer 1.6s linear infinite;
   --animate-spin: spin 0.7s linear infinite;
@@ -420,35 +435,35 @@
   }
 }
 
-/* A sheet floats 0.5rem inside the window: it travels its width and the gap. */
+/* A sheet lies flush against its edge of the window: it travels its width. */
 @keyframes sheet-in {
   from {
-    transform: translateX(calc(100% + 1rem));
+    transform: translateX(100%);
   }
 }
 
 @keyframes sheet-out {
   to {
-    transform: translateX(calc(100% + 1rem));
+    transform: translateX(100%);
   }
 }
 
 @keyframes drawer-in {
   from {
-    transform: translateX(calc(-100% - 1rem));
+    transform: translateX(-100%);
   }
 }
 
 @keyframes drawer-out {
   to {
-    transform: translateX(calc(-100% - 1rem));
+    transform: translateX(-100%);
   }
 }
 
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(4px);
   }
 }
 
@@ -594,13 +609,13 @@
  */
 @layer components {
   .glass-panel,
-  .glass-float {
+  .glass-float,
+  .glass-card {
     border: 1px solid var(--glass-line);
   }
 
   .glass-panel {
     background-color: var(--glass);
-    box-shadow: var(--shadow-glass);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
   }
@@ -617,13 +632,14 @@
   }
 
   .glass-card {
-    border: 1px solid var(--glass-line);
     background-color: var(--glass-raised);
-    box-shadow: var(--shadow-glass);
+    box-shadow: var(--shadow-card);
   }
 
+  /* A frame inside a card: a fill and no line, so a card does not become
+     boxes in boxes. The transparent border keeps its measures. */
   .glass-inset {
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     background-color: var(--glass-inset);
   }
 
@@ -638,14 +654,13 @@
 
   @media (hover: hover) {
     .glass-lift:hover {
-      transform: translateY(-1px);
-      border-color: rgb(var(--glow-accent) / 0.3);
+      border-color: rgb(var(--glow-accent) / 0.35);
       box-shadow: var(--shadow-glass-hover);
     }
   }
 
   .glass-lift:active {
-    transform: translateY(0) scale(0.995);
+    transform: scale(0.995);
   }
 
   /* A key figure: a soft glow of its tone in the corner. */
@@ -679,7 +694,7 @@
     border-radius: 9999px;
     background: radial-gradient(
       closest-side,
-      rgb(var(--tile-glow) / 0.14),
+      rgb(var(--tile-glow) / 0.12),
       rgb(var(--tile-glow) / 0)
     );
     pointer-events: none;
@@ -690,23 +705,6 @@
     transform: scale(1.3);
   }
 
-  /* From `lg` on the top bar floats 0.75rem under the edge of the window.
-     What scrolls past it there is blurred away, ever less towards the
-     bottom, so nothing sharp shows around the bar. */
-  @media (min-width: 64rem) {
-    .topbar-veil::before {
-      content: "";
-      position: absolute;
-      inset: 0 0 -0.75rem;
-      z-index: -1;
-      -webkit-backdrop-filter: blur(10px);
-      backdrop-filter: blur(10px);
-      -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
-      mask-image: linear-gradient(to bottom, #000 55%, transparent);
-      pointer-events: none;
-    }
-  }
-
   /* The line of the brand: along the top of a dialog or the sign-in. */
   .edge-brand {
     position: relative;
@@ -715,7 +713,7 @@
   .edge-brand::before {
     content: "";
     position: absolute;
-    inset: 0 1.5rem auto;
+    inset: 0 1.25rem auto;
     z-index: 1;
     height: 1px;
     background: var(--grad-brand);
@@ -791,8 +789,36 @@
    size comes from the text utility next to it. */
 @utility font-display {
   font-family: var(--font-sans);
-  font-weight: 700;
-  letter-spacing: -0.028em;
+  font-weight: 680;
+  letter-spacing: -0.022em;
+}
+
+/* The height of a control: 32 px under a pointer, 40 px under a finger. */
+@utility h-ctl {
+  height: var(--ctl-h);
+}
+
+@utility min-h-ctl {
+  min-height: var(--ctl-h);
+}
+
+@utility size-ctl {
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+}
+
+@utility h-ctl-sm {
+  height: var(--ctl-h-sm);
+}
+
+@utility size-ctl-sm {
+  width: var(--ctl-h-sm);
+  height: var(--ctl-h-sm);
+}
+
+/* Right under the bar over every page: where a table head sticks. */
+@utility top-bar {
+  top: var(--bar-h);
 }
 
 /* Digits that line up in columns. */

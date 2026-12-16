@@ -237,9 +237,9 @@ function RoleForm({
               disabled={readOnly}
             />
             {role ? (
-              <dl className="flex min-w-0 flex-col gap-1.5">
+              <dl className="flex min-w-0 flex-col gap-1">
                 <dt className="text-13 font-medium text-ink">Key</dt>
-                <dd className="flex h-9 items-center font-mono text-sm text-ink-muted">
+                <dd className="flex h-ctl items-center font-mono text-sm text-ink-muted">
                   {role.key}
                 </dd>
                 <dd className="text-13 text-ink-subtle">

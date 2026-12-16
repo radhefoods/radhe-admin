@@ -69,9 +69,9 @@ const SURFACES = [
 // floats over it.
 const PANES = [
   { name: "glass-panel", use: "Sidebar, top bar (blurred)" },
-  { name: "glass-sheet", use: "The work area of a page" },
+  { name: "glass-sheet", use: "A large quiet pane" },
   { name: "glass-card", use: "Cards, tables, tiles" },
-  { name: "glass-inset", use: "A frame inside a card" },
+  { name: "glass-inset", use: "A frame inside a card: a fill, no line" },
   { name: "glass-float", use: "Dialogs, menus, toasts (blurred)" },
 ] as const;
 
@@ -237,7 +237,7 @@ export function StyleguideView() {
 
         <Part
           title="Glass"
-          description="Translucent panes on the lit canvas. Blur only where something lies behind: bars the page scrolls under, things that float."
+          description="Glass frames the work: the sidebar and the top bar, flush against the window, and what floats. The page itself is a calm surface with flat panes. Blur only where something lies behind."
         >
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             {PANES.map(({ name, use }) => (
@@ -254,7 +254,7 @@ export function StyleguideView() {
               </li>
             ))}
           </ul>
-          <Row label="A pane that leads somewhere lifts under the pointer">
+          <Row label="A pane that leads somewhere answers the pointer">
             <div className="glass-lift glass-card rounded-xl px-4 py-3 text-13 text-ink-muted">
               glass-card glass-lift
             </div>
@@ -285,11 +285,11 @@ export function StyleguideView() {
 
         <Part title="Type">
           <div className="flex flex-col gap-3">
-            <p className="font-display text-[1.75rem] leading-tight text-ink">
-              Page title, 28 semibold, tight
+            <p className="font-display text-[1.375rem] leading-tight text-ink">
+              Page title, 22 semibold, tight
             </p>
-            <p className="text-base font-semibold text-ink">
-              Section title, 16 semibold
+            <p className="font-display text-[0.9375rem] text-ink">
+              Section title, 15 semibold
             </p>
             <p className="text-sm text-ink">
               Body text, 14. The order RF-1042 of Asha Patel waits for payment.

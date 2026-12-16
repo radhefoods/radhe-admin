@@ -51,7 +51,7 @@ export function ProductPicker({
           className={cn(
             controlClass,
             // A button counts as read-only for CSS: keep the field's own surface.
-            "flex h-9 min-w-0 flex-1 items-center justify-between gap-2 px-3.5 text-left text-sm read-only:bg-surface",
+            "flex h-ctl min-w-0 flex-1 items-center justify-between gap-2 px-2.5 text-left text-sm read-only:bg-field",
           )}
         >
           {value ? (
@@ -140,7 +140,7 @@ export function ProductPicker({
           type="button"
           onClick={() => onChange(null)}
           aria-label={`Remove the product ${value.name}`}
-          className="flex size-9 shrink-0 items-center justify-center rounded-full text-ink-subtle hover:bg-sunken hover:text-ink"
+          className="flex size-ctl shrink-0 items-center justify-center rounded-ctl text-ink-subtle hover:bg-sunken hover:text-ink"
         >
           <X aria-hidden="true" className="size-4" />
         </button>

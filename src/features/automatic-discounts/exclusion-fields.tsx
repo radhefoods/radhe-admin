@@ -95,7 +95,7 @@ function CatalogueSearch({
           className={cn(
             controlClass,
             // A button counts as read-only for CSS: keep the field's own surface.
-            "flex h-9 min-w-0 items-center justify-between gap-2 px-3.5 text-left text-sm read-only:bg-surface disabled:cursor-not-allowed disabled:bg-sunken",
+            "flex h-ctl min-w-0 items-center justify-between gap-2 px-2.5 text-left text-sm read-only:bg-field disabled:cursor-not-allowed disabled:bg-sunken",
           )}
         >
           <span className="truncate text-ink-subtle">{placeholder}</span>

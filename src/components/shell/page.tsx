@@ -5,7 +5,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 /** The side gutter of every page of the panel. */
-export const gutter = "px-4 sm:px-6 lg:px-8";
+export const gutter = "px-4 sm:px-5 lg:px-6";
 
 export interface PageHeaderProps {
   title: ReactNode;
@@ -31,11 +31,11 @@ export function PageHeader({
     <header
       className={cn(
         gutter,
-        "flex animate-rise-in flex-wrap items-end justify-between gap-x-6 gap-y-3 pt-5 pb-4 sm:pt-7",
+        "flex animate-rise-in flex-wrap items-end justify-between gap-x-6 gap-y-2.5 pt-4 pb-3",
         className,
       )}
     >
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 flex-col gap-0.5">
         {back ? (
           <Link
             href={back.href}
@@ -49,13 +49,13 @@ export function PageHeader({
           </Link>
         ) : null}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <h1 className="font-display text-[1.375rem] leading-tight text-ink sm:text-[1.625rem]">
+          <h1 className="font-display text-xl leading-tight text-ink sm:text-[1.375rem]">
             {title}
           </h1>
           {badges}
         </div>
         {description ? (
-          <p className="max-w-3xl text-sm text-ink-muted">{description}</p>
+          <p className="max-w-3xl text-13 text-ink-muted">{description}</p>
         ) : null}
       </div>
       {actions ? (
@@ -73,7 +73,7 @@ export function PageBody({ className, ...props }: ComponentProps<"div">) {
     <div
       className={cn(
         gutter,
-        "flex animate-rise-in flex-col gap-6 pb-12",
+        "flex animate-rise-in flex-col gap-4 pb-10",
         className,
       )}
       {...props}
@@ -101,7 +101,7 @@ export function SectionTitle({
       )}
     >
       <div className="min-w-0">
-        <h2 className="font-display text-base text-ink">{children}</h2>
+        <h2 className="font-display text-[0.9375rem] text-ink">{children}</h2>
         {description ? (
           <p className="mt-0.5 text-13 text-ink-muted">{description}</p>
         ) : null}

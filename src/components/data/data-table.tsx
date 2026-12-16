@@ -203,7 +203,7 @@ export function DataTable<T extends RowData>({
         >
           {loading
             ? Array.from({ length: 5 }, (_, index) => (
-                <li key={index} className="glass-card rounded-xl p-3.5">
+                <li key={index} className="glass-card rounded-xl p-3">
                   <Skeleton className="mb-2 w-24" />
                   <Skeleton className="w-40" />
                 </li>
@@ -229,7 +229,7 @@ export function DataTable<T extends RowData>({
                 {selection ? (
                   <th
                     scope="col"
-                    className="z-10 w-10 border-b border-line bg-head py-2 pr-1 pl-4.5 first:rounded-tl-[calc(var(--radius-xl)-1px)] lg:sticky lg:top-[4.25rem]"
+                    className="z-10 w-9 border-b border-line bg-head py-1.5 pr-1 pl-3.5 first:rounded-tl-[calc(var(--radius-xl)-1px)] lg:sticky lg:top-bar"
                   >
                     <Checkbox
                       aria-label="Select all rows"
@@ -257,8 +257,8 @@ export function DataTable<T extends RowData>({
                       className={cn(
                         // Below `lg` the frame scrolls sideways and would be what
                         // the header sticks to, down over the first row. From
-                        // `lg` on it stops under the top bar (0.75rem + 3.5rem).
-                        "z-10 h-10 border-b border-line bg-head px-3.5 text-xs font-semibold whitespace-nowrap text-ink-subtle first:rounded-tl-[calc(var(--radius-xl)-1px)] first:pl-4.5 last:rounded-tr-[calc(var(--radius-xl)-1px)] last:pr-4.5 lg:sticky lg:top-[4.25rem]",
+                        // `lg` on it stops right under the top bar.
+                        "z-10 h-8.5 border-b border-line bg-head px-3 text-xs font-semibold whitespace-nowrap text-ink-subtle first:rounded-tl-[calc(var(--radius-xl)-1px)] first:pl-3.5 last:rounded-tr-[calc(var(--radius-xl)-1px)] last:pr-3.5 lg:sticky lg:top-bar",
                         ALIGN[meta?.align ?? "left"],
                         meta?.from && FROM[meta.from],
                       )}
@@ -277,7 +277,7 @@ export function DataTable<T extends RowData>({
               ? Array.from({ length: 8 }, (_, index) => (
                   <tr key={index}>
                     {selection ? (
-                      <td className="border-b border-line py-3 pr-1 pl-4.5">
+                      <td className="border-b border-line py-2.5 pr-1 pl-3.5">
                         <Skeleton className="size-4" />
                       </td>
                     ) : null}
@@ -285,7 +285,7 @@ export function DataTable<T extends RowData>({
                       <td
                         key={cell}
                         className={cn(
-                          "border-b border-line px-3.5 py-3 first:pl-4.5 last:pr-4.5",
+                          "border-b border-line px-3 py-2.5 first:pl-3.5 last:pr-3.5",
                           column.meta?.from && FROM[column.meta.from],
                         )}
                       >
@@ -309,7 +309,7 @@ export function DataTable<T extends RowData>({
                       className={cn(
                         "group/row transition-colors duration-100 [&:last-child>td]:border-b-0 [&:last-child>td:first-child]:rounded-bl-[calc(var(--radius-xl)-1px)] [&:last-child>td:last-child]:rounded-br-[calc(var(--radius-xl)-1px)]",
                         // A row that leads somewhere answers the pointer.
-                        rowHref && "cursor-pointer hover:bg-ink/4",
+                        rowHref && "cursor-pointer hover:bg-accent-soft/45",
                         selected &&
                           !selection?.inverse &&
                           "bg-accent-soft hover:bg-accent-soft",
@@ -320,7 +320,7 @@ export function DataTable<T extends RowData>({
                       )}
                     >
                       {selection ? (
-                        <td className="border-b border-line py-2.5 pr-1 pl-4.5 align-middle">
+                        <td className="border-b border-line py-2 pr-1 pl-3.5 align-middle">
                           <Checkbox
                             aria-label={selection.label(row.original)}
                             checked={selected}
@@ -337,7 +337,7 @@ export function DataTable<T extends RowData>({
                           <td
                             key={cell.id}
                             className={cn(
-                              "border-b border-line px-3.5 py-2.5 align-middle first:pl-4.5 last:pr-4.5",
+                              "border-b border-line px-3 py-2 align-middle first:pl-3.5 last:pr-3.5",
                               ALIGN[meta?.align ?? "left"],
                               meta?.align === "right" && "tabular",
                               meta?.from && FROM[meta.from],

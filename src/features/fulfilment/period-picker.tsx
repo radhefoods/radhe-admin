@@ -43,7 +43,7 @@ export function PeriodPicker({
               : { range, from: "", to: "" },
           );
         }}
-        className="h-8 w-36 text-13"
+        className="w-36 text-13"
       >
         {PERIOD_PRESETS.map((preset) => (
           <option key={preset} value={preset}>
@@ -66,7 +66,7 @@ export function PeriodPicker({
             onChange={(event) =>
               onChange({ ...state, from: event.target.value })
             }
-            className="h-8 w-38 text-13 tabular"
+            className="w-38 text-13 tabular"
           />
           <span aria-hidden="true" className="text-13 text-ink-subtle">
             to
@@ -82,7 +82,7 @@ export function PeriodPicker({
             aria-invalid={problem ? true : undefined}
             aria-describedby={problem ? `${id}-problem` : undefined}
             onChange={(event) => onChange({ ...state, to: event.target.value })}
-            className="h-8 w-38 text-13 tabular"
+            className="w-38 text-13 tabular"
           />
         </>
       ) : null}

@@ -79,7 +79,7 @@ export function MoneyField<T extends FieldValues>({
           <div className="relative">
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-subtle"
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-subtle"
             >
               €
             </span>
@@ -87,7 +87,7 @@ export function MoneyField<T extends FieldValues>({
               inputMode="decimal"
               autoComplete="off"
               placeholder="0.00"
-              className="pl-7 tabular"
+              className="pl-6.5 tabular"
               {...control}
               {...input}
               {...form.register(name)}
@@ -131,7 +131,7 @@ export function UnitField<T extends FieldValues>({
             <Input
               inputMode={decimal ? "decimal" : "numeric"}
               autoComplete="off"
-              className={cn("tabular", unit && "pr-14")}
+              className={cn("tabular", unit && "pr-12")}
               {...control}
               {...input}
               {...form.register(name)}
@@ -139,7 +139,7 @@ export function UnitField<T extends FieldValues>({
             {unit ? (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-13 text-ink-subtle"
+                className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-13 text-ink-subtle"
               >
                 {unit}
               </span>
@@ -372,7 +372,7 @@ export function BilingualField<T extends FieldValues>({
   );
 
   return (
-    <fieldset className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+    <fieldset className={cn("flex min-w-0 flex-col gap-1", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <legend className="float-left text-13 font-medium text-ink">
           {label}
@@ -413,7 +413,10 @@ export function BilingualField<T extends FieldValues>({
               <div className="relative">
                 <label
                   htmlFor={controlId}
-                  className="absolute top-2 left-2.5 z-[1] rounded-xs bg-sunken px-1 text-2xs font-semibold tracking-wide text-ink-muted"
+                  className={cn(
+                    "absolute left-2 z-[1] rounded-xs bg-sunken px-1 text-2xs font-semibold tracking-wide text-ink-muted",
+                    multiline ? "top-2" : "top-1/2 -translate-y-1/2",
+                  )}
                 >
                   {language.tag}{" "}
                   <span className="sr-only">{language.name}</span>
@@ -421,11 +424,11 @@ export function BilingualField<T extends FieldValues>({
                 {multiline ? (
                   <Textarea
                     rows={rows}
-                    className={cn("pt-2 pl-11", mono && "font-mono text-13")}
+                    className={cn("pt-1.5 pl-10", mono && "font-mono text-13")}
                     {...shared}
                   />
                 ) : (
-                  <Input className="pl-11" {...shared} />
+                  <Input className="pl-10" {...shared} />
                 )}
               </div>
               {error ? (

@@ -10,7 +10,7 @@ export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
 
 const overlayClass =
-  "fixed inset-0 z-50 bg-scrim backdrop-blur-xs data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out";
+  "fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out";
 
 const sizes = {
   sm: "sm:max-w-md",
@@ -55,7 +55,7 @@ export function DialogContent({
         {hideClose ? null : (
           <DialogPrimitive.Close
             aria-label="Close"
-            className="absolute top-3.5 right-3.5 z-10 flex size-8 items-center justify-center rounded-full text-ink-subtle transition-[background-color,color] hover:bg-ink/6 hover:text-ink"
+            className="absolute top-3 right-3 z-10 flex size-8 items-center justify-center rounded-md text-ink-subtle transition-[background-color,color] hover:bg-ink/7 hover:text-ink"
           >
             <X className="size-4" />
           </DialogPrimitive.Close>
@@ -75,14 +75,12 @@ export function DialogHeader({
   className?: string;
 }) {
   return (
-    <div
-      className={cn("flex flex-col gap-1.5 px-5 pt-5 pr-14 sm:px-6", className)}
-    >
-      <DialogPrimitive.Title className="font-display text-lg leading-snug text-ink">
+    <div className={cn("flex flex-col gap-1 px-5 pt-4.5 pr-14", className)}>
+      <DialogPrimitive.Title className="font-display text-base leading-snug text-ink">
         {title}
       </DialogPrimitive.Title>
       {description ? (
-        <DialogPrimitive.Description className="text-sm text-ink-muted">
+        <DialogPrimitive.Description className="text-13 text-ink-muted">
           {description}
         </DialogPrimitive.Description>
       ) : (
@@ -99,7 +97,7 @@ export function DialogBody({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4 sm:px-6",
+        "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4",
         className,
       )}
       {...props}
@@ -111,7 +109,7 @@ export function DialogFooter({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "flex flex-col-reverse gap-2 border-t border-line px-5 pt-3.5 pb-safe sm:flex-row sm:justify-end sm:px-6 sm:pb-4",
+        "flex flex-col-reverse gap-2 border-t border-line px-5 pt-3 pb-safe sm:flex-row sm:justify-end sm:pb-3",
         className,
       )}
       {...props}
@@ -138,12 +136,12 @@ export function SheetContent({
       <DialogPrimitive.Overlay className={overlayClass} />
       <DialogPrimitive.Content
         className={cn(
-          // A pane of its own that floats 0.5rem inside the window, like
-          // the panes of the shell.
-          "glass-float fixed inset-y-2 z-50 flex w-[calc(100%-1rem)] max-w-[32rem] flex-col overflow-hidden rounded-2xl outline-none",
+          // Flush against its edge of the window, like the frame of the
+          // panel: the full height is its to use.
+          "glass-float fixed inset-y-0 z-50 flex w-[calc(100%-2.5rem)] max-w-[32rem] flex-col overflow-hidden border-y-0 outline-none",
           side === "right"
-            ? "right-2 data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in"
-            : "left-2 data-[state=closed]:animate-drawer-out data-[state=open]:animate-drawer-in",
+            ? "right-0 rounded-l-2xl border-r-0 data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in"
+            : "left-0 rounded-r-2xl border-l-0 data-[state=closed]:animate-drawer-out data-[state=open]:animate-drawer-in",
           className,
         )}
         {...props}

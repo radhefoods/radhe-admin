@@ -173,9 +173,10 @@ function dialogOpen(): boolean {
 
 /**
  * The frame of every page of the panel: navigation, top bar, work area.
- * From `lg` on they are three panes of glass on the lit canvas, 0.75rem
- * apart, and the sidebar can be a rail of icons; on a phone the bar and
- * the work area fill the screen and the navigation is a drawer.
+ * The sidebar and the bar are glass flush against the edges of the window,
+ * and the page between them has the whole rest of it. From `lg` on the
+ * sidebar is fixed and can be a rail of icons; on a phone the navigation
+ * is a drawer.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -207,7 +208,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-ctl focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-fg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-ctl focus:bg-accent focus:px-3 focus:py-1.5 focus:text-13 focus:font-semibold focus:text-accent-fg"
       >
         Skip to the content
       </a>
@@ -215,12 +216,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Sidebar />
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="w-72 max-w-[calc(100%-1rem)]">
-          <div className="flex h-16 shrink-0 items-center justify-between gap-2 pr-2.5 pl-4">
-            <Logo height={30} />
+        <SheetContent side="left" className="w-72">
+          <div className="flex h-(--bar-h) shrink-0 items-center justify-between gap-2 pr-2 pl-3.5">
+            <Logo height={26} />
             <SheetClose
               aria-label="Close the navigation"
-              className="flex size-8 shrink-0 items-center justify-center rounded-ctl text-ink-subtle transition-colors hover:bg-nav-hover hover:text-ink"
+              className="flex size-ctl shrink-0 items-center justify-center rounded-md text-ink-subtle transition-colors hover:bg-nav-hover hover:text-ink"
             >
               <X aria-hidden="true" className="size-4" />
             </SheetClose>
@@ -236,19 +237,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div
         className={cn(
           "flex min-h-dvh flex-col transition-[padding] duration-200",
-          // The width of the sidebar and the 0.75rem on either side of it.
-          collapsed ? "lg:pl-[5.75rem]" : "lg:pl-[16.5rem]",
+          // The width of the sidebar.
+          collapsed ? "lg:pl-14" : "lg:pl-58",
         )}
       >
         <Topbar
           onOpenMenu={() => setMenuOpen(true)}
           onOpenSearch={() => setSearchOpen(true)}
         />
-        <main
-          id="main"
-          tabIndex={-1}
-          className="glass-sheet flex-1 outline-none lg:mt-3 lg:mr-3 lg:mb-3 lg:rounded-2xl lg:border lg:border-glass-line lg:shadow-glass"
-        >
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
           {/* Lists read their filters from the address, which suspends. */}
           <Suspense fallback={<LoadingBlock className="min-h-80" />}>
             {children}

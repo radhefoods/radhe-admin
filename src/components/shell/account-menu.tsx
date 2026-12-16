@@ -38,7 +38,7 @@ function Avatar({ name, className }: { name: string; className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-full bg-accent bg-grad-accent text-xs font-bold text-accent-fg shadow-glow",
+        "flex size-7 shrink-0 items-center justify-center rounded-full bg-accent bg-grad-accent text-2xs font-bold text-accent-fg shadow-glow",
         className,
       )}
     >
@@ -73,16 +73,16 @@ export function AccountMenu({
         <DropdownMenuTrigger
           aria-label={`Account of ${admin.name}`}
           className={cn(
-            "flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-nav-hover data-[state=open]:bg-nav-hover",
+            "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-nav-hover data-[state=open]:bg-nav-hover",
             className,
           )}
         >
           <Avatar name={admin.name} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-13 font-semibold text-ink">
+            <span className="block truncate text-13 leading-tight font-semibold text-ink">
               {admin.name}
             </span>
-            <span className="block truncate text-xs text-ink-subtle">
+            <span className="block truncate text-xs leading-tight text-ink-subtle">
               {admin.role.name}
             </span>
           </span>

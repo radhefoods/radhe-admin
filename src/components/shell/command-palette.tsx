@@ -191,7 +191,7 @@ export function CommandPalette({
       <DialogContent
         size="lg"
         hideClose
-        className="top-0 max-h-[min(34rem,calc(100dvh-2rem))] overflow-hidden p-0 sm:top-[12vh] sm:translate-y-0"
+        className="top-0 max-h-[min(34rem,calc(100dvh-2rem))] overflow-hidden p-0 max-sm:rounded-t-none max-sm:rounded-b-2xl sm:top-[10vh] sm:translate-y-0"
       >
         <DialogHeader title="Search" className="sr-only" />
         <Command
@@ -200,7 +200,7 @@ export function CommandPalette({
           loop
           className="flex min-h-0 flex-col"
         >
-          <div className="flex h-13 shrink-0 items-center gap-2.5 border-b border-line px-4">
+          <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-3.5">
             {waiting ? (
               <Spinner className="size-4 text-ink-subtle" />
             ) : (
@@ -210,11 +210,11 @@ export function CommandPalette({
               value={text}
               onValueChange={setText}
               placeholder="Order number, customer email, product…"
-              className="h-13 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-subtle"
+              className="h-12 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-ink-subtle pointer-coarse:text-base"
             />
             <Kbd>Esc</Kbd>
           </div>
-          <Command.List className="min-h-0 flex-1 overflow-y-auto p-2">
+          <Command.List className="min-h-0 flex-1 scroll-thin overflow-y-auto p-1.5">
             {nothing ? (
               <p className="px-3 py-8 text-center text-13 text-ink-muted">
                 Nothing found for “{text.trim()}”. Orders and customers are
@@ -244,7 +244,7 @@ export function CommandPalette({
                       key={result.key}
                       value={result.key}
                       onSelect={() => go(result.href)}
-                      className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-2.5 py-1.5 text-sm transition-colors duration-100 data-[selected=true]:bg-ink/6"
+                      className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1 text-13 transition-colors duration-100 data-[selected=true]:bg-ink/7"
                     >
                       <Icon
                         aria-hidden="true"

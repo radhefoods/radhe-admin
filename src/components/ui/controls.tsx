@@ -17,7 +17,7 @@ export function Checkbox({
   return (
     <CheckboxPrimitive.Root
       className={cn(
-        "peer flex size-4 shrink-0 items-center justify-center rounded-xs border border-line-strong bg-field shadow-card transition-[background-color,border-color,box-shadow] duration-150",
+        "peer flex size-4 shrink-0 items-center justify-center rounded-xs border border-line-strong bg-field shadow-card transition-[background-color,border-color,box-shadow] duration-150 pointer-coarse:size-5",
         "hover:border-ink-subtle",
         "data-[state=checked]:border-accent data-[state=checked]:bg-accent data-[state=checked]:text-accent-fg data-[state=checked]:shadow-glow-sm",
         "data-[state=indeterminate]:border-accent data-[state=indeterminate]:bg-accent data-[state=indeterminate]:text-accent-fg",
@@ -45,7 +45,7 @@ export function Switch({
     <SwitchPrimitive.Root
       className={cn(
         "peer inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent bg-line-strong transition-[background-color,box-shadow] duration-200",
-        "data-[state=checked]:bg-accent data-[state=checked]:bg-grad-accent data-[state=checked]:shadow-glow-sm",
+        "hover:bg-ink-subtle/50 data-[state=checked]:bg-accent data-[state=checked]:bg-grad-accent data-[state=checked]:hover:brightness-[1.07]",
         "disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
@@ -92,12 +92,13 @@ export function RadioItem({
 export const Tabs = TabsPrimitive.Root;
 
 /**
- * The strip the tabs sit in: a pane of its own, as wide as its tabs, that
- * scrolls sideways when they do not fit. Also for a row of links or buttons
- * that works like tabs (`tabClass` with `aria-current="page"`).
+ * The strip the tabs sit in: a line across the page that the tab in use
+ * marks, and no box around it. It scrolls sideways when the tabs do not
+ * fit. Also for a row of links or buttons that works like tabs (`tabClass`
+ * with `aria-current="page"`).
  */
 export const tabListClass =
-  "glass-card relative no-scrollbar flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-xl p-1.5";
+  "relative no-scrollbar flex w-full max-w-full items-end gap-1 overflow-x-auto shadow-[inset_0_-1px_0_var(--line)]";
 
 export function TabsList({
   className,
@@ -108,12 +109,16 @@ export function TabsList({
   );
 }
 
-/** One tab: a pill; the one in use is filled with the leaf gradient. */
+/**
+ * One tab: its name on the line; the one in use is drawn in ink and carries
+ * the leaf under it. The outline of the focus sits inside, so the strip
+ * that scrolls does not cut it.
+ */
 export const tabClass = cn(
-  "relative flex h-9 shrink-0 items-center gap-2 rounded-ctl px-3.5 text-13 font-semibold whitespace-nowrap text-ink-muted transition-[background-color,color,box-shadow] duration-150",
-  "hover:bg-ink/6 hover:text-ink",
-  "data-[state=active]:bg-accent data-[state=active]:bg-grad-accent data-[state=active]:text-accent-fg data-[state=active]:shadow-glow data-[state=active]:hover:bg-accent data-[state=active]:hover:text-accent-fg",
-  "aria-[current=page]:bg-accent aria-[current=page]:bg-grad-accent aria-[current=page]:text-accent-fg aria-[current=page]:shadow-glow aria-[current=page]:hover:bg-accent aria-[current=page]:hover:text-accent-fg",
+  "relative flex h-9 shrink-0 items-center gap-2 rounded-sm border-b-2 border-transparent px-2.5 text-13 font-semibold whitespace-nowrap text-ink-muted transition-[border-color,color,background-color] duration-150 pointer-coarse:h-11",
+  "hover:border-line-strong hover:text-ink focus-visible:-outline-offset-2",
+  "data-[state=active]:border-accent data-[state=active]:text-ink data-[state=active]:hover:border-accent",
+  "aria-[current=page]:border-accent aria-[current=page]:text-ink aria-[current=page]:hover:border-accent",
 );
 
 export function TabsTrigger({

@@ -149,7 +149,7 @@ function Entries({
   return (
     <div
       className={cn(
-        "flex min-h-9 w-full flex-wrap items-center gap-1.5 rounded-lg border border-line-strong bg-field px-1.5 py-1 shadow-card transition-[border-color,box-shadow,background-color] duration-150",
+        "flex min-h-ctl w-full flex-wrap items-center gap-1 rounded-ctl border border-line-strong bg-field px-1 py-0.5 shadow-card transition-[border-color,box-shadow,background-color] duration-150",
         "focus-within:border-accent focus-within:bg-surface focus-within:shadow-focus focus-within:outline-2 focus-within:outline-offset-0 focus-within:outline-accent hover:border-ink-subtle",
         control["aria-invalid"] && "border-danger-dot",
         disabled && "bg-sunken",

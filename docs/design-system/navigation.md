@@ -10,7 +10,8 @@ The frame every page of the panel sits in: the sidebar, the top bar, the search,
 | `src/components/shell/sidebar.tsx` | `Sidebar` (the full menu and the rail), `SidebarNav`, `useAttention`. |
 | `src/components/shell/sidebar-state.ts` | `useSidebarState`: whether the sidebar is a rail and which groups are folded, kept in the browser. |
 | `src/components/shell/account-menu.tsx` | `AccountMenu`: who is signed in, the profile, the theme, the sign-out. |
-| `src/components/shell/topbar.tsx` | `Topbar`: the search, the way to the shop, below `lg` the menu button and the account. |
+| `src/components/shell/topbar.tsx` | `Topbar`: the search, what waits, the theme button, the way to the shop, below `lg` the menu button and the account. |
+| `src/components/shell/waiting-menu.tsx` | `WaitingMenu`: the list of what waits for a person, and `barButtonClass`, the quiet square button of the top bar. |
 | `src/components/shell/command-palette.tsx` | `CommandPalette`, the global search. |
 | `src/components/shell/page.tsx` | `PageHeader`, `PageBody`, `SectionTitle`, `gutter`. |
 | `src/components/shell/crash.tsx` | `Crash`, what a page shows when its code failed. |
@@ -26,8 +27,8 @@ The frame every page of the panel sits in: the sidebar, the top bar, the search,
 
 | Width | Layout |
 | ----- | ------ |
-| From `lg` (64 rem) | Three panes of glass 0.75 rem apart: the sidebar fixed on the left (`glass-panel rounded-2xl`; `w-60`, or `w-[4.25rem]` as a rail), the top bar sticky at the top (`glass-panel rounded-2xl`), the work area (`glass-sheet rounded-2xl` with a border and `shadow-glass`). The column of bar and work area is padded by the width of the sidebar (`lg:pl-[16.5rem]` or `lg:pl-[5.75rem]`) and follows it with a 200 ms transition. The window scrolls, not the work area; `topbar-veil` blurs what passes the bar. |
-| Below `lg` | The sidebar is hidden. The top bar spans the screen without side borders and shows a menu button and the account. The work area fills the rest. |
+| From `lg` (64 rem) | The frame is glass flush against the edges of the window, and the page has the whole rest of it. The sidebar is fixed on the left, as tall as the window (`glass-panel`, only its right edge drawn; `w-58` = 232 px, or `w-14` = 56 px as a rail). The top bar is sticky at the top, 48 px high (`--bar-h`; `glass-panel`, only its bottom edge drawn). `<main>` has no pane of its own: the page lies on the canvas. The column of bar and page is padded by the width of the sidebar (`lg:pl-58` or `lg:pl-14`) and follows it with a 200 ms transition. The window scrolls, not the page; what passes under the bar is blurred by the bar itself. |
+| Below `lg` | The sidebar is hidden. The top bar spans the screen and shows a menu button and the account. The page fills the rest. |
 
 The work area wraps the page in `<Suspense>` with a `LoadingBlock`, because lists read their filters from the address.
 
@@ -42,7 +43,7 @@ The work area wraps the page in `<Suspense>` with a `LoadingBlock`, because list
 
 ## Sidebar
 
-`SidebarNav` (the filter and the list) is used twice: in the fixed `Sidebar` and in the drawer. The fixed sidebar is the lab's "floating glass sidebar": head with the logo and the collapse button, the menu filter, the list, and the account card at its foot.
+`SidebarNav` (the filter and the list) is used twice: in the fixed `Sidebar` and in the drawer. The fixed sidebar has a head as high as the top bar with the logo and the collapse button, then the menu filter, the list, and the account card at its foot.
 
 | Aspect | Behaviour |
 | ------ | --------- |
@@ -51,12 +52,12 @@ The work area wraps the page in `<Suspense>` with a `LoadingBlock`, because list
 | Filter | "Filter the menu" narrows the list while typing: `filterNavigation` keeps the entries whose label or `keywords` hold the text, and every entry of a group whose label holds it. Esc or the × clears it. Nothing found reads "No page is called “…”.". The filter only searches what the admin may see. |
 | Who sees an entry | `visibleNavigation(can)` keeps an entry when `requires` is `null`, the role has `requires`, or it has one of `orWith`. A group without visible entries is dropped. The API enforces access anyway. |
 | Active entry | `isActive(item, pathname)`: `/` only for exactly `/`; otherwise the address equals `href` or starts with `href/`, unless it falls under one of the entry's `except` addresses. So `/payments/refunds/…` marks Refunds, not Payments. |
-| Look of an entry | A pill 36 px high (`rounded-ctl`), icon 18 px, 13.5 px text. The page in use: `aria-current="page"`, `bg-nav-active`, `text-nav-active-fg`, semibold. Any other: `text-ink-muted`, `bg-nav-hover` under the pointer. |
+| Look of an entry | A row 32 px high (40 px under a finger) with 8 px corners (`rounded-md`), icon 16 px, 13 px text. The page in use: `aria-current="page"`, `bg-nav-active`, `text-nav-active-fg`, semibold, and a 3 px bar of the leaf at the edge of the window. Any other: `text-ink-muted`, `bg-nav-hover` under the pointer. |
 | Counts | `useAttention()` asks `api.attention.get` (query key `queryKeys.attention`), again every 60 s; it runs only with `orders.read`. An entry with a `count` function shows a `CountBadge` in the returned tone when the count is above 0, followed by a hidden "waiting" for screen readers. |
 | Logo | Links to the start page ("Radhe Foods Admin, start page"). |
-| Collapsing | "Collapse the menu to icons" in the head turns the sidebar into a rail 68 px wide: the feather (a link to the start page), "Expand the menu", "Filter the menu" (expands and puts the caret in the filter), every entry as an icon with its name as tooltip and `aria-label`, a dot where something waits (the count is in the tooltip and in the label), and the account avatar at the foot. The choice is kept in the browser with the folded groups. The server draws the full menu, so a reload of a collapsed sidebar shows the full one for a moment. |
+| Collapsing | "Collapse the menu to icons" in the head turns the sidebar into a rail 56 px wide: the feather (a link to the start page), "Expand the menu", "Filter the menu" (expands and puts the caret in the filter), every entry as an icon with its name as tooltip and `aria-label`, a dot where something waits (the count is in the tooltip and in the label), and the account avatar at the foot. The choice is kept in the browser with the folded groups. The server draws the full menu, so a reload of a collapsed sidebar shows the full one for a moment. |
 | Account | The foot of the sidebar holds `AccountMenu`: as a card with the initials, the name and the role, or as the avatar alone on the rail. Below `lg` it is the avatar in the top bar. One of them is visible at any width, each labelled "Account of <name>". |
-| Phone and tablet | The menu button of the top bar ("Open the navigation") opens a `Sheet` from the left, 18 rem wide, titled "Navigation" for screen readers, with the logo, "Close the navigation", the filter and the list. Choosing an entry closes it; so does any change of address. |
+| Phone and tablet | The menu button of the top bar ("Open the navigation") opens a `Sheet` flush against the left edge, 18 rem wide, titled "Navigation" for screen readers, with the logo, "Close the navigation", the filter and the list. Choosing an entry closes it; so does any change of address. |
 
 ### Navigation entries
 
@@ -104,7 +105,9 @@ Each entry also has `keywords`, the words the search finds the page by. A new pa
 | Part | Behaviour |
 | ---- | --------- |
 | Menu button | Below `lg` only. Opens the drawer. |
-| Search button | Reads "Order number, customer email, product" from `sm` on and shows the key `/`; on a phone only the icon. `aria-label="Search"`, `aria-keyshortcuts="/ Control+K Meta+K"`. Opens the search. |
+| Search button | A field-shaped button, up to 28 rem wide. Reads "Order number, customer email, product" from `sm` on and shows the key `/`; on a phone it reads "Search" and takes the width that is left. `aria-label="Search"`, `aria-keyshortcuts="/ Control+K Meta+K"`. Opens the search. |
+| What waits | `WaitingMenu`, only with `orders.read`. A button labelled "Waiting for you" ("Nothing waits for you" when nothing does) with a dot when something waits, coral when one of the counts is a problem. It opens a list of the menu's pages that have a count, each with its `CountBadge`, the same numbers the sidebar shows next to its entries (`waitingOf`), and under them a link to the start page. It is the short way where the menu is out of sight: on the rail and on a phone. No new request: it reads `useAttention()`. |
+| Theme button | From `xs` on. Switches between light and dark with one click; labelled "Switch to the dark theme" or "Switch to the light theme". "Like the device" stays in the account menu. |
 | View shop | From `md` on. A link to the shop (`env.shopUrl`) in a new tab. |
 | Account button | Below `lg` only (the sidebar carries it on wide screens). A round button with the admin's initials, labelled "Account of <name>". |
 
@@ -146,18 +149,18 @@ There are no other global shortcuts.
 
 | Component | Props | Notes |
 | --------- | ----- | ----- |
-| `PageHeader` | `title`, `badges?`, `description?`, `back?: { href, label }`, `actions?` | The `<h1>` in `font-display`, plain ink, 22 px (26 px from `sm`). `badges` sit next to the title (the status of a record). `back` is a link above the title to the list the record belongs to, with a chevron. `actions` sit on the right, the primary one last; on a phone they take the full width below the title. |
-| `PageBody` | props of `<div>` | The body under the header: the gutter, a column with `gap-6`, `pb-12`. |
+| `PageHeader` | `title`, `badges?`, `description?`, `back?: { href, label }`, `actions?` | The `<h1>` in `font-display`, plain ink, 20 px (22 px from `sm`). `badges` sit next to the title (the status of a record). `description` is 13 px. `back` is a link above the title to the list the record belongs to, with a chevron. `actions` sit on the right, the primary one last; on a phone they take the full width below the title. |
+| `PageBody` | props of `<div>` | The body under the header: the gutter (`px-4`, `sm:px-5`, `lg:px-6`), a column with `gap-4`, `pb-10`. |
 | `SectionTitle` | children, `description?`, `actions?` | An `<h2>` inside a page. |
-| `gutter` | `"px-4 sm:px-6 lg:px-8"` | The side padding of every page, for a part that is not inside `PageBody`. |
+| `gutter` | `"px-4 sm:px-5 lg:px-6"` | The side padding of every page, for a part that is not inside `PageBody`. |
 
-Header and body rise in over 280 ms (`animate-rise-in`).
+Header and body rise in over 200 ms (`animate-rise-in`).
 
 Back links lead to a fixed list address, not to the browser's history: a record opened from a link in an email still has a way up.
 
 ## Settings tabs
 
-The shop settings are one entry of the navigation and several pages under `src/app/(panel)/settings/(shop)/`, framed by `SettingsFrame`: one `PageHeader` ("Shop settings"), then a `<nav aria-label="Sections of the shop settings">` with `tabListClass` (the strip of pills) holding links styled with `tabClass`, the current one marked with `aria-current="page"`.
+The shop settings are one entry of the navigation and several pages under `src/app/(panel)/settings/(shop)/`, framed by `SettingsFrame`: one `PageHeader` ("Shop settings"), then a `<nav aria-label="Sections of the shop settings">` with `tabListClass` (the line of tabs) holding links styled with `tabClass`, the current one marked with `aria-current="page"`.
 
 | Tab | Address | Needs |
 | --- | ------- | ----- |

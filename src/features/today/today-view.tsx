@@ -614,7 +614,7 @@ export function TodayView() {
       ) : (
         <div className={cn(gutter, "pb-4")} />
       )}
-      <PageBody className="gap-8 pt-5">
+      <PageBody className="gap-5 pt-4">
         <ShopBlocked />
         <TabsContent value="decisions">
           <DecisionsTab />

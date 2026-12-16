@@ -39,7 +39,7 @@ export function RangePicker({
         onChange={(event) =>
           onChange({ range: event.target.value as AnalyticsPreset })
         }
-        className="h-8 w-40 text-13"
+        className="w-40 text-13"
       >
         {ANALYTICS_PRESETS.map((preset) => (
           <option key={preset} value={preset}>
@@ -58,7 +58,7 @@ export function RangePicker({
             value={state.from}
             max={state.to || undefined}
             onChange={(event) => onChange({ from: event.target.value })}
-            className="h-8 w-38 text-13 tabular"
+            className="w-38 text-13 tabular"
           />
           <span aria-hidden="true" className="text-13 text-ink-subtle">
             to
@@ -72,7 +72,7 @@ export function RangePicker({
             value={state.to}
             min={state.from || undefined}
             onChange={(event) => onChange({ to: event.target.value })}
-            className="h-8 w-38 text-13 tabular"
+            className="w-38 text-13 tabular"
           />
         </>
       ) : null}

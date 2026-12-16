@@ -8,7 +8,7 @@ import {
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
-/** A pane of glass on the work surface: translucent, lit along its top, lifted a little. */
+/** A pane on the work surface: bright, flat, with a hairline around it. */
 export function Card({ className, ...props }: ComponentProps<"section">) {
   return (
     <section className={cn("glass-card rounded-xl", className)} {...props} />
@@ -29,16 +29,16 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-line px-4 py-3 sm:px-5",
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-4 py-2.5 sm:px-5",
         className,
       )}
     >
       <div className="min-w-0 flex-1 basis-56">
-        <h2 className="font-display text-[0.9375rem] leading-snug text-ink">
-          {title}
-        </h2>
+        <h2 className="text-sm leading-snug font-semibold text-ink">{title}</h2>
         {description ? (
-          <p className="mt-0.5 text-13 text-ink-muted">{description}</p>
+          <p className="mt-0.5 text-13 leading-snug text-ink-muted">
+            {description}
+          </p>
         ) : null}
       </div>
       {actions ? (
@@ -66,7 +66,7 @@ export function Kbd({ className, ...props }: ComponentProps<"kbd">) {
   return (
     <kbd
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-xs border border-line-strong bg-field px-1 font-mono text-2xs text-ink-muted",
+        "inline-flex h-5 min-w-5 items-center justify-center rounded-xs border border-line bg-sunken px-1 font-sans text-2xs font-medium text-ink-muted",
         className,
       )}
       {...props}
@@ -125,7 +125,7 @@ export function Alert({
     <div
       role={tone === "danger" ? "alert" : "status"}
       className={cn(
-        "flex gap-3 rounded-lg border px-3.5 py-3 text-sm",
+        "flex gap-2.5 rounded-lg border px-3 py-2.5 text-13",
         box,
         className,
       )}
@@ -166,14 +166,14 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center gap-3 px-6 py-14 text-center",
+        "flex flex-col items-center gap-3 px-6 py-10 text-center",
         className,
       )}
     >
       {icon ? (
         <div
           aria-hidden="true"
-          className="flex size-11 items-center justify-center rounded-full bg-neutral-bg text-ink-subtle [&_svg]:size-5"
+          className="flex size-10 items-center justify-center rounded-lg bg-neutral-bg text-ink-subtle [&_svg]:size-5"
         >
           {icon}
         </div>
@@ -225,7 +225,7 @@ export function FactRows({
       {rows.map((row, index) => (
         <div
           key={index}
-          className="flex items-baseline justify-between gap-4 px-3.5 py-2.5"
+          className="flex items-baseline justify-between gap-4 px-3 py-2"
         >
           <dt className="text-13 text-ink-muted">{row.label}</dt>
           <dd

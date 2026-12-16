@@ -427,7 +427,7 @@ function SellerPreview({
   const footer = values.invoiceFooter?.trim() ?? "";
 
   return (
-    <Card aria-label="Preview of the seller" className="xl:sticky xl:top-20">
+    <Card aria-label="Preview of the seller" className="xl:sticky xl:top-16">
       <CardHeader
         title="As customers read it"
         description="The details as they stand in the form, saved or not."

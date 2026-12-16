@@ -18,8 +18,8 @@ The shared components of the panel, by folder. Each entry names the file, what t
 
 | Prop | Values | Notes |
 | ---- | ------ | ----- |
-| `variant` | `primary`, `secondary` (default), `ghost`, `soft`, `danger`, `danger-outline`, `link` | Every button is a pill (`rounded-ctl`). `primary` is the one primary action of a screen (the leaf gradient with its glow; a little brighter on hover). `danger` is the destructive confirm. `danger-outline` opens something destructive. `link` looks like a link. |
-| `size` | `sm` (28 px), `md` (36 px, default), `lg` (44 px), `xl` (48 px), `icon` (36 px round), `icon-sm` (28 px round) | `xl` is meant for the jobs done on a phone with a thumb; today only the styleguide renders it (the order page sizes its buttons with `max-sm:h-12`). Dialog footers use `lg`. |
+| `variant` | `primary`, `secondary` (default), `ghost`, `soft`, `danger`, `danger-outline`, `link` | Every button is a compact rounded rectangle (`rounded-ctl`, 8 px). `primary` is the one primary action of a screen (the leaf, lit from above; a little brighter on hover, a little darker under the press). `danger` is the destructive confirm. `danger-outline` opens something destructive. `link` looks like a link. |
+| `size` | `sm` (`h-ctl-sm`: 28 px, 36 px under a finger), `md` (`h-ctl`: 32 px, 40 px under a finger; default), `lg` (36 px, 44 px under a finger), `xl` (48 px), `icon` (`size-ctl`), `icon-sm` (`size-ctl-sm`) | "Under a finger" is `@media (pointer: coarse)`: a phone or a tablet. `xl` is meant for the jobs done on a phone with a thumb; today only the styleguide renders it (the order page sizes its buttons with `max-sm:h-12`). Dialog footers and the save of a form use `lg`. |
 | `loading` | boolean | Shows a `Spinner` in place of the icon, disables the button, sets `aria-busy`. |
 | `icon` | node | Placed before the label. An icon passed as a child works too. |
 | `asChild` | boolean | Renders the child (a `Link`, an `<a>`) with the look of a button (Radix `Slot`). |
@@ -28,14 +28,14 @@ An icon-only button needs an `aria-label`.
 
 ### Input, Textarea, Select
 
-`src/components/ui/input.tsx`. All share `controlClass` (border, focus glow, disabled and read-only fill, red border under `aria-invalid`).
+`src/components/ui/input.tsx`. All share `controlClass` (border, focus ring, disabled and read-only fill, red border under `aria-invalid`). Under a finger the text of a field is 16 px (`pointer-coarse:text-base`), so a phone does not zoom into it.
 
 | Component | Is | Notes |
 | --------- | -- | ----- |
-| `Input` | `<input>`, 36 px high, a pill, `type="text"` by default | Takes every input prop. The frame is `controlClass`: frosted white (`bg-field`) with a line of light on top. |
+| `Input` | `<input>`, `h-ctl` (32 px; 40 px under a finger), 8 px corners, `type="text"` by default | Takes every input prop. The frame is `controlClass`: a bright fill (`bg-field`) with a hairline and a line of light on top. |
 | `PasswordInput` | An input with a show/hide button | The button has `aria-label` "Show the password" / "Hide the password" and `aria-pressed`. |
 | `InputGroup` | An input with something inside the frame | Props `before`, `after`, `inputClassName`. |
-| `Textarea` | `<textarea>`, at least 80 px high | Several lines do not fit a pill: `rounded-lg`. |
+| `Textarea` | `<textarea>`, at least 80 px high | The same frame and corners as an `Input`. |
 | `Select` | The browser's own `<select>` with a drawn chevron | Chosen on purpose: quick with a keyboard, right on a phone. Options are plain `<option>` children. |
 
 In a form use the bound fields below, not these directly.
@@ -47,9 +47,9 @@ In a form use the bound fields below, not these directly.
 | Component | Props of note | Notes |
 | --------- | ------------- | ----- |
 | `Checkbox` | `checked` (`true`, `false`, `"indeterminate"`), `onCheckedChange`, `disabled` | Shows a minus when indeterminate. Needs a label (`<label htmlFor>` or `aria-label`). |
-| `Switch` | `checked`, `onCheckedChange`, `disabled` | The leaf gradient when on; the thumb is white in both themes. |
+| `Switch` | `checked`, `onCheckedChange`, `disabled` | The leaf gradient when on; the thumb is white in both themes. A pill: it says a state. |
 | `RadioGroup`, `RadioItem` | `value`, `onValueChange`; each item a `value` and an `id` for its label | A vertical group by default. |
-| `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` | Radix Tabs props (`value`, `onValueChange`) | A strip of pills on a pane of its own (`tabListClass`): as wide as its tabs, it scrolls sideways without a scrollbar when they do not fit. The tab in use is filled with the leaf gradient. |
+| `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` | Radix Tabs props (`value`, `onValueChange`) | A line across the page with the names of the tabs on it and no box around them (`tabListClass`); it scrolls sideways without a scrollbar when they do not fit. The tab in use is drawn in ink and carries the leaf under it (`tabClass`); another takes a grey line under the pointer. 36 px high, 44 px under a finger. |
 | `tabClass`, `tabListClass` | class strings | The look of a tab and of the strip, for links or buttons that act as tabs: `tabClass` also reacts to `aria-current="page"`. Used by the settings tabs and the views of Payments; the strip goes inside an element with the page's `gutter`. |
 
 ## Surfaces and notices
@@ -58,8 +58,8 @@ In a form use the bound fields below, not these directly.
 
 | Component | Props | Notes |
 | --------- | ----- | ----- |
-| `Card` | props of `<section>` | `glass-card rounded-xl` (22 px corners). |
-| `CardHeader` | `title`, `description?`, `actions?` | An `<h2>` in `font-display`, 15 px, with a hairline below. |
+| `Card` | props of `<section>` | `glass-card rounded-xl`: a bright flat pane with a hairline, 12 px corners. |
+| `CardHeader` | `title`, `description?`, `actions?` | An `<h2>`, 14 px semibold, with a hairline below. |
 | `CardBody` | props of `<div>` | The padding of a card. |
 | `Alert` | `tone`: `info` (default), `success`, `time`, `warning`, `danger`; `title?`, `actions?`, children | An inline notice with an icon per tone (`rounded-lg`). `info` is blue (the `moving` tokens). `danger` has `role="alert"`, the others `role="status"`. `time` and `warning` are gold. Links inside are styled. |
 | `EmptyState` | `title`, `icon?`, `action?`, children | Says what belongs here and what to do next. The icon sits in a quiet round chip. |
@@ -75,8 +75,8 @@ In a form use the bound fields below, not these directly.
 
 | Component | Props | Notes |
 | --------- | ----- | ----- |
-| `Badge` | `tone` (default `neutral`), `dot` (default `true`), `live` (default `false`) | A pill 24 px high with a dot and a word. `dot={false}` for labels that are not a status ("You", "System", "Guest"). `live` pulses the dot. |
-| `CountBadge` | `count`, `tone` | A round count; renders nothing for 0, "99+" above 99. Used next to navigation entries. |
+| `Badge` | `tone` (default `neutral`), `dot` (default `true`), `live` (default `false`) | A pill 22 px high with a dot and a word: the one shape the panel keeps round, because it says a state. `dot={false}` for labels that are not a status ("You", "System", "Guest"). `live` pulses the dot. |
+| `CountBadge` | `count`, `tone` | A round count, 18 px high; renders nothing for 0, "99+" above 99. Used next to navigation entries, on a tab and in the list of what waits. |
 | `toneClass` | `Record<Tone, { badge, dot }>` | The classes of each tone, for a component that needs the dot alone (`Timeline`). |
 
 For the status of a record use `StatusBadge`, not `Badge`.
@@ -102,11 +102,11 @@ For the status of a record use `StatusBadge`, not `Badge`.
 | Part | Props | Notes |
 | ---- | ----- | ----- |
 | `Dialog`, `DialogTrigger`, `DialogClose` | Radix (`open`, `onOpenChange`) | |
-| `DialogContent` | `size`: `sm` (max-w-md), `md` (max-w-lg, default), `lg` (max-w-2xl), `xl` (max-w-4xl); `hideClose` | Centred from `sm` on; on a phone it rises from the bottom edge. `glass-float edge-brand`, 28 px corners. A close button labelled "Close" unless `hideClose`. |
+| `DialogContent` | `size`: `sm` (max-w-md), `md` (max-w-lg, default), `lg` (max-w-2xl), `xl` (max-w-4xl); `hideClose` | Centred from `sm` on; on a phone it rises from the bottom edge. `glass-float edge-brand`, 16 px corners. A close button labelled "Close" unless `hideClose`. |
 | `DialogHeader` | `title`, `description?` | Renders the Radix title and description. Without a description a hidden one is added, so the dialog is always described. |
 | `DialogBody` | props of `<div>` | The part that scrolls. |
 | `DialogFooter` | props of `<div>` | Buttons; stacked in reverse on a phone, right-aligned from `sm` on. |
-| `Sheet`, `SheetContent`, `SheetTitle`, `SheetDescription`, `SheetTrigger`, `SheetClose` | `side`: `right` (default) or `left` | A panel from an edge, at most 32 rem wide. The navigation drawer is the one use (`side="left"`). |
+| `Sheet`, `SheetContent`, `SheetTitle`, `SheetDescription`, `SheetTrigger`, `SheetClose` | `side`: `right` (default) or `left` | A panel flush against an edge of the window, as tall as the window, at most 32 rem wide; only its inner corners are round. The navigation drawer is the one use (`side="left"`). |
 
 ### ConfirmDialog
 
@@ -135,10 +135,10 @@ The focus starts on cancel (Radix AlertDialog), so Enter does not confirm by acc
 
 | Part | Props of note | Notes |
 | ---- | ------------- | ----- |
-| `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent` | `align` (default `end`), `sideOffset` (default 6) | `glass-float rounded-lg`. The entry under the pointer or the keyboard takes a quiet fill (`bg-ink/6`). |
+| `DropdownMenu`, `DropdownMenuTrigger`, `DropdownMenuContent` | `align` (default `end`), `sideOffset` (default 6) | `glass-float rounded-lg`. An entry is as high as a control (`min-h-ctl`); the one under the pointer or the keyboard takes a quiet fill (`bg-ink/7`). |
 | `DropdownMenuItem` | `danger`, `disabled`, `onSelect`, `asChild` | `danger` colours a destructive entry. An icon as first child is sized and coloured by the item. |
 | `DropdownMenuCheckboxItem`, `DropdownMenuLabel`, `DropdownMenuSeparator`, `DropdownMenuGroup` | | |
-| `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`, `PopoverClose` | `align` (default `start`) | A floating panel 18 rem wide for a picker (`src/features/fulfilment/brand-filter.tsx`). |
+| `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`, `PopoverClose` | `align` (default `start`) | A floating panel 18 rem wide for a picker (`src/features/fulfilment/brand-filter.tsx`) or a short list (what waits, in the top bar). |
 | `Tooltip` | `content`, `side` (default `top`), `align` | Wraps one element; shows on hover and keyboard focus. Renders only the child when `content` is empty. A disabled button is wrapped in a focusable element by the caller (see `ActionButton`). |
 | `TooltipProvider` | | Mounted once in `src/components/providers.tsx` (`delayDuration={250}`). |
 
@@ -184,7 +184,7 @@ A mutation without `meta.silent` reports its failure through `notify.error` by i
 | `skeleton` | a width class | The width of the loading placeholder (default `w-24`). |
 | `sort` | `ascending`, `descending`, `none` | Sets `aria-sort` on the header when the API sorts by this column. |
 
-The table is "lined": a hairline under the head and under every row, no stripes, 13 px cells. The head is `bg-head` (the colour of the pane, but opaque) and, from `lg` on, sticks under the top bar at `4.25rem`. A row that leads somewhere takes a quiet fill under the pointer; a selected row is `bg-accent-soft`.
+The table is "lined": a hairline under the head and under every row, no stripes, 13 px cells, rows about 37 px high. The head is `bg-head` (opaque) and, from `lg` on, sticks right under the top bar (`lg:top-bar`, 48 px). A row that leads somewhere takes a tint of the leaf under the pointer; a selected row is `bg-accent-soft`.
 
 ### FilterBar, FilterSelect, SortSelect, SearchField
 
@@ -193,7 +193,7 @@ The table is "lined": a hairline under the head and under every row, no stripes,
 | Component | Props | Notes |
 | --------- | ----- | ----- |
 | `FilterBar` | children, `active`, `onClear`, `clearLabel` (default "Clear all") | A `role="search"` row. The clear button shows when `active` and `onClear` are set. |
-| `FilterSelect<T>` | `label`, `value`, `options: { value, label }[]`, `onChange(value \| undefined)` | One filter as a pill with a menu. Not set, it is frosted white like a field; set, it is filled with the leaf gradient, shows the choice and gets a button "Remove the filter …". |
+| `FilterSelect<T>` | `label`, `value`, `options: { value, label }[]`, `onChange(value \| undefined)` | One filter as a chip with a menu, in the shape and the height of a field. Not set, it is quiet like a field; set, it is tinted with the leaf (`bg-accent-soft`, `text-accent-text`), shows the choice and gets a button "Remove the filter …". |
 | `SortSelect<S>` | `value`, `options`, `onChange` | A `FilterSelect` labelled "Sort". Nothing chosen means the API's default order. |
 | `SearchField` | `value`, `onChange`, `label`, `placeholder`, `minLength` (default 0), `hint` | Writes its value 300 ms after typing stops, once, and not at all when the text ends where it began. A text shorter than `minLength` is not sent and `hint` appears under the field. `label` is for screen readers. A clear button appears when there is text and empties field and search at once. The field owns what is typed: `value` replaces the text only when it changes to something the field did not write (`useSearchText`). |
 
@@ -207,7 +207,7 @@ A page that builds a chip of its own (a filter that arrived through a link, a pi
 
 | Component | Props | For |
 | --------- | ----- | --- |
-| `Pagination` | `page`, `limit`, `total`, `totalPages`, `onPage`, `noun` | Lists the API counts: "25 to 48 of 57 products" and, with more than one page, a bar of pills: "Previous", the page numbers (`aria-label="Page 3"`, the one in use with `aria-current="page"` and the leaf gradient), "Next". `pageWindow` chooses the numbers: all of them up to seven pages, otherwise the first, the last, the current one and its neighbours; the pages between are behind "…" ("Pages 5 to 19"), which opens "Jump to page": a grid of numbers for up to 50 pages, a number to type for more. Renders nothing when `total` is 0. |
+| `Pagination` | `page`, `limit`, `total`, `totalPages`, `onPage`, `noun` | Lists the API counts: "25 to 48 of 57 products" and, with more than one page, a bar of buttons: "Previous", the page numbers (`aria-label="Page 3"`, the one in use with `aria-current="page"` and the leaf gradient), "Next". `pageWindow` chooses the numbers: all of them up to seven pages, otherwise the first, the last, the current one and its neighbours; the pages between are behind "…" ("Pages 5 to 19"), which opens "Jump to page": a grid of numbers for up to 50 pages, a number to type for more. Renders nothing when `total` is 0. |
 | `LoadMore` | `shown`, `total?`, `noun`, `hasMore`, `loading`, `onLoadMore`, `error?` | Cursor lists: "Showing 50 of 213 orders" (or without the total while it is unknown), "Load more"; at the end "213 orders, that is all". With `error` it says that the next rows could not be loaded and the button reads "Try again". |
 
 Both announce their text politely (`aria-live="polite"`).
