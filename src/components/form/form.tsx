@@ -22,7 +22,7 @@ import {
   type UseFormReturn,
 } from "react-hook-form";
 import type { z } from "zod";
-import { describeError } from "@/lib/api/error-text";
+import { useUiText } from "@/components/ui/text";
 import { fieldProblems, isSessionError } from "@/lib/api/errors";
 import { cn } from "@/lib/cn";
 import { Input, PasswordInput, Select, Textarea } from "@/components/ui/input";
@@ -76,6 +76,7 @@ export function Field({
   htmlFor,
 }: FieldProps) {
   const generated = useId();
+  const ui = useUiText();
   const controlId = htmlFor ?? `${generated}-control`;
   const hintId = hint ? `${generated}-hint` : undefined;
   const errorId = error ? `${generated}-error` : undefined;
@@ -96,7 +97,7 @@ export function Field({
             ) : null}
             {optional ? (
               <span className="ml-1.5 font-normal text-ink-subtle">
-                optional
+                {ui.optional}
               </span>
             ) : null}
           </label>
@@ -278,8 +279,9 @@ export function FormError({
   state: SubmitState | null;
   className?: string;
 }) {
+  const ui = useUiText();
   if (!state) return null;
-  const notice = describeError(state.error);
+  const notice = ui.describeError(state.error);
   const unplaced = Object.entries(state.unplaced);
   return (
     <Alert tone="danger" title={notice.message} className={className}>
@@ -296,7 +298,7 @@ export function FormError({
       {notice.technical || notice.requestId ? (
         <span className="font-mono text-2xs break-all">
           {notice.technical}
-          {notice.requestId ? ` · Request ${notice.requestId}` : ""}
+          {notice.requestId ? ` · ${ui.request(notice.requestId)}` : ""}
         </span>
       ) : null}
     </Alert>

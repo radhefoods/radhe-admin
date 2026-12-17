@@ -188,7 +188,8 @@ export interface CompleteRefundInput {
 // --- Invoices and credit notes (12) -----------------------------------------
 
 export type InvoiceType = "invoice" | "credit_note";
-export type CreditReason = "return" | "adjustment";
+/** `cancellation`: the cancellation invoice of a cancelled order (since 2026-12-17). */
+export type CreditReason = "return" | "adjustment" | "cancellation";
 
 /** 12.1. An invoice is issued paid; a credit note has `paidAt` `null`. */
 export interface InvoiceSummary {

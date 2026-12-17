@@ -5,12 +5,9 @@ import type { ReactNode } from "react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/menu";
 import { EmptyState } from "@/components/ui/surface";
+import { useUiText } from "@/components/ui/text";
 import { useAdmin, useCan } from "@/lib/auth/auth-provider";
-import {
-  describePermission,
-  missingPermissionHint,
-  type Permission,
-} from "@/lib/auth/permissions";
+import type { Permission } from "@/lib/auth/permissions";
 
 /**
  * A page (or a part of one) that needs a permission to be read. Without
@@ -25,11 +22,11 @@ export function RequirePermission({
 }) {
   const can = useCan();
   const admin = useAdmin();
+  const ui = useUiText();
   if (can(permission)) return <>{children}</>;
   return (
-    <EmptyState icon={<Lock />} title="Your role does not open this page">
-      It needs “{describePermission(permission)}”. Your role is “
-      {admin.role.name}”. An admin who manages roles can change that.
+    <EmptyState icon={<Lock />} title={ui.pageClosed}>
+      {ui.pageClosedWhy(permission, admin.role.name)}
     </EmptyState>
   );
 }
@@ -70,7 +67,8 @@ export function ActionButton({
   ...props
 }: ActionButtonProps) {
   const allowed = useCan()(permission);
-  const hint = !allowed ? missingPermissionHint(permission) : blocked || null;
+  const ui = useUiText();
+  const hint = !allowed ? ui.missingPermission(permission) : blocked || null;
 
   if (!hint) {
     return (

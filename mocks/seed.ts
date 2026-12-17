@@ -37,6 +37,7 @@ import {
   totalsOf,
   vatOf,
 } from "./domain.ts";
+import { seedBilling } from "./billing/seed.ts";
 import { newId } from "./http.ts";
 import { priceFromCost } from "./pricing.ts";
 import { seedAccounts } from "./modules/accounts.ts";
@@ -109,6 +110,8 @@ export const ALL_PERMISSIONS = [
   "rewards.manage",
   "finance.read",
   "finance.manage",
+  "billing.read",
+  "billing.manage",
 ];
 
 /** The sign-ins of the demo. Every admin also accepts the code 000000. */
@@ -2229,6 +2232,9 @@ export function seed(options: SeedOptions): Db {
   // --- Automatic discounts (39): a rule in every state, last, so that the
   // orders of the demo keep the prices they were made with -------------------
   seedAutomaticDiscounts(db, now, owner);
+  // --- Billing & Accounting (40): contacts, documents, entries, one filed VAT
+  // return. After the orders, whose invoices share the numbers ----------------
+  seedBilling(db, now, owner);
 
   return db;
 }

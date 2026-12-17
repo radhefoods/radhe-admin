@@ -53,6 +53,7 @@ docs/
 | Problem reports after a delivery | Implemented | [problem reports](features/problem-reports.md) |
 | Fulfilment & Returns tracker, adjustments and their history, CSV export | Implemented | [fulfilment tracker](features/fulfilment-tracker.md) |
 | Payments, Stripe and manual refunds, invoices and credit notes | Implemented | [payments, refunds, invoices](features/payments-refunds-invoices.md) |
+| Billing & Accounting: invoices, quotations and delivery notes written by hand, contacts, expenses and income, the VAT return, the invoice register, reports and exports, in German and English | Implemented (met only the mock API so far; not seen in a browser) | [billing and accounting](features/billing.md) |
 | Order costs and the profit of an order (Model B) | Implemented | [order costs and profit](features/order-costs-and-profit.md) |
 | Profit across orders (report, list, dashboard) | Not built; the API offers none | [known issues](development/known-issues.md) |
 
@@ -144,7 +145,7 @@ docs/
 | Document | Content |
 | -------- | ------- |
 | [Authentication and sessions](security/authentication.md) | Cookies, sign-in steps, session states, renewal, how a session ends |
-| [Roles, permissions and protected pages](security/permissions.md) | The 17 resources and 33 permissions, how the interface is gated, protected routes |
+| [Roles, permissions and protected pages](security/permissions.md) | The 18 resources and 35 permissions, how the interface is gated, protected routes |
 | [Headers and content security policy](security/headers-and-csp.md) | Every header and directive, other measures in the code |
 | [Audit and history](security/audit-and-history.md) | Which histories exist, and that there is no general audit log |
 
@@ -174,5 +175,5 @@ docs/
 
 | Folder | Content |
 | ------ | ------- |
-| [`reference/backend/`](reference/backend/README.md) | 30 documents of the backend, copied from `radhe-api` (four of them new on 2026-12-09: `email-testing.md`, `notifications.md`, `invoices.md`, `aws-ses-setup.md`; two since: `search.md`, `automatic-discounts.md`). They describe the backend, not what the panel has built |
+| [`reference/backend/`](reference/backend/README.md) | 31 documents of the backend, copied from `radhe-api` (four of them new on 2026-12-09: `email-testing.md`, `notifications.md`, `invoices.md`, `aws-ses-setup.md`; three since: `search.md`, `automatic-discounts.md`, `billing.md`). They describe the backend, not what the panel has built |
 | [`archive/prompts/`](archive/README.md) | The thirteen implementation briefs, with the outcome of each |

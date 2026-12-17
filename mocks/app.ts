@@ -13,6 +13,7 @@ import { bannerSvg, placeholderSvg } from "./media.ts";
 import { customerRef, registerAccounts } from "./modules/accounts.ts";
 import { registerAnalytics } from "./modules/analytics.ts";
 import { registerBanners } from "./modules/banners.ts";
+import { registerBilling } from "./modules/billing.ts";
 import {
   registerAutomaticDiscounts,
   syncAutomaticPrices,
@@ -152,6 +153,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   registerTrustpilot(router);
   // Temporary (37): removed once the design of the emails is chosen.
   registerEmailTesting(router);
+  registerBilling(router);
 
   const originAllowed = (origin: string) =>
     (options.allowedOrigins ?? []).includes(origin) ||

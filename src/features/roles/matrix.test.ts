@@ -29,6 +29,7 @@ describe("the rows of the matrix", () => {
       "wholesale",
       "payments",
       "finance",
+      "billing",
       "customers",
       "catalog",
       "discounts",
@@ -43,7 +44,7 @@ describe("the rows of the matrix", () => {
       "roles",
     ]);
     // Analytics is read only (17.1): the manage column stays empty.
-    expect(catalogue.rows[11]).toMatchObject({
+    expect(catalogue.rows[12]).toMatchObject({
       resource: "analytics",
       read: "analytics.read",
       manage: null,
@@ -251,14 +252,14 @@ describe("what a role allows", () => {
     ).toEqual({
       everything: false,
       granted: 4,
-      total: 33,
+      total: 35,
       manages: ["Orders"],
       readsOnly: ["Customers"],
       managesBlind: ["Payments"],
     });
     const superAdmin = summarizeAccess(["*"], catalogue);
     expect(superAdmin.everything).toBe(true);
-    expect(superAdmin.granted).toBe(33);
+    expect(superAdmin.granted).toBe(35);
     expect(summarizeAccess(["orders.*"], catalogue).manages).toEqual([
       "Orders",
     ]);

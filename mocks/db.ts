@@ -38,6 +38,7 @@ import type {
   ReviewRecord,
 } from "./modules/accounts.ts";
 import { DEFAULT_SHIPPING } from "./shipping.ts";
+import { emptyBilling, type BillingStore } from "./billing/store.ts";
 import type { AutomaticDiscountRecord } from "./modules/automatic-discounts.ts";
 import type { BlogCategoryRecord, BlogPostRecord } from "./modules/blog.ts";
 import type {
@@ -294,6 +295,8 @@ export interface Db {
   blogPosts: BlogPostRecord[];
   /** Wholesale quotations (24). */
   quotations: QuotationRecord[];
+  /** Billing & Accounting (40): settings, contacts, documents, entries, files, filed VAT returns, the audit log. */
+  billing: BillingStore;
   /** The wholesale catalogue (25): categories, products with SKUs, the stock ledger. */
   wholesaleCategories: WholesaleCategoryRecord[];
   wholesaleProducts: WholesaleProductRecord[];
@@ -420,6 +423,7 @@ export function emptyDb(config: MockConfig): Db {
     blogCategories: [],
     blogPosts: [],
     quotations: [],
+    billing: emptyBilling(),
     wholesaleCategories: [],
     wholesaleProducts: [],
     wholesaleStockMovements: [],

@@ -39,6 +39,32 @@ export const routes = {
   invoices: "/payments/invoices" as Route,
   invoice: (id: Id) => `/payments/invoices/${id}` as Route,
 
+  /**
+   * Billing & Accounting (40): one entry of the menu, its pages as tabs.
+   * The interface of the area is German or English.
+   */
+  billing: "/billing" as Route,
+  billingDocuments: "/billing/documents" as Route,
+  billingDocumentNew: "/billing/documents/new" as Route,
+  billingDocument: (id: Id) => `/billing/documents/${id}` as Route,
+  billingDocumentEdit: (id: Id) => `/billing/documents/${id}/edit` as Route,
+  billingContacts: "/billing/contacts" as Route,
+  billingContactNew: "/billing/contacts/new" as Route,
+  billingContact: (id: Id) => `/billing/contacts/${id}` as Route,
+  billingEntries: "/billing/entries" as Route,
+  billingEntryNew: "/billing/entries/new" as Route,
+  billingEntry: (id: Id) => `/billing/entries/${id}` as Route,
+  billingEntryEdit: (id: Id) => `/billing/entries/${id}/edit` as Route,
+  billingWebshop: "/billing/webshop" as Route,
+  billingRegister: "/billing/register" as Route,
+  billingVatReturns: "/billing/vat-returns" as Route,
+  /** A period is `2026-Q4` or `2026-11`. */
+  billingVatReturn: (period: string) =>
+    `/billing/vat-returns/${encodeURIComponent(period)}` as Route,
+  billingReports: "/billing/reports" as Route,
+  billingSettings: "/billing/settings" as Route,
+  billingAudit: "/billing/audit" as Route,
+
   customers: "/customers" as Route,
   customer: (id: Id) => `/customers/${id}` as Route,
   /** Referrals (27) and order reviews (28). */

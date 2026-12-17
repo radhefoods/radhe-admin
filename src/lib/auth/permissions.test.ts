@@ -109,6 +109,13 @@ describe("the navigation follows the permissions", () => {
     expect(labels(["orders.read"])).not.toContain("Shop settings");
   });
 
+  it("opens Billing & Accounting with its read permission", () => {
+    // One entry for the whole area (40); its pages are tabs inside it.
+    expect(labels(["billing.read"])).toEqual(["Today", "Billing & Accounting"]);
+    expect(labels(["billing.manage"])).not.toContain("Billing & Accounting");
+    expect(labels(["finance.read"])).not.toContain("Billing & Accounting");
+  });
+
   it("does not open a page for a manage permission alone", () => {
     expect(labels(["orders.manage"])).toEqual(["Today"]);
   });

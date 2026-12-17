@@ -3,7 +3,7 @@
 import { CircleAlert, CircleCheck, Info } from "lucide-react";
 import type { ReactNode } from "react";
 import { Toaster as SonnerToaster, toast } from "sonner";
-import { describeError } from "@/lib/api/error-text";
+import { describeError, type ErrorNotice } from "@/lib/api/error-text";
 import { isSessionError } from "@/lib/api/errors";
 import { useTheme } from "@/components/shell/theme";
 
@@ -68,9 +68,14 @@ export const notify = {
    * unexpected one also shows what the API said and the request id. A
    * session that ended is not reported here: the sign-in takes over.
    */
-  error(error: unknown, title?: string) {
+  error(
+    error: unknown,
+    title?: string,
+    /** Another way to say it: the area in German (`useUiText().describeError`). */
+    describe: (error: unknown) => ErrorNotice = describeError,
+  ) {
     if (isSessionError(error)) return;
-    const notice = describeError(error);
+    const notice = describe(error);
     toast.error(title ?? notice.message, {
       description: (
         <>

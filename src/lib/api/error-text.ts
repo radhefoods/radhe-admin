@@ -259,6 +259,39 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   // search synonyms (38)
   SEARCH_SYNONYM_NOT_FOUND: "This group no longer exists.",
   SEARCH_SYNONYM_INVALID: "A group needs at least two different names.",
+  // billing and accounting (40). Inside the area the sentences come from
+  // `features/billing/error-text.ts`, in German or English and with the
+  // `details` of the answer; these are for every other place.
+  BILLING_CONTACT_NOT_FOUND: "This contact does not exist (any more).",
+  BILLING_DOCUMENT_NOT_FOUND: "This document does not exist (any more).",
+  BILLING_DOCUMENT_LOCKED:
+    "This document is issued and can no longer be changed or deleted.",
+  BILLING_DOCUMENT_INCOMPLETE:
+    "The document lacks details an invoice must have.",
+  BILLING_DOCUMENT_STATE:
+    "This is not possible for the document as it is now. It was loaded again.",
+  BILLING_CORRECTION_INVALID: "This correction is not possible.",
+  BILLING_PAYMENT_INVALID: "This payment cannot be recorded.",
+  BILLING_PAYMENT_NOT_FOUND: "This payment does not exist (any more).",
+  BILLING_VAT_ID_INVALID: "The VAT ID is not valid or not confirmed.",
+  BILLING_VAT_ID_CHECK_UNAVAILABLE:
+    "The service of the EU gave no answer. Try again later.",
+  BILLING_OSS_RATE_MISSING:
+    "No VAT rate is set for the country of destination.",
+  BILLING_ENTRY_NOT_FOUND: "This entry does not exist (any more).",
+  BILLING_ENTRY_INVALID: "This entry cannot be saved like this.",
+  BILLING_FILE_NOT_FOUND: "This file does not exist (any more).",
+  BILLING_FILE_INVALID:
+    "This file cannot be stored: it is not a PDF, a picture or an XML file, or it is empty.",
+  BILLING_ARCHIVE_NOT_CONFIGURED:
+    "The archive is not set up on the server: no files can be stored.",
+  BILLING_RETENTION_ACTIVE: "This file must still be kept.",
+  BILLING_PERIOD_LOCKED:
+    "The VAT return of this period is filed: the period is closed.",
+  BILLING_PERIOD_INVALID: "This is not possible for this period.",
+  BILLING_E_INVOICE_UNREADABLE: "This file is not an electronic invoice.",
+  BILLING_EMAIL_FAILED:
+    "The email could not be sent. Nothing was sent or recorded.",
 };
 
 function list(values: readonly string[]): string {

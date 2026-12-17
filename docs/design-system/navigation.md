@@ -76,6 +76,7 @@ From `NAVIGATION` in `src/components/shell/nav.ts`. "Count" is what the attentio
 | Payments | Payments | `/payments` (not `/payments/refunds`, `/payments/invoices`) | `payments.read` | `refunds.needed` (attention) |
 | Payments | Refunds | `/payments/refunds` | `payments.read` | `refunds.failed + refunds.pending` (danger) when a refund failed, else `refunds.pending` (attention) |
 | Payments | Invoices | `/payments/invoices` | `payments.read` | |
+| Billing | Billing & Accounting | `/billing` and everything under it | `billing.read` | |
 | Customers | Customers | `/customers` (not `/referrals`, `/reviews`) | `customers.read` | |
 | Customers | Referrals | `/referrals` | `customers.read` | |
 | Customers | Reviews | `/reviews` | `reviews.read` | `reviews.pending` (attention) |

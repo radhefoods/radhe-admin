@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/menu";
+import { useUiText } from "@/components/ui/text";
 import { cn } from "@/lib/cn";
 import { useSearchText } from "@/lib/hooks/use-search-text";
 
@@ -47,7 +48,7 @@ export function FilterBar({
   children,
   onClear,
   active,
-  clearLabel = "Clear all",
+  clearLabel,
   className,
 }: {
   children: ReactNode;
@@ -58,6 +59,7 @@ export function FilterBar({
   clearLabel?: string;
   className?: string;
 }) {
+  const ui = useUiText();
   return (
     <div
       role="search"
@@ -70,7 +72,7 @@ export function FilterBar({
           onClick={onClear}
           className="h-ctl rounded-ctl px-2.5 text-13 font-semibold text-ink-muted transition-colors hover:bg-ink/7 hover:text-ink"
         >
-          {clearLabel}
+          {clearLabel ?? ui.clearAll}
         </button>
       ) : null}
     </div>
@@ -99,6 +101,7 @@ export function FilterSelect<T extends string>({
   onChange: (value: T | undefined) => void;
   className?: string;
 }) {
+  const ui = useUiText();
   const current = options.find((option) => option.value === value);
   return (
     <div className={chipClass(current !== undefined, className)}>
@@ -133,7 +136,7 @@ export function FilterSelect<T extends string>({
         <button
           type="button"
           onClick={() => onChange(undefined)}
-          aria-label={`Remove the filter ${label}`}
+          aria-label={ui.removeFilter(label)}
           className={chipRemoveClass}
         >
           <X aria-hidden="true" className="size-3.5" />
@@ -200,6 +203,7 @@ export function SearchField({
   className?: string;
 }) {
   const id = useId();
+  const ui = useUiText();
   const { text, setText, tooShort, clear } = useSearchText({
     value,
     onChange,
@@ -230,7 +234,7 @@ export function SearchField({
         <button
           type="button"
           onClick={clear}
-          aria-label="Clear the search"
+          aria-label={ui.clearSearch}
           className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-ink-subtle hover:bg-sunken hover:text-ink"
         >
           <X aria-hidden="true" className="size-3.5" />

@@ -5,6 +5,7 @@ import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
+import { useUiText } from "@/components/ui/text";
 import { errorMessage } from "@/lib/api/error-text";
 import { isSessionError } from "@/lib/api/errors";
 import { cn } from "@/lib/cn";
@@ -79,12 +80,13 @@ export function Pagination({
   noun: string;
   className?: string;
 }) {
+  const ui = useUiText();
   if (total === 0) return null;
   const first = (page - 1) * limit + 1;
   const last = Math.min(total, page * limit);
   return (
     <nav
-      aria-label="Pages"
+      aria-label={ui.pages}
       className={cn(
         "flex flex-wrap items-center justify-between gap-3 text-13 text-ink-muted",
         className,
@@ -92,14 +94,14 @@ export function Pagination({
     >
       <p className="tabular" aria-live="polite">
         {total <= limit
-          ? plural(total, noun)
-          : `${first.toLocaleString("en")} to ${last.toLocaleString("en")} of ${plural(total, noun)}`}
+          ? ui.count(total, noun)
+          : ui.range(first, last, ui.count(total, noun))}
       </p>
       {totalPages > 1 ? (
         <div className="glass-card flex items-center gap-0.5 rounded-lg p-0.5">
           <button
             type="button"
-            aria-label="Previous"
+            aria-label={ui.previous}
             disabled={page <= 1}
             onClick={() => onPage(page - 1)}
             className={cn(pillClass, quietPillClass)}
@@ -111,7 +113,7 @@ export function Pagination({
               <button
                 key={entry}
                 type="button"
-                aria-label={`Page ${entry}`}
+                aria-label={ui.page(entry)}
                 aria-current={entry === page ? "page" : undefined}
                 onClick={() => onPage(entry)}
                 className={cn(
@@ -129,7 +131,7 @@ export function Pagination({
           )}
           <button
             type="button"
-            aria-label="Next"
+            aria-label={ui.next}
             disabled={page >= totalPages}
             onClick={() => onPage(page + 1)}
             className={cn(pillClass, quietPillClass)}
@@ -151,6 +153,7 @@ function GapPages({
   onPage: (page: number) => void;
 }) {
   const id = useId();
+  const ui = useUiText();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const count = gap.to - gap.from + 1;
@@ -172,14 +175,14 @@ function GapPages({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        aria-label={`Pages ${gap.from} to ${gap.to}`}
+        aria-label={ui.pagesBetween(gap.from, gap.to)}
         className={cn(pillClass, quietPillClass, "px-0")}
       >
         …
       </PopoverTrigger>
       <PopoverContent align="center" side="top" className="w-60 p-2.5">
         <p className="px-1 pb-1.5 text-xs font-semibold text-ink-subtle">
-          Jump to page
+          {ui.jumpToPage}
         </p>
         {count <= 50 ? (
           <div className="grid max-h-56 scroll-thin grid-cols-5 gap-1 overflow-y-auto">
@@ -199,7 +202,7 @@ function GapPages({
         ) : (
           <form onSubmit={submit} className="flex items-center gap-2">
             <label htmlFor={id} className="sr-only">
-              A page from {gap.from} to {gap.to}
+              {ui.pageFromTo(gap.from, gap.to)}
             </label>
             <Input
               id={id}
@@ -210,7 +213,7 @@ function GapPages({
               className="tabular"
             />
             <Button type="submit" size="sm" variant="primary" disabled={!valid}>
-              Go
+              {ui.go}
             </Button>
           </form>
         )}

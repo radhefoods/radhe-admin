@@ -43,6 +43,7 @@ import { LOCALE_LABEL, plural } from "@/lib/format/names";
 import { mailtoHref, telHref } from "@/lib/links";
 import { pageFailed } from "@/lib/query/page-state";
 import { routes } from "@/lib/routes";
+import { CreateInBilling } from "./create-in-billing";
 import { EmailsCard } from "./quotation-emails";
 import { LinesCard } from "./quotation-lines";
 import {
@@ -572,6 +573,7 @@ function QuotationPage({ data }: { data: QuotationWithEmails }) {
             >
               PDF
             </Button>
+            <CreateInBilling quotation={quotation} dirty={dirty} />
             <Actions
               quotation={quotation}
               actions={actions}

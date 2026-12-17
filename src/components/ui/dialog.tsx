@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
+import { useUiText } from "@/components/ui/text";
 import { cn } from "@/lib/cn";
 
 export const Dialog = DialogPrimitive.Root;
@@ -38,6 +39,7 @@ export function DialogContent({
   hideClose = false,
   ...props
 }: DialogContentProps) {
+  const ui = useUiText();
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className={overlayClass} />
@@ -54,7 +56,7 @@ export function DialogContent({
         {children}
         {hideClose ? null : (
           <DialogPrimitive.Close
-            aria-label="Close"
+            aria-label={ui.close}
             className="absolute top-3 right-3 z-10 flex size-8 items-center justify-center rounded-md text-ink-subtle transition-[background-color,color] hover:bg-ink/7 hover:text-ink"
           >
             <X className="size-4" />

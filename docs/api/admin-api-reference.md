@@ -1716,7 +1716,7 @@ Every order is paid at checkout, through Stripe (card or PayPal), before anythin
 }
 ```
 
-- `status` = the payment status (9.1). `amount` is the total agreed at checkout; `paidAmount` what was captured; `creditedAmount` the sum of credit notes issued after the invoice; `refundedAmount` the sum of completed refunds.
+- `status` = the payment status (9.1). `amount` is the total agreed at checkout; `paidAmount` what was captured; `creditedAmount` the sum of credit notes issued after the invoice, the cancellation invoice of a cancelled order included (since 2026-12-17); `refundedAmount` the sum of completed refunds.
 - `method` is `card` or `paypal` once paid, else `null`. `invoice` is `null` until the invoice is issued (`issuedAt` = `paidAt`; `pdfPath` is relative to the API and meant for the shop; the panel uses `GET /v1/admin/invoices/{id}/pdf` with `invoiceId`).
 - `checkout` is `{ "url", "expiresAt" }` while a payment page is open (pending order, page not expired), else `null`. `canPayOnline` is true while the order is `pending_payment` with the payment `pending` or `failed` and Stripe is configured. `attempts` counts the payment pages opened. `lastFailure` says why the last attempt did not go through.
 - `refundableAmount` = `paidAmount − refundedAmount`. `needsRefund` = `refundableAmount > 0` and (the order is cancelled, or `creditedAmount − refundedAmount > 0`). The `refundable` object with the suggested amount is answered by `GET /v1/admin/orders/{id}/payment`.
@@ -1851,9 +1851,9 @@ The invoice is issued the moment the payment is captured (the order becomes `con
 }
 ```
 
-`type` ∈ `invoice`, `credit_note`. An invoice carries `paidAt` (it is issued paid). A credit note has `paidAt` `null`, `invoiceNumber` = the invoice it corrects, `creditReason` ∈ `return`, `adjustment`, and `total` = what is credited.
+`type` ∈ `invoice`, `credit_note`. An invoice carries `paidAt` (it is issued paid). A credit note has `paidAt` `null`, `invoiceNumber` = the invoice it corrects, `creditReason` ∈ `return`, `adjustment`, `cancellation`, and `total` = what is credited. `cancellation` (since 2026-12-17) is the cancellation invoice (Stornorechnung) a paid order gets when it is cancelled: it takes back all that is left of the invoice, once per invoice (section 40).
 
-**Detail** = summary plus `orderId`, `customerId`, `creditReference` (the return number, or `<sku>: <reason>` of a correction; `null` on an invoice), `seller { name, addressLines[], email, phone, website, vatId, taxNumber, registration }`, `customer { name, company, addressLines[], email }`, `lines[] { description, sku, quantity, unitPrice, vatRate, vatPercent, lineTotal }`, `totals { currency, subtotal, deliveryFee, total, netTotal, vatTotal, vat[] { vatRate, gross, net, vat } }`, `footer`. Unset optional values are `null`.
+**Detail** = summary plus `orderId`, `customerId`, `creditReference` (the return number, `<sku>: <reason>` of a correction, or the order number of a cancellation; `null` on an invoice), `seller { name, addressLines[], email, phone, website, vatId, taxNumber, registration }`, `customer { name, company, addressLines[], email }`, `lines[] { description, sku, quantity, unitPrice, vatRate, vatPercent, lineTotal }`, `totals { currency, subtotal, deliveryFee, total, netTotal, vatTotal, vat[] { vatRate, gross, net, vat } }`, `footer`. Unset optional values are `null`.
 
 ### `GET /v1/admin/invoices`
 
@@ -2113,7 +2113,7 @@ Documented so the whole surface is known.
 
 ### `POST /v1/jobs/run`
 
-**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the prices of the automatic discounts (section 39; the answer carries `automaticDiscounts { products, variants }`, the prices this run changed), then the checkout cleanup, then the back-in-stock emails (section 35), the notification queue, the expiry of coins, the deletion of picture files that were replaced or removed a day ago, and Trustpilot (section 36). The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every minute, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
+**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the prices of the automatic discounts (section 39; the answer carries `automaticDiscounts { products, variants }`, the prices this run changed), then the checkout cleanup, then the back-in-stock emails (section 35), the notification queue, the expiry of coins, the deletion of picture files that were replaced or removed a day ago, Trustpilot (section 36), and the reminders of the advance VAT return (section 40; `billing { vatReminders }` is the number of reminder emails this run sent). The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every minute, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
 
 The checkout cleanup gives up orders whose payment page expired and whose grace time passed (`cancelled`, reason `payment_not_completed`, no email; an open Stripe page is expired) and finishes orders whose payment was approved but never settled (a crash in between): they are settled late or, when sold out meanwhile, cancelled with `sold_out`.
 
@@ -2122,7 +2122,7 @@ The files of a picture that was replaced or removed stay in the storage for 24 h
 **Success Response (200):**
 
 ```json
-{ "startedAt": "…", "finishedAt": "…", "checkout": { "expired": 1, "settled": 0, "purged": 0, "released": 0 }, "notifications": { "sent": 5, "retried": 0, "failed": 0, "skipped": 0, "recovered": 0 }, "rewards": { "expired": 0 }, "storage": { "deleted": 3 }, "stockAlerts": { "checked": 4, "back": 1, "queued": 12, "expired": 0, "removed": 0 }, "trustpilot": { "sent": 2, "retried": 0, "failed": 0, "cancelled": 0, "refreshed": false } }
+{ "startedAt": "…", "finishedAt": "…", "checkout": { "expired": 1, "settled": 0, "purged": 0, "released": 0 }, "notifications": { "sent": 5, "retried": 0, "failed": 0, "skipped": 0, "recovered": 0 }, "rewards": { "expired": 0 }, "storage": { "deleted": 3 }, "stockAlerts": { "checked": 4, "back": 1, "queued": 12, "expired": 0, "removed": 0 }, "trustpilot": { "sent": 2, "retried": 0, "failed": 0, "cancelled": 0, "refreshed": false }, "billing": { "vatReminders": 0 } }
 ```
 
 **Possible Errors:** `403 JOBS_TOKEN_INVALID`.
@@ -2165,6 +2165,7 @@ Called by Amazon SNS with what Amazon SES reports about sent emails (delivered, 
 | Problem reports | `orders.read` | `orders.manage` |
 | Referrals | `customers.read` | |
 | Costs and profit of orders (section 32) | `finance.read` | `finance.manage` |
+| Billing and accounting (section 40) | `billing.read` | `billing.manage` |
 
 Auth endpoints (`me`, `change-password`, `logout-all`) need any signed-in admin.
 
@@ -2815,3 +2816,77 @@ At least one category or one brand is needed. With both, a product must be in on
 **Permissions:** `discounts.read` to look and preview, `discounts.manage` to create, change, switch and delete: the permissions of the discount codes.
 
 **In the panel:** a page "Automatic discounts", separate from "Discount codes": the list of rules with state and switch, a form with brands, categories, excluded products and pack sizes, period and percentage, and the preview of the products and prices before saving.
+
+---
+
+## 40. Billing and accounting
+
+Added on 2026-12-17. Quotations, delivery notes and invoices written by hand for business and private customers, their payments and reminders, expenses with receipts, and the reports for the tax office: the advance VAT return, the profit on the cash basis (EÜR), the One-Stop-Shop, DATEV and CSV exports. It reads the customers, products, orders and invoices of the webshop where they are and copies nothing; invoices of both sides share one gapless numbering. **[billing.md](../features/billing.md) is the contract**: every field, rule, error and the screens of the panel (its section 17). This section lists the calls.
+
+Base: `/v1/admin/billing`. Amounts are cents, VAT rates hundredths of a percent (`700` = 7 %), days `YYYY-MM-DD`. **The panel computes nothing**: totals come from `…/documents/preview`.
+
+| Route | Body / query | Answer |
+| --- | --- | --- |
+| `GET /v1/admin/billing/settings` | | `{ settings, archiveEnabled, companyMissing[] }` |
+| `PUT /v1/admin/billing/settings` | the whole `settings` object | the same |
+| `GET /v1/admin/billing/contacts?q=&role=&customerType=&archived=&page=&limit=` | | page of contacts, by name |
+| `GET /v1/admin/billing/contacts/lookup?q=` | | rows of contacts (`source: "contact"`) and customers of the webshop (`source: "customer"`) |
+| `POST /v1/admin/billing/contacts` (`201`), `PUT /v1/admin/billing/contacts/{id}` | `{ roles[], customerType, name, address { street?, additionalLine?, postalCode?, city?, countryCode }, contactPerson?, email?, phone?, vatId?, taxNumber?, buyerReference?, paymentTermDays?, language?, customerId?, cashAccounting?, notes? }` | the contact |
+| `GET /v1/admin/billing/contacts/{id}` | | the contact |
+| `POST /v1/admin/billing/contacts/{id}/archive`, `POST /v1/admin/billing/contacts/{id}/restore` | | the contact |
+| `POST /v1/admin/billing/contacts/{id}/vat-id-check` | `{ manual?, note? }` | the contact with `vatIdCheck` |
+| `GET /v1/admin/billing/documents?kind=&status=&customerType=&payment=&contactId=&customerId=&from=&to=&q=&page=&limit=` | | page of document rows, newest first |
+| `GET /v1/admin/billing/documents/products?q=&customerType=&language=` | | rows to pick a line from: `source` (`retail`, `wholesale`), `productId`, `variantId`, `sku`, `description`, `unit`, `vatRate`, `unitPrice` |
+| `POST /v1/admin/billing/documents/preview` | `{ customerType, taxTreatment?, lines[], shipping? }` | `{ pricesIncludeVat, lines: [{ line, vatRate, lineTotal }], totals }`; nothing is stored |
+| `POST /v1/admin/billing/documents` | `{ kind, customerType, taxTreatment?, contactId? \| customerId? \| buyer?, lines: [{ description, quantity, unitPrice, vatRate, unit?, discountPercent?, sku?, productId?, variantId? }], shipping?, language?, serviceDate?, serviceTo?, paymentTermDays?, validUntil?, reference?, intro?, closing?, notes?, issue?, vatIdConfirmation?, idempotencyKey? }` | `201` the document object |
+| `POST /v1/admin/billing/documents/from-quotation/{quotationId}` | `{ kind? }` | `201` the document object (a draft) |
+| `GET /v1/admin/billing/documents/{id}` | | the document object: `{ document, payments[], corrections[], followUps[], correctable, files[] }` |
+| `PUT /v1/admin/billing/documents/{id}` | the body of the create call | the document object; a draft only |
+| `DELETE /v1/admin/billing/documents/{id}` | | `204`; a draft only |
+| `POST /v1/admin/billing/documents/{id}/issue` | `{ vatIdConfirmation? }` | the document object, numbered and locked |
+| `POST /v1/admin/billing/documents/{id}/convert` | `{ to: "delivery_note" \| "invoice" }` | `201` the new draft |
+| `POST /v1/admin/billing/documents/{id}/status` | `{ status: "accepted" \| "declined" }` | the document object (a quotation) |
+| `POST /v1/admin/billing/documents/{id}/cancel` | `{ reason }` | `201` the cancellation invoice (Stornorechnung) |
+| `POST /v1/admin/billing/documents/{id}/correct` | `{ reason, lines: [{ line, quantity }], shipping? }` | `201` the invoice correction (Rechnungskorrektur) |
+| `POST /v1/admin/billing/documents/{id}/payments` | `{ amount, date, method, reference?, note? }` | `201` the document object |
+| `POST /v1/admin/billing/documents/payments/{paymentId}/void` | `{ reason }` | the document object |
+| `POST /v1/admin/billing/documents/{id}/reminders` | `{ send? }` | `201` the document object |
+| `GET /v1/admin/billing/documents/{id}/reminders/{level}/pdf` | | the PDF |
+| `POST /v1/admin/billing/documents/{id}/send` | `{ to?, message? }` | the document object |
+| `GET /v1/admin/billing/documents/{id}/pdf` | | the PDF (ZUGFeRD for a business customer) |
+| `GET /v1/admin/billing/documents/{id}/xml` | | the XRechnung |
+| `GET /v1/admin/billing/entries?type=&category=&state=&contactId=&from=&to=&q=&page=&limit=` | | page of entries |
+| `POST /v1/admin/billing/entries` (`201`), `PUT /v1/admin/billing/entries/{id}` | `{ type, date, contactId? \| partyName?, partyCountry?, partyVatId?, number?, description, category, taxTreatment?, amountsIncludeVat?, lines: [{ vatRate, amount, vat? }], importVat?, goodsReceivedOn?, invoiceReceivedOn?, validInvoice?, supplierCashAccounting?, notes?, fileIds?, paid? }` | `{ entry, files[] }` |
+| `GET /v1/admin/billing/entries/{id}` | | `{ entry, files[] }` |
+| `POST /v1/admin/billing/entries/e-invoice` | multipart `file` | `{ file, uncertain[], missing[], duplicateOf, supplier, dueDate, paymentReference, currency, totals, entry }` |
+| `POST /v1/admin/billing/entries/{id}/void` | `{ reason }` | `{ entry, files[] }` |
+| `POST /v1/admin/billing/entries/{id}/payments` | `{ amount, date, method, reference? }` | `201 { entry, files[] }` |
+| `POST /v1/admin/billing/entries/{id}/payments/{paymentId}/void` | `{ reason }` | `{ entry, files[] }` |
+| `POST /v1/admin/billing/files` | multipart `file` | `201 { id, name, contentType, size, sha256, purpose, retainUntil, createdAt }` |
+| `GET /v1/admin/billing/files/{id}` | | the file |
+| `DELETE /v1/admin/billing/files/{id}` | | `204` |
+| `GET /v1/admin/billing/dashboard?from=&to=&segment=` | `segment`: `all`, `b2b`, `b2c` | `{ income, expenses, profit, vat { current, due }, unpaid, thresholds, warnings[], series[] }` |
+| `GET /v1/admin/billing/vat-returns?year=` | | `{ year, interval, periods[] }` |
+| `GET /v1/admin/billing/vat-returns/{period}` | `period`: `2026-Q4`, `2026-11` | `{ period, from, to, dueDate, complete, overdue, figures, filedAt, filedFigures, differs, cashAccounting }` |
+| `POST /v1/admin/billing/vat-returns/{period}/file` | | the same, filed |
+| `POST /v1/admin/billing/vat-returns/{period}/reopen` | `{ reason }` | the same, open |
+| `GET /v1/admin/billing/reports/eur?from=&to=` | | `{ income, expenses, profit }` |
+| `GET /v1/admin/billing/reports/oss?year=&quarter=` | | `{ year, active, since, rates, tracking, report }` |
+| `GET /v1/admin/billing/reports/thresholds?year=` | | `{ year, turnover, oss }` |
+| `GET /v1/admin/billing/exports/csv?type=&from=&to=` | `type`: `invoices`, `income`, `expenses`, `vat` | a CSV file |
+| `GET /v1/admin/billing/exports/datev/preview?from=&to=` | | what the file would hold, and what is missing |
+| `GET /v1/admin/billing/exports/datev?from=&to=` | one calendar year | a DATEV booking batch |
+| `GET /v1/admin/billing/register?source=&type=&from=&to=&q=&page=&limit=` | | page of every invoice of the webshop and of billing, with `sums` |
+| `GET /v1/admin/billing/register/numbering?year=` | | `{ year, series[] }` with `gapless`, `missing[]`, `duplicates[]` |
+| `GET /v1/admin/billing/shop/orders?from=&to=&state=&orderNumber=&page=&limit=` | | page of paid orders with `issues[]`, and `summary` |
+| `POST /v1/admin/billing/shop/orders/{orderId}/cancellation-invoice` | | `201 { orderId, orderNumber, id, number, invoiceNumber, total, issuedAt }`: the cancellation invoice of an order cancelled before 2026-12-17 |
+| `GET /v1/admin/billing/shop/invoice-check?from=&to=` | | `{ checked, complete, incomplete, missing[], documents[], remarks[] }` |
+| `GET /v1/admin/billing/audit?entityType=&entityId=&action=&page=&limit=` | | page of audit entries, newest first |
+
+**What the webshop does differently since this section:** a paid order that is cancelled gets a cancellation invoice, a credit note with `creditReason: "cancellation"` (section 12) that raises `payment.creditedAmount` of the order (section 9); the German PDF of a credit note reads "Rechnungskorrektur", that of a cancellation "Stornorechnung".
+
+**Errors:** `400 VALIDATION_FAILED`, and the codes that begin with `BILLING_` ([billing.md](../features/billing.md#13-errors) has the table with the `details` of each): `BILLING_DOCUMENT_LOCKED`, `BILLING_DOCUMENT_INCOMPLETE` (`details.missing[]`), `BILLING_DOCUMENT_STATE`, `BILLING_CORRECTION_INVALID` (`details.problem`), `BILLING_PAYMENT_INVALID`, `BILLING_VAT_ID_INVALID`, `BILLING_VAT_ID_CHECK_UNAVAILABLE`, `BILLING_OSS_RATE_MISSING`, `BILLING_ENTRY_INVALID`, `BILLING_FILE_INVALID`, `BILLING_ARCHIVE_NOT_CONFIGURED`, `BILLING_RETENTION_ACTIVE` (`details.retainUntil`), `BILLING_PERIOD_LOCKED`, `BILLING_PERIOD_INVALID`, `BILLING_E_INVOICE_UNREADABLE`, `BILLING_EMAIL_FAILED`, and the five `…_NOT_FOUND`.
+
+**Permissions:** `billing.read` to look, download and preview; `billing.manage` for everything that writes. Two new permissions; the role of the owner has them, other roles get them in the role form.
+
+**In the panel:** a new area "Billing & Accounting" (dashboard, documents, contacts, expenses, webshop, register, VAT return, reports, settings, audit log), in German and English, usable on a phone. Nothing is built yet.

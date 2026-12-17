@@ -10,6 +10,14 @@ The shared components of the panel, by folder. Each entry names the file, what t
 | `src/components/domain/` | Parts that know the API: statuses, permissions, money, dates, customers. |
 | `src/components/shell/` | The frame of the panel; see [Navigation](navigation.md). |
 
+## The words of the shared parts
+
+`src/components/ui/text.tsx`. The shared parts say a few words by themselves: "Previous", "Try again", "Clear all", "Not now", "optional", the sentence of a page a role does not open, the hint of a button a role does not allow, the sentence for an error. They read them from `useUiText()`. Without a provider that is `UI_TEXT_EN`, the English the panel always had.
+
+`UiTextProvider` (prop `text: UiText`) puts other words in their place for everything inside it. One area uses it: Billing & Accounting, which also speaks German (`billingUiText(language)` in `src/features/billing/use-billing.ts`, mounted by `BillingFrame`). The parts that read it: `Pagination`, `DataTable`, `FilterBar` and `SearchField`, `FormError` and `Field`, `ConfirmDialog`, `DialogContent`, `RequirePermission` and `ActionButton`. `LoadingBlock` takes its word as the prop `label`. Two things stay English everywhere: the label of `requireText` in a `ConfirmDialog` and the global toast of a mutation without `meta.silent`; the area uses neither.
+
+A new shared part that says a word by itself takes it from `useUiText()` and gets a key in `UiText`, in English in `UI_TEXT_EN`.
+
 ## Buttons and controls
 
 ### Button
@@ -150,7 +158,7 @@ The focus starts on cancel (Radix AlertDialog), so Enter does not confirm by acc
 | ---- | ----- |
 | `notify.success(title, description?)` | A result: "Role "Packer" saved". |
 | `notify.info(title, description?)` | Something to know that is not an error. |
-| `notify.error(error, title?)` | The panel's sentence for the error (`describeError`); for an unexpected error also the API's message and the request id, and it stays 12 s instead of 7 s. A session error shows nothing. |
+| `notify.error(error, title?, describe?)` | The panel's sentence for the error (`describeError`); for an unexpected error also the API's message and the request id, and it stays 12 s instead of 7 s. A session error shows nothing. `describe` puts another sentence in its place: Billing & Accounting passes its German and English one (`useBilling().fail`). |
 
 A mutation without `meta.silent` reports its failure through `notify.error` by itself (`createQueryClient` in `src/lib/query/client.ts`).
 
@@ -264,7 +272,7 @@ Bound fields take `form`, `name`, `label`, `hint?`, `required?`, `optional?`, `a
 | `SwitchField` | `form`, `name`, `label`, `hint?`, `disabled?` | A `Switch` with its label and explanation beside it. |
 | `CheckboxField` | same | A `Checkbox` with its label. |
 | `BilingualField` | `requiredEn?`, `multiline?`, `rows?`, `maxLength?`, `mono?`, `placeholder?: { en?, de? }` | `name` is the object with `en` and `de`. Two controls side by side with `EN` / `DE` tags and `lang` set. A language still empty while the other is filled gets a badge "German is missing". Schema: `zTranslated`. |
-| `UnsavedGuard` | `when` | While `when` is true: closing the tab asks, and so does a link inside the panel, the search and a table row. See [Patterns](patterns.md#unsaved-changes). |
+| `UnsavedGuard` | `when`, `text?` | While `when` is true: closing the tab asks, and so does a link inside the panel, the search and a table row. `text` (`{ title, description, leave, stay }`) replaces the English words of the question. See [Patterns](patterns.md#unsaved-changes). |
 
 ### ReasonField
 

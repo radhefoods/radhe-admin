@@ -455,7 +455,14 @@ export function BilingualField<T extends FieldValues>({
  * Stops the admin from losing a half-filled form: closing the tab asks,
  * and so does a link inside the panel, the search and a row of a table.
  */
-export function UnsavedGuard({ when }: { when: boolean }) {
+export function UnsavedGuard({
+  when,
+  text,
+}: {
+  when: boolean;
+  /** The words of the question, where a page speaks another language. */
+  text?: { title: string; description: string; leave: string; stay: string };
+}) {
   const router = useRouter();
   const [pending, setPending] = useState<string | null>(null);
 
@@ -495,10 +502,13 @@ export function UnsavedGuard({ when }: { when: boolean }) {
       onOpenChange={(open) => {
         if (!open) setPending(null);
       }}
-      title="Leave without saving?"
-      description="The changes on this page are not saved yet. They are lost when you leave."
-      confirmLabel="Leave the page"
-      cancelLabel="Stay"
+      title={text?.title ?? "Leave without saving?"}
+      description={
+        text?.description ??
+        "The changes on this page are not saved yet. They are lost when you leave."
+      }
+      confirmLabel={text?.leave ?? "Leave the page"}
+      cancelLabel={text?.stay ?? "Stay"}
       tone="danger"
       onConfirm={() => {
         if (pending) router.push(pending as Route);

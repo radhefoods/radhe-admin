@@ -395,6 +395,42 @@ The owner found the panel not easy enough to work in and asked for its whole exp
 - **Not changed:** no route, request, permission, validation rule, text of a page, figure or calculation. The pages were not rebuilt one by one: the panel builds every page from one stylesheet and a few shared parts, so the cut was made there, and the few places where a page drew a control by hand (five pickers and number fields) now take the shared height.
 - **Not verified:** nobody has seen this in a browser; the owner looks at it on another device. The check was the type check, the linter, the formatter, the unit tests (1211, all passing) and a production build. The browser tests (Playwright) were not run; they find the navigation, the account button, the search and the tabs by the same names as before. If the owner sees a fault, their eyes are right.
 
+## Billing & Accounting (17 December 2026)
+
+The area of section 40, built from `docs/reference/backend/billing.md` (section 17), the API reference and the `radhe-api` source. Described in [`docs/features/billing.md`](docs/features/billing.md).
+
+- **One entry in the menu, tabs inside.** "Billing & Accounting" is one entry in a group of its own; its ten pages are tabs of a frame, as the brief names one area. No existing group was touched.
+- **German and English inside the area only.** The switch is remembered by the browser (`rf.admin.billing.language`) and starts from the browser's language. The shared parts (tables, pager, dialogs, toasts, permission notices, the unsaved-changes question) got a small text layer (`UiText`, `src/components/ui/text.tsx`) so they speak the chosen language inside the area; their English outside it is word for word what it was. No package was added.
+- **Nothing is worked out in the browser.** The bill of the form is the answer of the preview, asked 350 ms after the last change; totals are shown only next to the lines they were asked for. Lists show the sums of the answer. The panel parses typed numbers and formats cents, nothing else.
+- **"Issue" cannot create two invoices.** One `idempotencyKey` per opened form, a lock against a second click that stays until the page is left, and the API answers the same invoice to a repeated key.
+- **Where a refusal is shown.** `VALIDATION_FAILED` paths go to their line and field. The `missing[]` of `BILLING_DOCUMENT_INCOMPLETE` is mapped to fields by the panel (the address for `buyer_address`, and so on), because the API answers 409 with a list and no field path; what the company lacks (`seller_…`) is said above the form with a link to the settings.
+- **A read-only role sees everything.** With `billing.read` the action buttons of a record are shown disabled with the reason, forms are closed, lists offer no "New …", and the two form pages of a document show the permission notice.
+- **After a correction or a cancellation the admin stays on the invoice**; the new document is named in the toast and linked in "Corrections and cancellation". A conversion and "Create in Billing" open the new draft's form, since its address or prices usually need a look.
+- **One shared day filter and one history link** for the area (`blocks.tsx`, `parts.tsx`), after the pages had been written in parts.
+- **Not verified:** never met the real API and never seen in a browser. The checks were the type check, the linter, the formatter, the unit tests of the whole panel (98 files, all passing) and a production build. The phone layout cannot be measured in the unit tests; there is no Playwright spec.
+
+**Where the API's answers (read in the `radhe-api` source) differ from the documents.** The panel follows the source; each is a question for the backend.
+
+1. `POST contacts/{id}/vat-id-check` never answers 503: it answers 200 with `vatIdCheck.status: "unavailable"`. `BILLING_VAT_ID_CHECK_UNAVAILABLE` comes only at issue.
+2. Brief test 3 expects the refusal "at the field": the API answers 409 `BILLING_DOCUMENT_INCOMPLETE { missing: ["buyer_address"] }` without a field path.
+3. The VAT returns list is an object with `payable` per period; a return carries `from`, `to`, `dueDate`, `complete`, `overdue`, `cashAccounting`; `base`, `baseEuro` and `tax` are absent where the documents say `null`.
+4. Line indexes (`lines[].line`, the preview, `correctable`) count from 0.
+5. Documents and payments carry fields the documents do not list (`pricesIncludeVat`, `createdAt`, `updatedAt`, `originalLine`, `shipping`, `notes`, `language`, party `phone`, `website`, `taxNumber`, `registration`, totals `currency`; payments `documentId`, `documentNumber`, `createdAt`).
+6. `companyMissing` says `addressLines` and the literal `vatId or taxNumber`.
+7. Reminder PDFs are not archived in `files[]`.
+8. `GET …/xml` can answer 409 `BILLING_DOCUMENT_STATE`, and its `missing` words are others (`buyer_reference`, `seller_phone`, `seller_email`, `seller_address`, `buyer_email`, `buyer_address`, `iban`).
+9. A correcting document carries positive amounts; only the register and the CSV rows are negative.
+10. Reading an e-invoice: `file` is `null` without an archive key; `entry` is not a body that can be sent back as it is (`category: null`). `missing[]` and `uncertain[]` are plain paths.
+11. An entry answers `eInvoice`, `voidedAt`, `voidReason`, `notes`, `importVat` and no `amountsIncludeVat` or `fileIds`; the list returns whole entries. For `eu_acquisition` and `reverse_charge` the API ignores `amountsIncludeVat` and a stated VAT and refuses rate 0; for `none` and `import` it ignores the rate.
+12. Dashboard, EÜR, the DATEV preview and the invoice check also carry `from` and `to` (the dashboard `segment`); DATEV `bookings` is a count and `skipped[]` is `{ reason: "no_account", label, amount }`. A DATEV download with `ready: false` is not refused, it leaves bookings out.
+13. The limits carry `year`, `oss.active` and `byCountry[]`; a numbering series has its key in `series`; `issuedAt` of the register is a date-time.
+14. The shop summary's `refunds` and `fees` are `{ amount, count }`; `from` and `to` are `null` without a range; the invoice check's `remarks[]` are `{ code, count }`.
+15. Audit: `entityType` is any text up to 40 characters, the filter `adminId` is not accepted, and `details` is untyped.
+16. Error details beyond the table: `BILLING_ENTRY_INVALID { field: "number", duplicate: true }`, `BILLING_PERIOD_LOCKED { lockedUntil, field }` or `{ newest }`. Codes of other modules are thrown too: `QUOTATION_NOT_FOUND`, `CUSTOMER_NOT_FOUND`, `ORDER_NOT_FOUND`.
+17. `problems[]` of `VALIDATION_FAILED` is English only; unknown keys in a body or a query are refused; `q` is required on both lookups; `contacts/lookup` finds customers only (suppliers are searched with `GET contacts?role=supplier&q=`); `unitsPerCarton` is on wholesale rows only; `BILLING_FILE_INVALID.maxBytes` depends on the server.
+18. The settings schema takes amounts up to 100,000,000,000 cents, ten times the limit of the other amounts.
+19. The PDF of a shop invoice in the register needs `payments.read`; `billing.read` alone cannot open it.
+
 ## Open items
 
 | Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Needed before                                   |

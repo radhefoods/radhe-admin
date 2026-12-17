@@ -8,6 +8,7 @@ export const RESOURCES = [
   "wholesale",
   "payments",
   "finance",
+  "billing",
   "customers",
   "catalog",
   "discounts",
@@ -67,6 +68,11 @@ export const RESOURCE_LABELS: Record<
     label: "Costs and profit",
     covers:
       "Read: see costs and profit, with the buying prices, of every order and the order costs in the settings. Manage: change order costs",
+  },
+  billing: {
+    label: "Billing and accounting",
+    covers:
+      "Quotations, delivery notes and invoices written by hand, their payments and reminders, contacts, expenses with receipts, the VAT return, the reports and exports, the settings of billing",
   },
   customers: {
     label: "Customers",

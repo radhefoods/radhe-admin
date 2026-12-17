@@ -15,7 +15,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/controls";
 import { Alert, Skeleton } from "@/components/ui/surface";
-import { describeError } from "@/lib/api/error-text";
+import { useUiText } from "@/components/ui/text";
 import { isSessionError } from "@/lib/api/errors";
 import { cn } from "@/lib/cn";
 import { heldByUnsavedChanges } from "@/lib/unsaved";
@@ -148,18 +148,21 @@ export function DataTable<T extends RowData>({
     },
   });
 
+  const ui = useUiText();
   if (error && !isSessionError(error) && data === undefined) {
-    const notice = describeError(error);
+    const notice = ui.describeError(error);
     return (
       <Alert
         tone="danger"
-        title="This list could not be loaded"
-        actions={onRetry ? <Button onClick={onRetry}>Try again</Button> : null}
+        title={ui.listFailed}
+        actions={
+          onRetry ? <Button onClick={onRetry}>{ui.tryAgain}</Button> : null
+        }
       >
         {notice.message}
         {notice.requestId ? (
           <span className="mt-1 block font-mono text-2xs">
-            {notice.technical} · Request {notice.requestId}
+            {notice.technical} · {ui.request(notice.requestId)}
           </span>
         ) : null}
       </Alert>
@@ -232,7 +235,7 @@ export function DataTable<T extends RowData>({
                     className="z-10 w-9 border-b border-line bg-head py-1.5 pr-1 pl-3.5 first:rounded-tl-[calc(var(--radius-xl)-1px)] lg:sticky lg:top-bar"
                   >
                     <Checkbox
-                      aria-label="Select all rows"
+                      aria-label={ui.selectAllRows}
                       checked={
                         allSelected
                           ? true

@@ -3,6 +3,7 @@ import {
   BadgePercent,
   Bell,
   BellRing,
+  BookOpenCheck,
   BookOpenText,
   CircleHelp,
   CirclePercent,
@@ -171,6 +172,19 @@ export const NAVIGATION: NavGroup[] = [
         icon: ReceiptText,
         requires: "payments.read",
         keywords: "credit notes pdf documents",
+      },
+    ],
+  },
+  {
+    label: "Billing",
+    items: [
+      {
+        label: "Billing & Accounting",
+        href: routes.billing,
+        icon: BookOpenCheck,
+        requires: "billing.read",
+        keywords:
+          "invoice quotation delivery note rechnung angebot lieferschein storno contacts expenses receipts vat return umsatzsteuer voranmeldung elster register reports datev oss books buchhaltung",
       },
     ],
   },

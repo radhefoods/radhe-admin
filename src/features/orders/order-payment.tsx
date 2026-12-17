@@ -36,6 +36,7 @@ import { formatMoney, parseEuros, centsToInput } from "@/lib/format/money";
 import { plural } from "@/lib/format/names";
 import { routes } from "@/lib/routes";
 import { humanize } from "@/lib/status";
+import { creditReasonLabel } from "../payments/credit-reason";
 import { Labelled, NoteField } from "./order-dialogs";
 import { useOrderPayment, type OrderActions } from "./queries";
 
@@ -367,9 +368,11 @@ function Documents({ data }: { data: OrderPayment }) {
                   {document.number}
                 </Link>
                 <span className="text-13 text-ink-muted">
-                  {document.type === "credit_note"
-                    ? `Credit note, ${humanize(document.creditReason ?? "adjustment").toLowerCase()}`
-                    : "Invoice"}
+                  {document.type !== "credit_note"
+                    ? "Invoice"
+                    : document.creditReason === "cancellation"
+                      ? creditReasonLabel(document.creditReason)
+                      : `Credit note, ${creditReasonLabel(document.creditReason).toLowerCase()}`}
                 </span>
                 <Money
                   cents={

@@ -10,7 +10,7 @@ The permission model is the API's (sections 0.5 and 3 of the [API reference](../
 - The system role with the key `super_admin` has `*` and cannot be edited or deleted.
 - An admin has exactly one role. Roles and their permissions are managed in the panel ([team and roles](../features/team-and-roles.md)).
 
-## The 17 resources (33 permissions)
+## The 18 resources (35 permissions)
 
 `analytics` has `read` only. The "covers" text is the one the role editor shows (`RESOURCE_LABELS`).
 
@@ -21,6 +21,7 @@ The permission model is the API's (sections 0.5 and 3 of the [API reference](../
 | `wholesale`     | Wholesale catalogue    | Wholesale categories and products, SKUs with cartons and stock, pictures, import and export          | `/wholesale/*` |
 | `payments`      | Payments               | The payment of an order, refunds, invoices and credit notes                                          | `/payments/*` |
 | `finance`       | Costs and profit       | Read: costs and profit, with the buying prices, of every order and the order costs in the settings. Manage: change order costs | `/settings/order-costs`, the "Cost & profit" card of an order |
+| `billing`       | Billing and accounting | Read: the whole area Billing & Accounting. Manage: everything in it that changes something (documents, payments, contacts, expenses and income, the VAT return, the settings, the cancellation invoice of a webshop order) | `/billing/*`; the button "Create in Billing" of a quotation request needs `billing.manage` |
 | `customers`     | Customers              | Customer accounts and blocking, the referrals                                                        | `/customers`, `/referrals` |
 | `catalog`       | Catalogue              | Categories, products, stock, pictures, import and export, the homepage banners, the search synonyms | `/catalogue/products`, `/categories`, `/search-synonyms`, `/banners`, `/settings/pricing` |
 | `discounts`     | Discount codes         | The promotional codes of the retail shop and their uses, the automatic discounts                     | `/catalogue/discounts`, `/catalogue/automatic-discounts` |

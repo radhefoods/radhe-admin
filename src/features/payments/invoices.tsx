@@ -46,7 +46,7 @@ import { LOCALE_LABEL } from "@/lib/format/names";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { pageFailed } from "@/lib/query/page-state";
 import { routes } from "@/lib/routes";
-import { humanize } from "@/lib/status";
+import { creditReasonLabel } from "./credit-reason";
 
 const TYPES = [
   "invoice",
@@ -93,7 +93,7 @@ const columns: Column<InvoiceSummary>[] = [
       ) : (
         <TwoLine
           primary={<StatusBadge kind="invoiceType" value="credit_note" />}
-          secondary={`${humanize(row.original.creditReason ?? "adjustment")} of ${row.original.invoiceNumber ?? "an invoice"}`}
+          secondary={`${creditReasonLabel(row.original.creditReason)} of ${row.original.invoiceNumber ?? "an invoice"}`}
         />
       ),
   },
@@ -511,7 +511,7 @@ export function InvoiceView() {
                   <>
                     <Fact label="Corrects">{invoice.invoiceNumber ?? "—"}</Fact>
                     <Fact label="Reason">
-                      {humanize(invoice.creditReason ?? "adjustment")}
+                      {creditReasonLabel(invoice.creditReason)}
                       {invoice.creditReference
                         ? ` (${invoice.creditReference})`
                         : ""}

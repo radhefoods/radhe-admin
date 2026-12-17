@@ -1,4 +1,17 @@
 import type {
+  BillingCorrectionInvalidDetails,
+  BillingDocumentStateDetails,
+  BillingEntryInvalidDetails,
+  BillingFileInvalidDetails,
+  BillingFileNotFoundDetails,
+  BillingIncompleteDetails,
+  BillingOssRateMissingDetails,
+  BillingPaymentInvalidDetails,
+  BillingPeriodInvalidDetails,
+  BillingPeriodLockedDetails,
+  BillingRetentionActiveDetails,
+  BillingVatIdCheckUnavailableDetails,
+  BillingVatIdInvalidDetails,
   Cents,
   CompanyMissingField,
   Id,
@@ -190,6 +203,28 @@ export const API_ERROR_CODES = [
   // search synonyms (38)
   "SEARCH_SYNONYM_NOT_FOUND",
   "SEARCH_SYNONYM_INVALID",
+  // billing and accounting (40; billing.md, section 13)
+  "BILLING_CONTACT_NOT_FOUND",
+  "BILLING_DOCUMENT_NOT_FOUND",
+  "BILLING_DOCUMENT_LOCKED",
+  "BILLING_DOCUMENT_INCOMPLETE",
+  "BILLING_DOCUMENT_STATE",
+  "BILLING_CORRECTION_INVALID",
+  "BILLING_PAYMENT_INVALID",
+  "BILLING_PAYMENT_NOT_FOUND",
+  "BILLING_VAT_ID_INVALID",
+  "BILLING_VAT_ID_CHECK_UNAVAILABLE",
+  "BILLING_OSS_RATE_MISSING",
+  "BILLING_ENTRY_NOT_FOUND",
+  "BILLING_ENTRY_INVALID",
+  "BILLING_FILE_NOT_FOUND",
+  "BILLING_FILE_INVALID",
+  "BILLING_ARCHIVE_NOT_CONFIGURED",
+  "BILLING_RETENTION_ACTIVE",
+  "BILLING_PERIOD_LOCKED",
+  "BILLING_PERIOD_INVALID",
+  "BILLING_E_INVOICE_UNREADABLE",
+  "BILLING_EMAIL_FAILED",
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -323,6 +358,21 @@ export interface ErrorDetails {
     { status?: TrustpilotInvitationStatus } | undefined;
   /** The name the search cannot read (38); absent when fewer than two different names are left. */
   SEARCH_SYNONYM_INVALID: { term?: string } | undefined;
+  // Billing and accounting (40). Each is absent where the API names nothing.
+  BILLING_DOCUMENT_INCOMPLETE: BillingIncompleteDetails | undefined;
+  BILLING_DOCUMENT_STATE: BillingDocumentStateDetails | undefined;
+  BILLING_CORRECTION_INVALID: BillingCorrectionInvalidDetails | undefined;
+  BILLING_PAYMENT_INVALID: BillingPaymentInvalidDetails | undefined;
+  BILLING_VAT_ID_INVALID: BillingVatIdInvalidDetails | undefined;
+  BILLING_VAT_ID_CHECK_UNAVAILABLE:
+    BillingVatIdCheckUnavailableDetails | undefined;
+  BILLING_OSS_RATE_MISSING: BillingOssRateMissingDetails | undefined;
+  BILLING_ENTRY_INVALID: BillingEntryInvalidDetails | undefined;
+  BILLING_FILE_NOT_FOUND: BillingFileNotFoundDetails | undefined;
+  BILLING_FILE_INVALID: BillingFileInvalidDetails | undefined;
+  BILLING_RETENTION_ACTIVE: BillingRetentionActiveDetails | undefined;
+  BILLING_PERIOD_LOCKED: BillingPeriodLockedDetails | undefined;
+  BILLING_PERIOD_INVALID: BillingPeriodInvalidDetails | undefined;
 }
 
 export class ApiError extends Error {
@@ -416,6 +466,15 @@ export function isUnexpectedError(error: unknown): boolean {
   if (
     error.code === "TRUSTPILOT_ERROR" ||
     error.code === "TRUSTPILOT_NOT_CONFIGURED"
+  ) {
+    return false;
+  }
+  // The same holds for the 503 answers of billing (40): the EU service gave
+  // no answer, the archive has no key, the mail provider refused.
+  if (
+    error.code === "BILLING_VAT_ID_CHECK_UNAVAILABLE" ||
+    error.code === "BILLING_ARCHIVE_NOT_CONFIGURED" ||
+    error.code === "BILLING_EMAIL_FAILED"
   ) {
     return false;
   }

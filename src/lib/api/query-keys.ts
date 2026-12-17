@@ -2,6 +2,17 @@ import type {
   AnalyticsQuery,
   AnnouncementQuery,
   AutomaticDiscountQuery,
+  BillingAuditFilters,
+  BillingContactFilters,
+  BillingCustomerType,
+  BillingDashboardQuery,
+  BillingDocumentFilters,
+  BillingEntryFilters,
+  BillingInvoiceCheckQuery,
+  BillingOssQuery,
+  BillingRangeQuery,
+  BillingRegisterFilters,
+  BillingShopOrderFilters,
   FulfilmentAdjustmentQuery,
   FulfilmentFilters,
   FulfilmentOrdersQuery,
@@ -309,6 +320,56 @@ export const queryKeys = {
     stockMovements: (id: Id, query: WholesaleStockMovementQuery) =>
       ["wholesale", "stock-movements", id, query] as const,
   },
+  /**
+   * Billing and accounting (40). Its records hang together closely: a
+   * payment moves the dashboard, the VAT return, the register and the
+   * reports. So every change makes the whole area stale, and the lookups
+   * and the preview are kept apart so that typing asks nothing again.
+   */
+  billing: {
+    all: ["billing"] as const,
+    settings: () => ["billing", "settings"] as const,
+    dashboard: (query: BillingDashboardQuery) =>
+      ["billing", "dashboard", query] as const,
+    documents: (filters: BillingDocumentFilters) =>
+      ["billing", "documents", filters] as const,
+    document: (id: Id) => ["billing", "document", id] as const,
+    contacts: (filters: BillingContactFilters) =>
+      ["billing", "contacts", filters] as const,
+    contact: (id: Id) => ["billing", "contact", id] as const,
+    entries: (filters: BillingEntryFilters) =>
+      ["billing", "entries", filters] as const,
+    entry: (id: Id) => ["billing", "entry", id] as const,
+    vatReturns: (year: number | undefined) =>
+      ["billing", "vat-returns", year ?? null] as const,
+    vatReturn: (period: string) => ["billing", "vat-return", period] as const,
+    eur: (query: BillingRangeQuery) => ["billing", "eur", query] as const,
+    oss: (query: BillingOssQuery) => ["billing", "oss", query] as const,
+    thresholds: (year: number | undefined) =>
+      ["billing", "thresholds", year ?? null] as const,
+    datevPreview: (query: BillingRangeQuery) =>
+      ["billing", "datev-preview", query] as const,
+    register: (filters: BillingRegisterFilters) =>
+      ["billing", "register", filters] as const,
+    numbering: (year: number | undefined) =>
+      ["billing", "numbering", year ?? null] as const,
+    shopOrders: (filters: BillingShopOrderFilters) =>
+      ["billing", "shop-orders", filters] as const,
+    invoiceCheck: (query: BillingInvoiceCheckQuery) =>
+      ["billing", "invoice-check", query] as const,
+    audit: (filters: BillingAuditFilters) =>
+      ["billing", "audit", filters] as const,
+  },
+  /** What the invoice form looks up while the admin types; never made stale by a change. */
+  billingLookup: {
+    contacts: (q: string) => ["billing-lookup", "contacts", q] as const,
+    products: (
+      q: string,
+      customerType: BillingCustomerType,
+      language: string,
+    ) => ["billing-lookup", "products", q, customerType, language] as const,
+    preview: (input: unknown) => ["billing-lookup", "preview", input] as const,
+  },
 } as const;
 
 type Key = readonly unknown[];
@@ -400,6 +461,16 @@ export const invalidation = {
   trustpilotInvitation: [
     queryKeys.trustpilot.invitationsAll,
     queryKeys.trustpilot.status,
+  ],
+  /** Any change in billing and accounting (40): the whole area. */
+  billing: [queryKeys.billing.all],
+  /** A document of billing made from a request of the wholesale site: the area, and the request. */
+  billingFromQuotation: [queryKeys.billing.all, queryKeys.quotations.all],
+  /** A cancellation invoice of a shop order (40): the area, and the invoices of the webshop. */
+  billingShop: [
+    queryKeys.billing.all,
+    queryKeys.invoices.all,
+    queryKeys.orders.all,
   ],
   /** A decided problem report: a refund corrects the order and queues the money, as a return does. */
   issue: [

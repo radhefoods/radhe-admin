@@ -2,7 +2,7 @@
 
 import { AlertDialog as AlertPrimitive } from "radix-ui";
 import { useId, useState, type ReactNode } from "react";
-import { describeError } from "@/lib/api/error-text";
+import { useUiText } from "@/components/ui/text";
 import { isSessionError } from "@/lib/api/errors";
 import { cn } from "@/lib/cn";
 import { Button } from "./button";
@@ -52,7 +52,7 @@ export function ConfirmDialog({
   facts,
   children,
   confirmLabel,
-  cancelLabel = "Not now",
+  cancelLabel,
   tone = "primary",
   requireText,
   canConfirm = true,
@@ -63,6 +63,7 @@ export function ConfirmDialog({
   const [error, setError] = useState<unknown>(null);
   const [typed, setTyped] = useState("");
   const typedId = useId();
+  const ui = useUiText();
 
   const typedMatches =
     !requireText || typed.trim().toUpperCase() === requireText.toUpperCase();
@@ -90,7 +91,7 @@ export function ConfirmDialog({
     }
   }
 
-  const notice = error ? describeError(error) : null;
+  const notice = error ? ui.describeError(error) : null;
   const help = error && errorHelp ? errorHelp(error) : null;
 
   return (
@@ -110,7 +111,7 @@ export function ConfirmDialog({
             </AlertPrimitive.Title>
             <AlertPrimitive.Description asChild>
               <div className="text-sm text-ink-muted">
-                {description ?? "Check before you go on."}
+                {description ?? ui.checkFirst}
               </div>
             </AlertPrimitive.Description>
           </div>
@@ -142,7 +143,7 @@ export function ConfirmDialog({
               {notice.technical || notice.requestId ? (
                 <span className="block font-mono text-2xs break-all">
                   {notice.technical}
-                  {notice.requestId ? ` · Request ${notice.requestId}` : ""}
+                  {notice.requestId ? ` · ${ui.request(notice.requestId)}` : ""}
                 </span>
               ) : null}
             </Alert>
@@ -151,7 +152,7 @@ export function ConfirmDialog({
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <AlertPrimitive.Cancel asChild>
               <Button variant="ghost" size="lg" disabled={pending}>
-                {cancelLabel}
+                {cancelLabel ?? ui.notNow}
               </Button>
             </AlertPrimitive.Cancel>
             <Button
