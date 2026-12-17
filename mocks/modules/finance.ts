@@ -30,9 +30,20 @@ const twoDecimals = (value: number) =>
 
 const cost = z.number().int().min(0).max(1_000_000);
 
-/** The whole document, every time; unknown keys are refused as the API refuses them. */
+/**
+ * The whole document, every time; unknown keys are refused as the API
+ * refuses them. The VAT rate of the delivery service alone may be left
+ * out: the stored one then stays. `null` clears it.
+ */
 const orderCostsBody = z.strictObject({
   deliveryCost: cost,
+  deliveryCostVatRate: z
+    .number()
+    .int()
+    .min(0)
+    .max(10_000)
+    .nullable()
+    .optional(),
   packagingCost: cost,
   otherCost: cost,
   paymentFee: z.strictObject({
@@ -166,6 +177,19 @@ function snapshotOf(order: OrderRecord): OrderProfit["costs"] {
   };
 }
 
+/**
+ * The VAT rate of the delivery service kept with the order: what the
+ * settings stated when it was placed. Every third demo order was placed
+ * "while none was stated" (and so was every order from before the costs
+ * were kept): it has `null`, and nothing is assumed for it. The others
+ * have 19 %.
+ */
+export function deliveryVatRateOf(
+  order: Pick<OrderRecord, "orderNumber">,
+): number | null {
+  return digitsOf(order.orderNumber) % 3 === 0 ? null : 1900;
+}
+
 /** Units per pack size that came back through a return and went on the shelf again. */
 function restockedOf(db: Db, order: OrderRecord): Map<string, number> {
   const restocked = new Map<string, number>();
@@ -257,6 +281,7 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
     Boolean(order.delivery.dispatchedAt) ||
     ["dispatched", "delivered", "returned"].includes(order.status);
   const snapshot = snapshotOf(order);
+  const deliveryVatRate = snapshot ? deliveryVatRateOf(order) : null;
   const restocked = restockedOf(db, order);
   const markup = pricedByMarkup(order);
 
@@ -382,6 +407,17 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
     };
     const total = sum(Object.values(costs));
     const netProfit = fine(netTotal - total);
+    // The two parts of the VAT. The VAT in the delivery fees leaves the
+    // VAT of the bill, so that it is counted with the delivery only. The
+    // VAT of the delivery service is the delivery cost at the rate kept
+    // with the order; without a rate it is `null`, and nothing is taken off.
+    const goodsVat = customerVat - deliveryFeesVat;
+    const deliverySupplierVat =
+      deliveryVatRate === null
+        ? null
+        : roundCents(supplierVatOn(costs.delivery, deliveryVatRate));
+    const goodsNetVat = fine(goodsVat - supplierVat);
+    const deliveryNetVat = deliveryFeesVat - (deliverySupplierVat ?? 0);
     return {
       revenue: {
         products,
@@ -399,8 +435,21 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
       },
       vat: {
         customer: customerVat,
-        supplier: supplierVat,
-        net: fine(customerVat - supplierVat),
+        supplier: supplierVat + (deliverySupplierVat ?? 0),
+        net: fine(goodsNetVat + deliveryNetVat),
+        goods: {
+          customer: goodsVat,
+          supplier: supplierVat,
+          net: goodsNetVat,
+        },
+        delivery: {
+          customer: deliveryFeesVat,
+          supplier: deliverySupplierVat,
+          net: deliveryNetVat,
+          supplierVatRate: deliveryVatRate,
+          supplierVatPercent:
+            deliveryVatRate === null ? null : deliveryVatRate / 100,
+        },
       },
       netProfit,
       marginPercent: percent(netProfit, netTotal),
@@ -506,7 +555,14 @@ export function registerFinance(router: Router): void {
     `${base}/settings`,
     { permission: "finance.manage" },
     async (ctx) => {
-      ctx.db.orderCosts = await ctx.body(orderCostsBody);
+      const body = await ctx.body(orderCostsBody);
+      ctx.db.orderCosts = {
+        ...body,
+        deliveryCostVatRate:
+          body.deliveryCostVatRate === undefined
+            ? ctx.db.orderCosts.deliveryCostVatRate
+            : body.deliveryCostVatRate,
+      };
       return json({ settings: ctx.db.orderCosts });
     },
   );

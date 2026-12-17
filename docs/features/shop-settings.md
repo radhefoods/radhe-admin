@@ -77,7 +77,7 @@ Three cards, three endpoints, three save buttons:
 
 **Pricing & supplier.** The price rule of the shop (fulfilment and margin, each a share of the result) with a worked example, the safety buffer of the supplier's stock, the check before a product is activated, and the brand list that maps the supplier's prefixes to brands. Changing the rule is confirmed because prices are calculated again at once. It reads and writes `/v1/admin/supply/settings`. See [`pricing-and-supplier.md`](pricing-and-supplier.md).
 
-**Order costs.** Delivery cost, packaging cost and other costs of one order, and the estimate of the payment fee (a percentage plus an amount per payment), all without VAT; the profit of an order is worked out with them. It reads and writes `/v1/admin/finance/settings`. See [`order-costs-and-profit.md`](order-costs-and-profit.md).
+**Order costs.** Delivery cost with the VAT rate of the delivery service, packaging cost and other costs of one order, and the estimate of the payment fee (a percentage plus an amount per payment), all without VAT; the profit of an order is worked out with them. It reads and writes `/v1/admin/finance/settings`. See [`order-costs-and-profit.md`](order-costs-and-profit.md).
 
 ### Email testing (temporary)
 

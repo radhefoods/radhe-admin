@@ -15,7 +15,8 @@ import { zEuros } from "@/lib/validation";
 
 // What one order costs the shop besides its goods (documentation, 32:
 // `PUT /finance/settings`). Typed in euros and percent, sent as whole cents
-// and a percentage with at most two decimals. The limits are the API's.
+// and a percentage with at most two decimals; the VAT rate of the delivery
+// service in hundredths of a percent, or `null`. The limits are the API's.
 
 const cost = zEuros({ min: 0, max: ORDER_COST_LIMITS.cost });
 
@@ -42,8 +43,29 @@ const percent = z.string().transform((value, context) => {
   return hundredths / 100;
 });
 
+/**
+ * The VAT rate of the delivery service: a percentage, or nothing. Empty is
+ * "not stated" and is sent as `null`; 0 is an invoice without VAT and is
+ * sent as 0. The two are different answers, so nothing is filled in for
+ * the admin. Sent in hundredths of a percent: 19 is `1900`.
+ */
+const deliveryVatRate = z.string().transform((value, context) => {
+  if (value.trim() === "") return null;
+  const hundredths = parseVatRate(value);
+  if (hundredths === null) {
+    context.addIssue({
+      code: "custom",
+      message:
+        "A percentage from 0 to 100 with at most two decimals, or empty. Example: 19",
+    });
+    return z.NEVER;
+  }
+  return hundredths;
+});
+
 export const orderCostsSchema = z.object({
   deliveryCost: cost,
+  deliveryCostVatRate: deliveryVatRate,
   packagingCost: cost,
   otherCost: cost,
   paymentFee: z.object({
@@ -60,6 +82,8 @@ export function orderCostsDefaults(
 ): OrderCostsFormValues {
   return {
     deliveryCost: centsToInput(settings.deliveryCost),
+    // `null` stays an empty field: no rate is put there for the admin.
+    deliveryCostVatRate: rateToInput(settings.deliveryCostVatRate),
     packagingCost: centsToInput(settings.packagingCost),
     otherCost: centsToInput(settings.otherCost),
     paymentFee: {

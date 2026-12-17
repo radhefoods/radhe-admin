@@ -3,6 +3,7 @@ import { configure, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrderRecord } from "../../../mocks/db.ts";
 import {
+  deliveryVatRateOf,
   orderProfitOf,
   pricedByMarkup,
 } from "../../../mocks/modules/finance.ts";
@@ -107,6 +108,26 @@ function answerSummary(change: Partial<ProfitSummary>) {
 }
 
 /**
+ * Lets the API answer this VAT for the order as it ended, in every
+ * breakdown: the panel has to print what it is sent, whatever it is.
+ */
+function answerVat(vat: OrderProfit["final"]["vat"]) {
+  const answer = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await answer(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+      if (!/\/finance\/orders\/[^/]+\/profit$/.test(new URL(url).pathname)) {
+        return response;
+      }
+      const profit = (await response.json()) as OrderProfit;
+      return Response.json({ ...profit, final: { ...profit.final, vat } });
+    }),
+  );
+}
+
+/**
  * The figures of a product. Its name has a line of its own, and the figures
  * stand in the row under it.
  */
@@ -190,11 +211,13 @@ describe("the mock breakdown", () => {
         );
         // The VAT of the supplier is rounded once, for the order: whole
         // cents, and less than a cent from the tenths the lines show.
-        expect(Number.isInteger(vat.supplier)).toBe(true);
+        expect(Number.isInteger(vat.goods.supplier)).toBe(true);
         expect(
-          Math.abs(vat.supplier - sum((line) => line[which].supplierVat ?? 0)),
+          Math.abs(
+            vat.goods.supplier - sum((line) => line[which].supplierVat ?? 0),
+          ),
         ).toBeLessThan(1);
-        near(goods.supplierPayment, goods.buyingTotal + vat.supplier);
+        near(goods.supplierPayment, goods.buyingTotal + vat.goods.supplier);
         near(goods.grossProfit, revenue.products - goods.buyingTotal);
         near(vat.net, vat.customer - vat.supplier);
       }
@@ -222,6 +245,53 @@ describe("the mock breakdown", () => {
     }
   });
 
+  it("states the VAT of the goods and of the delivery apart, as the API does", () => {
+    const near = (a: number, b: number) =>
+      expect(Math.abs(a - b)).toBeLessThan(0.001);
+    for (const order of api.mock.db().orders) {
+      const profit = breakdown(order);
+      const rate = profit.costs ? deliveryVatRateOf(order) : null;
+      for (const which of ["ordered", "final"] as const) {
+        const { vat, revenue, costs } = profit[which];
+        // The VAT in the delivery fees stands with the delivery only: the
+        // two parts add up to the bill, and nothing is counted twice.
+        expect(vat.delivery.customer).toBe(revenue.deliveryFeesVat);
+        near(vat.goods.customer + vat.delivery.customer, vat.customer);
+        near(vat.goods.net, vat.goods.customer - vat.goods.supplier);
+        near(vat.net, vat.goods.net + vat.delivery.net);
+        expect(vat.delivery.supplierVatRate).toBe(rate);
+        if (rate === null) {
+          // No rate on record: nothing is assumed, and nothing taken off.
+          expect(vat.delivery.supplier).toBeNull();
+          expect(vat.delivery.supplierVatPercent).toBeNull();
+          expect(vat.delivery.net).toBe(vat.delivery.customer);
+          expect(vat.supplier).toBe(vat.goods.supplier);
+        } else {
+          expect(vat.delivery.supplierVatPercent).toBe(rate / 100);
+          // The delivery cost of the order at that rate, halves up.
+          expect(vat.delivery.supplier).toBe(
+            Math.round((costs.delivery * rate) / 10_000 + 1e-9),
+          );
+          near(
+            vat.delivery.net,
+            vat.delivery.customer - (vat.delivery.supplier ?? 0),
+          );
+          near(vat.supplier, vat.goods.supplier + (vat.delivery.supplier ?? 0));
+        }
+      }
+      // The VAT of the final bill is what the customer block shows.
+      expect(profit.final.vat.customer).toBe(profit.customer.vat);
+    }
+    // Both kinds of order are in the demo data, and a free delivery that
+    // leaves the shop with VAT to get back.
+    const finals = api.mock
+      .db()
+      .orders.map((order) => breakdown(order).final.vat.delivery);
+    expect(finals.some((part) => part.supplier === null)).toBe(true);
+    expect(finals.some((part) => (part.supplier ?? 0) > 0)).toBe(true);
+    expect(finals.some((part) => part.net < 0)).toBe(true);
+  });
+
   it("rounds the VAT of the supplier once, for the order, not line by line", () => {
     const lines = api.mock
       .db()
@@ -237,7 +307,7 @@ describe("the mock breakdown", () => {
         (total, line) => total + Math.round(line.final.supplierVat ?? 0),
         0,
       );
-      return cents !== profit.final.vat.supplier;
+      return cents !== profit.final.vat.goods.supplier;
     });
     expect(apart.length).toBeGreaterThan(0);
   });
@@ -371,15 +441,54 @@ describe("cost and profit of an order", () => {
     expect(valueOf(goods, "Margin of the goods")).toBe(
       formatPercent(profit.final.goods.marginPercent),
     );
-    expect(valueOf(goods, "Customer VAT (Umsatzsteuer)")).toBe(
-      formatFine(profit.final.vat.customer),
+    // The four rows of the goods, and no VAT among them any more.
+    expect(
+      [...goods.querySelectorAll("dt")].map((term) => term.textContent),
+    ).toEqual([
+      "Total buying cost",
+      "Total supplier payment",
+      "Gross profit of the goods",
+      "Margin of the goods",
+    ]);
+    // The VAT in three groups under them: goods, delivery, total.
+    const frame = within(card).getByRole("region", { name: "Goods and VAT" });
+    expect(
+      within(frame)
+        .getAllByRole("heading", { level: 4 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["Goods VAT", "Delivery VAT", "Total"]);
+    const goodsVat = within(frame).getByLabelText("Goods VAT");
+    expect(valueOf(goodsVat, "Customer VAT (Umsatzsteuer)")).toBe(
+      formatFine(profit.final.vat.goods.customer),
     );
-    expect(valueOf(goods, "Supplier VAT (Vorsteuer)")).toBe(
-      formatFine(profit.final.vat.supplier),
+    expect(valueOf(goodsVat, "Supplier VAT (Vorsteuer)")).toBe(
+      formatFine(profit.final.vat.goods.supplier),
     );
-    expect(valueOf(goods, "Net VAT (Zahllast)")).toBe(
+    expect(valueOf(goodsVat, "Net VAT – Goods (Zahllast)")).toBe(
+      formatFine(profit.final.vat.goods.net),
+    );
+    const deliveryVat = within(frame).getByLabelText("Delivery VAT");
+    expect(valueOf(deliveryVat, "Customer VAT (Umsatzsteuer)")).toBe(
+      formatFine(profit.final.vat.delivery.customer),
+    );
+    expect(valueOf(deliveryVat, "Net VAT – Delivery (Zahllast)")).toBe(
+      formatFine(profit.final.vat.delivery.net),
+    );
+    const totalVat = within(frame).getByLabelText("Total");
+    expect(
+      [...totalVat.querySelectorAll("dt")].map((term) => term.textContent),
+    ).toEqual(["Total Net VAT (Zahllast)"]);
+    expect(valueOf(totalVat, "Total Net VAT (Zahllast)")).toBe(
       formatFine(profit.final.vat.net),
     );
+    expect(
+      within(totalVat).getByText("Total Net VAT (Zahllast)").closest("div"),
+    ).toHaveClass("font-semibold");
+    expect(
+      within(frame).getByText(
+        'As the order ended. The goods without VAT, before the costs of the order itself. The VAT in the delivery fees is counted with the delivery only. Supplier VAT of the delivery is the delivery cost at the VAT rate that was set when the order was placed; orders placed without a rate show "not on record".',
+      ),
+    ).toBeInTheDocument();
 
     const paid = within(
       within(card).getByRole("region", { name: "What the customer paid" }),
@@ -417,6 +526,130 @@ describe("cost and profit of an order", () => {
     const list = await summaryList();
     expect(valueOf(list, "Delivery fees")).toBe("€0.00");
     expect(within(list).queryByText(/of which VAT/)).toBeNull();
+  });
+
+  it("names the VAT rate of the delivery service where the order has one on record", async () => {
+    const order = find(
+      (entry) =>
+        complete(entry) &&
+        breakdown(entry).final.vat.delivery.supplier !== null,
+      "delivered order with a VAT rate of the delivery service",
+    );
+    const { delivery } = breakdown(order).final.vat;
+    expect(delivery.supplierVatPercent).toBe(19);
+    await open(order);
+    const list = within(
+      within(await section()).getByRole("region", { name: "Goods and VAT" }),
+    ).getByLabelText("Delivery VAT");
+    expect(
+      [...list.querySelectorAll("dt")].map((term) => term.textContent),
+    ).toEqual([
+      "Customer VAT (Umsatzsteuer)",
+      "Supplier VAT (Vorsteuer, 19 %)",
+      "Net VAT – Delivery (Zahllast)",
+    ]);
+    expect(valueOf(list, "Supplier VAT (Vorsteuer, 19 %)")).toBe(
+      formatFine(delivery.supplier),
+    );
+    expect(within(list).queryByText("not on record")).toBeNull();
+  });
+
+  it('says "not on record" for an order placed without a rate, and keeps the total it had', async () => {
+    const order = find(
+      (entry) =>
+        complete(entry) &&
+        breakdown(entry).final.vat.delivery.supplier === null,
+      "delivered order without a VAT rate of the delivery service",
+    );
+    const { vat } = breakdown(order).final;
+    expect(vat.delivery.supplierVatPercent).toBeNull();
+    await open(order);
+    const frame = within(await section()).getByRole("region", {
+      name: "Goods and VAT",
+    });
+    const list = within(frame).getByLabelText("Delivery VAT");
+    // No rate in the label, and words in place of an amount: not €0.00.
+    expect(
+      [...list.querySelectorAll("dt")].map((term) => term.textContent),
+    ).toEqual([
+      "Customer VAT (Umsatzsteuer)",
+      "Supplier VAT (Vorsteuer)",
+      "Net VAT – Delivery (Zahllast)",
+    ]);
+    expect(valueOf(list, "Supplier VAT (Vorsteuer)")).toBe("not on record");
+    // Nothing was taken off for the delivery: the total is the VAT of the
+    // bill less the VAT of the goods' supplier, what the card showed before.
+    expect(vat.supplier).toBe(vat.goods.supplier);
+    expect(vat.net).toBe(vat.customer - vat.goods.supplier);
+    expect(
+      valueOf(
+        within(frame).getByLabelText("Total"),
+        "Total Net VAT (Zahllast)",
+      ),
+    ).toBe(formatFine(vat.net));
+  });
+
+  it("shows a free delivery as the API states it: no VAT from the customer, and a negative net VAT", async () => {
+    const order = find(complete, "delivered order with every buying price");
+    // A delivery that cost the shop 6.99 at 19 % and the customer nothing.
+    answerVat({
+      customer: 84,
+      supplier: 183,
+      net: -99,
+      goods: { customer: 84, supplier: 50, net: 34 },
+      delivery: {
+        customer: 0,
+        supplier: 133,
+        net: -133,
+        supplierVatRate: 1900,
+        supplierVatPercent: 19,
+      },
+    });
+    await open(order);
+    const frame = within(await section()).getByRole("region", {
+      name: "Goods and VAT",
+    });
+    const goodsVat = within(frame).getByLabelText("Goods VAT");
+    expect(valueOf(goodsVat, "Customer VAT (Umsatzsteuer)")).toBe("€0.84");
+    expect(valueOf(goodsVat, "Supplier VAT (Vorsteuer)")).toBe("€0.50");
+    expect(valueOf(goodsVat, "Net VAT – Goods (Zahllast)")).toBe("€0.34");
+    const deliveryVat = within(frame).getByLabelText("Delivery VAT");
+    expect(valueOf(deliveryVat, "Customer VAT (Umsatzsteuer)")).toBe("€0.00");
+    expect(valueOf(deliveryVat, "Supplier VAT (Vorsteuer, 19 %)")).toBe(
+      "€1.33",
+    );
+    expect(valueOf(deliveryVat, "Net VAT – Delivery (Zahllast)")).toBe(
+      "−€1.33",
+    );
+    expect(
+      valueOf(
+        within(frame).getByLabelText("Total"),
+        "Total Net VAT (Zahllast)",
+      ),
+    ).toBe("−€0.99");
+  });
+
+  it("prints a rate of 0 % and its €0.00 as figures, not as missing", async () => {
+    const order = find(complete, "delivered order with every buying price");
+    answerVat({
+      customer: 133,
+      supplier: 50,
+      net: 83,
+      goods: { customer: 84, supplier: 50, net: 34 },
+      delivery: {
+        customer: 49,
+        supplier: 0,
+        net: 49,
+        supplierVatRate: 0,
+        supplierVatPercent: 0,
+      },
+    });
+    await open(order);
+    const list = within(
+      within(await section()).getByRole("region", { name: "Goods and VAT" }),
+    ).getByLabelText("Delivery VAT");
+    expect(valueOf(list, "Supplier VAT (Vorsteuer, 0 %)")).toBe("€0.00");
+    expect(within(list).queryByText("not on record")).toBeNull();
   });
 
   it("colours the net profit by its sign", async () => {
@@ -826,9 +1059,9 @@ describe("the figures that carry a tenth of a cent", () => {
     // The order keeps two decimals, and shows what the API answers.
     const goods = within(
       within(card).getByRole("region", { name: "Goods and VAT" }),
-    ).getByLabelText("Goods and VAT");
+    ).getByLabelText("Goods VAT");
     expect(valueOf(goods, "Supplier VAT (Vorsteuer)")).toBe(
-      formatFine(profit.final.vat.supplier),
+      formatFine(profit.final.vat.goods.supplier),
     );
     expect(valueOf(goods, "Supplier VAT (Vorsteuer)")).toMatch(/\.\d{2}$/);
   });

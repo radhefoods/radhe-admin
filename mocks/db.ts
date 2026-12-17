@@ -449,10 +449,12 @@ export function emptyDb(config: MockConfig): Db {
       ],
       publishCheck: true,
     },
-    // Until an admin saves something: no costs, and Stripe's price for a
-    // standard European card in Germany as the estimate of the fee (32).
+    // Until an admin saves something: no costs, no VAT rate of the delivery
+    // service, and Stripe's price for a standard European card in Germany
+    // as the estimate of the fee (32).
     orderCosts: {
       deliveryCost: 0,
+      deliveryCostVatRate: null,
       packagingCost: 0,
       otherCost: 0,
       paymentFee: { percent: 1.5, fixed: 25 },

@@ -445,8 +445,10 @@ describe("the order costs", () => {
     const save = await screen.findByRole("button", {
       name: "Save the order costs",
     });
-    // Until an admin saves something: no costs, and 1.5 % + 0.25 euros.
+    // Until an admin saves something: no costs, no VAT rate of the delivery
+    // service, and 1.5 % + 0.25 euros.
     expect(field("deliveryCost")).toHaveValue("0.00");
+    expect(field("deliveryCostVatRate")).toHaveValue("");
     expect(field("paymentFee.percent")).toHaveValue("1.5");
     expect(field("paymentFee.fixed")).toHaveValue("0.25");
     expect(save).toBeDisabled();
@@ -461,8 +463,10 @@ describe("the order costs", () => {
     expect(writes()[0]).toEqual({
       method: "PUT",
       path: "/v1/admin/finance/settings",
+      // The rate was left empty: it is sent all the same, as `null`.
       body: {
         deliveryCost: 450,
+        deliveryCostVatRate: null,
         packagingCost: 80,
         otherCost: 0,
         paymentFee: { percent: 1.5, fixed: 25 },
@@ -473,6 +477,97 @@ describe("the order costs", () => {
     // The form follows what the API keeps, and has nothing left to save.
     await waitFor(() => expect(field("deliveryCost")).toHaveValue("4.50"));
     expect(save).toBeDisabled();
+  });
+
+  it("takes the VAT rate of the delivery service: 19, 0 and empty are three answers", async () => {
+    const { user } = render();
+    const save = await screen.findByRole("button", {
+      name: "Save the order costs",
+    });
+    const rate = screen.getByRole("textbox", {
+      name: /^VAT rate of the delivery service \(%\)/,
+    });
+    expect(rate).toBe(field("deliveryCostVatRate"));
+    // Nothing is filled in for the admin.
+    expect(rate).toHaveValue("");
+    expect(rate).not.toBeRequired();
+    expect(rate).toHaveAccessibleDescription(
+      "As on the invoice of your delivery service. Leave empty if you do not know it: no VAT is then assumed. Counts for orders placed from now on.",
+    );
+    const sent = () =>
+      (writes().at(-1)?.body as { deliveryCostVatRate?: unknown })
+        .deliveryCostVatRate;
+
+    await user.type(rate, "19");
+    await user.click(save);
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(sent()).toBe(1900);
+    expect(api.mock.db().orderCosts.deliveryCostVatRate).toBe(1900);
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(rate).toHaveValue("19");
+
+    // An invoice without VAT.
+    await user.clear(rate);
+    await user.type(rate, "0");
+    await user.click(save);
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(sent()).toBe(0);
+    expect(api.mock.db().orderCosts.deliveryCostVatRate).toBe(0);
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(rate).toHaveValue("0");
+
+    // Not known any more: cleared with `null`, not left out.
+    await user.clear(rate);
+    await user.click(save);
+    await waitFor(() => expect(writes()).toHaveLength(3));
+    expect(writes().at(-1)?.body).toHaveProperty("deliveryCostVatRate", null);
+    expect(api.mock.db().orderCosts.deliveryCostVatRate).toBeNull();
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(rate).toHaveValue("");
+  });
+
+  it("does not send a VAT rate of the delivery service the API would refuse", async () => {
+    const { user } = render();
+    const save = await screen.findByRole("button", {
+      name: "Save the order costs",
+    });
+    await user.type(field("deliveryCostVatRate"), "119");
+    await user.click(save);
+    expect(
+      await screen.findByText(
+        "A percentage from 0 to 100 with at most two decimals, or empty. Example: 19",
+      ),
+    ).toBeInTheDocument();
+    expect(writes()).toEqual([]);
+  });
+
+  it("keeps the stored rate when a request leaves it out, as the API does", async () => {
+    const costs = {
+      deliveryCost: 450,
+      packagingCost: 80,
+      otherCost: 20,
+      paymentFee: { percent: 1.5, fixed: 25 },
+    };
+    await api.request("PUT", "/v1/admin/finance/settings", {
+      ...costs,
+      deliveryCostVatRate: 1900,
+    });
+    // A screen from before the rate existed does not send it.
+    await api.request("PUT", "/v1/admin/finance/settings", costs);
+    expect(api.mock.db().orderCosts.deliveryCostVatRate).toBe(1900);
+    await api.request("PUT", "/v1/admin/finance/settings", {
+      ...costs,
+      deliveryCostVatRate: null,
+    });
+    expect(api.mock.db().orderCosts.deliveryCostVatRate).toBeNull();
+    for (const refused of [10_001, -1, 19.5, "19"]) {
+      await expect(
+        api.request("PUT", "/v1/admin/finance/settings", {
+          ...costs,
+          deliveryCostVatRate: refused,
+        }),
+      ).rejects.toThrow(/answered 400/);
+    }
   });
 
   it("gives an example of the payment fee that follows the inputs", async () => {

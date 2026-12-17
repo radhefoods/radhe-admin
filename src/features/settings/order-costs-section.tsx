@@ -75,6 +75,17 @@ function OrderCostsForm({ saved }: { saved: OrderCostSettings }) {
           hint={PER_ORDER_OR_BOX}
         />
       </SettingRow>
+      <SettingRow explanation="What the delivery service adds to the delivery cost. The order page shows it as the supplier VAT (Vorsteuer) of the delivery. 0 is an invoice without VAT; empty means the rate is not stated.">
+        <UnitField
+          form={form}
+          name="deliveryCostVatRate"
+          label="VAT rate of the delivery service (%)"
+          unit="%"
+          decimal
+          optional
+          hint="As on the invoice of your delivery service. Leave empty if you do not know it: no VAT is then assumed. Counts for orders placed from now on."
+        />
+      </SettingRow>
       <SettingRow explanation="Box, filling and tape of one order, or of one box when the order is priced by the box.">
         <MoneyField
           form={form}

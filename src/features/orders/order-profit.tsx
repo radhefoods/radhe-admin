@@ -531,10 +531,13 @@ function Panel({
   title,
   note,
   rows,
+  children,
 }: {
   title: string;
   note: ReactNode;
   rows: Row[];
+  /** More lists of the same frame, under the rows and above the note. */
+  children?: ReactNode;
 }) {
   return (
     <section
@@ -543,8 +546,19 @@ function Panel({
     >
       <h3 className="text-xs font-semibold text-ink-muted">{title}</h3>
       <Rows label={title} rows={rows} />
+      {children}
       <p className="text-13 text-ink-subtle">{note}</p>
     </section>
+  );
+}
+
+/** A group of rows inside a frame, under a small heading of its own. */
+function RowGroup({ title, rows }: { title: string; rows: Row[] }) {
+  return (
+    <div className="flex flex-col gap-0.5 border-t border-line pt-1.5">
+      <h4 className="text-2xs font-semibold text-ink-muted">{title}</h4>
+      <Rows label={title} rows={rows} />
+    </div>
   );
 }
 
@@ -631,7 +645,12 @@ function Summary({ profit }: { profit: OrderProfit }) {
   );
 }
 
-/** The goods alone, and the VAT of both sides, as the order ended. */
+/**
+ * The goods alone, and the VAT of both sides, as the order ended. The VAT
+ * stands in two parts that share nothing, the goods and the delivery, and
+ * then as the total of the order (32). Each of the seven figures is one
+ * the API sent: none is added to or taken from another here.
+ */
 function GoodsAndVat({ profit }: { profit: OrderProfit }) {
   const { goods, vat } = profit.final;
   const rows: Row[] = [
@@ -649,14 +668,46 @@ function GoodsAndVat({ profit }: { profit: OrderProfit }) {
       label: "Margin of the goods",
       value: formatPercent(goods.marginPercent),
     },
+  ];
+  const goodsVat: Row[] = [
     {
       label: "Customer VAT (Umsatzsteuer)",
-      value: formatFine(vat.customer),
-      result: true,
+      value: formatFine(vat.goods.customer),
     },
-    { label: "Supplier VAT (Vorsteuer)", value: formatFine(vat.supplier) },
     {
-      label: "Net VAT (Zahllast)",
+      label: "Supplier VAT (Vorsteuer)",
+      value: formatFine(vat.goods.supplier),
+    },
+    {
+      label: "Net VAT – Goods (Zahllast)",
+      value: formatFine(vat.goods.net),
+    },
+  ];
+  // The VAT of the delivery service is known only where the order kept a
+  // rate for it. `null` is "not on record", never 0, and the rate is named
+  // only when the API sent one.
+  const { supplier, supplierVatPercent } = vat.delivery;
+  const deliveryVat: Row[] = [
+    {
+      label: "Customer VAT (Umsatzsteuer)",
+      value: formatFine(vat.delivery.customer),
+    },
+    {
+      label:
+        supplierVatPercent === null
+          ? "Supplier VAT (Vorsteuer)"
+          : `Supplier VAT (Vorsteuer, ${formatPercent(supplierVatPercent)})`,
+      value: supplier === null ? "not on record" : formatFine(supplier),
+      className: supplier === null ? "text-ink-muted" : undefined,
+    },
+    {
+      label: "Net VAT – Delivery (Zahllast)",
+      value: formatFine(vat.delivery.net),
+    },
+  ];
+  const total: Row[] = [
+    {
+      label: "Total Net VAT (Zahllast)",
       value: formatFine(vat.net),
       strong: true,
     },
@@ -664,9 +715,13 @@ function GoodsAndVat({ profit }: { profit: OrderProfit }) {
   return (
     <Panel
       title="Goods and VAT"
-      note="As the order ended. The goods without VAT, before the costs of the order itself. The supplier VAT is that of the goods: the VAT in what delivery and packaging cost the shop is not on record."
+      note='As the order ended. The goods without VAT, before the costs of the order itself. The VAT in the delivery fees is counted with the delivery only. Supplier VAT of the delivery is the delivery cost at the VAT rate that was set when the order was placed; orders placed without a rate show "not on record".'
       rows={rows}
-    />
+    >
+      <RowGroup title="Goods VAT" rows={goodsVat} />
+      <RowGroup title="Delivery VAT" rows={deliveryVat} />
+      <RowGroup title="Total" rows={total} />
+    </Panel>
   );
 }
 

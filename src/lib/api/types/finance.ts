@@ -38,6 +38,14 @@ export interface PaymentFeeEstimate {
  */
 export interface OrderCostSettings {
   deliveryCost: Cents;
+  /**
+   * The VAT rate the delivery service adds to `deliveryCost` on its
+   * invoice, in hundredths of a percent: `1900` is 19 %, `0` an invoice
+   * without VAT. `null`: not stated, and none is assumed. The one field
+   * the `PUT` may leave out (the stored rate then stays); the panel sends
+   * it every time, and `null` to clear it.
+   */
+  deliveryCostVatRate: VatRate | null;
   packagingCost: Cents;
   otherCost: Cents;
   paymentFee: PaymentFeeEstimate;
@@ -74,7 +82,7 @@ export interface ProfitLineFigures {
   buyingTotal: FineCents | null;
   /**
    * `buyingTotal` at the VAT rate of the supplier (Vorsteuer), to a tenth
-   * of a cent: `16.4` is 0.164 €. The order rounds once (`vat.supplier`).
+   * of a cent: `16.4` is 0.164 €. The order rounds once (`vat.goods.supplier`).
    */
   supplierVat: FineCents | null;
   /** `buyingTotal` and `supplierVat`: what the supplier is paid. Shown to a tenth of a cent. */
@@ -169,26 +177,57 @@ export interface OrderFigures {
   /** The goods alone: what they cost, what the supplier is paid, what they earn before the costs of the order. */
   goods: {
     buyingTotal: FineCents;
-    /** `buyingTotal` and `vat.supplier`. */
+    /** `buyingTotal` and `vat.goods.supplier`. */
     supplierPayment: FineCents;
     /** `revenue.products` less `buyingTotal`. */
     grossProfit: FineCents;
     /** In percent of `revenue.products`; `null` without revenue. */
     marginPercent: number | null;
   };
-  /** The VAT of both sides. */
+  /**
+   * The VAT of both sides, in whole cents. Since 2026-12-17 in two parts
+   * that share nothing, the goods and the delivery, and then the order as
+   * a whole. The API works every figure out; the panel adds none of them up.
+   */
   vat: {
-    /** The VAT of the bill, delivery fee included. */
+    /** The VAT of the whole bill, delivery fees included. */
     customer: Cents;
     /**
-     * The VAT of the supplier on the goods, in whole cents: that of every
-     * line added up unrounded and then rounded once. It can differ from
-     * the sum of the lines' `supplierVat` by less than a cent. That of
-     * delivery and packaging is not on record.
+     * The Vorsteuer on record: that of the goods, and that of the delivery
+     * where it is known. That of packaging and the payment is not on record.
      */
-    supplier: FineCents;
-    /** `customer` less `supplier`. */
-    net: FineCents;
+    supplier: Cents;
+    /** The total left to pay (Zahllast): `goods.net` and `delivery.net`. Can be negative. */
+    net: Cents;
+    /** The goods alone. */
+    goods: {
+      /** The VAT of the bill without the VAT in the delivery fees. */
+      customer: Cents;
+      /**
+       * The VAT of the supplier of every line, added up unrounded and then
+       * rounded once. It can differ from the sum of the lines'
+       * `supplierVat` by less than a cent.
+       */
+      supplier: Cents;
+      net: Cents;
+    };
+    /** The delivery alone. */
+    delivery: {
+      /** The VAT in the delivery fees. 0 for a free delivery. */
+      customer: Cents;
+      /**
+       * The VAT of the delivery service: the delivery cost of the order at
+       * the rate kept with it. `null`: no rate is on record for the order,
+       * and nothing is assumed. Never read `null` as 0.
+       */
+      supplier: Cents | null;
+      /** `customer` less `supplier`; a `null` takes nothing off. Negative for a free delivery with a rate. */
+      net: Cents;
+      /** The rate of the delivery service kept with the order (`1900`), or `null`. */
+      supplierVatRate: VatRate | null;
+      /** The same as a percentage (`19`), or `null`. */
+      supplierVatPercent: number | null;
+    };
   };
   netProfit: FineCents;
   /** `null` without revenue. */

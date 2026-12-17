@@ -5,18 +5,18 @@ What every order earned. Two calculations meet:
 - **Model A, the price of a product.** Buying price ÷ (1 − fulfilment) is what a pack costs; that ÷ (1 − margin) is the price without VAT; plus VAT. This sets the selling price in the catalogue ([supplier import and pricing](supplier-import-and-pricing.md)).
 - **Model B, the profit of an order.** What the customer paid without VAT, less what the goods cost (Model A, per pack and quantity), less what the order itself cost: delivery, packaging, the fee of the payment and other costs, and with what refunds changed.
 
-Next to the profit stands the VAT, both ways: what the supplier charged on the goods (Vorsteuer), what the customer paid (Umsatzsteuer), and the difference that goes to the tax office (Zahllast).
+Next to the profit stands the VAT, both ways: what the supplier charged on the goods (Vorsteuer), what the customer paid (Umsatzsteuer), and the difference that goes to the tax office (Zahllast). It is stated for the goods and for the delivery apart, and then for the order as a whole.
 
 Everything here is internal. No customer endpoint answers any of it, and the admin needs the permission `finance.read` to see it.
 
 | | |
 | --- | --- |
 | **Status** | Implemented |
-| **Since** | 2026-11-11; margin formula and VAT figures since 2026-12-07; the VAT of the supplier rounded once per order since 2026-12-10 |
+| **Since** | 2026-11-11; margin formula and VAT figures since 2026-12-07; the VAT of the supplier rounded once per order since 2026-12-10; the VAT of goods and delivery apart since 2026-12-17 |
 | **Code** | `src/modules/finance`; the calculation in `src/modules/finance/order-profit.ts` |
 | **Data** | The setting `order_costs`; `unitCost` and `costing` on every order item; `costs` and `payment.feeAmount` on the order |
 | **Permissions** | `finance.read`, `finance.manage` |
-| **Admin panel** | Built |
+| **Admin panel** | Built. To do: the VAT of goods and delivery apart, and the VAT rate of the delivery service in the order costs ([prompt](../integration/prompts/admin-panel-order-vat-goods-and-delivery.md)) |
 | **Tests** | `test/order-profit.e2e-spec.ts`, `src/modules/finance/order-profit.spec.ts` |
 
 ## The rules
@@ -31,6 +31,7 @@ Everything here is internal. No customer endpoint answers any of it, and the adm
 8. **Goodwill.** Money given back beyond what the bill called for is a cost, VAT and all.
 9. **An order that is not paid yet** shows what is expected, with `state: "not_paid"`.
 10. **Delivery fees, not delivery revenue.** Since 2026-12-12 the breakdown states what the customer was charged for the delivery, as it stands in the bill: `deliveryFees`, VAT included (4.99 € is `499`, a free delivery `0`). The earlier field `deliveryRevenue` (the fee without its VAT, `466`) and `revenue.delivery` are **gone**, not renamed. The VAT in the fees is stated beside them (`deliveryFeesVat`) and is the one part of them that is no profit: the revenue and the profit hold the fees without it, as they hold every other amount without VAT (rule 1), so no profit figure changed. What the delivery costs the shop (`deliveryCost`, from the settings) is a figure of its own and does not depend on the fees.
+11. **The VAT of the goods and of the delivery, apart.** Since 2026-12-17 the VAT of an order has two parts that share nothing, `vat.goods` and `vat.delivery`, each with the VAT of the customer, the VAT of the supplier and the difference. The VAT in the delivery fees is taken out of the VAT of the bill and stands with the delivery only; what is left is the VAT of the goods, so the two add up to the bill and nothing is counted twice. **The VAT of the delivery service** (the Vorsteuer of the delivery) is the delivery cost of the order at the VAT rate the delivery service puts on its invoice. That rate is a setting (`deliveryCostVatRate`) and is copied into the order with the delivery cost. **No rate is assumed**: where the order has none on record (no rate was stated when it was placed, and every order from before 2026-12-17) the VAT of the delivery service is `null`, and nothing is taken off for it. It does not depend on what the customer paid: a free delivery has 0 from the customer and still the VAT of the delivery service. `vat.net` is the two differences together, the total owed to the tax office for the order.
 
 ## API
 
@@ -51,6 +52,7 @@ Everything here is internal. No customer endpoint answers any of it, and the adm
 ```json
 {
   "deliveryCost": 450,
+  "deliveryCostVatRate": 1900,
   "packagingCost": 80,
   "otherCost": 20,
   "paymentFee": { "percent": 1.5, "fixed": 25 }
@@ -60,14 +62,15 @@ Everything here is internal. No customer endpoint answers any of it, and the adm
 | Field | Meaning | Limits |
 | --- | --- | --- |
 | `deliveryCost` | What it costs the shop to deliver one order. Cents without VAT. For an order placed while delivery is priced by the box ([shipping](shipping/README.md)), this and `packagingCost` are recorded once per box of the order. | whole, 0 to 1,000,000 |
+| `deliveryCostVatRate` | The VAT rate the delivery service adds to `deliveryCost` on its invoice, in hundredths of a percent: `1900` is 19 %, `0` an invoice without VAT. `null`: not stated; the VAT of the delivery service is then not on record for the orders placed. Take it from the invoice of the delivery service; the API assumes none. | whole, 0 to 10,000, or `null`; may be left out |
 | `packagingCost` | Box, filling and tape of one order. Cents without VAT. | whole, 0 to 1,000,000 |
 | `otherCost` | Anything else that one order costs. Cents without VAT. | whole, 0 to 1,000,000 |
 | `paymentFee.percent` | The estimate of the payment fee: percent of what the customer pays. | 0 to 100, 2 decimals |
 | `paymentFee.fixed` | The estimate of the payment fee: cents per payment. | whole, 0 to 10,000 |
 
-Until the admin saves something, the three costs are 0 and the payment fee is 1.5 % + 0.25 €: Stripe's price in Germany for a standard card from the European Economic Area (stripe.com/de/pricing, November 2026). Premium cards cost 2.8 % + 0.25 €, cards from the United Kingdom 2.5 % + 0.25 €, cards from elsewhere 3.15 % + 0.25 €; PayPal has its own rates. The estimate is only used until the real fee of a payment is known.
+Until the admin saves something, the three costs are 0, the VAT rate of the delivery service is `null` and the payment fee is 1.5 % + 0.25 €: Stripe's price in Germany for a standard card from the European Economic Area (stripe.com/de/pricing, November 2026). Premium cards cost 2.8 % + 0.25 €, cards from the United Kingdom 2.5 % + 0.25 €, cards from elsewhere 3.15 % + 0.25 €; PayPal has its own rates. The estimate is only used until the real fee of a payment is known.
 
-A change counts for orders placed from then on. `400 VALIDATION_FAILED` when a field is missing or out of its limits.
+A change counts for orders placed from then on. `400 VALIDATION_FAILED` when a field is missing or out of its limits. `deliveryCostVatRate` is the one field that may be left out: the stored rate then stays as it is, so a screen that does not know the field cannot erase it. Send `null` to clear it.
 
 The price rule of Model A (fulfilment, margin, safety buffer) is not here: it is in `GET` / `PUT /v1/admin/supply/settings`, with overrides per category, product and pack size.
 
@@ -185,8 +188,16 @@ Amounts are cents. A buying price can have up to four decimals; everything worke
     },
     "vat": {
       "customer": 133,
-      "supplier": 50,
-      "net": 83
+      "supplier": 136,
+      "net": -3,
+      "goods": { "customer": 84, "supplier": 50, "net": 34 },
+      "delivery": {
+        "customer": 49,
+        "supplier": 86,
+        "net": -37,
+        "supplierVatRate": 1900,
+        "supplierVatPercent": 19
+      }
     },
     "netProfit": 159,
     "marginPercent": 13.14
@@ -232,6 +243,8 @@ Amounts are cents. A buying price can have up to four decimals; everything worke
 ```
 
 The example is two packs of pepper (bought for 1.38, sold for 2.73 at 7 %) and one hair oil (bought for 1.3475, sold for 2.98 at 19 %), with 4.99 for delivery: `deliveryFees` is 499, and 0.49 of it is VAT (a part of the fees falls under each of the two rates: 3.23 at 7 % and 1.76 at 19 %, as the goods are 5.46 and 2.98). The VAT of the supplier is 0.2142 on the pepper (the line shows `21.4`) and 0.285 on the oil (`28.5`): 0.4992 together, `50` for the order.
+
+The VAT in two parts: the bill holds 1.33 of VAT, of which 0.49 is in the delivery fees, so the goods carry 0.84. Less the 0.50 of their supplier, the goods leave 0.34 to pay. The delivery costs the shop 4.50, and the order was placed while the settings stated 19 % for the delivery service: 0.855, `86`. The delivery leaves 0.49 − 0.86 = −0.37, and the order 0.34 − 0.37 = **−0.03**: the shop gets three cents back. Had no rate been stated, `delivery.supplier` would be `null`, `delivery.net` 49 and `net` 83.
 
 ### The whole answer
 
@@ -295,11 +308,18 @@ Other expenses are not part of the calculation any more. On an order from before
 | `costs.delivery`, `costs.packaging`, `costs.other` | From the settings as they were when the order was placed. |
 | `costs.paymentFee` | The real fee, or the estimate until it is known. |
 | `costs.goodwill` | Money given back beyond the bill. Only in `final`. |
-| `goods.buyingTotal`, `goods.supplierPayment` | What the goods cost without VAT (the sum of the lines), and what the supplier is paid for them: `goods.buyingTotal` + `vat.supplier`. |
+| `goods.buyingTotal`, `goods.supplierPayment` | What the goods cost without VAT (the sum of the lines), and what the supplier is paid for them: `goods.buyingTotal` + `vat.goods.supplier`. |
 | `goods.grossProfit`, `goods.marginPercent` | `revenue.products` less `goods.buyingTotal`, and that in percent of `revenue.products`: what the goods earn before the costs of the order itself. |
-| `vat.customer` | The VAT of the bill, delivery fee included (the same figure as `customer.vat` for the final bill). 0 for a cancelled order. |
-| `vat.supplier` | The VAT of the supplier of every line, added up unrounded and then rounded to the cent: whole cents. It can differ from the sum of the `supplierVat` shown on the lines by less than a cent. The VAT in what delivery and packaging cost the shop is not on record and not in it. |
-| `vat.net` | `vat.customer` less `vat.supplier`. |
+| `vat.goods.customer` | **Goods, Umsatzsteuer.** The VAT of the bill without the VAT in the delivery fees: `vat.customer − vat.delivery.customer`. |
+| `vat.goods.supplier` | **Goods, Vorsteuer.** The VAT of the supplier of every line, added up unrounded and then rounded to the cent: whole cents. It can differ from the sum of the `supplierVat` shown on the lines by less than a cent. |
+| `vat.goods.net` | **Net VAT of the goods (Zahllast).** `vat.goods.customer` less `vat.goods.supplier`. |
+| `vat.delivery.customer` | **Delivery, Umsatzsteuer.** The VAT in the delivery fees, the same figure as `revenue.deliveryFeesVat`. 0 for a free delivery. |
+| `vat.delivery.supplier` | **Delivery, Vorsteuer.** `costs.delivery` at `vat.delivery.supplierVatRate`, rounded to the cent. `null`: the order has no rate of the delivery service on record; nothing is assumed. 0 when the rate on record is 0, or when the order has no delivery cost (cancelled before it left). |
+| `vat.delivery.net` | **Net VAT of the delivery (Zahllast).** `vat.delivery.customer` less `vat.delivery.supplier`; where that is `null`, nothing is taken off. Negative when the delivery service charged more VAT than the customer paid for the delivery, as with a free delivery. |
+| `vat.delivery.supplierVatRate`, `supplierVatPercent` | The VAT rate of the delivery service kept with the order (`1900` and `19`), or `null`. |
+| `vat.customer` | The VAT of the whole bill, delivery fees included: `vat.goods.customer + vat.delivery.customer` (the same figure as `customer.vat` for the final bill). 0 for a cancelled order. |
+| `vat.supplier` | The Vorsteuer on record for the order: `vat.goods.supplier`, and `vat.delivery.supplier` where it is not `null`. Until 2026-12-17 this was the VAT of the goods alone; for an order without a rate of the delivery service it still is. The VAT in what packaging and the payment cost the shop is not on record and not in it. |
+| `vat.net` | **Total net VAT (Zahllast).** `vat.goods.net + vat.delivery.net`, which is `vat.customer` less `vat.supplier`. |
 | `netProfit` | `revenue.total` less `costs.total`. |
 | `marginPercent` | `netProfit` in percent of `revenue.total`. `null` without revenue. |
 
@@ -320,7 +340,7 @@ A correction of a quantity puts the units back on the shelf whatever its reason,
 ## Where the figures are kept
 
 - On every order item: `unitCost` (the buying price) and `costing` (`fulfilmentPercent`, `marginPercent`, `supplierVatRate`, `priceMode`). An order from before 2026-12-07 has `fulfilmentPercent`, `extraPercent`, `extraAmount`, `markupPercent`, `priceMode` there instead; nothing rewrites it.
-- On the order: `costs` (`delivery`, `packaging`, `other`, `paymentFeePercent`, `paymentFeeFixed`), and `payment.feeAmount` with `payment.feeAt` once Stripe reported the fee.
+- On the order: `costs` (`delivery`, `packaging`, `other`, `paymentFeePercent`, `paymentFeeFixed`, and `deliveryVatRate` where the settings stated a VAT rate of the delivery service; absent otherwise and on every order from before 2026-12-17), and `payment.feeAmount` with `payment.feeAt` once Stripe reported the fee.
 - In the settings: the key `order_costs`.
 
 None of these fields is part of any answer about an order, neither to the customer nor to the admin: only the breakdown above shows them.
@@ -331,12 +351,12 @@ None of these fields is part of any answer about an order, neither to the custom
 
 ## Admin panel
 
-1. **Settings → Order costs** (`finance.read` to see, `finance.manage` to save). Four inputs: delivery cost per order, packaging cost per order, other costs per order (euros with two decimals, sent as whole cents), and the estimated payment fee (percent with up to two decimals, and an amount in euros sent as cents). Say under the form: "Counts for orders placed from now on. Earlier orders keep the costs they were placed with." and "The payment fee is an estimate; the real fee of each payment replaces it once Stripe reports it." A line with the example helps: "An order of 50.00 € would cost 0.75 € + 0.25 € = 1.00 € in fees."
+1. **Settings → Order costs** (`finance.read` to see, `finance.manage` to save). Four inputs: delivery cost per order, packaging cost per order, other costs per order (euros with two decimals, sent as whole cents), and the estimated payment fee (percent with up to two decimals, and an amount in euros sent as cents). Next to the delivery cost, **"VAT rate of the delivery service (%)"**: an input that may stay empty (`deliveryCostVatRate`: empty is `null`, 19 is sent as `1900`, 0 as `0`), with the hint "As on the invoice of your delivery service. Leave empty if you do not know it: no VAT is then assumed." Say under the form: "Counts for orders placed from now on. Earlier orders keep the costs they were placed with." and "The payment fee is an estimate; the real fee of each payment replaces it once Stripe reports it." A line with the example helps: "An order of 50.00 € would cost 0.75 € + 0.25 € = 1.00 € in fees."
 2. **Order page → "Cost & profit"**, a section shown only with `finance.read`, loaded from the breakdown when the order page opens and again after any correction, return, cancellation or refund.
    - **A table of the products**, one row per line: name and pack size, quantity (`quantity.ordered`; when `kept` differs, "2 ordered, 1 kept"), discount, then the figures of the line in the owner's order: buying price, fulfilment cost, total buying cost excl. VAT, supplier VAT (Vorsteuer), total supplier payment, selling price excl. VAT, customer VAT (Umsatzsteuer), final price incl. VAT, gross profit, actual margin %, net VAT (Zahllast). Show the `final` figures; when `ordered` differs from `final`, show the ordered value crossed out next to it. Supplier VAT, total supplier payment and net VAT of a line carry a tenth of a cent: show them with three decimals (`16.4` is 0.164 €), every other amount with two.
    - **A row opens to the calculation of one pack** (`unit.calculation`): buying price, fulfilment with its percentage, buying cost, VAT of the supplier with its rate, paid to the supplier, margin with its percentage, selling price before VAT, VAT with its percentage, final customer price. For `unit.basis: "markup"` (an order from before the margin formula) label the percentages "fulfilment (on top)" and "markup" and show them as they are. When `unit.price` differs from `calculation.price`, add "charged: 1.99 € (price set by hand)" or "(reduced)".
    - **The summary of the order** from `summary`, in this order: total product revenue; total buying costs; total fulfilment costs; **delivery fees** (`deliveryFees`: what the customer was charged for the delivery, VAT included; 0.00 € for a free delivery; with a small line under it "of which VAT 0.33 €" from `deliveryFeesVat` when that is above 0); delivery cost; packaging cost; payment fee with a badge "actual" or "estimate" from `paymentFee.source`; other operational costs; profit as ordered; refund adjustments; **net profit**; **profit margin**. Costs are shown as negative amounts, the net profit in green or red.
-   - **Goods and VAT** from `final.goods` and `final.vat`: total buying cost, total supplier payment, gross profit of the goods with its margin, customer VAT, supplier VAT, net VAT. These are whole cents, two decimals; show what the API answers and do not add the lines up in the panel.
+   - **Goods and VAT** from `final.goods` and `final.vat`: total buying cost, total supplier payment, gross profit of the goods with its margin; then the VAT in three groups. **Goods VAT** from `final.vat.goods`: Customer VAT (Umsatzsteuer), Supplier VAT (Vorsteuer), Net VAT – Goods (Zahllast). **Delivery VAT** from `final.vat.delivery`: Customer VAT (Umsatzsteuer), Supplier VAT (Vorsteuer), Net VAT – Delivery (Zahllast); where `supplier` is `null` the row says "not on record" and no amount, and where a rate is on record it is named beside the row ("19 %"). **Total Net VAT (Zahllast)** from `final.vat.net`. These are whole cents, two decimals; a net figure can be negative (the tax office then owes the shop). Show what the API answers and do not add anything up in the panel.
    - **Refunds**, when `refunds.profit` is not 0: revenue given back, costs recovered, goodwill.
    - **What the customer paid** from `customer`: agreed, paid, refunded, kept, of which VAT, and "still to refund" when `pendingRefund` is above 0.
    - **Notes**: `complete: false` → "The buying price of N product(s) is not known: the profit shown is too high."; `state: "not_paid"` → "Not paid yet: these figures are what is expected."; `costs: null` → "Placed before order costs were recorded.".
@@ -353,7 +373,7 @@ Money is cents: divide by 100 and show two decimals. Never round and add again i
 | `src/modules/finance/admin-finance.controller.ts` | Controller | What the shop earns. |
 | `src/modules/finance/finance.module.ts` | Module | Costs and profit. |
 | `src/modules/finance/finance.service.ts` | Service | What an order earned. |
-| `src/modules/finance/order-profit.spec.ts` | Unit tests | 31 tests |
+| `src/modules/finance/order-profit.spec.ts` | Unit tests | 38 tests |
 | `src/modules/finance/order-profit.ts` | Rules and helpers | What an order earned, free of database calls. |
 | `src/modules/finance/dto/finance.dto.ts` | Requests | What one order costs the shop besides its goods. |
 
