@@ -278,8 +278,8 @@ describe("an expense with a receipt", () => {
       `${BILLING}/contacts`,
       {
         roles: ["supplier"],
-        customerType: "b2b",
         name: "Mühle Sonnenkorn KG",
+        vatId: "DE123456789",
         address: { city: "Worms", countryCode: "DE" },
         cashAccounting: true,
       },

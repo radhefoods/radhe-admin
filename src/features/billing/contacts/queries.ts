@@ -12,7 +12,6 @@ import type {
   BillingContact,
   BillingContactFilters,
   BillingContactInput,
-  BillingVatIdCheckInput,
   Id,
 } from "@/lib/api/types";
 
@@ -78,17 +77,6 @@ export function useRestoreBillingContact() {
   const keep = useKeepContact();
   return useMutation({
     mutationFn: (id: Id) => api.billing.restoreContact(id),
-    onSuccess: keep,
-    meta: META,
-  });
-}
-
-/** Asks the EU about the VAT ID, or records a confirmation by hand. */
-export function useCheckBillingVatId() {
-  const keep = useKeepContact();
-  return useMutation({
-    mutationFn: ({ id, input }: { id: Id; input?: BillingVatIdCheckInput }) =>
-      api.billing.checkVatId(id, input),
     onSuccess: keep,
     meta: META,
   });

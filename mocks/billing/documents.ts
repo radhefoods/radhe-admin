@@ -7,7 +7,6 @@ import type {
   BillingBank,
   BillingBuyerInput,
   BillingCorrectable,
-  BillingCustomerType,
   BillingDocument,
   BillingDocumentInput,
   BillingDocumentKind,
@@ -21,7 +20,6 @@ import type {
   BillingSettings,
   BillingTaxTreatment,
   BillingTotals,
-  BillingVatIdCheck,
   Customer,
 } from "../../src/lib/api/types/index.ts";
 import type { Db } from "../db.ts";
@@ -81,10 +79,10 @@ export function sellerPartyOf(
     vatId: company.vatId || null,
     taxNumber: company.taxNumber || null,
     registration: company.registration || null,
-    buyerReference: null,
   };
 }
 
+/** A buyer is a consumer: the fields of a company stay empty. */
 export function buyerOfInput(input: BillingBuyerInput): BillingParty {
   return {
     name: input.name,
@@ -97,10 +95,9 @@ export function buyerOfInput(input: BillingBuyerInput): BillingParty {
     email: input.email ?? null,
     phone: null,
     website: null,
-    vatId: input.vatId ? compactVatId(input.vatId) : null,
+    vatId: null,
     taxNumber: null,
     registration: null,
-    buyerReference: input.buyerReference ?? null,
   };
 }
 
@@ -114,12 +111,11 @@ export function buyerOfContact(contact: ContactRecord): BillingParty {
     city: contact.address.city,
     countryCode: contact.address.countryCode,
     email: contact.email,
-    phone: contact.phone,
+    phone: null,
     website: null,
-    vatId: contact.vatId,
-    taxNumber: contact.taxNumber,
+    vatId: null,
+    taxNumber: null,
     registration: null,
-    buyerReference: contact.buyerReference,
   };
 }
 
@@ -140,12 +136,11 @@ export function buyerOfCustomer(customer: Customer): BillingParty {
     city: address?.city ?? null,
     countryCode: address?.countryCode ?? "DE",
     email: customer.email,
-    phone: customer.phone,
+    phone: null,
     website: null,
     vatId: null,
     taxNumber: null,
     registration: null,
-    buyerReference: null,
   };
 }
 
@@ -161,16 +156,8 @@ function countryName(code: string, language: "en" | "de"): string {
 
 // --- VAT ids --------------------------------------------------------------------------
 //
-// The API asks the EU's service (VIES) whether a VAT id is valid. The mock
-// has no such service. Two markers stand in for its answers:
-//
-//   - a VAT id that starts with `XX` behaves as "the service is unavailable",
-//   - a VAT id that ends with `000` is invalid,
-//   - every other VAT id of the right form is valid.
-//
-// `XX` is no member state, so the form check lets that prefix through as if
-// it were one. Examples: `XX123456789` (unavailable), `NL123456000` or
-// `ATU12345000` (invalid), `NL123456789B01` (valid).
+// The VAT id of a supplier (a contact, the party of an expense). Only its
+// form is checked: no service is asked whether the number exists.
 
 /** A VAT id as it is stored: no spaces, dots or dashes, in capitals. */
 export const compactVatId = (value: string) =>
@@ -185,86 +172,33 @@ export function parseVatId(
   const prefix = vatId.slice(0, 2);
   const body = vatId.slice(2);
   const country = prefix === "EL" ? "GR" : prefix;
-  if (country !== "XX" && !isEuCountry(country)) return null;
+  if (!isEuCountry(country)) return null;
   const fits =
     country === "DE" ? /^\d{9}$/.test(body) : /^[A-Z0-9+*]{2,12}$/.test(body);
   return fits ? { country, vatId } : null;
 }
 
-/** The answer of the stand-in for VIES. */
-export function viesCheck(vatId: string, now: number): BillingVatIdCheck {
-  const compact = compactVatId(vatId);
-  const status = compact.startsWith("XX")
-    ? "unavailable"
-    : compact.endsWith("000")
-      ? "invalid"
-      : "valid";
-  return {
-    vatId: compact,
-    status,
-    checkedAt: iso(now),
-    source: "vies",
-    requestId: status === "valid" ? `WAPIAAAA${newId(now).slice(-10)}` : null,
-    name: null,
-    address: null,
-    note:
-      status === "unavailable"
-        ? "The service of the EU did not answer."
-        : status === "invalid"
-          ? "The EU does not know this VAT id."
-          : null,
-  };
-}
-
-/** A check counts for 24 hours, for the number it was made for. */
-export function currentCheck(
-  contact: ContactRecord | undefined,
-  vatId: string,
-  now: number,
-): BillingVatIdCheck | null {
-  const check = contact?.vatIdCheck;
-  if (!check || check.status !== "valid" || check.vatId !== vatId) return null;
-  return now - Date.parse(check.checkedAt) < 24 * 3600_000 ? check : null;
-}
-
 // --- The lines and the bill -----------------------------------------------------------
 
-/** What a tax treatment asks of the customer and the country. */
+/** Whether a tax treatment fits the country of the buyer. */
 export function assertTreatment(
   taxTreatment: BillingTaxTreatment,
-  customerType: BillingCustomerType,
   countryCode: string,
 ): void {
   const otherEu = isEuCountry(countryCode) && countryCode !== "DE";
   const refuse = (field: string, problem: string) =>
     validationFailed([{ field, problems: [problem] }]);
-  if (taxTreatment === "intra_community") {
-    if (customerType !== "b2b") {
-      throw refuse(
-        "taxTreatment",
-        "intra_community is for a business customer",
-      );
-    }
-    if (!otherEu) {
-      throw refuse(
-        "buyer.countryCode",
-        "intra_community needs a buyer in another EU country",
-      );
-    }
-  }
   if (taxTreatment === "export" && isEuCountry(countryCode)) {
-    throw refuse("buyer.countryCode", "export needs a buyer outside the EU");
+    throw refuse(
+      "buyer.countryCode",
+      "an export delivery needs a buyer outside the EU",
+    );
   }
-  if (taxTreatment === "oss") {
-    if (customerType !== "b2c") {
-      throw refuse("taxTreatment", "oss is for a consumer");
-    }
-    if (!otherEu) {
-      throw refuse(
-        "buyer.countryCode",
-        "oss needs a buyer in another EU country",
-      );
-    }
+  if (taxTreatment === "oss" && !otherEu) {
+    throw refuse(
+      "buyer.countryCode",
+      "the VAT of the country of destination needs a buyer in another EU country",
+    );
   }
 }
 
@@ -274,9 +208,7 @@ export function allowedRates(
   taxTreatment: BillingTaxTreatment,
   country: string | null,
 ): number[] {
-  if (taxTreatment === "intra_community" || taxTreatment === "export") {
-    return [0];
-  }
+  if (taxTreatment === "export") return [0];
   if (taxTreatment === "oss" && country) {
     const rates = settings.oss.rates.find((entry) => entry.country === country);
     if (!rates) {
@@ -298,8 +230,7 @@ export function linesOf(
   taxTreatment: BillingTaxTreatment,
   rates: number[],
 ): LineRecord[] {
-  const taxFree =
-    taxTreatment === "intra_community" || taxTreatment === "export";
+  const taxFree = taxTreatment === "export";
   return input.map((line, index) => {
     const vatRate = taxFree ? 0 : line.vatRate;
     if (!rates.includes(vatRate)) {
@@ -327,24 +258,18 @@ export function linesOf(
   });
 }
 
-/** The bill of the lines. A VAT rate may not come out below zero. */
-export function totalsOf(
-  lines: LineRecord[],
-  shipping: number,
-  pricesIncludeVat: boolean,
-): BillingTotals {
-  const totals = computeTotals(
-    lines,
-    shipping,
-    pricesIncludeVat,
-    lines[0]?.vatRate ?? 0,
-  );
+/**
+ * The bill of the lines, every price with VAT. A VAT rate may not come out
+ * below zero.
+ */
+export function totalsOf(lines: LineRecord[], shipping: number): BillingTotals {
+  const totals = computeTotals(lines, shipping, lines[0]?.vatRate ?? 0);
   if (totals.byRate.some((part) => part.net < 0 || part.gross < 0)) {
     throw validationFailed([
       {
         field: "lines",
         problems: [
-          "the total of a VAT rate cannot be negative: a discount line needs goods of the same rate",
+          "the total of a VAT rate cannot be negative: an invoice is reduced by an invoice correction",
         ],
       },
     ]);
@@ -374,9 +299,6 @@ function legalNotesOf(
   const language = document.language;
   const notes: string[] = [];
   if (document.kind !== "delivery_note") {
-    if (document.taxTreatment === "intra_community") {
-      notes.push(settings.texts.intraCommunity[language]);
-    }
     if (document.taxTreatment === "export") {
       notes.push(settings.texts.export[language]);
     }
@@ -485,7 +407,7 @@ export interface ComplianceFacts {
     vatId: string | null;
     taxNumber: string | null;
   };
-  buyer: { name: string | null; hasAddress: boolean; vatId: string | null };
+  buyer: { name: string | null; hasAddress: boolean };
   lines: { description: string; quantity: number }[];
   statesServiceDate: boolean;
   statesNetAndTaxByRate: boolean;
@@ -532,11 +454,6 @@ export function missingFromFacts(
     if (!facts.statesServiceDate) missing.push("service_date");
     if (!facts.statesNetAndTaxByRate) missing.push("net_and_tax_by_rate");
   }
-  if (facts.taxTreatment === "intra_community") {
-    if (!facts.statesExemption) missing.push("exemption_note");
-    if (!seller.vatId) missing.push("seller_vat_id");
-    if (!buyer.vatId) missing.push("buyer_vat_id");
-  }
   if (facts.taxTreatment === "export" && !facts.statesExemption) {
     missing.push("exemption_note");
   }
@@ -574,7 +491,6 @@ function missingInvoiceDetails(
       buyer: {
         name: document.buyer.name,
         hasAddress: hasPostalAddress(document.buyer),
-        vatId: document.buyer.vatId,
       },
       lines: document.lines,
       statesServiceDate: Boolean(document.serviceDate),
@@ -623,28 +539,6 @@ export function missingDetailsOf(
   );
 }
 
-/** What the XRechnung asks for beyond the law. */
-export function xrechnungMissing(document: DocumentRecord): string[] {
-  const missing: string[] = [];
-  const { seller, buyer } = document;
-  if (!buyer.buyerReference && !document.reference) {
-    missing.push("buyer_reference");
-  }
-  if (!seller?.phone) missing.push("seller_phone");
-  if (!seller?.email) missing.push("seller_email");
-  if (!seller?.postalCode || !seller.city) missing.push("seller_address");
-  if (!buyer.email) missing.push("buyer_email");
-  if (!buyer.postalCode || !buyer.city) missing.push("buyer_address");
-  if (!document.bank?.iban) missing.push("iban");
-  return missing;
-}
-
-/** Whether a document carries an electronic invoice: issued, for a business. */
-export const carriesEInvoice = (document: DocumentRecord) =>
-  document.status !== "draft" &&
-  isTaxDocument(document.kind) &&
-  !document.pricesIncludeVat;
-
 // --- Views -----------------------------------------------------------------------------
 
 export const outstandingOf = (document: DocumentRecord) =>
@@ -672,7 +566,6 @@ export function documentRow(
     kind: document.kind,
     status: document.status,
     number: document.number,
-    customerType: document.customerType,
     taxTreatment: document.taxTreatment,
     buyerName: document.buyer.name,
     contactId: document.contactId,
@@ -680,7 +573,6 @@ export function documentRow(
     issueDate: document.issueDate,
     dueDate: document.dueDate,
     validUntil: document.validUntil,
-    pricesIncludeVat: document.pricesIncludeVat,
     net: document.totals.net,
     vat: document.totals.vat,
     gross: document.totals.gross,
@@ -705,7 +597,6 @@ export function documentView(
   document: DocumentRecord,
   today: string,
 ): BillingDocument {
-  const eInvoice = carriesEInvoice(document);
   return {
     ...documentRow(document, today),
     language: document.language,
@@ -728,8 +619,6 @@ export function documentView(
     correctionReason: document.correctionReason,
     sourceId: document.sourceId,
     sourceNumber: document.sourceNumber,
-    quotationId: document.quotationId,
-    vatIdCheck: document.vatIdCheck,
     cancelledAt: document.cancelledAt,
     settledAt: document.settledAt,
     issuedAt: document.issuedAt,
@@ -740,11 +629,6 @@ export function documentView(
     // never changes one, so the answer is always true.
     intact: document.status === "draft" ? null : true,
     missingDetails: missingDetailsOf(db, document, today),
-    eInvoice: {
-      zugferd: eInvoice,
-      xrechnung: eInvoice,
-      xrechnungMissing: eInvoice ? xrechnungMissing(document) : [],
-    },
   };
 }
 
@@ -952,26 +836,6 @@ export function reminderPdf(
   ]);
 }
 
-const xmlText = (value: string) =>
-  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-/** A small stand-in for the XRechnung: well-formed XML with the main figures. */
-export function documentXml(document: DocumentRecord): string {
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100">',
-    `  <ID>${xmlText(document.number ?? "")}</ID>`,
-    `  <IssueDate>${document.issueDate ?? ""}</IssueDate>`,
-    `  <Seller>${xmlText(document.seller?.name ?? "")}</Seller>`,
-    `  <Buyer>${xmlText(document.buyer.name)}</Buyer>`,
-    `  <TaxBasisTotalAmount>${(document.totals.net / 100).toFixed(2)}</TaxBasisTotalAmount>`,
-    `  <TaxTotalAmount currencyID="EUR">${(document.totals.vat / 100).toFixed(2)}</TaxTotalAmount>`,
-    `  <GrandTotalAmount>${(document.totals.gross / 100).toFixed(2)}</GrandTotalAmount>`,
-    "</rsm:CrossIndustryInvoice>",
-    "",
-  ].join("\n");
-}
-
 /** Keeps the PDF of an issued invoice or correcting document in the archive. */
 function archivePdf(scope: Scope, document: DocumentRecord): void {
   if (!isTaxDocument(document.kind)) return;
@@ -1008,81 +872,15 @@ function assertNotInvoicedByShop(db: Db, document: DocumentRecord): void {
 }
 
 /**
- * The proof that the buyer's VAT id is valid, which a tax-free delivery
- * within the EU needs: a check of the contact that is not older than a
- * day, a fresh check, or, while the service is down, the admin's own
- * confirmation.
- */
-function proofOfVatId(
-  scope: Scope,
-  document: DocumentRecord,
-  confirmation: string | undefined,
-): BillingVatIdCheck {
-  const parsed = parseVatId(document.buyer.vatId);
-  if (!parsed || parsed.country === "DE") {
-    throw fail(
-      400,
-      "BILLING_VAT_ID_INVALID",
-      "A tax-free delivery within the EU needs the VAT id of the buyer in another member state.",
-      { field: "buyer.vatId" },
-    );
-  }
-  const contact = scope.db.billing.contacts.find(
-    (entry) => entry.id === document.contactId,
-  );
-  const kept = currentCheck(contact, parsed.vatId, scope.now);
-  if (kept) return kept;
-  const check = viesCheck(parsed.vatId, scope.now);
-  if (check.status === "valid") {
-    if (contact && contact.vatId === parsed.vatId) contact.vatIdCheck = check;
-    return check;
-  }
-  if (check.status === "invalid") {
-    throw fail(
-      409,
-      "BILLING_VAT_ID_INVALID",
-      "The EU does not know this VAT id: the delivery cannot be tax-free.",
-      { field: "buyer.vatId", vatId: parsed.vatId },
-    );
-  }
-  if (!confirmation) {
-    throw fail(
-      503,
-      "BILLING_VAT_ID_CHECK_UNAVAILABLE",
-      "The service of the EU does not answer. Try again later, or confirm that you checked the VAT id yourself.",
-      { vatId: parsed.vatId },
-    );
-  }
-  return {
-    vatId: parsed.vatId,
-    status: "valid",
-    checkedAt: iso(scope.now),
-    source: "manual",
-    requestId: null,
-    name: null,
-    address: null,
-    note: confirmation,
-  };
-}
-
-/**
  * Issues a draft: fixes the seller and the texts, gives it its number and
  * locks it. Every check comes before the first change, so a refused issue
  * leaves the draft as it was.
  */
-export function issueDocument(
-  scope: Scope,
-  document: DocumentRecord,
-  vatIdConfirmation?: string,
-): void {
+export function issueDocument(scope: Scope, document: DocumentRecord): void {
   const { db, now } = scope;
   if (document.status !== "draft") throw lockedError();
   const today = todayOf(now);
-  assertTreatment(
-    document.taxTreatment,
-    document.customerType,
-    document.buyer.countryCode,
-  );
+  assertTreatment(document.taxTreatment, document.buyer.countryCode);
   const rates = allowedRates(
     db.billing.settings,
     document.taxTreatment,
@@ -1101,16 +899,11 @@ export function issueDocument(
   const tax = isTaxDocument(document.kind);
   if (tax) assertOpen(db, today, "issueDate");
   if (document.kind === "invoice") assertNotInvoicedByShop(db, document);
-  const vatIdCheck =
-    tax && document.taxTreatment === "intra_community"
-      ? proofOfVatId(scope, document, vatIdConfirmation)
-      : document.vatIdCheck;
   const fixed = {
     ...printedFieldsOf(db, document, today),
     status: "issued" as const,
     issueDate: today,
     issuedAt: iso(now),
-    vatIdCheck,
   };
   const missing = missingInvoiceDetails(
     { ...document, ...fixed, number: "pending" },
@@ -1150,7 +943,6 @@ export function blankDocument(
   fields: Pick<
     DocumentRecord,
     | "kind"
-    | "customerType"
     | "taxTreatment"
     | "buyer"
     | "language"
@@ -1164,7 +956,6 @@ export function blankDocument(
     id: newId(now),
     status: "draft",
     number: null,
-    pricesIncludeVat: fields.customerType === "b2c",
     contactId: null,
     customerId: null,
     seller: null,
@@ -1186,8 +977,6 @@ export function blankDocument(
     correctionReason: null,
     sourceId: null,
     sourceNumber: null,
-    quotationId: null,
-    vatIdCheck: null,
     paidAmount: 0,
     creditedAmount: 0,
     cancelledAt: null,
@@ -1219,8 +1008,6 @@ export function issueCorrecting(
   assertOpen(db, today, "issueDate");
   const draft = blankDocument(now, {
     kind,
-    customerType: invoice.customerType,
-    pricesIncludeVat: invoice.pricesIncludeVat,
     taxTreatment: invoice.taxTreatment,
     contactId: invoice.contactId,
     customerId: invoice.customerId,
@@ -1238,7 +1025,6 @@ export function issueCorrecting(
       issueDate: invoice.issueDate ?? today,
     },
     correctionReason: reason,
-    vatIdCheck: invoice.vatIdCheck,
   });
   const printed = printedFieldsOf(db, draft, today);
   const created: DocumentRecord = {
@@ -1275,7 +1061,7 @@ export function issueCorrecting(
 /** The form of a document, as `POST /billing/documents` takes it. */
 export type DocumentInput = Omit<
   BillingDocumentInput,
-  "issue" | "vatIdConfirmation" | "idempotencyKey"
+  "issue" | "idempotencyKey"
 >;
 
 /**
@@ -1320,7 +1106,7 @@ export function draftFromInput(
       },
     ]);
   }
-  assertTreatment(taxTreatment, input.customerType, buyer.countryCode);
+  assertTreatment(taxTreatment, buyer.countryCode);
   const lines = linesOf(
     input.lines,
     taxTreatment,
@@ -1340,7 +1126,6 @@ export function draftFromInput(
   const shipping = input.shipping ?? 0;
   return blankDocument(now, {
     kind: input.kind,
-    customerType: input.customerType,
     taxTreatment,
     contactId: contact?.id ?? null,
     customerId: customer?.id ?? null,
@@ -1348,10 +1133,9 @@ export function draftFromInput(
     language: input.language ?? contact?.language ?? "de",
     serviceDate: input.serviceDate ?? null,
     serviceTo: input.serviceTo ?? null,
+    // Left out: the days of the settings, taken at the issue.
     paymentTermDays:
-      input.kind === "invoice"
-        ? (input.paymentTermDays ?? contact?.paymentTermDays ?? null)
-        : null,
+      input.kind === "invoice" ? (input.paymentTermDays ?? null) : null,
     validUntil: input.kind === "quote" ? (input.validUntil ?? null) : null,
     reference: input.reference ?? null,
     intro: input.intro ?? null,
@@ -1359,7 +1143,7 @@ export function draftFromInput(
     notes: input.notes ?? null,
     lines,
     shipping,
-    totals: totalsOf(lines, shipping, input.customerType === "b2c"),
+    totals: totalsOf(lines, shipping),
   });
 }
 
@@ -1459,8 +1243,6 @@ export function convertDocument(
   }
   const draft = blankDocument(now, {
     kind: to,
-    customerType: source.customerType,
-    pricesIncludeVat: source.pricesIncludeVat,
     taxTreatment: source.taxTreatment,
     contactId: source.contactId,
     customerId: source.customerId,
@@ -1476,7 +1258,6 @@ export function convertDocument(
     notes: source.notes,
     sourceId: source.id,
     sourceNumber: source.number,
-    quotationId: source.quotationId,
   });
   db.billing.documents.push(draft);
   if (source.kind === "quote" && source.status === "issued") {

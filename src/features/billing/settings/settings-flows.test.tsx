@@ -94,6 +94,41 @@ describe("the settings of billing", () => {
     expect(writes()).toEqual([]);
   });
 
+  it("saves without a change, and again after changing the payment term", async () => {
+    const before = (await settingsOf()).settings;
+    const days = before.paymentTermDays === 30 ? 21 : 30;
+    api.calls.length = 0;
+    const { user, unhandled } = await renderSettings();
+
+    // The note and the account of tax-free deliveries within the EU are gone.
+    expect(
+      document.querySelector('[name^="texts.intraCommunity"]'),
+    ).not.toBeInTheDocument();
+    expect(
+      document.querySelector('[name="datev.intraCommunity"]'),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    // The form sends what the API answered, and nothing the API does not know.
+    expect(writes()[0]?.method).toBe("PUT");
+    expect(writes()[0]?.body).toEqual(before);
+    expect(JSON.stringify(writes()[0]?.body)).not.toContain("intraCommunity");
+    await screen.findByText("Settings saved");
+    expect((await settingsOf()).settings).toEqual(before);
+
+    await user.clear(field("paymentTermDays"));
+    await user.type(field("paymentTermDays"), String(days));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1]?.body).toEqual({ ...before, paymentTermDays: days });
+    expect(JSON.stringify(writes()[1]?.body)).not.toContain("intraCommunity");
+    await waitFor(async () =>
+      expect((await settingsOf()).settings.paymentTermDays).toBe(days),
+    );
+    expect(unhandled).toEqual([]);
+  });
+
   it("saves the whole object with what was changed", async () => {
     const before = (await settingsOf()).settings;
     const days = before.paymentTermDays === 30 ? 21 : 30;
@@ -117,7 +152,8 @@ describe("the settings of billing", () => {
       bank: { ...before.bank, accountHolder: "Radhe Foods Test" },
     });
 
-    await screen.findByText("Settings saved");
+    // The toasts of the test before can still be on the page.
+    await screen.findAllByText("Settings saved");
     const after = (await settingsOf()).settings;
     expect(after.paymentTermDays).toBe(days);
     expect(after.bank.accountHolder).toBe("Radhe Foods Test");

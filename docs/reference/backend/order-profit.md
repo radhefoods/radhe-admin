@@ -16,7 +16,7 @@ Everything here is internal. No customer endpoint answers any of it, and the adm
 | **Code** | `src/modules/finance`; the calculation in `src/modules/finance/order-profit.ts` |
 | **Data** | The setting `order_costs`; `unitCost` and `costing` on every order item; `costs` and `payment.feeAmount` on the order |
 | **Permissions** | `finance.read`, `finance.manage` |
-| **Admin panel** | Built for the markup rule; the margin formula and the VAT figures are open ([prompt](../integration/prompts/admin-panel-margin-pricing.md)); three decimals for the VAT of the supplier of a line are open ([prompt](../integration/prompts/admin-panel-supplier-vat-three-decimals.md)) |
+| **Admin panel** | Built |
 | **Tests** | `test/order-profit.e2e-spec.ts`, `src/modules/finance/order-profit.spec.ts` |
 
 ## The rules
@@ -163,9 +163,9 @@ Amounts are cents. A buying price can have up to four decimals; everything worke
     "revenue": {
       "products": 760,
       "deliveryFees": 499,
-      "deliveryFeesVat": 48,
+      "deliveryFeesVat": 49,
       "vatRounding": 0,
-      "total": 1211
+      "total": 1210
     },
     "costs": {
       "buying": 410.75,
@@ -184,12 +184,12 @@ Amounts are cents. A buying price can have up to four decimals; everything worke
       "marginPercent": 40
     },
     "vat": {
-      "customer": 132,
+      "customer": 133,
       "supplier": 50,
-      "net": 82
+      "net": 83
     },
-    "netProfit": 160,
-    "marginPercent": 13.21
+    "netProfit": 159,
+    "marginPercent": 13.14
   },
   "final": {
     "…the same fields, after corrections, returns and a cancellation…": ""
@@ -199,15 +199,15 @@ Amounts are cents. A buying price can have up to four decimals; everything worke
     "buyingCosts": 410.75,
     "fulfilmentCosts": 45.25,
     "deliveryFees": 499,
-    "deliveryFeesVat": 48,
+    "deliveryFeesVat": 49,
     "deliveryCost": 450,
     "packagingCost": 80,
     "paymentFee": 45,
     "otherCosts": 20,
-    "profitAsOrdered": 160,
+    "profitAsOrdered": 159,
     "refundAdjustment": 0,
-    "netProfit": 160,
-    "marginPercent": 13.21
+    "netProfit": 159,
+    "marginPercent": 13.14
   },
   "refunds": { "revenue": 0, "costsRecovered": 0, "goodwill": 0, "profit": 0 },
   "paymentFee": {
@@ -225,13 +225,13 @@ Amounts are cents. A buying price can have up to four decimals; everything worke
     "refunded": 0,
     "kept": 1343,
     "bill": 1343,
-    "vat": 132,
+    "vat": 133,
     "pendingRefund": 0
   }
 }
 ```
 
-The example is two packs of pepper (bought for 1.38, sold for 2.73 at 7 %) and one hair oil (bought for 1.3475, sold for 2.98 at 19 %), with 4.99 for delivery: `deliveryFees` is 499, and 0.48 of it is VAT (a part of the fees falls under each of the two rates). The VAT of the supplier is 0.2142 on the pepper (the line shows `21.4`) and 0.285 on the oil (`28.5`): 0.4992 together, `50` for the order.
+The example is two packs of pepper (bought for 1.38, sold for 2.73 at 7 %) and one hair oil (bought for 1.3475, sold for 2.98 at 19 %), with 4.99 for delivery: `deliveryFees` is 499, and 0.49 of it is VAT (a part of the fees falls under each of the two rates: 3.23 at 7 % and 1.76 at 19 %, as the goods are 5.46 and 2.98). The VAT of the supplier is 0.2142 on the pepper (the line shows `21.4`) and 0.285 on the oil (`28.5`): 0.4992 together, `50` for the order.
 
 ### The whole answer
 
@@ -342,7 +342,7 @@ None of these fields is part of any answer about an order, neither to the custom
    - **Notes**: `complete: false` → "The buying price of N product(s) is not known: the profit shown is too high."; `state: "not_paid"` → "Not paid yet: these figures are what is expected."; `costs: null` → "Placed before order costs were recorded.".
 3. **Roles screen**: labels for `finance.read` ("See costs and profit") and `finance.manage` ("Change order costs").
 
-Money is cents: divide by 100 and show two decimals. Never round and add again in the panel: every total comes from the API. The prompt for the panel's agent is [admin-panel-margin-pricing.md](../integration/prompts/admin-panel-margin-pricing.md); the one for the delivery fees is [admin-panel-delivery-fees.md](../integration/prompts/admin-panel-delivery-fees.md).
+Money is cents: divide by 100 and show two decimals. Never round and add again in the panel: every total comes from the API.
 
 ## Code map
 

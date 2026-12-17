@@ -92,7 +92,6 @@ export interface SettingsFields {
     clientNumber: string;
     accountLength: string;
     revenue: RateRow[];
-    intraCommunity: string;
     export: string;
     oss: string;
     bank: string;
@@ -118,7 +117,6 @@ export interface SettingsFields {
 
 /** The plain accounts of `datev`, in the order the page shows them. */
 export const DATEV_ACCOUNTS = [
-  "intraCommunity",
   "export",
   "oss",
   "bank",
@@ -218,7 +216,6 @@ export function settingsFields(
       clientNumber: settings.datev.clientNumber,
       accountLength: String(settings.datev.accountLength),
       revenue: rateRows(settings.datev.revenue, language),
-      intraCommunity: settings.datev.intraCommunity,
       export: settings.datev.export,
       oss: settings.datev.oss,
       bank: settings.datev.bank,
@@ -398,7 +395,6 @@ export function settingsSchema(rules: BillingRules, t: BillingText) {
         clientNumber: free(5),
         accountLength: rules.int({ min: 4, max: 8 }),
         revenue: byRate(account),
-        intraCommunity: account,
         export: account,
         oss: account,
         bank: account,

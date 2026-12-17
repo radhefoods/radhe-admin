@@ -1,22 +1,24 @@
 # Billing and accounting
 
-The books of Radhe Foods in the admin panel: quotations, delivery notes and invoices written by hand for business and private customers, the payments and reminders that follow them, the expenses with their receipts, and the reports the tax office asks for (the advance VAT return, the profit on the cash basis, the One-Stop-Shop). It works **beside** the webshop and on the same data: the customers, products, orders and invoices of the shop are read where they are and never copied, and both sides take their invoice numbers from one sequence.
+The books of Radhe Foods in the admin panel: quotations, delivery notes and invoices written by hand for consumers, the payments and reminders that follow them, the expenses with their receipts, and the reports the tax office asks for (the advance VAT return, the profit on the cash basis, the One-Stop-Shop). It works **beside** the webshop and on the same data: the customers, products, orders and invoices of the shop are read where they are and never copied, and both sides take their invoice numbers from one sequence.
+
+**Consumers only.** Radhe Foods sells to consumers (B2C) and has no sales to businesses. Billing therefore knows no kind of customer: every document is priced with VAT, as the shop is. What a sale to a business needs was taken out on 2026-12-17 and is listed at the end of section 1.
 
 Everything here is internal. No customer endpoint answers any of it, and an admin needs `billing.read` to see it.
 
 | | |
 | --- | --- |
-| **Status** | Implemented in the backend. Not in use yet: the panel has no pages for it, and the points of section 16 wait for the tax adviser |
+| **Status** | Implemented in the backend and in the panel. Since 2026-12-17 for sales to consumers only: the panel still has to take out the parts for business customers, and the points of section 16 wait for the tax adviser |
 | **Since** | 2026-12-17 |
 | **Code** | `src/modules/billing`; the shop's side in `src/modules/invoices` and `src/modules/payments` |
-| **Collections** | `billingSettings`, `billingContacts`, `billingDocuments`, `billingPayments`, `billingEntries`, `billingFiles`, `billingPeriods`, `billingAudit`; reads `orders`, `invoices`, `refunds`, `customers`, `products`, `wholesaleProducts`, `quotations` |
+| **Collections** | `billingSettings`, `billingContacts`, `billingDocuments`, `billingPayments`, `billingEntries`, `billingFiles`, `billingPeriods`, `billingAudit`; reads `orders`, `invoices`, `refunds`, `customers`, `products` |
 | **Permissions** | `billing.read`, `billing.manage` |
 | **Configuration** | `BILLING_FILES_KEY` (the archive), the company details of the [settings](settings.md) |
-| **Admin panel** | Not started ([prompt](../integration/prompts/admin-panel-billing.md)) |
-| **Retail website** | One label to add: the cancellation invoice in the list of documents ([prompt](../integration/prompts/retail-website-cancellation-invoice.md)) |
-| **Tests** | `test/billing-documents.e2e-spec.ts`, `test/billing-accounting.e2e-spec.ts`, `test/billing-shop.e2e-spec.ts`, `src/modules/billing/documents/document-totals.spec.ts`, `src/modules/billing/ledger/recognition.spec.ts`, `src/modules/billing/entries/entry-tax.spec.ts`, `src/modules/billing/reports/vat-return.spec.ts` |
+| **Admin panel** | Built (the Billing area of `radhe-admin`). To do: take out what served business customers ([prompt](../integration/prompts/admin-panel-billing-consumers-only.md)) |
+| **Retail website** | Built: the cancellation invoice is named in the list of documents |
+| **Tests** | `test/billing-documents.e2e-spec.ts`, `test/billing-accounting.e2e-spec.ts`, `test/billing-shop.e2e-spec.ts`, `src/modules/billing/documents/document-totals.spec.ts`, `src/modules/billing/ledger/recognition.spec.ts`, `src/modules/billing/entries/entry-tax.spec.ts`, `src/modules/billing/reports/vat-return.spec.ts`, `src/modules/billing/settings/billing-settings.spec.ts` |
 
-It rests on [invoices and credit notes](invoices.md), [payments and refunds](payments-and-refunds.md), [orders](orders.md), [quotations](quotations.md) and [money and VAT](../business-logic/money-and-vat.md). This module replaces nothing of the "Tax & Accounting" feature that was removed on 2026-12-15: it is written new and is smaller.
+It rests on [invoices and credit notes](invoices.md), [payments and refunds](payments-and-refunds.md), [orders](orders.md) and [money and VAT](../business-logic/money-and-vat.md). This module replaces nothing of the "Tax & Accounting" feature that was removed on 2026-12-15: it is written new and is smaller.
 
 ## 1. Rules
 
@@ -25,11 +27,11 @@ Amounts are whole cents (`1890` is 18.90 €), VAT rates hundredths of a percent
 1. **Nothing of the shop is copied.** A sale of the webshop is its order, its invoice, its credit notes and its refunds; a sale of billing is its document and its payments. The reports read both in the same way. An order is never entered a second time: an invoice whose `reference` is the number of a shop order that has its invoice already is refused (`409 BILLING_DOCUMENT_STATE`).
 2. **One numbering for invoices.** An invoice written in billing takes the next `INV-<year>-<6 digits>` of the sequence the webshop uses; a cancellation invoice or an invoice correction the next `CN-<year>-<6 digits>`. The number is taken in the transaction that issues the document, so there are no gaps and no duplicates, whichever side issued. Quotations (`ANG-<year>-<4 digits>`) and delivery notes (`LS-<year>-<4 digits>`) have series of their own. `GET /v1/admin/billing/register/numbering` proves it for a year.
 3. **An issued document is locked.** Only a draft can be changed or deleted. After the issue every printed field is fixed, a fingerprint of them is kept (`intact` says whether they are still what was issued), and the PDF that was issued is archived. An invoice is corrected only by a document of its own that names its number and date: a **Stornorechnung** (`cancel`, everything that is left) or a **Rechnungskorrektur** (`correct`, named quantities of named lines).
-4. **An invoice is issued only when it is complete** (§ 14 Abs. 4, § 14a UStG): seller with address and VAT id or tax number, buyer with address, date, number, what was delivered and how much, the day of the delivery, net amount, rate and tax per rate, and the note of a tax exemption. What is missing is `missingDetails` on the document and `details.missing` of `409 BILLING_DOCUMENT_INCOMPLETE`. An invoice of up to 250 € with VAT (`smallInvoiceLimit`, § 33 UStDV) needs neither the buyer nor the tax number of the seller. The seller is the company of the [settings](settings.md); nothing about it is in the code.
-5. **VAT per rate, once.** A line carries one rate of `vatRates` (7 %, 19 %, 0 %). The VAT is worked out once per rate on the sum of that rate, never per line, as the shop does it. A document for a business customer (`b2b`) is priced without VAT and the VAT is added; one for a consumer (`b2c`) is priced with VAT and the VAT is taken out.
-6. **Shipping costs are split across the rates** in proportion to the net value of the goods of each rate; the last rate takes what rounding leaves, so the shares add up. Example (tested): goods of 50.00 € at 7 % and 50.00 € at 19 %, shipping 10.00 € → 5.00 € on each rate; net 55.00 € + 55.00 €, VAT 3.85 € + 10.45 € = 14.30 €, gross 124.30 €.
-7. **Tax treatment** of a document: `domestic`; `intra_community` (tax-free delivery to a business in another EU country: only `b2b`, the VAT id of the buyer must be confirmed by the EU service or by the admin, both VAT ids and the note are printed); `export` (buyer outside the EU, the note is printed); `oss` (a consumer in another EU country at the VAT of that country, section 12). A treatment that does not fit the customer or the country is refused with `400 VALIDATION_FAILED` and the field.
-8. **Output VAT counts when the customer pays** (Ist-Versteuerung, § 20 UStG) from `cashAccounting.since` (2026-10-01), part payments included: each payment counts its share of the VAT of every rate, on its day. Before that day, and when the setting is emptied, VAT counts with the invoice. Example (tested): of that invoice of 124.30 € with 14.30 € of VAT, a first payment of 62.15 € counts 7.15 € of VAT on its day and the second payment the other 7.15 €; together they count exactly what the invoice states, per rate.
+4. **An invoice is issued only when it is complete** (§ 14 Abs. 4 UStG): seller with address and VAT id or tax number, buyer with address, date, number, what was delivered and how much, the day of the delivery, net amount, rate and tax per rate, and the note of a tax exemption. What is missing is `missingDetails` on the document and `details.missing` of `409 BILLING_DOCUMENT_INCOMPLETE`. An invoice of up to 250 € with VAT (`smallInvoiceLimit`, § 33 UStDV) needs neither the buyer nor the tax number of the seller. The seller is the company of the [settings](settings.md); nothing about it is in the code.
+5. **Prices include VAT, and the VAT is taken out per rate, once.** A line carries one rate of `vatRates` (7 %, 19 %, 0 %). Every price of a document (`unitPrice`, `shipping`) includes VAT, as in the shop. The VAT is taken out once per rate from the sum of that rate, never per line, as the shop does it; the net amount is what is left.
+6. **Shipping costs are split across the rates** in proportion to the goods of each rate, VAT included like the shipping costs, as the shop does it ([money and VAT](../business-logic/money-and-vat.md)); the last rate takes what rounding leaves, so the shares add up. Example (tested): goods of 53.50 € at 7 % and 59.50 € at 19 %, shipping 11.30 € → 5.35 € at 7 % and 5.95 € at 19 %; 58.85 € at 7 % holds 3.85 € of VAT and 65.45 € at 19 % holds 10.45 €: gross 124.30 €, VAT 14.30 €, net 110.00 €.
+7. **Tax treatment** of a document: `domestic`; `export` (buyer outside the EU: no VAT, the note is printed); `oss` (a consumer in another EU country at the VAT of that country, section 12). A treatment that does not fit the country of the buyer is refused with `400 VALIDATION_FAILED` and the field.
+8. **Output VAT counts when the customer pays** (Ist-Versteuerung, § 20 UStG) from `cashAccounting.since` (2026-10-01), part payments included: each payment counts its share of the VAT of every rate, on its day. Before that day, and when the setting is emptied, VAT counts with the invoice. Example (tested): of an invoice of 124.30 € with 14.30 € of VAT (58.85 € at 7 % and 65.45 € at 19 %), a first payment of 62.15 € counts 7.15 € of VAT on its day and the second payment the other 7.15 €; together they count exactly what the invoice states, per rate.
 9. **A correction counts when the money goes back.** A cancellation or a correction lowers what is owed at once; VAT that was already paid stays counted until the amount is paid back to the customer (a payment with a negative amount, or the refund of the shop). An invoice that is cancelled and paid back counts exactly zero.
 10. **Input VAT counts once the goods and a valid invoice are there**, on the later of the two days. From `inputVatOnPaymentFrom` (2028-01-01), an invoice of a supplier who is taxed on payments counts only in the measure it is paid. Goods from another EU country and services under § 13b count the VAT owed and deducted on the day of the invoice; import VAT on the day of the entry.
 11. **The whole sale and the fee apart.** A sale of the shop counts with what the customer paid; what the payment provider kept is an expense of its own (`payment.feeAmount` of the order, on the day it was reported), never taken off the income. `paymentFees.treatment` says how the fee is treated for VAT: `no_vat` (default), or `reverse_charge`, which puts it into the fields of § 13b.
@@ -37,7 +39,25 @@ Amounts are whole cents (`1890` is 18.90 €), VAT rates hundredths of a percent
 13. **A filed return closes its period.** Marking a VAT return as filed keeps its figures and closes every day up to its last one: nothing dated there can be entered, changed or voided (`409 BILLING_PERIOD_LOCKED`). Only the newest filed period can be opened again, with a reason.
 14. **Nothing is deleted.** A payment or an entry that was wrong is voided with a reason and stays on record. Contacts are archived. Every change is written to the audit log (section 14), which the API can only add to.
 15. **Files are kept as the law asks.** Receipts and issued documents are stored encrypted, with a fingerprint, and cannot be deleted before `retainUntil`: the end of the year plus 8 years for invoices and receipts, 10 years for the other records (`retention`).
-16. **Rates, dates and texts are settings**, not code: the VAT rates, the first day of taxation on payments, the day the words "Versteuerung nach vereinnahmten Entgelten" appear on invoices (2028-01-01), the notes of tax-free deliveries, the reminder texts, the thresholds.
+16. **Rates, dates and texts are settings**, not code: the VAT rates, the first day of taxation on payments, the day the words "Versteuerung nach vereinnahmten Entgelten" appear on invoices (2028-01-01), the notes of an export and of the One-Stop-Shop, the reminder texts, the thresholds.
+
+### Not part of it: sales to businesses
+
+Taken out on 2026-12-17, because the business has none. The API refuses each of these as an unknown field (`400 VALIDATION_FAILED`) or an unknown route (`404`):
+
+| Gone | What it was |
+| --- | --- |
+| `customerType` (`b2b`, `b2c`) | On contacts and documents, as a filter of the lists and of the product lookup, in the rows of the register and in the CSV export; the dashboard filter `segment` |
+| Net prices | `pricesIncludeVat` of a document and of the preview: a document priced without VAT, with the VAT added |
+| The VAT id of a buyer and its check | `buyer.vatId`, `vatIdCheck`, `vatIdConfirmation`, the route `vat-id-check` of a contact (the service of the EU, VIES), the error `BILLING_VAT_ID_CHECK_UNAVAILABLE`, the details `seller_vat_id` and `buyer_vat_id` |
+| Tax-free deliveries within the EU | `taxTreatment: "intra_community"`, its note (`texts.intraCommunity`), its DATEV account (`datev.intraCommunity`) and Kennzahl 41 of the VAT return |
+| Electronic invoices that billing wrote | The XML inside the PDF (ZUGFeRD / Factur-X), the route `xml` of a document (XRechnung), `eInvoice` of a document, the Leitweg-ID (`buyerReference`) |
+| Documents from the wholesale site | The route `from-quotation` of the documents, `quotationId` of a document, the articles of the wholesale catalogue in the product lookup |
+| Terms of a business partner | `paymentTermDays` and `customerId` of a contact |
+
+What stays, because it is not a sale to a business: quotations and delivery notes for a consumer, the due date and the reminders of an invoice, exports, the One-Stop-Shop, and the whole side of the **purchases**: suppliers with their VAT id, goods bought in another EU country, services under § 13b, imports, and reading the electronic invoice a supplier sends (section 5). The [wholesale catalogue and its quotation requests](quotations.md) are a module of their own and were not touched.
+
+Selling to businesses later means building these again on purpose, with the tax adviser: none of it is switched off behind a setting.
 
 ## 2. Settings
 
@@ -59,15 +79,15 @@ Amounts are whole cents (`1890` is 18.90 €), VAT rates hundredths of a percent
 | `cashAccountingNote { from, text { de, en } }` | `2028-01-01`, "Versteuerung nach vereinnahmten Entgelten" | From this day the words are printed on every invoice of billing and under the bill of every invoice of the webshop, while taxation on payments is on |
 | `inputVatOnPaymentFrom` | `2028-01-01` | Rule 10 |
 | `smallInvoiceLimit` | `25000` | Rule 4 |
-| `paymentTermDays` | `14` | Days to pay, unless the contact or the document says otherwise |
-| `bank { accountHolder, iban, bic, bankName }` | empty | Printed on invoices; needed for an XRechnung |
-| `texts` | German and English | `invoiceIntro`, `invoiceClosing`, `quoteIntro`, `quoteClosing`, `deliveryNoteClosing`, `paymentTerms`, `intraCommunity`, `export`, `oss`, `cancellation`, `correction`. `{dueDate}`, `{number}`, `{date}`, `{country}`, `{validUntil}` are filled in |
+| `paymentTermDays` | `14` | Days to pay, unless the document says otherwise |
+| `bank { accountHolder, iban, bic, bankName }` | empty | Printed on invoices |
+| `texts` | German and English | `invoiceIntro`, `invoiceClosing`, `quoteIntro`, `quoteClosing`, `deliveryNoteClosing`, `paymentTerms`, `export`, `oss`, `cancellation`, `correction`. `{dueDate}`, `{number}`, `{date}`, `{country}`, `{validUntil}` are filled in |
 | `reminders[]` | three levels after 7, 21 and 35 days, no fee | `afterDays` (after the due date), `fee`, `payWithinDays`, `title`, `text` |
 | `vatReturn { interval, dueDay, extensionMonths, remindDaysBefore, reminderEmail, state }` | `quarter`, `10`, `0`, `[10, 3]`, `null`, `RP` | Section 10. `reminderEmail: null` is the email address of the company |
 | `thresholds { turnover, turnoverWarnPercent, oss, ossWarnPercent }` | `80000000`, `90`, `1000000`, `80` | 800,000 € of yearly turnover and 10,000 € of sales to consumers in other EU countries, with the share from which a warning shows |
 | `oss { active, since, rates[] }` | off, no rates | Section 12. `rates[]`: `{ country, standard, reduced }`; no rate of another country is built in |
 | `paymentFees { treatment, vatRate }` | `no_vat`, `1900` | Rule 11 |
-| `datev` | accounts of the frame SKR 03 as a proposal | `consultantNumber`, `clientNumber`, `accountLength`, `revenue` per rate, `intraCommunity`, `export`, `oss`, `bank`, `cash`, `shopClearing`, `paymentFees`, `inputTaxKeys`, `acquisitionTaxKeys`, `reverseChargeTaxKey` |
+| `datev` | accounts of the frame SKR 03 as a proposal | `consultantNumber`, `clientNumber`, `accountLength`, `revenue` per rate, `export`, `oss`, `bank`, `cash`, `shopClearing`, `paymentFees`, `inputTaxKeys`, `acquisitionTaxKeys`, `reverseChargeTaxKey` |
 | `retention { documentsYears, recordsYears }` | `8`, `10` | Rule 15 |
 | `categories[]` | 23 categories | `key`, `type` (`income`, `expense`), `name { de, en }`, `account`, `deductiblePercent` (70 for `meals`), `active`. A category is never removed, only set inactive; `payment_fees`, `vat_payment` and `vat_refund` stay active |
 
@@ -86,14 +106,13 @@ Amounts are whole cents (`1890` is 18.90 €), VAT rates hundredths of a percent
 | PUT | `/v1/admin/billing/contacts/{id}` | Admin: `billing.manage` | Change a contact |
 | POST | `/v1/admin/billing/contacts/{id}/archive` | Admin: `billing.manage` | Archive a contact |
 | POST | `/v1/admin/billing/contacts/{id}/restore` | Admin: `billing.manage` | Bring an archived contact back |
-| POST | `/v1/admin/billing/contacts/{id}/vat-id-check` | Admin: `billing.manage` | Check the VAT id of a contact |
 
 <!-- docs:end -->
 
-A contact is a customer, a supplier or both (`roles`), `b2b` or `b2c`. The body of `POST` and `PUT`: `roles[]`, `customerType`, `name`, `contactPerson?`, `address { street?, additionalLine?, postalCode?, city?, countryCode }`, `email?`, `phone?`, `vatId?`, `taxNumber?`, `buyerReference?` (the Leitweg-ID of a public body), `paymentTermDays?`, `language?`, `customerId?` (the account in the webshop), `cashAccounting?` (a supplier taxed on payments, rule 10), `notes?`. The answer is the contact itself, with `id`, `vatIdCheck`, `archivedAt` and the dates; the list is a page (`items`, `page`, `limit`, `total`, `totalPages`).
+A contact is a customer, a supplier or both (`roles`). The body of `POST` and `PUT`: `roles[]`, `name`, `contactPerson?`, `address { street?, additionalLine?, postalCode?, city?, countryCode }`, `email?`, `phone?`, `vatId?` and `taxNumber?` (those of a supplier), `language?`, `cashAccounting?` (a supplier taxed on payments, rule 10), `notes?`. The answer is the contact itself, with `id`, `archivedAt` and the dates; the list is a page (`items`, `page`, `limit`, `total`, `totalPages`) with the filters `q`, `role` and `archived`.
 
-- **The customers of the webshop are not copied into the contacts.** `GET /v1/admin/billing/contacts/lookup?q=` finds both: rows with `source: "contact"` or `"customer"`, `id`, `customerType`, `name`, `contactPerson`, `email`, `addressLines[]`, `countryCode`, `vatId`, `paymentTermDays`, `language`. The chosen one is sent as `contactId` or `customerId` when the document is created.
-- **The VAT id check** (`POST /v1/admin/billing/contacts/{id}/vat-id-check`) asks the service of the EU (VIES) and keeps the answer on the contact: `vatIdCheck { vatId, status, checkedAt, source, requestId, name, address, note }`. `requestId` is the consultation number, the proof that the question was asked on that day. An answer counts for a day. When the service gives no answer (`503 BILLING_VAT_ID_CHECK_UNAVAILABLE`), the admin can record a confirmation obtained another way: `{ "manual": true, "note": "…" }`. A changed VAT id loses its confirmation.
+- **The customers of the webshop are not copied into the contacts.** `GET /v1/admin/billing/contacts/lookup?q=` finds both: rows with `source: "contact"` or `"customer"`, `id`, `name`, `contactPerson`, `email`, `addressLines[]`, `countryCode`, `language`. The chosen one is sent as `contactId` or `customerId` when the document is created. A contact that is only a supplier is not found here.
+- **The VAT id of a supplier** is brought into one form (`nl 1234.56789-B01` becomes `NL123456789B01`) and refused when it has not the form of its country (`400 BILLING_VAT_ID_INVALID`). Whether the number exists is not checked: no service is asked.
 - A contact with documents or entries is archived, never deleted; documents that were issued keep the name and address they were issued with.
 
 ## 4. Documents
@@ -106,7 +125,6 @@ A contact is a customer, a supplier or both (`roles`), `b2b` or `b2c`. The body 
 | GET | `/v1/admin/billing/documents/products` | Admin: `billing.read` | Find products for the lines of a document |
 | POST | `/v1/admin/billing/documents/preview` | Admin: `billing.read` | Work out the bill of lines that are not stored yet |
 | POST | `/v1/admin/billing/documents` | Admin: `billing.manage` | Create a document |
-| POST | `/v1/admin/billing/documents/from-quotation/{quotationId}` | Admin: `billing.manage` | Make a document from a request of the wholesale site |
 | POST | `/v1/admin/billing/documents/payments/{paymentId}/void` | Admin: `billing.manage` | Cancel a recorded payment |
 | GET | `/v1/admin/billing/documents/{id}` | Admin: `billing.read` | One document with everything that belongs to it |
 | PUT | `/v1/admin/billing/documents/{id}` | Admin: `billing.manage` | Change a draft |
@@ -121,7 +139,6 @@ A contact is a customer, a supplier or both (`roles`), `b2b` or `b2c`. The body 
 | GET | `/v1/admin/billing/documents/{id}/reminders/{level}/pdf` | Admin: `billing.read` | A reminder as a PDF |
 | POST | `/v1/admin/billing/documents/{id}/send` | Admin: `billing.manage` | Email a document to the customer |
 | GET | `/v1/admin/billing/documents/{id}/pdf` | Admin: `billing.read` | The document as a PDF |
-| GET | `/v1/admin/billing/documents/{id}/xml` | Admin: `billing.read` | The invoice as an XRechnung (XML) |
 
 <!-- docs:end -->
 
@@ -144,22 +161,19 @@ A contact is a customer, a supplier or both (`roles`), `b2b` or `b2c`. The body 
 | Field | Rules |
 | --- | --- |
 | `kind` | `quote`, `delivery_note`, `invoice` |
-| `customerType` | `b2b`: prices without VAT. `b2c`: prices with VAT |
 | `taxTreatment` | left out: `domestic` (rule 7) |
-| `contactId`, `customerId`, `buyer` | one of them names the buyer. With an id the details are copied unless `buyer` is sent too. `buyer`: `name`, `contactPerson?`, `street?`, `additionalLine?`, `postalCode?`, `city?`, `countryCode`, `email?`, `vatId?`, `buyerReference?` |
-| `lines[]` | `description`, `quantity` (up to three decimals), `unitPrice` (cents of one unit; negative for a line that takes off), `vatRate`, `unit?`, `discountPercent?`, `sku?`, `productId?`, `variantId?` |
-| `shipping` | cents, priced like the lines |
+| `contactId`, `customerId`, `buyer` | one of them names the buyer. With an id the details are copied unless `buyer` is sent too. `buyer`: `name`, `contactPerson?`, `street?`, `additionalLine?`, `postalCode?`, `city?`, `countryCode`, `email?` |
+| `lines[]` | `description`, `quantity` (up to three decimals), `unitPrice` (cents of one unit, VAT included; negative for a line that takes off), `vatRate`, `unit?`, `discountPercent?`, `sku?`, `productId?`, `variantId?` |
+| `shipping` | cents, VAT included |
 | `language` | `de` (default) or `en` |
 | `serviceDate`, `serviceTo` | the day of the delivery, or its first and last day. Left out on an invoice: the day it is issued |
-| `paymentTermDays`, `validUntil`, `reference`, `intro`, `closing`, `notes` | `notes` is internal and never printed |
+| `paymentTermDays`, `validUntil`, `reference`, `intro`, `closing`, `notes` | `paymentTermDays` only on an invoice; left out: the days of the settings. `notes` is internal and never printed |
 | `issue` | `true` issues in the same request, or creates nothing when it cannot be issued: a finished invoice in one call |
-| `vatIdConfirmation` | with `issue` on a tax-free delivery within the EU, when the EU service gives no answer |
 | `idempotencyKey` | a value the form makes up once (a UUID). The same request sent twice creates one document; the second answer is the first document |
 
-- `POST /v1/admin/billing/documents/preview` takes `customerType`, `taxTreatment?`, `lines[]` and `shipping?` and answers `{ pricesIncludeVat, lines: [{ line, vatRate, lineTotal }], totals }` without storing anything. The form calls it while the admin types.
-- `totals`: `goods`, `shipping`, `net`, `vat`, `gross`, and `byRate[]` with `vatRate`, `goods`, `shipping`, `net`, `vat`, `gross`: the subtotals per rate that are printed on the document.
-- `GET /v1/admin/billing/documents/products?q=&customerType=&language=` finds lines to pick: the pack sizes of the webshop (`source: "retail"`, with `variantId` and the selling price as the document needs it: with VAT for `b2c`, without for `b2b`) and the articles of the wholesale catalogue (`source: "wholesale"`, `unitPrice: null`, `unitsPerCarton`). Each row: `productId`, `variantId`, `sku`, `description`, `unit`, `vatRate`, `unitPrice`. Buying costs and margins are never part of the answer.
-- `POST /v1/admin/billing/documents/from-quotation/{quotationId}` makes a draft from a priced request of the wholesale site (`kind`: `quote` by default, `delivery_note` or `invoice`): one line per pack size, by the carton, at the net price of the quotation. The request names only a town, so the address is completed on the draft. The request itself and its stock are not touched. A request without prices answers `409 BILLING_DOCUMENT_STATE`.
+- `POST /v1/admin/billing/documents/preview` takes `taxTreatment?`, `lines[]` and `shipping?` and answers `{ lines: [{ line, vatRate, lineTotal }], totals }` without storing anything. The form calls it while the admin types.
+- `totals`: `goods` and `shipping` (both with VAT), `net`, `vat`, `gross`, and `byRate[]` with `vatRate`, `goods`, `shipping`, `net`, `vat`, `gross`: the subtotals per rate that are printed on the document.
+- `GET /v1/admin/billing/documents/products?q=&language=` finds lines to pick: the pack sizes of the webshop, by name or SKU. Each row: `productId`, `variantId`, `sku`, `description`, `unit`, `vatRate`, `unitPrice` (the selling price of the shop, VAT included). Buying costs and margins are never part of the answer.
 
 ### One document
 
@@ -176,20 +190,19 @@ Every call that reads or changes one document answers the same object:
 }
 ```
 
-- `document`: the fields of the draft, and `number`, `issueDate`, `dueDate`, `seller` and `buyer` as printed, `lines[]` with `line` (its index) and `lineTotal`, `totals`, `net`, `vat`, `gross`, `paidAmount`, `creditedAmount`, `outstanding`, `payment`, `overdue`, `legalNotes[]`, `paymentTermsText`, `bank`, `original { id, number, issueDate }` and `correctionReason` on a correcting document, `sourceId`, `sourceNumber`, `quotationId`, `vatIdCheck`, `reminders[]`, `sentAt`, `sentTo`, `cancelledAt`, `settledAt`, `issuedAt`.
+- `document`: the fields of the draft, and `number`, `issueDate`, `dueDate`, `seller` and `buyer` as printed, `lines[]` with `line` (its index) and `lineTotal`, `totals`, `net`, `vat`, `gross`, `paidAmount`, `creditedAmount`, `outstanding`, `payment`, `overdue`, `legalNotes[]`, `paymentTermsText`, `bank`, `original { id, number, issueDate }` and `correctionReason` on a correcting document, `sourceId`, `sourceNumber`, `reminders[]`, `sentAt`, `sentTo`, `cancelledAt`, `settledAt`, `issuedAt`.
 - `locked`: issued, no longer editable. `intact`: the content is still what was issued (`null` for a draft).
-- `missingDetails[]`: what § 14 UStG still asks for; empty when complete. A draft is checked as it would be issued today. The values: `seller_name`, `seller_address`, `seller_tax_id`, `buyer_name`, `buyer_address`, `issue_date`, `number`, `line_description`, `line_quantity`, `service_date`, `net_and_tax_by_rate`, `gross_and_rate`, `exemption_note`, `seller_vat_id`, `buyer_vat_id`, `original_invoice`, `cash_accounting_note`.
-- `eInvoice { zugferd, xrechnung, xrechnungMissing[] }`: whether the document has an electronic form, and what an XRechnung still lacks.
+- `missingDetails[]`: what § 14 UStG still asks for; empty when complete. A draft is checked as it would be issued today. The values: `seller_name`, `seller_address`, `seller_tax_id`, `buyer_name`, `buyer_address`, `issue_date`, `number`, `line_description`, `line_quantity`, `service_date`, `net_and_tax_by_rate`, `gross_and_rate`, `exemption_note`, `original_invoice`, `cash_accounting_note`.
 - `payments[]`: `id`, `amount`, `date`, `method`, `reference`, `note`, `voidedAt`, `voidReason`. `corrections[]` and `followUps[]` are rows of the list. `correctable`: what a correction can still take back, per line of the invoice (`line`, `description`, `unit`, `quantity`, `vatRate`, `lineTotal`), with `shipping` and `gross`; `null` when nothing can be corrected.
 - `files[]`: the archived PDF of the issue and of every reminder (`id`, `name`, `contentType`, `size`, `sha256`, `purpose`, `retainUntil`).
 
-The list (`GET /v1/admin/billing/documents`) is a page of rows with `id`, `kind`, `status`, `number`, `customerType`, `taxTreatment`, `buyerName`, `contactId`, `customerId`, `issueDate`, `dueDate`, `validUntil`, `net`, `vat`, `gross`, `paidAmount`, `creditedAmount`, `outstanding`, `payment`, `overdue`, `originalNumber`, `sentAt`. Filters: `kind`, `status`, `customerType`, `payment` (`open`, `overdue`, `paid`), `contactId`, `customerId`, `from`, `to`, `q`. The invoices of the webshop are not in this list; the register (section 13) shows both.
+The list (`GET /v1/admin/billing/documents`) is a page of rows with `id`, `kind`, `status`, `number`, `taxTreatment`, `buyerName`, `contactId`, `customerId`, `issueDate`, `dueDate`, `validUntil`, `net`, `vat`, `gross`, `paidAmount`, `creditedAmount`, `outstanding`, `payment`, `overdue`, `originalNumber`, `sentAt`. Filters: `kind`, `status`, `payment` (`open`, `overdue`, `paid`), `contactId`, `customerId`, `from`, `to`, `q`. The invoices of the webshop are not in this list; the register (section 9) shows both.
 
 ### Issuing
 
-`POST /v1/admin/billing/documents/{id}/issue` gives the draft its number and fixes it: the seller from the company settings, the day, the due date, the texts of the settings where the draft has none, and the notes the law asks for (`legalNotes`: the tax exemption, and from 2028 the words on taxation on payments). An invoice to a consumer is `pricesIncludeVat: true` and is a PDF; an invoice to a business customer is priced net and carries its electronic form.
+`POST /v1/admin/billing/documents/{id}/issue` (no body) gives the draft its number and fixes it: the seller from the company settings, the day, the due date, the texts of the settings where the draft has none, and the notes the law asks for (`legalNotes`: the tax exemption of an export, the note of the One-Stop-Shop, and from 2028 the words on taxation on payments). The document is a PDF.
 
-Refusals: `409 BILLING_DOCUMENT_INCOMPLETE` (`details.missing`), `409 BILLING_VAT_ID_INVALID` or `503 BILLING_VAT_ID_CHECK_UNAVAILABLE` for a tax-free delivery within the EU (then `vatIdConfirmation` in the body records how the number was confirmed), `409 BILLING_OSS_RATE_MISSING` (the rate of the country of destination is not in the settings), `409 BILLING_DOCUMENT_STATE` (not a draft, or `reference` is a shop order that has its invoice).
+Refusals: `409 BILLING_DOCUMENT_INCOMPLETE` (`details.missing`), `409 BILLING_OSS_RATE_MISSING` (the rate of the country of destination is not in the settings), `409 BILLING_DOCUMENT_STATE` (not a draft, or `reference` is a shop order that has its invoice).
 
 ### Cancelling and correcting
 
@@ -199,14 +212,14 @@ Refusals: `409 BILLING_DOCUMENT_INCOMPLETE` (`details.missing`), `409 BILLING_VA
 
 ### Payments and reminders
 
-- `POST /v1/admin/billing/documents/{id}/payments` with `{ amount, date, method, reference?, note? }`. `method`: `bank_transfer`, `cash`, `card`, `paypal`, `other`. A positive amount may not be more than what is owed, a negative one not more than what was received, and the day not in the future (`400 BILLING_PAYMENT_INVALID`); a day in a filed period is refused (`409 BILLING_PERIOD_LOCKED`).
+- `POST /v1/admin/billing/documents/{id}/payments` with `{ amount, date, method, reference?, note? }`. `method`: `bank_transfer`, `cash`, `card`, `paypal`, `other`. A positive amount may not be more than what is owed, a negative one not more than what was received, and the day not in the future (`400 BILLING_PAYMENT_INVALID`); a day in a filed period is refused (`409 BILLING_PERIOD_LOCKED`). A payment carries its day, not an hour: one entered for the day its invoice was written, or a repayment for the day of its correction, counts after that document, so the exports show it as the payment it is.
 - `POST /v1/admin/billing/documents/payments/{paymentId}/void` with `{ reason }` takes a wrongly entered payment out of the books; it stays on record.
 - `POST /v1/admin/billing/documents/{id}/reminders` with `{ send? }` writes the next level of the settings once its day has come, and with `send: true` emails it with the reminder and the invoice as PDFs. A reminder that cannot be emailed is not written. `409 BILLING_DOCUMENT_STATE`: nothing is open, the level is not due yet, or every level was written.
 
 ### Files and email
 
 - `GET /v1/admin/billing/documents/{id}/pdf`: a draft is a preview; an issued document is the archived copy. A German invoice reads "Rechnung", "Stornorechnung", "Rechnungskorrektur", "Angebot", "Lieferschein".
-- **Electronic invoices** for business customers: the PDF of an issued invoice, cancellation or correction carries the invoice as XML inside (ZUGFeRD / Factur-X, EN 16931 in the CII form); `GET /v1/admin/billing/documents/{id}/xml` answers the same data as an XRechnung, or `409 BILLING_DOCUMENT_INCOMPLETE` with what it still needs (`details.missing`: the Leitweg-ID, the email addresses of both sides, the bank account). A consumer invoice priced with VAT has no electronic form.
+- Billing writes no electronic invoice (XRechnung, ZUGFeRD): the PDF carries no XML. The electronic invoices of suppliers are read (section 5).
 - `POST /v1/admin/billing/documents/{id}/send` with `{ to?, message? }` emails an issued document with its PDF (`Rechnung-<number>.pdf` for an invoice). `503 BILLING_EMAIL_FAILED`: the provider refused and nothing was sent.
 
 ## 5. Expenses and other income
@@ -299,7 +312,7 @@ The answer is `{ entry, files }`. `entry` adds what was worked out: `lines[]` wi
 
 <!-- docs:end -->
 
-`GET /v1/admin/billing/dashboard?from=&to=&segment=` (default: this month until today; `segment`: `all`, `b2b`, `b2c`):
+`GET /v1/admin/billing/dashboard?from=&to=` (default: this month until today):
 
 | Field | Meaning |
 | --- | --- |
@@ -313,7 +326,7 @@ The answer is `{ entry, files }`. `entry` adds what was worked out: `lines[]` wi
 | `warnings[]` | `{ code, details? }`: `turnover_threshold`, `oss_threshold`, `vat_return_due` (ten days or less), `vat_return_overdue`, `company_details_missing`, `bank_details_missing`, `archive_not_configured` |
 | `series[]` | `{ month, income, expenses, profit }` per month of the range, for a chart |
 
-`segment` narrows the income of sales and the unpaid invoices. The sales of the webshop count as `b2c`. The dashboard shows what was paid; the EÜR (section 11) is the figure for the tax return and counts a business meal at 70 %.
+The dashboard shows what was paid; the EÜR (section 11) is the figure for the tax return and counts a business meal at 70 %.
 
 ## 9. The register
 
@@ -326,7 +339,7 @@ The answer is `{ entry, files }`. `entry` adds what was worked out: `lines[]` wi
 
 <!-- docs:end -->
 
-- `GET /v1/admin/billing/register`: every invoice, cancellation invoice and correction of the business in one list, newest first, of the webshop (`source: "shop"`) and of billing (`source: "billing"`). A row: `id`, `source`, `type` (`invoice`, `cancellation`, `correction`), `number`, `issuedAt`, `buyerName`, `customerType`, `orderNumber`, `originalNumber`, `net`, `vat`, `gross` (negative on a correcting document). `sums { net, vat, gross }` are those of everything the filters match. Filters: `source`, `type`, `from`, `to`, `q`. The PDF of a row is `GET /v1/admin/invoices/{id}/pdf` for `shop` and `GET /v1/admin/billing/documents/{id}/pdf` for `billing`.
+- `GET /v1/admin/billing/register`: every invoice, cancellation invoice and correction of the business in one list, newest first, of the webshop (`source: "shop"`) and of billing (`source: "billing"`). A row: `id`, `source`, `type` (`invoice`, `cancellation`, `correction`), `number`, `issuedAt`, `buyerName`, `orderNumber`, `originalNumber`, `net`, `vat`, `gross` (negative on a correcting document). `sums { net, vat, gross }` are those of everything the filters match. Filters: `source`, `type`, `from`, `to`, `q`. The PDF of a row is `GET /v1/admin/invoices/{id}/pdf` for `shop` and `GET /v1/admin/billing/documents/{id}/pdf` for `billing`.
 - `GET /v1/admin/billing/register/numbering?year=`: per series (`invoice`, `credit_note`, `quote`, `delivery_note`) `prefix`, `count`, `shop`, `billing`, `first`, `last`, `gapless`, `missing[]`, `duplicates[]`. A year that began at a number other than 1 is gapless from its first number.
 
 ## 10. The advance VAT return
@@ -351,7 +364,7 @@ A summary to copy into ELSTER or to hand to the tax adviser. **Nothing is sent t
 | Kennzahl | What |
 | --- | --- |
 | 81, 86, 35 | Sales at 19 %, at 7 %, at other rates |
-| 41, 43 | Tax-free deliveries within the EU; exports |
+| 43 | Exports |
 | 89, 93, 95 | Goods bought in another EU country, with the VAT owed |
 | 46, 84 | Services and supplies under § 13b, with the VAT owed |
 | 66, 61, 62, 67 | Input VAT: of invoices, of goods from the EU, import VAT, of § 13b |
@@ -398,12 +411,11 @@ A summary to copy into ELSTER or to hand to the tax adviser. **Nothing is sent t
 | `BILLING_CONTACT_NOT_FOUND`, `BILLING_DOCUMENT_NOT_FOUND`, `BILLING_ENTRY_NOT_FOUND`, `BILLING_PAYMENT_NOT_FOUND` | 404 | |
 | `BILLING_FILE_NOT_FOUND` | 404, or 400 with `details.field: "fileIds"` | The file does not exist, or belongs to another entry |
 | `BILLING_DOCUMENT_LOCKED` | 409 | An issued document was to be changed or deleted |
-| `BILLING_DOCUMENT_INCOMPLETE` | 409 | `details.missing`: a detail of § 14 UStG, or what an XRechnung needs |
+| `BILLING_DOCUMENT_INCOMPLETE` | 409 | `details.missing`: the details of § 14 UStG that are missing |
 | `BILLING_DOCUMENT_STATE` | 409 | The document is not in a state that allows the action |
 | `BILLING_CORRECTION_INVALID` | 400 | `details.problem` (section 4) |
 | `BILLING_PAYMENT_INVALID` | 400 or 409 | 400: more than is owed, more paid back than received, or a day in the future. 409: the payment is void already, or voiding it would leave more paid back than received (void the repayment first) |
-| `BILLING_VAT_ID_INVALID` | 400 or 409 | The VAT id is not valid or not confirmed |
-| `BILLING_VAT_ID_CHECK_UNAVAILABLE` | 503 | The service of the EU gave no answer |
+| `BILLING_VAT_ID_INVALID` | 400 | The VAT id of a contact has not the form of its country |
 | `BILLING_OSS_RATE_MISSING` | 409 | No rate for the country of destination |
 | `BILLING_ENTRY_INVALID` | 400 or 409 | 400: a wrong field of an entry (`details.field`), such as a category that does not exist. 409: an invoice entered twice (`details.duplicate`), an entry that is void, or one that was changed in the meantime |
 | `BILLING_FILE_INVALID` | 400 | Not a PDF, picture or XML file, or empty |
@@ -452,17 +464,17 @@ Decisions taken while building that a tax adviser should confirm before the figu
 | The fee of the payment provider | Counted without VAT (`paymentFees.treatment: "no_vat"`). `reverse_charge` puts it into Kennzahl 46 and 67 |
 | DATEV accounts and tax keys | A proposal in the frame SKR 03; empty consultant and client numbers. The first import is to be tested |
 | The invoice of the webshop prints no day of delivery | Issued with the payment, before the dispatch; the check reports it as a remark, not as a gap (§ 14 Abs. 4 Nr. 6, Abs. 5 UStG) |
-| Tax-free deliveries within the EU, exports and OSS sales | Counted on the day of the invoice, whatever the payment |
+| Exports and OSS sales | An export counts in Kennzahl 43 as the customer pays, like a domestic sale; an OSS sale counts on the day of its invoice, whatever the payment |
 | Import VAT | Counted on the date of the entry, and as paid on that day in the EÜR |
 | The EÜR | Without depreciation (AfA) and without the private share of mixed costs; business meals at 70 % |
-| Electronic invoices | Written to EN 16931 (CII) and read back by the module's own reader; not run through the official validator (KoSIT), and the PDF is not certified as PDF/A-3 |
-| The VAT id check | Sends the VAT id of the buyer and the own VAT id to the service of the European Commission when the admin asks for it or issues a tax-free delivery |
+| Electronic invoices | None is written. Those of suppliers (EN 16931, CII and UBL) are read by the module's own reader, and the admin checks what was read before saving |
+| Sales to businesses | Not built (section 1). Before the first sale to a business: net prices, the VAT id of the buyer, tax-free deliveries within the EU and electronic invoices (an obligation between businesses in Germany) are to be decided with the tax adviser |
 | Storno and correction share the `CN-` series | One gapless series for every correcting document of both sides |
 | Sales to consumers in other EU countries | Tracked; the checkout does not charge another country's VAT (section 12) |
 
 ## 17. Admin panel
 
-The panel builds an area "Billing & Accounting" on these calls. The short brief for whoever builds it is the [prompt](../integration/prompts/admin-panel-billing.md); this section is the contract.
+The panel has an area "Billing & Accounting" on these calls. What it has to take out since 2026-12-17 is in the [prompt](../integration/prompts/admin-panel-billing-consumers-only.md). This section is the contract.
 
 ### Ground rules
 
@@ -470,18 +482,18 @@ The panel builds an area "Billing & Accounting" on these calls. The short brief 
 - **Access.** The menu entry shows with `billing.read`; every control that changes something needs `billing.manage` and is hidden or disabled without it. `403 ADMIN_PERMISSION_DENIED` is handled as everywhere in the panel. The role form offers the two new permissions.
 - **Languages.** The area has its interface in German and English, with a switch the admin's browser remembers. The API answers codes and, where it has texts of its own, both languages (`name { de, en }` of a category, `label { de, en }` of a VAT line). The language of a document is a field of the document (`language`, German by default) and has nothing to do with the language of the interface.
 - **Small screens.** Lists become cards, forms one column, and the bill of the form stays in view while lines are typed.
-- **Files.** PDF, XML, CSV and DATEV files are fetched with the session (`credentials: 'include'`) and saved under the name of `Content-Disposition`. Uploads are multipart with the field `file`.
+- **Files.** PDF, CSV and DATEV files are fetched with the session (`credentials: 'include'`) and saved under the name of `Content-Disposition`. Uploads are multipart with the field `file`.
 - **Errors.** Branch on `error.code` (section 13), show `details` where the table names them, and add the codes to the texts the panel knows.
 
 ### Pages
 
 | Page | Calls | Shows |
 | --- | --- | --- |
-| Dashboard | `GET /v1/admin/billing/dashboard?from=&to=&segment=` | Tiles: income, expenses, profit, VAT due (`vat.due`, else `vat.current`), unpaid invoices with the overdue part. A switch All / B2B / B2C sets `segment` and changes income and unpaid invoices. `warnings[]` as banners, `series[]` as a chart |
+| Dashboard | `GET /v1/admin/billing/dashboard?from=&to=` | Tiles: income, expenses, profit, VAT due (`vat.due`, else `vat.current`), unpaid invoices with the overdue part. `warnings[]` as banners, `series[]` as a chart |
 | Documents | `GET /v1/admin/billing/documents` | Tabs by `kind`, the filters, the badges `status`, `payment` and `overdue`, "New invoice", "New quotation", "New delivery note" |
 | Document form | `GET /v1/admin/billing/contacts/lookup`, `GET /v1/admin/billing/documents/products`, `POST /v1/admin/billing/documents/preview`, `POST /v1/admin/billing/documents`, `PUT /v1/admin/billing/documents/{id}` | Below |
 | Document | `GET /v1/admin/billing/documents/{id}` and the actions of section 4 | Below |
-| Contacts | section 3 | List, form, the VAT id check with its result and day, archive and restore |
+| Contacts | section 3 | List, form, archive and restore |
 | Expenses & income | section 5 and 6 | List with `state`, the form, receipts, payments, void |
 | Webshop | section 7 | The orders with `issues[]`, the tiles of `summary`, "Issue cancellation invoice" on `cancellation_invoice_missing`, the result of the invoice check |
 | Invoice register | section 9 | Every invoice of both sides with `sums`, and the numbering check of a year |
@@ -490,16 +502,16 @@ The panel builds an area "Billing & Accounting" on these calls. The short brief 
 | Settings | section 2 | The settings in groups; a banner for `companyMissing` (link to the company settings) and for `archiveEnabled: false` |
 | Audit log | section 14 | The list with its filters; from a document or an entry, its own history (`entityType`, `entityId`) |
 
-Two places outside the area: a priced quotation request of the wholesale side gets a button "Create in Billing" (`POST /v1/admin/billing/documents/from-quotation/{quotationId}`), and the invoices of the payments area know the new `creditReason` value `cancellation` ("Cancellation invoice").
+One place outside the area: the invoices of the payments area know the new `creditReason` value `cancellation` ("Cancellation invoice").
 
 ### An invoice in under a minute
 
 The form is one page, usable with the keyboard alone:
 
-1. **Customer.** One search field on `GET /v1/admin/billing/contacts/lookup?q=`. Picking a row sets `contactId` or `customerId` and `customerType`, and shows the address. "New customer" opens the `buyer` fields in place. `customerType` decides the price column: "net" for `b2b`, "incl. VAT" for `b2c`.
-2. **Lines.** One search field per line on `GET /v1/admin/billing/documents/products?q=&customerType=`. Picking a row fills `description`, `sku`, `unit`, `vatRate`, `unitPrice`, `productId`, `variantId`; a wholesale article has `unitPrice: null`, so the cursor goes to the price. A line can also be typed freely. The rate is a select of `settings.vatRates`, preset with `settings.defaultVatRate`.
-3. **The bill.** After every change (a short pause), `POST /v1/admin/billing/documents/preview` with `customerType`, `taxTreatment`, `lines`, `shipping`. Show `lines[].lineTotal`, and from `totals` the subtotal per rate (`byRate[]`: net, VAT, gross, and the share of shipping), then net, VAT and gross.
-4. **Defaults**, so that nothing else must be filled in: kind `invoice`, language `de`, delivery date today, payment term of the contact or the settings, the texts of the settings.
+1. **Customer.** One search field on `GET /v1/admin/billing/contacts/lookup?q=`. Picking a row sets `contactId` or `customerId` and shows the address. "New customer" opens the `buyer` fields in place. There is no kind of customer to choose, and one price column: "incl. VAT".
+2. **Lines.** One search field per line on `GET /v1/admin/billing/documents/products?q=`. Picking a row fills `description`, `sku`, `unit`, `vatRate`, `unitPrice`, `productId`, `variantId`. A line can also be typed freely, with its price including VAT. The rate is a select of `settings.vatRates`, preset with `settings.defaultVatRate`.
+3. **The bill.** After every change (a short pause), `POST /v1/admin/billing/documents/preview` with `taxTreatment`, `lines`, `shipping`. Show `lines[].lineTotal`, and from `totals` the total (`gross`) and, per rate of `byRate[]`, the VAT it holds ("incl. 7 % VAT: …"), then `net`.
+4. **Defaults**, so that nothing else must be filled in: kind `invoice`, language `de`, delivery date today, the payment term and the texts of the settings.
 5. **Save.** "Save draft" sends the body; "Issue" sends it with `issue: true`. Both carry an `idempotencyKey` made once when the form opens, so a double click creates one document. After the issue: the document page, with "Download PDF" and "Send by email".
 6. **What is missing** is said at the field: `400 VALIDATION_FAILED` has `details[].field`; `409 BILLING_DOCUMENT_INCOMPLETE` has `details.missing[]` (table below). A draft shows the same list as `missingDetails` before the admin tries to issue.
 
@@ -509,7 +521,7 @@ The form is one page, usable with the keyboard alone:
 - **Issued:** a lock sign, no editing. `intact: false` is a red warning: the stored content is not what was issued.
 - **Quotation:** Accept, Decline, "Make delivery note", "Make invoice" (`convert`), Send, PDF.
 - **Delivery note:** "Make invoice", Send, PDF.
-- **Invoice:** the amount owed (`outstanding`) with `payment` and `overdue`; "Record payment" (amount preset with `outstanding`, date today); "Send"; "Reminder" (offered when the invoice is overdue; the API decides whether a level is due); "Correct" (the lines of `correctable.lines` with a quantity field each, never more than `quantity`; shipping up to `correctable.shipping`; a reason); "Cancel invoice" (a reason and a confirmation that says a Stornorechnung is issued); PDF; "XRechnung (XML)" when `eInvoice.xrechnung` is true, with `eInvoice.xrechnungMissing` as the hint why it cannot be written yet.
+- **Invoice:** the amount owed (`outstanding`) with `payment` and `overdue`; "Record payment" (amount preset with `outstanding`, date today); "Send"; "Reminder" (offered when the invoice is overdue; the API decides whether a level is due); "Correct" (the lines of `correctable.lines` with a quantity field each, never more than `quantity`; shipping up to `correctable.shipping`; a reason); "Cancel invoice" (a reason and a confirmation that says a Stornorechnung is issued); PDF.
 - `payment: "refund_due"`: a notice "{amount} is to be paid back to the customer" with the button "Record repayment" (a payment with a negative amount).
 - The lists of the answer: `payments` (with "Void" and its reason), `corrections` and `followUps` (links), `reminders` (with their PDF), `files`.
 - A cancellation or a correction shows the invoice it belongs to (`original`), and the invoice shows them.
@@ -536,7 +548,6 @@ The lines as a table of `code`, `label`, `baseEuro` and `tax`, with `payable` la
 | `service_date` | The delivery date is missing | Das Lieferdatum fehlt |
 | `net_and_tax_by_rate`, `gross_and_rate` | Amounts per VAT rate are missing | Beträge je Steuersatz fehlen |
 | `exemption_note` | The note on the tax exemption is missing | Der Hinweis auf die Steuerbefreiung fehlt |
-| `seller_vat_id`, `buyer_vat_id` | Own VAT ID / the customer's VAT ID is missing | Eigene USt-IdNr. / USt-IdNr. des Kunden fehlt |
 | `original_invoice` | The original invoice is not named | Die ursprüngliche Rechnung ist nicht genannt |
 | `cash_accounting_note` | The note "Versteuerung nach vereinnahmten Entgelten" is missing | Der Hinweis „Versteuerung nach vereinnahmten Entgelten“ fehlt |
 
@@ -559,7 +570,7 @@ The lines as a table of `code`, `label`, `baseEuro` and `tax`, with `payable` la
 | File | Kind | What it holds |
 | --- | --- | --- |
 | `src/modules/billing/billing-jobs.service.ts` | Service | Reminds of the advance VAT return before it is due. |
-| `src/modules/billing/billing-setup.controller.ts` | Controller | 11 routes under `/v1/admin/billing`. |
+| `src/modules/billing/billing-setup.controller.ts` | Controller | 10 routes under `/v1/admin/billing`. |
 | `src/modules/billing/billing.module.ts` | Module | Billing and accounting. |
 | `src/modules/billing/audit/audit.schema.ts` | Schema | Who did what in billing and accounting, and when. |
 | `src/modules/billing/audit/audit.service.ts` | Service | The audit log of billing and accounting. |
@@ -568,9 +579,8 @@ The lines as a table of `code`, `label`, `baseEuro` and `tax`, with `payable` la
 | `src/modules/billing/common/holidays.ts` | Rules and helpers | A deadline of the tax office that falls on a Saturday, a Sunday or a public holiday moves to the next working day (§ 108 AO). |
 | `src/modules/billing/common/money.ts` | Rules and helpers | The arithmetic of the books. |
 | `src/modules/billing/common/send-file.ts` | Rules and helpers | Sends a file of the billing module to the browser. |
-| `src/modules/billing/contacts/contact.schema.ts` | Schema | A business partner of billing. |
-| `src/modules/billing/contacts/contacts.service.ts` | Service | The customers and suppliers of billing, the lookup that also finds the customers of the webshop, and the check of a VAT id with the EU. |
-| `src/modules/billing/contacts/vies.gateway.ts` | Gateway | Asks the European Commission whether a VAT identification number is valid (VIES). |
+| `src/modules/billing/contacts/contact.schema.ts` | Schema | A contact of billing. |
+| `src/modules/billing/contacts/contacts.service.ts` | Service | The customers and suppliers of billing, and the lookup that also finds the customers of the webshop. |
 | `src/modules/billing/contacts/dto/contact.dto.ts` | Requests | Request bodies and query parameters, with their validation. |
 | `src/modules/billing/documents/compliance.ts` | Rules and helpers | What an invoice must state by law. |
 | `src/modules/billing/documents/corrections.ts` | Rules and helpers | What is left of an invoice after its corrections, and what a correction may take back. |
@@ -578,19 +588,18 @@ The lines as a table of `code`, `label`, `baseEuro` and `tax`, with `payable` la
 | `src/modules/billing/documents/document-output.service.ts` | Service | The documents of billing as files and as emails. |
 | `src/modules/billing/documents/document-payments.service.ts` | Service | The money of the invoices of billing. |
 | `src/modules/billing/documents/document-pdf.service.ts` | Service | Draws the documents of billing as A4 pages. |
-| `src/modules/billing/documents/document-totals.spec.ts` | Unit tests | 11 tests |
+| `src/modules/billing/documents/document-totals.spec.ts` | Unit tests | 10 tests |
 | `src/modules/billing/documents/document-totals.ts` | Rules and helpers | The bill of a document. |
 | `src/modules/billing/documents/document-view.ts` | Rules and helpers | What the API answers about a document, and the figures worked out from it. |
 | `src/modules/billing/documents/document.schema.ts` | Schema | A document written in billing. |
-| `src/modules/billing/documents/documents.controller.ts` | Controller | 20 routes under `/v1/admin/billing`. |
+| `src/modules/billing/documents/documents.controller.ts` | Controller | 18 routes under `/v1/admin/billing`. |
 | `src/modules/billing/documents/documents.service.ts` | Service | The documents of billing. |
 | `src/modules/billing/documents/issuing.ts` | Rules and helpers | What is decided when a document is issued. |
-| `src/modules/billing/documents/parties.ts` | Rules and helpers | The two parties of a document as they are printed and written into an electronic invoice. |
+| `src/modules/billing/documents/parties.ts` | Rules and helpers | The two parties of a document as they are printed. |
 | `src/modules/billing/documents/payment.schema.ts` | Schema | Money that moved for an invoice of billing. |
 | `src/modules/billing/documents/product-lookup.service.ts` | Service | The products a line of a document can be picked from. |
 | `src/modules/billing/documents/dto/document.dto.ts` | Requests | What decides the amounts of a document. |
 | `src/modules/billing/einvoice/e-invoice-reader.ts` | Rules and helpers | Electronic invoices. |
-| `src/modules/billing/einvoice/e-invoice-writer.ts` | Rules and helpers | Writes an invoice as data. |
 | `src/modules/billing/einvoice/extracted.ts` | Rules and helpers | How the VAT of a line of a supplier's invoice is treated, as the invoice says. |
 | `src/modules/billing/einvoice/pdf-attachments.ts` | Rules and helpers | A ZUGFeRD or Factur-X invoice is a PDF that carries the invoice a second time as XML, attached inside the file. |
 | `src/modules/billing/einvoice/xml.ts` | Rules and helpers | A small reader for the XML of electronic invoices. |
@@ -603,7 +612,7 @@ The lines as a table of `code`, `label`, `baseEuro` and `tax`, with `payable` la
 | `src/modules/billing/files/file.schema.ts` | Schema | The archive. |
 | `src/modules/billing/files/files.service.ts` | Service | The archive of billing and accounting. |
 | `src/modules/billing/ledger/ledger.service.ts` | Service | The books, read where the records are. |
-| `src/modules/billing/ledger/recognition.spec.ts` | Unit tests | 11 tests |
+| `src/modules/billing/ledger/recognition.spec.ts` | Unit tests | 14 tests |
 | `src/modules/billing/ledger/recognition.ts` | Rules and helpers | When a sale counts. |
 | `src/modules/billing/reports/exports.service.ts` | Service | The files for the tax adviser and for a spreadsheet. |
 | `src/modules/billing/reports/gaps.ts` | Rules and helpers | The numbers missing between the first and the last of a series, and the ones used more than once. |
@@ -618,6 +627,7 @@ The lines as a table of `code`, `label`, `baseEuro` and `tax`, with `payable` la
 | `src/modules/billing/reports/dto/report.dto.ts` | Requests | Request bodies and query parameters, with their validation. |
 | `src/modules/billing/settings/billing-settings.schema.ts` | Schema | The settings of billing and accounting. |
 | `src/modules/billing/settings/billing-settings.service.ts` | Service | Reads and replaces the settings of billing and accounting. |
+| `src/modules/billing/settings/billing-settings.spec.ts` | Unit tests | 4 tests |
 | `src/modules/billing/settings/billing-settings.ts` | Rules and helpers | Everything about billing and accounting that the owner or the tax adviser changes without a release. |
 | `src/modules/billing/shop/shop.service.ts` | Service | The webshop seen from the books. |
 | `src/modules/billing/shop/dto/shop.dto.ts` | Requests | Request bodies and query parameters, with their validation. |

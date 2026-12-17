@@ -3,8 +3,7 @@
 //
 // A call that changes one document answers the whole document object, so
 // the page shows the answer and asks nothing again. Files (the PDF, the
-// XRechnung, the exports, a receipt) come as the raw answer with the name
-// of the API.
+// exports, a receipt) come as the raw answer with the name of the API.
 
 import { fileFrom, type ApiFile } from "../files";
 import { pdfBlob, type Query } from "../http";
@@ -36,10 +35,8 @@ import type {
   BillingEntryResult,
   BillingEur,
   BillingFile,
-  BillingFromQuotationInput,
   BillingInvoiceCheck,
   BillingInvoiceCheckQuery,
-  BillingIssueInput,
   BillingNumbering,
   BillingOss,
   BillingOssQuery,
@@ -60,7 +57,6 @@ import type {
   BillingShopOrderFilters,
   BillingShopOrdersPage,
   BillingThresholds,
-  BillingVatIdCheckInput,
   BillingVatPeriods,
   BillingVatReturn,
   BillingVoidInput,
@@ -129,9 +125,6 @@ export function billingApi({ request, raw, upload }: SessionTransport) {
       post<BillingContact>(`${contacts}/${id}/archive`),
     restoreContact: (id: Id) =>
       post<BillingContact>(`${contacts}/${id}/restore`),
-    /** Asks the EU about the VAT id, or records a confirmation by hand. */
-    checkVatId: (id: Id, input: BillingVatIdCheckInput = {}) =>
-      post<BillingContact>(`${contacts}/${id}/vat-id-check`, input),
 
     // ---- Documents -----------------------------------------------------------
     documents: (filters: BillingDocumentFilters = {}, signal?: AbortSignal) =>
@@ -139,7 +132,7 @@ export function billingApi({ request, raw, upload }: SessionTransport) {
         query: filters as Query,
         signal,
       }),
-    /** Rows to pick a line from: the webshop at its price, wholesale without one. */
+    /** Rows to pick a line from: the pack sizes of the webshop at their price, VAT included. */
     lookupProducts: (query: BillingProductQuery, signal?: AbortSignal) =>
       request<BillingProductRow[]>(`${documents}/products`, {
         query: query as unknown as Query,
@@ -157,15 +150,6 @@ export function billingApi({ request, raw, upload }: SessionTransport) {
     /** With `issue: true` the document is issued in the same request, or nothing is created. */
     createDocument: (input: BillingDocumentInput) =>
       post<BillingDocumentResult>(documents, input),
-    /** A draft from a priced request of the wholesale site. */
-    documentFromQuotation: (
-      quotationId: Id,
-      input: BillingFromQuotationInput = {},
-    ) =>
-      post<BillingDocumentResult>(
-        `${documents}/from-quotation/${quotationId}`,
-        input,
-      ),
     /** A draft only (`409 BILLING_DOCUMENT_LOCKED`). */
     updateDocument: (id: Id, input: BillingDocumentInput) =>
       request<BillingDocumentResult>(`${documents}/${id}`, {
@@ -175,8 +159,9 @@ export function billingApi({ request, raw, upload }: SessionTransport) {
     /** A draft only. */
     removeDocument: (id: Id) =>
       request<void>(`${documents}/${id}`, { method: "DELETE" }),
-    issueDocument: (id: Id, input: BillingIssueInput = {}) =>
-      post<BillingDocumentResult>(`${documents}/${id}/issue`, input),
+    /** No body: the draft is numbered and locked as it stands. */
+    issueDocument: (id: Id) =>
+      post<BillingDocumentResult>(`${documents}/${id}/issue`),
     /** The answer is the new draft. */
     convertDocument: (id: Id, input: BillingConvertInput) =>
       post<BillingDocumentResult>(`${documents}/${id}/convert`, input),
@@ -199,7 +184,7 @@ export function billingApi({ request, raw, upload }: SessionTransport) {
       post<BillingDocumentResult>(`${documents}/${id}/reminders`, input),
     sendDocument: (id: Id, input: BillingSendInput = {}) =>
       post<BillingDocumentResult>(`${documents}/${id}/send`, input),
-    /** The PDF; for a business customer it carries the invoice as XML (ZUGFeRD). */
+    /** The PDF: a preview of a draft, the archived copy of an issued document. */
     documentPdf: async (id: Id, signal?: AbortSignal): Promise<Blob> =>
       pdfBlob(await raw(`${documents}/${id}/pdf`, { signal })),
     reminderPdf: async (
@@ -210,9 +195,6 @@ export function billingApi({ request, raw, upload }: SessionTransport) {
       pdfBlob(
         await raw(`${documents}/${id}/reminders/${level}/pdf`, { signal }),
       ),
-    /** The XRechnung (`409 BILLING_DOCUMENT_INCOMPLETE` names what it lacks). */
-    documentXml: (id: Id, signal?: AbortSignal) =>
-      file(`${documents}/${id}/xml`, undefined, signal),
 
     // ---- Expenses and other income -------------------------------------------
     entries: (filters: BillingEntryFilters = {}, signal?: AbortSignal) =>

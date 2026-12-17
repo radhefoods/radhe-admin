@@ -25,6 +25,7 @@ import { isSessionError, isUnexpectedError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/api/query-keys";
 import {
   BILLING_LIMITS,
+  BILLING_TAX_TREATMENTS,
   BILLING_WRITABLE_KINDS,
   type BillingContactLookupRow,
   type BillingDocumentResult,
@@ -48,7 +49,7 @@ import {
   TextControl,
   TextareaControl,
 } from "../fields";
-import { Amount, CustomerTypeTag, RecordState } from "../parts";
+import { Amount, RecordState } from "../parts";
 import { SuggestInput } from "../suggest";
 import { useBilling } from "../use-billing";
 import {
@@ -63,7 +64,6 @@ import {
   pickedOf,
   previewOf,
   sortProblems,
-  taxTreatmentsOf,
   type BuyerDraft,
   type DocumentDraft,
   type FieldErrors,
@@ -98,7 +98,6 @@ function buyerOfLines(picked: PickedParty): BuyerDraft {
     contactPerson: picked.contactPerson ?? "",
     countryCode: picked.countryCode,
     email: picked.email ?? "",
-    vatId: picked.vatId ?? "",
   };
   const rest: string[] = [];
   for (const line of picked.addressLines) {
@@ -140,32 +139,16 @@ function CustomerSection({
   const lookup = useContactLookup(asked);
   const searchRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  const [typeChanged, setTypeChanged] = useState(false);
 
   const setBuyer = (changes: Partial<BuyerDraft>) =>
     change({ buyer: { ...draft.buyer, ...changes } });
 
-  const setCustomerType = (customerType: DocumentDraft["customerType"]) => {
-    if (customerType === draft.customerType) return;
-    const treatments = taxTreatmentsOf(customerType);
-    change({
-      customerType,
-      taxTreatment: treatments.includes(draft.taxTreatment)
-        ? draft.taxTreatment
-        : "domestic",
-    });
-    // The prices already typed were meant for the other kind of customer.
-    setTypeChanged(draft.lines.some((line) => line.unitPrice.trim() !== ""));
-  };
-
   const pick = (row: BillingContactLookupRow) => {
     setQuery("");
     change({ picked: pickedOf(row), buyerOpen: false, language: row.language });
-    setCustomerType(row.customerType);
   };
 
   const searching = draft.picked === null && !draft.buyerOpen;
-  const treatments = taxTreatmentsOf(draft.customerType);
 
   return (
     <Card>
@@ -227,7 +210,6 @@ function CustomerSection({
                     <span className="truncate font-medium text-ink">
                       {row.name}
                     </span>
-                    <CustomerTypeTag type={row.customerType} />
                     <span className="ml-auto shrink-0 text-xs text-ink-subtle">
                       {row.source === "contact"
                         ? d.sourceContact
@@ -292,7 +274,6 @@ function CustomerSection({
               <span className="text-sm font-semibold text-ink">
                 {draft.picked.name}
               </span>
-              <CustomerTypeTag type={draft.customerType} />
               <span className="text-xs text-ink-subtle">
                 {draft.picked.source === "contact"
                   ? d.sourceContact
@@ -312,11 +293,6 @@ function CustomerSection({
               <span className="block">{draft.picked.countryCode}</span>
               {draft.picked.email ? (
                 <span className="block">{draft.picked.email}</span>
-              ) : null}
-              {draft.picked.vatId ? (
-                <span className="block">
-                  {d.buyerVatId}: {draft.picked.vatId}
-                </span>
               ) : null}
             </address>
             {errors.party ? (
@@ -413,64 +389,22 @@ function CustomerSection({
                 error={errors["buyer.email"]}
                 maxLength={BILLING_LIMITS.party.emailMaxLength}
               />
-              <TextControl
-                label={d.buyerVatId}
-                value={draft.buyer.vatId}
-                onValue={(vatId) => setBuyer({ vatId })}
-                error={errors["buyer.vatId"]}
-                maxLength={BILLING_LIMITS.party.vatIdMaxLength}
-              />
-              <TextControl
-                label={d.buyerReference}
-                hint={d.buyerReferenceHint}
-                value={draft.buyer.buyerReference}
-                onValue={(buyerReference) => setBuyer({ buyerReference })}
-                error={errors["buyer.buyerReference"]}
-                maxLength={BILLING_LIMITS.party.buyerReferenceMaxLength}
-              />
             </div>
           </div>
         ) : null}
 
         <div className="grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
           <SelectControl
-            label={d.customerTypeLabel}
-            hint={d.customerTypeHint[draft.customerType]}
-            value={draft.customerType}
-            onValue={setCustomerType}
-            error={errors.customerType}
-            options={(["b2b", "b2c"] as const).map((value) => ({
-              value,
-              label: t.common.customerType[value],
-            }))}
-          />
-          <SelectControl
             label={d.taxTreatmentLabel}
             value={draft.taxTreatment}
             onValue={(taxTreatment) => change({ taxTreatment })}
             error={errors.taxTreatment}
-            options={treatments.map((value) => ({
+            options={BILLING_TAX_TREATMENTS.map((value) => ({
               value,
               label: t.common.taxTreatment[value],
             }))}
           />
-          {draft.taxTreatment === "intra_community" ? (
-            <TextareaControl
-              fieldClassName="sm:col-span-2"
-              label={d.vatIdConfirmation}
-              hint={d.vatIdConfirmationHint}
-              optional
-              rows={2}
-              value={draft.vatIdConfirmation}
-              onValue={(vatIdConfirmation) => change({ vatIdConfirmation })}
-              error={errors.vatIdConfirmation}
-              maxLength={BILLING_LIMITS.document.vatIdConfirmationMaxLength}
-            />
-          ) : null}
         </div>
-        {typeChanged ? (
-          <Alert tone="warning">{d.typeChanged[draft.customerType]}</Alert>
-        ) : null}
       </CardBody>
     </Card>
   );
@@ -541,27 +475,19 @@ function LineRow({
   const d = t.documents;
   const id = `billing-line-${line.key}`;
   const quantityRef = useRef<HTMLInputElement>(null);
-  const priceRef = useRef<HTMLInputElement>(null);
   // The list of products belongs to what is being typed, not to a line that is only passed through.
   const [searching, setSearching] = useState(false);
   const asked = useDebounced(line.description, 250);
-  const lookup = useProductLookup(
-    asked,
-    draft.customerType,
-    draft.language,
-    searching,
-  );
+  const lookup = useProductLookup(asked, draft.language, searching);
   const inStep = asked.trim() === line.description.trim();
 
   const pick = (row: BillingProductRow) => {
     setSearching(false);
     onChange(lineOfProduct(line, row, language));
-    // A wholesale article has no price: the cursor goes there. Else to the quantity.
+    // The product brings its price: the cursor goes on to the quantity.
     requestAnimationFrame(() => {
-      const next =
-        row.unitPrice === null ? priceRef.current : quantityRef.current;
-      next?.focus();
-      next?.select();
+      quantityRef.current?.focus();
+      quantityRef.current?.select();
     });
   };
 
@@ -622,9 +548,7 @@ function LineRow({
           emptyText={d.lineProductsNone}
           listLabel={d.lineProducts}
           placeholder={d.lineDescriptionPlaceholder}
-          rowKey={(row) =>
-            `${row.source}:${row.productId}:${row.variantId ?? ""}:${row.sku}`
-          }
+          rowKey={(row) => `${row.productId}:${row.variantId}:${row.sku}`}
           onPick={pick}
           aria-invalid={error("description") ? true : undefined}
           aria-describedby={
@@ -637,24 +561,11 @@ function LineRow({
                   {row.description}
                 </span>
                 <span className="shrink-0 text-ink tabular">
-                  {row.unitPrice === null
-                    ? d.lineNoPrice
-                    : f.money(row.unitPrice)}
+                  {f.money(row.unitPrice)}
                 </span>
               </span>
               <span className="truncate text-xs text-ink-subtle">
-                {[
-                  row.source === "retail"
-                    ? d.lineSourceRetail
-                    : d.lineSourceWholesale,
-                  row.sku,
-                  f.rate(row.vatRate),
-                  row.source === "wholesale"
-                    ? d.lineCarton(row.unitsPerCarton)
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
+                {[row.sku, f.rate(row.vatRate)].filter(Boolean).join(", ")}
               </span>
             </span>
           )}
@@ -706,12 +617,9 @@ function LineRow({
       </div>
 
       <div className={fieldClass("unitPrice")}>
-        <LineLabel htmlFor={`${id}-price`}>
-          {d.linePrice[draft.customerType]}
-        </LineLabel>
+        <LineLabel htmlFor={`${id}-price`}>{d.linePrice}</LineLabel>
         <input
           id={`${id}-price`}
-          ref={priceRef}
           inputMode="decimal"
           autoComplete="off"
           value={line.unitPrice}
@@ -812,7 +720,11 @@ const lineInputClass =
 
 // --- The bill --------------------------------------------------------------------
 
-/** The bill as the preview answered it. Nothing here is worked out by the panel. */
+/**
+ * The bill as the API answered it: the total, the VAT each rate holds,
+ * and the net amount. Every price of a document includes VAT. Nothing
+ * here is worked out by the panel.
+ */
 export function BillTable({
   totals,
   stale = false,
@@ -823,79 +735,48 @@ export function BillTable({
 }) {
   const { t, f } = useBilling();
   const d = t.documents;
-  const withShipping = totals.shipping !== 0;
   return (
     <div className={cn("transition-opacity", stale && "opacity-60")}>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-80 text-13">
-          <caption className="sr-only">{d.sectionBill}</caption>
-          <thead>
-            <tr className="text-left text-xs font-medium text-ink-subtle">
-              <th scope="col" className="py-1 pr-3 font-medium">
-                {d.billByRate}
-              </th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">
-                {d.billNet}
-              </th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">
-                {d.billVat}
-              </th>
-              <th scope="col" className="py-1 text-right font-medium">
-                {d.billGross}
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {totals.byRate.map((rate) => (
-              <tr key={rate.vatRate}>
-                <th
-                  scope="row"
-                  className="py-1.5 pr-3 text-left font-medium text-ink"
-                >
-                  {d.billRate(f.rate(rate.vatRate))}
-                  {withShipping ? (
-                    <span className="block text-xs font-normal text-ink-subtle">
-                      {d.billGoods} {f.money(rate.goods)}, {d.billShippingShare}{" "}
-                      {f.money(rate.shipping)}
-                    </span>
-                  ) : null}
-                </th>
-                <td className="py-1.5 pr-3 text-right align-top">
-                  <Amount value={rate.net} />
-                </td>
-                <td className="py-1.5 pr-3 text-right align-top">
-                  <Amount value={rate.vat} />
-                </td>
-                <td className="py-1.5 text-right align-top">
-                  <Amount value={rate.gross} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot className="border-t border-line-strong">
-            <tr>
+      <table className="w-full text-13">
+        <caption className="sr-only">{d.sectionBill}</caption>
+        <tbody className="divide-y divide-line">
+          <tr>
+            <th
+              scope="row"
+              className="py-1.5 pr-3 text-left font-semibold text-ink"
+            >
+              {d.billTotal}
+            </th>
+            <td className="py-1.5 text-right">
+              <Amount value={totals.gross} strong className="text-base" />
+            </td>
+          </tr>
+          {totals.byRate.map((rate) => (
+            <tr key={rate.vatRate}>
               <th
                 scope="row"
-                className="pt-2 pr-3 text-left font-semibold text-ink"
+                className="py-1.5 pr-3 text-left font-normal text-ink-muted"
               >
-                {t.common.total}
+                {d.billIncludesVat(f.rate(rate.vatRate))}
               </th>
-              <td className="pt-2 pr-3 text-right">
-                <Amount value={totals.net} strong />
-              </td>
-              <td className="pt-2 pr-3 text-right">
-                <Amount value={totals.vat} strong />
-              </td>
-              <td className="pt-2 text-right">
-                <Amount value={totals.gross} strong className="text-base" />
+              <td className="py-1.5 text-right">
+                <Amount value={rate.vat} />
               </td>
             </tr>
-          </tfoot>
-        </table>
-      </div>
-      <p className="mt-2 text-xs text-ink-subtle">
-        {totals.pricesIncludeVat ? d.billPricesGross : d.billPricesNet}
-      </p>
+          ))}
+          <tr>
+            <th
+              scope="row"
+              className="py-1.5 pr-3 text-left font-normal text-ink-muted"
+            >
+              {d.billNet}
+            </th>
+            <td className="py-1.5 text-right">
+              <Amount value={totals.net} />
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -1012,8 +893,6 @@ function DocumentForm({
           city: contact.address.city ?? "",
           countryCode: contact.address.countryCode,
           email: contact.email ?? "",
-          vatId: contact.vatId ?? "",
-          buyerReference: contact.buyerReference ?? "",
         };
       } catch {
         // The lines of the lookup are shown instead: the admin completes them.
@@ -1037,22 +916,16 @@ function DocumentForm({
     busy.current = true;
     let left = false;
     setPending(andIssue ? "issue" : "draft");
-    const confirmation = draft.vatIdConfirmation.trim();
     try {
       let result: BillingDocumentResult;
       if (documentId) {
         result = await update.mutateAsync(built.input);
         setDirty(false);
-        if (andIssue) {
-          result = await issue.mutateAsync(
-            confirmation ? { vatIdConfirmation: confirmation } : {},
-          );
-        }
+        if (andIssue) result = await issue.mutateAsync();
       } else {
         result = await create.mutateAsync({
           ...built.input,
           ...(andIssue && { issue: true }),
-          ...(andIssue && confirmation && { vatIdConfirmation: confirmation }),
           idempotencyKey,
         });
       }
@@ -1100,7 +973,7 @@ function DocumentForm({
 
   const missing: BillingMissingDetail[] =
     stored && !dirty ? stored.document.missingDetails : [];
-  const termDefault = draft.picked?.paymentTermDays ?? settings.paymentTermDays;
+  const termDefault = settings.paymentTermDays;
   const previewNotice = preview.isError ? describe(preview.error) : null;
   const hasProblems = general.length > 0 || Object.keys(errors).length > 0;
 
@@ -1197,9 +1070,7 @@ function DocumentForm({
                 <span>{d.lineDescription}</span>
                 <span className="text-right">{d.lineQuantity}</span>
                 <span>{d.lineUnit}</span>
-                <span className="text-right">
-                  {d.linePrice[draft.customerType]}
-                </span>
+                <span className="text-right">{d.linePrice}</span>
                 <span className="text-right">{d.lineDiscount}</span>
                 <span>{d.lineRate}</span>
                 <span className="text-right">{d.lineTotal}</span>
@@ -1253,7 +1124,7 @@ function DocumentForm({
                 </Button>
                 <NumberControl
                   fieldClassName="w-full sm:w-56"
-                  label={d.shipping[draft.customerType]}
+                  label={d.shipping}
                   hint={d.shippingHint}
                   value={draft.shipping}
                   onValue={(shipping) => change({ shipping })}

@@ -1,15 +1,12 @@
 // What the area says when the API refuses something, and the texts for the
 // codes of billing.md, section 17: what an invoice still lacks
 // (`missingDetails`, `details.missing`) and the warnings of the dashboard.
-// The sentences for what an XRechnung lacks are the panel's own: the
-// contract names those details without a text.
 
 import type {
   BillingCompanyDetail,
   BillingCorrectionProblem,
   BillingErrorCode,
   BillingMissingDetail,
-  BillingXRechnungMissing,
 } from "@/lib/api/types";
 
 /** The general codes of the API the area can meet, said in its language. */
@@ -46,21 +43,10 @@ const en = {
     net_and_tax_by_rate: "Amounts per VAT rate are missing",
     gross_and_rate: "Amounts per VAT rate are missing",
     exemption_note: "The note on the tax exemption is missing",
-    seller_vat_id: "Own VAT ID is missing",
-    buyer_vat_id: "The customer's VAT ID is missing",
     original_invoice: "The original invoice is not named",
     cash_accounting_note:
       'The note "Versteuerung nach vereinnahmten Entgelten" is missing',
   } satisfies Record<BillingMissingDetail, string>,
-  xrechnungMissing: {
-    buyer_reference: "The customer's buyer reference (Leitweg-ID) is missing",
-    seller_phone: "The company's phone number is missing",
-    seller_email: "The company's email address is missing",
-    seller_address: "Postcode and town of the company are missing",
-    buyer_email: "The customer's email address is missing",
-    buyer_address: "Postcode and town of the customer are missing",
-    iban: "No bank account (IBAN) is set for invoices",
-  } satisfies Record<BillingXRechnungMissing, string>,
   /** billing.md, section 17: the table of `warnings[].code`. */
   warning: {
     turnover_threshold: (percent: string, limit: string) =>
@@ -98,9 +84,7 @@ const en = {
       "This payment cannot be recorded: it is more than is owed, more is paid back than was received, or its day is in the future.",
     BILLING_PAYMENT_NOT_FOUND: "This payment does not exist (any more).",
     BILLING_VAT_ID_INVALID:
-      "The VAT ID is missing, not valid or not confirmed.",
-    BILLING_VAT_ID_CHECK_UNAVAILABLE:
-      "The service of the EU gave no answer. Try again later.",
+      "This does not have the form of a VAT ID of an EU country.",
     BILLING_OSS_RATE_MISSING:
       "No VAT rate is set for the country of destination.",
     BILLING_ENTRY_NOT_FOUND: "This entry does not exist (any more).",
@@ -150,8 +134,6 @@ const en = {
 
   // BILLING_DOCUMENT_INCOMPLETE
   incomplete: (missing: string) => `Still missing: ${missing}.`,
-  xrechnungIncomplete: (missing: string) =>
-    `An XRechnung cannot be written yet. ${missing}.`,
 
   // BILLING_DOCUMENT_STATE, by what its `details` name
   stateShopOrder: (orderNumber: string, invoice: string) =>
@@ -196,13 +178,6 @@ const en = {
     `The entry would be smaller than what was paid (${paid}).`,
   paymentVoidRefused:
     "This payment is void already, or voiding it would leave more paid back than was received. Void the repayment first.",
-
-  // VAT id
-  vatIdForm: "This does not have the form of a VAT ID.",
-  vatIdRefused: (vatId: string) =>
-    `The EU's service does not confirm ${vatId} as valid.`,
-  vatIdUnavailable: (vatId: string) =>
-    `The service of the EU gave no answer for ${vatId}. Try again later, or state how the number was confirmed.`,
 
   ossRateMissing: (country: string) =>
     `No VAT rate is set for ${country}. Add the country to the One-Stop-Shop rates in the settings.`,
@@ -257,20 +232,9 @@ const de: typeof en = {
     net_and_tax_by_rate: "Beträge je Steuersatz fehlen",
     gross_and_rate: "Beträge je Steuersatz fehlen",
     exemption_note: "Der Hinweis auf die Steuerbefreiung fehlt",
-    seller_vat_id: "Eigene USt-IdNr. fehlt",
-    buyer_vat_id: "USt-IdNr. des Kunden fehlt",
     original_invoice: "Die ursprüngliche Rechnung ist nicht genannt",
     cash_accounting_note:
       "Der Hinweis „Versteuerung nach vereinnahmten Entgelten“ fehlt",
-  },
-  xrechnungMissing: {
-    buyer_reference: "Die Leitweg-ID des Kunden fehlt",
-    seller_phone: "Die Telefonnummer der Firma fehlt",
-    seller_email: "Die E-Mail-Adresse der Firma fehlt",
-    seller_address: "Postleitzahl und Ort der Firma fehlen",
-    buyer_email: "Die E-Mail-Adresse des Kunden fehlt",
-    buyer_address: "Postleitzahl und Ort des Kunden fehlen",
-    iban: "Für Rechnungen ist keine Bankverbindung (IBAN) hinterlegt",
   },
   warning: {
     turnover_threshold: (percent, limit) =>
@@ -307,9 +271,7 @@ const de: typeof en = {
       "Diese Zahlung kann nicht erfasst werden: Sie ist höher als der offene Betrag, es würde mehr zurückgezahlt als eingegangen ist, oder ihr Tag liegt in der Zukunft.",
     BILLING_PAYMENT_NOT_FOUND: "Diese Zahlung gibt es nicht (mehr).",
     BILLING_VAT_ID_INVALID:
-      "Die USt-IdNr. fehlt, ist nicht gültig oder nicht bestätigt.",
-    BILLING_VAT_ID_CHECK_UNAVAILABLE:
-      "Der Dienst der EU hat nicht geantwortet. Bitte später erneut versuchen.",
+      "Das hat nicht die Form einer USt-IdNr. eines EU-Landes.",
     BILLING_OSS_RATE_MISSING:
       "Für das Bestimmungsland ist kein Steuersatz hinterlegt.",
     BILLING_ENTRY_NOT_FOUND: "Diese Buchung gibt es nicht (mehr).",
@@ -362,8 +324,6 @@ const de: typeof en = {
   },
 
   incomplete: (missing) => `Es fehlt noch: ${missing}.`,
-  xrechnungIncomplete: (missing) =>
-    `Eine XRechnung kann noch nicht geschrieben werden. ${missing}.`,
 
   stateShopOrder: (orderNumber, invoice) =>
     `Die Bestellung ${orderNumber} des Webshops hat ihre Rechnung schon (${invoice}). Eine Bestellung wird nie ein zweites Mal berechnet.`,
@@ -408,12 +368,6 @@ const de: typeof en = {
     `Die Buchung wäre kleiner als das, was bezahlt wurde (${paid}).`,
   paymentVoidRefused:
     "Diese Zahlung ist schon storniert, oder ohne sie wäre mehr zurückgezahlt als eingegangen. Bitte zuerst die Rückzahlung stornieren.",
-
-  vatIdForm: "Das hat nicht die Form einer USt-IdNr.",
-  vatIdRefused: (vatId) =>
-    `Der Dienst der EU bestätigt ${vatId} nicht als gültig.`,
-  vatIdUnavailable: (vatId) =>
-    `Der Dienst der EU hat für ${vatId} nicht geantwortet. Bitte später erneut versuchen oder angeben, wie die Nummer bestätigt wurde.`,
 
   ossRateMissing: (country) =>
     `Für ${country} ist kein Steuersatz hinterlegt. Bitte das Land in den Einstellungen bei den One-Stop-Shop-Sätzen ergänzen.`,

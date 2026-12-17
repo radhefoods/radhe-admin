@@ -10,7 +10,6 @@ import type {
   BillingPeriodInvalidDetails,
   BillingPeriodLockedDetails,
   BillingRetentionActiveDetails,
-  BillingVatIdCheckUnavailableDetails,
   BillingVatIdInvalidDetails,
   Cents,
   CompanyMissingField,
@@ -213,7 +212,6 @@ export const API_ERROR_CODES = [
   "BILLING_PAYMENT_INVALID",
   "BILLING_PAYMENT_NOT_FOUND",
   "BILLING_VAT_ID_INVALID",
-  "BILLING_VAT_ID_CHECK_UNAVAILABLE",
   "BILLING_OSS_RATE_MISSING",
   "BILLING_ENTRY_NOT_FOUND",
   "BILLING_ENTRY_INVALID",
@@ -364,8 +362,6 @@ export interface ErrorDetails {
   BILLING_CORRECTION_INVALID: BillingCorrectionInvalidDetails | undefined;
   BILLING_PAYMENT_INVALID: BillingPaymentInvalidDetails | undefined;
   BILLING_VAT_ID_INVALID: BillingVatIdInvalidDetails | undefined;
-  BILLING_VAT_ID_CHECK_UNAVAILABLE:
-    BillingVatIdCheckUnavailableDetails | undefined;
   BILLING_OSS_RATE_MISSING: BillingOssRateMissingDetails | undefined;
   BILLING_ENTRY_INVALID: BillingEntryInvalidDetails | undefined;
   BILLING_FILE_NOT_FOUND: BillingFileNotFoundDetails | undefined;
@@ -469,10 +465,9 @@ export function isUnexpectedError(error: unknown): boolean {
   ) {
     return false;
   }
-  // The same holds for the 503 answers of billing (40): the EU service gave
-  // no answer, the archive has no key, the mail provider refused.
+  // The same holds for the 503 answers of billing (40): the archive has no
+  // key, the mail provider refused.
   if (
-    error.code === "BILLING_VAT_ID_CHECK_UNAVAILABLE" ||
     error.code === "BILLING_ARCHIVE_NOT_CONFIGURED" ||
     error.code === "BILLING_EMAIL_FAILED"
   ) {

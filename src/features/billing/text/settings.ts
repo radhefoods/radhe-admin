@@ -69,11 +69,11 @@ const en = {
   smallInvoiceLimitHint:
     "Up to this gross amount an invoice needs fewer details (§ 33 UStDV).",
   paymentTermDays: "Days to pay",
-  paymentTermDaysHint: "Unless the contact or the document says otherwise.",
+  paymentTermDaysHint: "Unless the document says otherwise.",
 
   // --- Bank ---
   bankTitle: "Bank account",
-  bankText: "Printed on invoices; needed for an XRechnung.",
+  bankText: "Printed on invoices.",
   accountHolder: "Account holder",
   iban: "IBAN",
   bic: "BIC",
@@ -90,7 +90,6 @@ const en = {
     quoteClosing: "Quotation: closing",
     deliveryNoteClosing: "Delivery note: closing",
     paymentTerms: "Terms of payment",
-    intraCommunity: "Note on a tax-free delivery within the EU",
     export: "Note on an export",
     oss: "Note on a sale under the One-Stop-Shop",
     cancellation: "Cancellation invoice",
@@ -177,7 +176,6 @@ const en = {
   accountInvalid: "Enter an account number of up to 9 digits.",
   accounts: "Accounts",
   accountOf: {
-    intraCommunity: "Tax-free deliveries within the EU",
     export: "Exports",
     oss: "Sales under the One-Stop-Shop",
     bank: "Bank",
@@ -282,11 +280,10 @@ const de: typeof en = {
   smallInvoiceLimitHint:
     "Bis zu diesem Bruttobetrag braucht eine Rechnung weniger Angaben (§ 33 UStDV).",
   paymentTermDays: "Zahlungsziel in Tagen",
-  paymentTermDaysHint:
-    "Sofern der Kontakt oder das Dokument nichts anderes sagt.",
+  paymentTermDaysHint: "Sofern das Dokument nichts anderes sagt.",
 
   bankTitle: "Bankverbindung",
-  bankText: "Steht auf Rechnungen; für eine XRechnung nötig.",
+  bankText: "Steht auf Rechnungen.",
   accountHolder: "Kontoinhaber",
   iban: "IBAN",
   bic: "BIC",
@@ -302,7 +299,6 @@ const de: typeof en = {
     quoteClosing: "Angebot: Schluss",
     deliveryNoteClosing: "Lieferschein: Schluss",
     paymentTerms: "Zahlungsbedingungen",
-    intraCommunity: "Hinweis bei steuerfreier Lieferung in die EU",
     export: "Hinweis bei einer Ausfuhr",
     oss: "Hinweis bei einem Verkauf im One-Stop-Shop",
     cancellation: "Stornorechnung",
@@ -382,7 +378,6 @@ const de: typeof en = {
   accountInvalid: "Bitte eine Kontonummer mit bis zu 9 Ziffern eingeben.",
   accounts: "Konten",
   accountOf: {
-    intraCommunity: "Steuerfreie Lieferungen in die EU",
     export: "Ausfuhren",
     oss: "Umsätze im One-Stop-Shop",
     bank: "Bank",

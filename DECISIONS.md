@@ -431,6 +431,25 @@ The area of section 40, built from `docs/reference/backend/billing.md` (section 
 18. The settings schema takes amounts up to 100,000,000,000 cents, ten times the limit of the other amounts.
 19. The PDF of a shop invoice in the register needs `payments.read`; `billing.read` alone cannot open it.
 
+## Billing serves consumers only (17 December 2026)
+
+On the day the area was built, the backend took everything for business customers out of its billing module (`docs/reference/backend/billing.md`, the end of section 1), and the panel followed: the API refuses a field it does not know, so the panel and the API are released together. This section replaces what the section above says about a kind of customer, net prices, the VAT ID check, the XRechnung and "Create in Billing"; points 1 and 8 of its list are settled, and `pricesIncludeVat`, `segment`, `QUOTATION_NOT_FOUND` and `unitsPerCarton` in points 5, 12, 16 and 17 no longer exist.
+
+- **Removed:** the kind of customer (`customerType`) on contacts, documents, their lists and filters, the product lookup and the register; the dashboard switch All / B2B / B2C (`segment`); net prices (`pricesIncludeVat`) with the net price column and the net layout of the bill; the VAT ID of a buyer, its check with the EU's service, `vatIdConfirmation` and `BILLING_VAT_ID_CHECK_UNAVAILABLE`; the tax treatment `intra_community` with its note and its DATEV account in the settings; the XRechnung download and the e-invoice card of a document, the Leitweg-ID; the payment term and the webshop account of a contact; wholesale articles in the product lookup; the button "Create in Billing" on a quotation request, with its file. 55 calls are left of 58, 20 `BILLING_…` codes of 21.
+- **Kept, because it is not a sale to a business:** the whole purchase side. Suppliers with their VAT ID and tax number, expenses with `eu_acquisition`, `reverse_charge` and `import`, and "Read e-invoice" on an expense.
+- **The bill** is the total (`totals.gross`), the VAT each rate holds ("incl. 7 % VAT" / "enthält 7 % USt."), then the net amount, in the form and on the document page: section 17 of the contract. The per-rate columns net, VAT and gross are gone with the net layout. German keeps the panel's spelling "USt." with its full stop.
+- **The tax details of a contact belong to the supplier.** VAT ID, tax number and "taxed on payments" show only while the role Supplier is ticked and are not sent without it. The API clears what a `PUT` does not send, so unticking the role removes them. The alternative, sending hidden values for a customer, would store a buyer's VAT ID again by the back door.
+- **Wholesale was not touched.** The wholesale catalogue, the quotation requests, orders, payments and analytics are as they were; "B2B", `segment`, `quotationId` and `unitsPerCarton` there are other features. The quotation page lost the one button and nothing else.
+- **Not verified:** as above. Never met the real API, never seen in a browser, no Playwright spec.
+
+**Where the API's answers (read in the `radhe-api` source at `774d957`) differ from the documents after the change.** Questions for the backend; none of them breaks the panel.
+
+1. A buyer still answers the keys `vatId`, `taxNumber`, `registration`, `phone` and `website`, always `null`.
+2. `BILLING_OSS_RATE_MISSING` is also answered when the One-Stop-Shop is switched off, not only when the rate of the country is missing.
+3. The language of a document falls back to the language of its contact before German.
+4. `BILLING_VAT_ID_INVALID` checks the form of an EU VAT ID (the prefix must be an EU country); a supplier outside the EU cannot have its number stored in `vatId`.
+5. `issue` has no rule for a body at all: one that is sent is ignored, not refused.
+
 ## Open items
 
 | Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Needed before                                   |

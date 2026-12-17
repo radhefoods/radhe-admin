@@ -6,9 +6,6 @@ const en = {
   title: "Dashboard",
   description:
     "Money that came in and went out in the range, the VAT that is due and the invoices that are still unpaid. Every figure is the API's.",
-  segment: "Customers",
-  segmentName: { all: "All", b2b: "B2B", b2c: "B2C" },
-  segmentHint: "B2B and B2C change the income and the unpaid invoices.",
   range: "Range",
   rangeOf: (from: string, to: string) => `${from} to ${to}`,
   warnings: "Needs attention",
@@ -52,9 +49,6 @@ const de: typeof en = {
   title: "Übersicht",
   description:
     "Geld, das im Zeitraum eingegangen und abgeflossen ist, die fällige Umsatzsteuer und die noch offenen Rechnungen. Jede Zahl kommt von der API.",
-  segment: "Kunden",
-  segmentName: { all: "Alle", b2b: "B2B", b2c: "B2C" },
-  segmentHint: "B2B und B2C ändern die Einnahmen und die offenen Rechnungen.",
   range: "Zeitraum",
   rangeOf: (from, to) => `${from} bis ${to}`,
   warnings: "Zu erledigen",

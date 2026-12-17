@@ -6,9 +6,7 @@ import {
 import { hasErrorCode, isApiError, isUnexpectedError } from "@/lib/api/errors";
 import {
   BILLING_MISSING_DETAILS,
-  BILLING_XRECHNUNG_MISSING,
   type BillingMissingDetail,
-  type BillingXRechnungMissing,
 } from "@/lib/api/types";
 import { BILLING_FORMATS } from "./format";
 import type { BillingLanguage } from "./language";
@@ -23,24 +21,14 @@ type Text = (typeof errorsText)["en"];
 
 const isMissingDetail = (value: string): value is BillingMissingDetail =>
   (BILLING_MISSING_DETAILS as readonly string[]).includes(value);
-const isXRechnungMissing = (value: string): value is BillingXRechnungMissing =>
-  (BILLING_XRECHNUNG_MISSING as readonly string[]).includes(value);
 
-/**
- * The sentence for one missing detail. The issue of an invoice and the
- * XRechnung name some details alike (`buyer_address`) and mean different
- * things: `xrechnung` says which is asked.
- */
+/** The sentence for one missing detail of § 14 UStG (billing.md, section 17). */
 export function billingMissingText(
   detail: string,
   language: BillingLanguage,
-  xrechnung = false,
 ): string {
   const t = errorsText[language];
-  if (xrechnung && isXRechnungMissing(detail))
-    return t.xrechnungMissing[detail];
   if (isMissingDetail(detail)) return t.missing[detail];
-  if (isXRechnungMissing(detail)) return t.xrechnungMissing[detail];
   // A detail a newer API names: its code, readable.
   return detail.replace(/_/g, " ");
 }
@@ -83,16 +71,10 @@ function billingSentence(
     if (!Array.isArray(missing) || missing.length === 0) {
       return t.code.BILLING_DOCUMENT_INCOMPLETE;
     }
-    // The XRechnung asks in words of its own: one of them says which list this is.
-    const xrechnung = missing.some(
-      (detail) => isXRechnungMissing(detail) && !isMissingDetail(detail),
-    );
     const texts = unique(
-      missing.map((detail) => billingMissingText(detail, language, xrechnung)),
+      missing.map((detail) => billingMissingText(detail, language)),
     );
-    return xrechnung
-      ? t.xrechnungIncomplete(texts.join(". "))
-      : t.incomplete(texts.join("; "));
+    return t.incomplete(texts.join("; "));
   }
 
   if (hasErrorCode(error, "BILLING_DOCUMENT_STATE")) {
@@ -161,22 +143,6 @@ function billingSentence(
       return t.paymentAboveReceived(f.money(d.paidAmount));
     }
     return t.code.BILLING_PAYMENT_INVALID;
-  }
-
-  if (hasErrorCode(error, "BILLING_VAT_ID_INVALID")) {
-    const d = error.details;
-    if (d && typeof d.vatId === "string" && d.vatId !== "") {
-      return t.vatIdRefused(d.vatId);
-    }
-    if (d?.field !== undefined && error.status === 400) return t.vatIdForm;
-    return t.code.BILLING_VAT_ID_INVALID;
-  }
-
-  if (hasErrorCode(error, "BILLING_VAT_ID_CHECK_UNAVAILABLE")) {
-    const vatId = error.details?.vatId;
-    return typeof vatId === "string" && vatId !== ""
-      ? t.vatIdUnavailable(vatId)
-      : t.code.BILLING_VAT_ID_CHECK_UNAVAILABLE;
   }
 
   if (hasErrorCode(error, "BILLING_OSS_RATE_MISSING")) {

@@ -13,42 +13,18 @@ import { Pagination } from "@/components/data/pagination";
 import { ActionButton } from "@/components/domain/permission";
 import { TwoLine } from "@/components/domain/values";
 import { PageBody, PageHeader } from "@/components/shell/page";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/surface";
 import {
   BILLING_CONTACT_ROLES,
-  BILLING_CUSTOMER_TYPES,
   BILLING_LIMITS,
   type BillingContact,
-  type BillingVatIdCheckStatus,
 } from "@/lib/api/types";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
-import type { Tone } from "@/lib/status";
-import { CustomerTypeTag, ReadOnlyNote } from "../parts";
+import { ReadOnlyNote } from "../parts";
 import { useBilling } from "../use-billing";
 import { useBillingContacts } from "./queries";
-
-const VAT_STATUS_TONE: Record<BillingVatIdCheckStatus, Tone> = {
-  valid: "success",
-  invalid: "danger",
-  unavailable: "attention",
-};
-
-/** What the last check of the VAT ID said. */
-export function VatIdStatusBadge({
-  status,
-}: {
-  status: BillingVatIdCheckStatus;
-}) {
-  const { t } = useBilling();
-  return (
-    <Badge tone={VAT_STATUS_TONE[status] ?? "neutral"}>
-      {t.contacts.vat.status[status] ?? status}
-    </Badge>
-  );
-}
 
 function ContactName({ contact }: { contact: BillingContact }) {
   return (
@@ -80,16 +56,10 @@ function Roles({ contact }: { contact: BillingContact }) {
   );
 }
 
+/** The VAT ID of a supplier, as it is stored. Whether it exists is not checked. */
 function VatId({ contact }: { contact: BillingContact }) {
   if (!contact.vatId) return <span className="text-ink-subtle">—</span>;
-  return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="tabular">{contact.vatId}</span>
-      {contact.vatIdCheck ? (
-        <VatIdStatusBadge status={contact.vatIdCheck.status} />
-      ) : null}
-    </span>
-  );
+  return <span className="tabular">{contact.vatId}</span>;
 }
 
 function ContactCard({ contact }: { contact: BillingContact }) {
@@ -98,7 +68,6 @@ function ContactCard({ contact }: { contact: BillingContact }) {
     <div className="glass-inset flex flex-col gap-1.5 rounded-lg p-3">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <ContactName contact={contact} />
-        <CustomerTypeTag type={contact.customerType} />
       </span>
       {contact.contactPerson ? (
         <span className="truncate text-13 text-ink-subtle">
@@ -130,7 +99,6 @@ export function BillingContactsView() {
   const [state, setState, clear] = useUrlState({
     q: param.text(BILLING_LIMITS.searchMaxLength),
     role: param.oneOf(BILLING_CONTACT_ROLES),
-    customerType: param.oneOf(BILLING_CUSTOMER_TYPES),
     archived: param.oneOf(["true"] as const),
     page: param.page(),
   });
@@ -138,12 +106,11 @@ export function BillingContactsView() {
   const contacts = useBillingContacts({
     q: state.q || undefined,
     role: state.role,
-    customerType: state.customerType,
     archived: archived ? true : undefined,
     page: state.page,
     limit: BILLING_LIMITS.pageLimit,
   });
-  const filtered = Boolean(state.q || state.role || state.customerType);
+  const filtered = Boolean(state.q || state.role);
 
   const columns = useMemo<Column<BillingContact>[]>(
     () => [
@@ -157,12 +124,6 @@ export function BillingContactsView() {
           />
         ),
         meta: { skeleton: "w-44", className: "max-w-72" },
-      },
-      {
-        id: "type",
-        header: c.columnType,
-        cell: ({ row }) => <CustomerTypeTag type={row.original.customerType} />,
-        meta: { skeleton: "w-10" },
       },
       {
         id: "roles",
@@ -237,15 +198,6 @@ export function BillingContactsView() {
               label: t.common.contactRole[role],
             }))}
             onChange={(role) => setState({ role })}
-          />
-          <FilterSelect
-            label={c.filterType}
-            value={state.customerType}
-            options={BILLING_CUSTOMER_TYPES.map((type) => ({
-              value: type,
-              label: t.common.customerType[type],
-            }))}
-            onChange={(customerType) => setState({ customerType })}
           />
           <FilterSelect
             label={c.filterArchived}

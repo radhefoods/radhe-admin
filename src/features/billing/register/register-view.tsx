@@ -35,7 +35,6 @@ import { routes } from "@/lib/routes";
 import {
   Amount,
   BillingPdfDialog,
-  CustomerTypeTag,
   RecordState,
   useBillingPdf,
   type BillingPdf,
@@ -181,7 +180,6 @@ function RegisterTab() {
         cell: ({ row }) => (
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate">{row.original.buyerName}</span>
-            <CustomerTypeTag type={row.original.customerType} />
           </span>
         ),
         meta: { from: "sm", skeleton: "w-32", className: "max-w-56" },
@@ -296,7 +294,6 @@ function RegisterTab() {
             </span>
             <span className="flex items-center gap-2 text-13 text-ink-muted">
               <span className="truncate">{row.buyerName}</span>
-              <CustomerTypeTag type={row.customerType} />
             </span>
             {row.orderNumber ? (
               <span className="text-13 text-ink-subtle tabular">

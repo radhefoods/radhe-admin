@@ -2,6 +2,9 @@
 // clock and made with the same steps the routes take, so the numbers, the
 // totals, the audit log and the reports agree with each other.
 //
+// Billing sells to consumers only: every price here includes VAT, and the
+// amounts of a document come from the mock's own bill (`draftFromInput`).
+//
 // Nothing here is dated more than 40 days back, except what belongs to the
 // one filed VAT return: the quarter (or month) two before the running one.
 // Its return is filed last, so that it locks nothing of the demo.
@@ -44,8 +47,7 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
 
   const contact = (
     daysAgo: number,
-    fields: Pick<ContactRecord, "roles" | "customerType" | "name"> &
-      Partial<ContactRecord>,
+    fields: Pick<ContactRecord, "roles" | "name"> & Partial<ContactRecord>,
     address: Partial<ContactRecord["address"]>,
   ): ContactRecord => {
     const moment = at(daysAgo);
@@ -56,11 +58,7 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
       phone: null,
       vatId: null,
       taxNumber: null,
-      vatIdCheck: null,
-      buyerReference: null,
-      paymentTermDays: null,
       language: "de",
-      customerId: null,
       cashAccounting: false,
       notes: null,
       archivedAt: null,
@@ -85,29 +83,16 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
     return record;
   };
 
-  // A German business with a VAT id that was checked.
+  // A customer with a contact person and a VAT id on file.
   const sharma = contact(
     70,
     {
       roles: ["customer"],
-      customerType: "b2b",
       name: "Sharma Supermarkt GmbH",
       contactPerson: "Rajesh Sharma",
       email: "einkauf@sharma-supermarkt.example",
       phone: "+49 69 5550101",
       vatId: "DE811907980",
-      vatIdCheck: {
-        vatId: "DE811907980",
-        status: "valid",
-        checkedAt: iso(at(70, 11)),
-        source: "vies",
-        requestId: "WAPIAAAAY0Sharma01",
-        name: "Sharma Supermarkt GmbH",
-        address: "Kaiserstraße 48, 60329 Frankfurt am Main",
-        note: null,
-      },
-      buyerReference: "04011000-12345-06",
-      paymentTermDays: 14,
     },
     {
       street: "Kaiserstraße 48",
@@ -115,12 +100,11 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
       city: "Frankfurt am Main",
     },
   );
-  // A consumer.
+  // A customer with nothing but a name, an email and an address.
   const becker = contact(
     66,
     {
       roles: ["customer"],
-      customerType: "b2c",
       name: "Anna Becker",
       email: "anna.becker@example.com",
     },
@@ -131,24 +115,22 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
     64,
     {
       roles: ["supplier"],
-      customerType: "b2b",
       name: "Gewürzkontor Hamburg GmbH",
       email: "rechnung@gewuerzkontor.example",
       vatId: "DE811234567",
     },
     { street: "Speicherstraße 12", postalCode: "20457", city: "Hamburg" },
   );
-  // A business in another EU country, for a tax-free delivery.
+  // A customer in another EU country: its invoice counts towards the limit
+  // of the One-Stop-Shop.
   const tandoor = contact(
     60,
     {
       roles: ["customer"],
-      customerType: "b2b",
       name: "Tandoor Imports B.V.",
       contactPerson: "Sanne de Vries",
       email: "inkoop@tandoor-imports.example",
       vatId: "NL123456789B01",
-      paymentTermDays: 30,
       language: "en",
     },
     {
@@ -163,7 +145,6 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
     58,
     {
       roles: ["customer"],
-      customerType: "b2b",
       name: "Alte Mühle Catering",
       email: "kontakt@alte-muehle.example",
     },
@@ -176,18 +157,15 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
     id: muehle.id,
     label: muehle.name,
   });
-  // A business that buys and supplies.
+  // A contact that buys and supplies.
   const verpackung = contact(
     55,
     {
       roles: ["customer", "supplier"],
-      customerType: "b2b",
       name: "Rhein-Main Verpackung GmbH",
       contactPerson: "Petra Vogel",
       email: "buchhaltung@rm-verpackung.example",
       vatId: "DE129273398",
-      buyerReference: "RMV-EK-2207",
-      paymentTermDays: 30,
     },
     {
       street: "Industriestraße 19",
@@ -252,24 +230,26 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
       reference: invoice.number ?? undefined,
     });
 
+  // The selling prices of the webshop, VAT included.
   const rice = {
     description: "Basmati Reis 5 kg",
     quantity: 10,
-    unitPrice: 500,
+    unitPrice: 1290,
     vatRate: 700,
   };
   const tin = {
     description: "Edelstahl Dose",
     quantity: 5,
-    unitPrice: 1000,
+    unitPrice: 2499,
     vatRate: 1900,
   };
 
   // An issued invoice that is open and overdue, with its first reminder.
-  // 100.00 at 7 % and 50.00 at 19 %, shipping 10.00: gross 177.60.
+  // 258.00 at 7 % and 124.95 at 19 %, shipping 10.00: gross 392.95. The
+  // shipping is shared by the goods of each rate, and the VAT is taken out
+  // of the gross of each rate.
   const overdue = make(40, {
     kind: "invoice",
-    customerType: "b2b",
     contactId: sharma.id,
     reference: "Bestellung 4471",
     lines: [{ ...rice, quantity: 20 }, tin],
@@ -310,7 +290,6 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
   // A quotation that was accepted: its invoice follows from it.
   const acceptedQuote = make(35, {
     kind: "quote",
-    customerType: "b2b",
     contactId: sharma.id,
     validUntil: day(5),
     lines: [
@@ -333,16 +312,16 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
   followUp.paymentTermDays = 60;
   issueDocument(scope(at(33, 11)), followUp);
 
-  // An invoice that is partly paid, not yet due.
+  // An invoice that is partly paid, not yet due: its own payment term.
   const partly = make(30, {
     kind: "invoice",
-    customerType: "b2b",
     contactId: verpackung.id,
+    paymentTermDays: 30,
     lines: [
       {
         description: "Masala Chai 250 g",
         quantity: 40,
-        unitPrice: 420,
+        unitPrice: 499,
         vatRate: 700,
       },
       { ...tin, quantity: 12 },
@@ -354,31 +333,19 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
   // An invoice that is paid in full.
   const paid = make(28, {
     kind: "invoice",
-    customerType: "b2b",
     contactId: sharma.id,
     lines: [rice, tin],
     shipping: 1000,
   });
   pay(paid, 18, paid.totals.gross);
 
-  // An invoice for a consumer, paid, then corrected: money is owed back.
+  // An invoice that was paid, then corrected: money is owed back.
   const corrected = make(25, {
     kind: "invoice",
-    customerType: "b2c",
     contactId: becker.id,
     lines: [
-      {
-        description: "Basmati Reis 5 kg",
-        quantity: 12,
-        unitPrice: 1290,
-        vatRate: 700,
-      },
-      {
-        description: "Edelstahl Dose",
-        quantity: 2,
-        unitPrice: 2499,
-        vatRate: 1900,
-      },
+      { ...rice, quantity: 12 },
+      { ...tin, quantity: 2 },
     ],
   });
   pay(corrected, 22, corrected.totals.gross, "paypal");
@@ -403,7 +370,6 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
   // An invoice that was cancelled before anything was paid.
   const cancelled = make(21, {
     kind: "invoice",
-    customerType: "b2b",
     contactId: sharma.id,
     lines: [{ ...rice, quantity: 30 }],
   });
@@ -418,7 +384,6 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
   // A quotation that waits for its answer.
   make(18, {
     kind: "quote",
-    customerType: "b2b",
     contactId: verpackung.id,
     validUntil: day(-12),
     lines: [
@@ -434,15 +399,13 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
   // A delivery note.
   make(12, {
     kind: "delivery_note",
-    customerType: "b2b",
     contactId: verpackung.id,
     lines: [{ ...rice, quantity: 15 }],
   });
 
-  // A small invoice for a consumer: up to 250 euros it needs no address.
+  // A small invoice: up to 250 euros it needs no address.
   const small = make(9, {
     kind: "invoice",
-    customerType: "b2c",
     buyer: { name: "Laufkundschaft", countryCode: "DE" },
     lines: [
       {
@@ -455,12 +418,14 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
   });
   pay(small, 9, small.totals.gross, "cash");
 
-  // A tax-free delivery to a business in another EU country.
+  // A delivery to another EU country with the VAT of Germany: below the
+  // limit of the EU the seller's own rates stand, and the invoice counts
+  // towards that limit.
   make(6, {
     kind: "invoice",
-    customerType: "b2b",
-    taxTreatment: "intra_community",
+    taxTreatment: "domestic",
     contactId: tandoor.id,
+    paymentTermDays: 30,
     lines: [{ ...rice, quantity: 200 }],
     shipping: 4500,
   });
@@ -470,7 +435,6 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
     3,
     {
       kind: "invoice",
-      customerType: "b2b",
       buyer: { name: "Curry Palast GmbH", city: "Mainz", countryCode: "DE" },
       lines: [
         { ...rice, quantity: 50 },
@@ -485,7 +449,6 @@ export function seedBilling(db: Db, now: number, owner: AdminRecord): void {
     2,
     {
       kind: "quote",
-      customerType: "b2c",
       contactId: becker.id,
       lines: [
         {

@@ -10,7 +10,11 @@ import type { LineRecord } from "./store.ts";
 
 // --- Money ---------------------------------------------------------------------
 
-/** VAT on a net amount. Rates are in hundredths of a percent: 700 is 7 %. */
+/**
+ * VAT on a net amount: the purchases (an expense entered without VAT, the
+ * fee of the payment provider). Rates are in hundredths of a percent: 700
+ * is 7 %.
+ */
 export const vatOnNet = (net: number, rate: number) =>
   Math.round((net * rate) / 10000);
 
@@ -72,19 +76,20 @@ export function lineTotalOf(line: PricedLine): number {
 }
 
 /**
- * Shipping split over the VAT rates by the net value of their goods. The
+ * Shipping split over the VAT rates by the goods of each rate, VAT
+ * included like the shipping costs themselves: as the shop does it. The
  * last rate takes what the rounding left. Without goods of any value the
  * whole shipping goes to `fallbackRate`.
  */
 export function shareShipping(
   shipping: number,
-  netByRate: { vatRate: number; net: number }[],
+  goodsByRate: { vatRate: number; gross: number }[],
   fallbackRate: number,
 ): Map<number, number> {
   const shares = new Map<number, number>();
   if (shipping === 0) return shares;
-  const weighted = netByRate.filter((part) => part.net > 0);
-  const total = sum(weighted, (part) => part.net);
+  const weighted = goodsByRate.filter((part) => part.gross > 0);
+  const total = sum(weighted, (part) => part.gross);
   if (total === 0) {
     shares.set(fallbackRate, shipping);
     return shares;
@@ -94,20 +99,16 @@ export function shareShipping(
     const share =
       index === weighted.length - 1
         ? left
-        : Math.round((shipping * part.net) / total);
+        : Math.round((shipping * part.gross) / total);
     shares.set(part.vatRate, share);
     left -= share;
   });
   return shares;
 }
 
-function totalsFromParts(
-  byRate: BillingRateTotals[],
-  pricesIncludeVat: boolean,
-): BillingTotals {
+function totalsFromParts(byRate: BillingRateTotals[]): BillingTotals {
   return {
     currency: "EUR",
-    pricesIncludeVat,
     goods: sum(byRate, (part) => part.goods),
     shipping: sum(byRate, (part) => part.shipping),
     net: sum(byRate, (part) => part.net),
@@ -118,14 +119,13 @@ function totalsFromParts(
 }
 
 /**
- * The bill: VAT once per rate, never per line. For a business customer the
- * prices are net and the VAT is added; for a consumer they are gross and
- * the VAT is taken out of them. `byRate` runs from the lowest rate up.
+ * The bill. A document is written to a consumer: every price includes VAT,
+ * and the VAT is taken out once per rate from the sum of that rate, never
+ * per line, as the shop does it. `byRate` runs from the lowest rate up.
  */
 export function computeTotals(
   lines: PricedLine[],
   shipping: number,
-  pricesIncludeVat: boolean,
   fallbackRate: number,
   shippingShares?: Map<number, number>,
 ): BillingTotals {
@@ -137,15 +137,14 @@ export function computeTotals(
     );
   }
   const rates = [...goodsByRate.keys()].sort((a, b) => a - b);
-  const netOfGoods = (vatRate: number) => {
-    const goods = goodsByRate.get(vatRate) ?? 0;
-    return pricesIncludeVat ? goods - vatInGross(goods, vatRate) : goods;
-  };
   const shares =
     shippingShares ??
     shareShipping(
       shipping,
-      rates.map((vatRate) => ({ vatRate, net: netOfGoods(vatRate) })),
+      rates.map((vatRate) => ({
+        vatRate,
+        gross: goodsByRate.get(vatRate) ?? 0,
+      })),
       fallbackRate,
     );
   const allRates = [...new Set([...rates, ...shares.keys()])].sort(
@@ -154,29 +153,11 @@ export function computeTotals(
   const byRate = allRates.map((vatRate): BillingRateTotals => {
     const goods = goodsByRate.get(vatRate) ?? 0;
     const share = shares.get(vatRate) ?? 0;
-    const priced = goods + share;
-    if (pricesIncludeVat) {
-      const vat = vatInGross(priced, vatRate);
-      return {
-        vatRate,
-        goods,
-        shipping: share,
-        net: priced - vat,
-        vat,
-        gross: priced,
-      };
-    }
-    const vat = vatOnNet(priced, vatRate);
-    return {
-      vatRate,
-      goods,
-      shipping: share,
-      net: priced,
-      vat,
-      gross: priced + vat,
-    };
+    const gross = goods + share;
+    const vat = vatInGross(gross, vatRate);
+    return { vatRate, goods, shipping: share, net: gross - vat, vat, gross };
   });
-  return { ...totalsFromParts(byRate, pricesIncludeVat), shipping };
+  return { ...totalsFromParts(byRate), shipping };
 }
 
 // --- What is left of an invoice ------------------------------------------------------
@@ -235,7 +216,7 @@ export function remainingOf(invoice: Bill, corrections: Bill[]): Bill {
     lines,
     shipping:
       invoice.shipping - sum(corrections, (correction) => correction.shipping),
-    totals: totalsFromParts(byRate, invoice.totals.pricesIncludeVat),
+    totals: totalsFromParts(byRate),
   };
 }
 
@@ -311,7 +292,6 @@ export function correctionOf(
     const part = carrying[index];
     if (part && share !== 0) shares.set(part.vatRate, share);
   });
-  const includeVat = remaining.totals.pricesIncludeVat;
   const fresh = computeTotals(
     lines.map((line) => ({
       quantity: 1,
@@ -319,7 +299,6 @@ export function correctionOf(
       vatRate: line.vatRate,
     })),
     shipping,
-    includeVat,
     remaining.totals.byRate[0]?.vatRate ?? 0,
     shares,
   );
@@ -330,11 +309,9 @@ export function correctionOf(
       (entry) => entry.vatRate === part.vatRate,
     );
     const vat = Math.min(part.vat, left?.vat ?? 0);
-    return includeVat
-      ? { ...part, vat, net: part.gross - vat }
-      : { ...part, vat, gross: part.net + vat };
+    return { ...part, vat, net: part.gross - vat };
   });
-  const totals = { ...totalsFromParts(byRate, includeVat), shipping };
+  const totals = { ...totalsFromParts(byRate), shipping };
   if (totals.gross >= remaining.totals.gross) {
     return { error: { problem: "takes_everything" } };
   }

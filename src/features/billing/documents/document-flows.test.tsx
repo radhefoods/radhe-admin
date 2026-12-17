@@ -42,10 +42,9 @@ const writes = () => api.calls.filter((call) => call.method !== "GET");
 const posts = (path: string) =>
   api.calls.filter((call) => call.method === "POST" && call.path === path);
 
-async function contact(name = "Bio Markt Köln GmbH"): Promise<BillingContact> {
+async function contact(name = "Mira Albrecht"): Promise<BillingContact> {
   return api.request<BillingContact>("POST", `${BASE}/contacts`, {
     roles: ["customer"],
-    customerType: "b2b",
     name,
     address: {
       street: "Aachener Str. 12",
@@ -53,7 +52,7 @@ async function contact(name = "Bio Markt Köln GmbH"): Promise<BillingContact> {
       city: "Köln",
       countryCode: "DE",
     },
-    email: "einkauf@biomarkt.example",
+    email: "mira.albrecht@example.com",
   });
 }
 
@@ -67,7 +66,6 @@ async function invoice(
     `${BASE}/documents`,
     {
       kind: "invoice",
-      customerType: "b2b",
       contactId: customer.id,
       lines: [
         {
@@ -116,7 +114,7 @@ beforeEach(async () => {
 });
 
 describe("a new invoice", () => {
-  it("shows the bill the preview answered, and the issued invoice has the same subtotals per rate", async () => {
+  it("shows the bill the preview answered, and the issued invoice has the same amounts", async () => {
     const customer = await contact();
     api.calls.length = 0;
     const { user } = renderNew();
@@ -126,34 +124,34 @@ describe("a new invoice", () => {
       name: d.customerSearch,
     });
     expect(search).toHaveFocus();
-    await user.type(search, "Bio Markt");
+    await user.type(search, "Mira Albrecht");
     await user.click(
-      await screen.findByRole("option", { name: /Bio Markt Köln/ }),
+      await screen.findByRole("option", { name: /Mira Albrecht/ }),
     );
     expect(await screen.findByText("Aachener Str. 12")).toBeInTheDocument();
 
     // A line at 7 %, one at 19 %, and shipping.
     const first = lineOf(1);
     await user.type(first.getByLabelText(d.lineDescription), "Reis");
-    await user.clear(first.getByLabelText(d.linePrice.b2b));
-    await user.type(first.getByLabelText(d.linePrice.b2b), "50,00");
+    await user.clear(first.getByLabelText(d.linePrice));
+    await user.type(first.getByLabelText(d.linePrice), "53,50");
     await user.selectOptions(first.getByLabelText(d.lineRate), "700");
     await user.click(screen.getByRole("button", { name: d.addLine }));
     const second = lineOf(2);
     await user.type(second.getByLabelText(d.lineDescription), "Dose");
-    await user.type(second.getByLabelText(d.linePrice.b2b), "50,00");
+    await user.type(second.getByLabelText(d.linePrice), "59,50");
     await user.selectOptions(second.getByLabelText(d.lineRate), "1900");
-    await user.type(screen.getByLabelText(d.shipping.b2b), "10,00");
+    await user.type(screen.getByLabelText(d.shipping), "11,30");
 
     // What the form asked the preview last is what the API is asked here.
+    // Prices with VAT, and no kind of customer: the API refuses the field.
     const input = {
-      customerType: "b2b",
       taxTreatment: "domestic",
       lines: [
-        { description: "Reis", quantity: 1, unitPrice: 5000, vatRate: 700 },
-        { description: "Dose", quantity: 1, unitPrice: 5000, vatRate: 1900 },
+        { description: "Reis", quantity: 1, unitPrice: 5350, vatRate: 700 },
+        { description: "Dose", quantity: 1, unitPrice: 5950, vatRate: 1900 },
       ],
-      shipping: 1000,
+      shipping: 1130,
     };
     await waitFor(() =>
       expect(posts(`${BASE}/documents/preview`).at(-1)?.body).toEqual(input),
@@ -163,31 +161,40 @@ describe("a new invoice", () => {
       `${BASE}/documents/preview`,
       input,
     );
-    // The example of the contract: shipping is split by rate.
+    // The example of the contract (rule 6): shipping is split by rate, and
+    // the VAT is taken out of each rate once.
+    expect(preview).not.toHaveProperty("pricesIncludeVat");
     expect(preview.totals.byRate.map((rate) => [rate.net, rate.vat])).toEqual([
       [5500, 385],
       [5500, 1045],
     ]);
     expect(preview.totals.gross).toBe(12430);
+    expect(preview.totals.net).toBe(11000);
 
     const bill = within(
       await screen.findByRole("table", { name: d.sectionBill }),
     );
-    for (const rate of preview.totals.byRate) {
-      const row = within(
+    // The bill: the total, the VAT each rate holds, then the net amount.
+    const rowOf = async (label: string) =>
+      within(
         await bill.findByRole("row", {
-          name: new RegExp(`^${d.billRate(billingRate(rate.vatRate, "en"))}`),
+          name: (name) => name.startsWith(label),
         }),
       );
-      await waitFor(() => {
-        expect(row.getByText(money(rate.net))).toBeInTheDocument();
-        expect(row.getByText(money(rate.vat))).toBeInTheDocument();
-        expect(row.getByText(money(rate.gross))).toBeInTheDocument();
-      });
-    }
-    await waitFor(() =>
-      expect(bill.getByText(money(preview.totals.gross))).toBeInTheDocument(),
+    await waitFor(async () =>
+      expect(
+        (await rowOf(d.billTotal)).getByText(money(preview.totals.gross)),
+      ).toBeInTheDocument(),
     );
+    for (const rate of preview.totals.byRate) {
+      const row = await rowOf(
+        d.billIncludesVat(billingRate(rate.vatRate, "en")),
+      );
+      expect(row.getByText(money(rate.vat))).toBeInTheDocument();
+    }
+    expect(
+      (await rowOf(d.billNet)).getByText(money(preview.totals.net)),
+    ).toBeInTheDocument();
     // No sum was made in the browser: the line totals are the preview's too.
     expect(
       first.getByText(money(preview.lines[0]?.lineTotal ?? -1)),
@@ -204,12 +211,13 @@ describe("a new invoice", () => {
     expect(created).toHaveLength(1);
     expect(created[0]?.body).toMatchObject({
       kind: "invoice",
-      customerType: "b2b",
       contactId: customer.id,
       language: "de",
       issue: true,
-      shipping: 1000,
+      shipping: 1130,
     });
+    expect(created[0]?.body).not.toHaveProperty("customerType");
+    expect(created[0]?.body).not.toHaveProperty("vatIdConfirmation");
     expect(
       (created[0]?.body as { idempotencyKey: string }).idempotencyKey,
     ).toMatch(/^[\w-]{8,100}$/);
@@ -219,7 +227,7 @@ describe("a new invoice", () => {
     const issued = await documentOf(id);
     expect(issued.document.status).toBe("issued");
     expect(issued.document.number).toMatch(/^INV-/);
-    expect(issued.document.totals.byRate).toEqual(preview.totals.byRate);
+    expect(issued.document.totals).toEqual(preview.totals);
     expect(issued.document.gross).toBe(preview.totals.gross);
   });
 
@@ -230,13 +238,13 @@ describe("a new invoice", () => {
     const search = await screen.findByRole("combobox", {
       name: d.customerSearch,
     });
-    await user.type(search, "Bio Markt");
+    await user.type(search, "Mira Albrecht");
     await user.click(
-      await screen.findByRole("option", { name: /Bio Markt Köln/ }),
+      await screen.findByRole("option", { name: /Mira Albrecht/ }),
     );
     const line = lineOf(1);
     await user.type(line.getByLabelText(d.lineDescription), "Reis");
-    await user.type(line.getByLabelText(d.linePrice.b2b), "12,50");
+    await user.type(line.getByLabelText(d.linePrice), "12,50");
 
     await user.dblClick(
       screen.getByRole("button", { name: d.issueNow.invoice }),
@@ -258,7 +266,7 @@ describe("a new invoice", () => {
     expect(again.document.number).toBe(first.document.number);
     const all = await api.request<PageResult<BillingDocumentRow>>(
       "GET",
-      `${BASE}/documents?kind=invoice&q=Bio%20Markt`,
+      `${BASE}/documents?kind=invoice&q=Mira%20Albrecht`,
     );
     expect(
       all.items.filter((row) => row.number === first.document.number),
@@ -278,7 +286,7 @@ describe("a new invoice", () => {
     );
     const line = lineOf(1);
     await user.type(line.getByLabelText(d.lineDescription), "Catering");
-    await user.type(line.getByLabelText(d.linePrice.b2b), "300,00");
+    await user.type(line.getByLabelText(d.linePrice), "300,00");
 
     await user.click(screen.getByRole("button", { name: d.issueNow.invoice }));
 
@@ -474,6 +482,23 @@ describe("correcting and cancelling an invoice", () => {
     }
   });
 
+  it("offers the PDF of an issued invoice and no electronic invoice", async () => {
+    const { document } = await invoice();
+    renderDocument(document.id);
+    expect(
+      await screen.findByRole("button", { name: d.downloadPdf }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: /xml|xrechnung/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/xrechnung|zugferd/i)).not.toBeInTheDocument();
+    expect(document).not.toHaveProperty("eInvoice");
+    // The API has no such call any more.
+    await expect(
+      api.request("GET", `${BASE}/documents/${document.id}/xml`),
+    ).rejects.toThrow(/answered 404/);
+  });
+
   it("sends the admin away from the form of an issued document", async () => {
     const { document } = await invoice();
     renderPanel(<BillingDocumentEditView />, {
@@ -513,6 +538,10 @@ describe("a draft", () => {
         `POST ${BASE}/documents/${document.id}/issue`,
       ]),
     );
+    // The issue of a stored draft sends no body.
+    expect(
+      posts(`${BASE}/documents/${document.id}/issue`).map((call) => call.body),
+    ).toEqual([undefined]);
     const stored = await documentOf(document.id);
     expect(stored.document.status).toBe("issued");
     expect(stored.document.lines[0]?.quantity).toBe(6);
@@ -571,6 +600,13 @@ describe("the list of documents", () => {
       name: document.number ?? "",
     });
     expect(links).toHaveLength(2);
+    // The list asks for no kind of customer and offers no filter for one.
+    expect(
+      api.calls.filter((call) => call.path.includes("customerType")),
+    ).toHaveLength(0);
+    expect(
+      screen.queryByRole("combobox", { name: /^customer$/i }),
+    ).not.toBeInTheDocument();
     expect(screen.getAllByText(money(document.gross)).length).toBeGreaterThan(
       0,
     );

@@ -16,7 +16,6 @@ import { LoadingBlock } from "@/components/ui/spinner";
 import { Alert } from "@/components/ui/surface";
 import { saveFile, type ApiFile } from "@/lib/api/files";
 import type {
-  BillingCustomerType,
   BillingDocumentStatus,
   BillingEntryState,
   BillingFile,
@@ -125,20 +124,6 @@ export function EntryStateBadge({ state }: { state: BillingEntryState }) {
     <Badge tone={ENTRY_STATE_TONE[state] ?? "neutral"}>
       {t.common.entryState[state] ?? state}
     </Badge>
-  );
-}
-
-/** B2B or B2C, with the full word for a screen reader and on hover. */
-export function CustomerTypeTag({ type }: { type: BillingCustomerType }) {
-  const { t } = useBilling();
-  return (
-    <span
-      title={t.common.customerType[type]}
-      className="rounded-sm border border-line px-1.5 py-px text-xs font-medium text-ink-muted"
-    >
-      <span aria-hidden="true">{t.common.customerTypeShort[type]}</span>
-      <span className="sr-only">{t.common.customerType[type]}</span>
-    </span>
   );
 }
 

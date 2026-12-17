@@ -8,7 +8,6 @@ import type {
   BillingAuditEntry,
   BillingBank,
   BillingContact,
-  BillingCustomerType,
   BillingDocumentKind,
   BillingDocumentLine,
   BillingDocumentPayment,
@@ -25,7 +24,6 @@ import type {
   BillingTaxTreatment,
   BillingTotals,
   BillingVatFigures,
-  BillingVatIdCheck,
 } from "../../src/lib/api/types/index.ts";
 import { defaultBillingSettings } from "./settings.ts";
 
@@ -40,10 +38,9 @@ export interface DocumentRecord {
   kind: BillingDocumentKind;
   status: BillingDocumentStatus;
   number: string | null;
-  customerType: BillingCustomerType;
-  pricesIncludeVat: boolean;
   taxTreatment: BillingTaxTreatment;
   contactId: string | null;
+  /** The customer of the webshop the document is written to. */
   customerId: string | null;
   buyer: BillingParty;
   /** Set at the issue: the company as it was that day. */
@@ -70,8 +67,6 @@ export interface DocumentRecord {
   correctionReason: string | null;
   sourceId: string | null;
   sourceNumber: string | null;
-  quotationId: string | null;
-  vatIdCheck: BillingVatIdCheck | null;
   paidAmount: number;
   creditedAmount: number;
   cancelledAt: string | null;

@@ -273,9 +273,8 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   BILLING_CORRECTION_INVALID: "This correction is not possible.",
   BILLING_PAYMENT_INVALID: "This payment cannot be recorded.",
   BILLING_PAYMENT_NOT_FOUND: "This payment does not exist (any more).",
-  BILLING_VAT_ID_INVALID: "The VAT ID is not valid or not confirmed.",
-  BILLING_VAT_ID_CHECK_UNAVAILABLE:
-    "The service of the EU gave no answer. Try again later.",
+  BILLING_VAT_ID_INVALID:
+    "This does not have the form of a VAT ID of an EU country.",
   BILLING_OSS_RATE_MISSING:
     "No VAT rate is set for the country of destination.",
   BILLING_ENTRY_NOT_FOUND: "This entry does not exist (any more).",

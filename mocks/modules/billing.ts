@@ -2,6 +2,11 @@
 // by hand, the documents that correct an invoice, expenses and other income
 // with their receipts, the VAT return, the reports and the exports.
 //
+// Billing sells to consumers only (billing.md, section 1): there is no kind
+// of customer, every price includes VAT, and a document is a PDF. What a
+// sale to a business needed is refused as the API refuses it: an unknown
+// field answers `400 VALIDATION_FAILED`, a removed route `404`.
+//
 // The arithmetic and the rules are the API's own (see `mocks/billing/`).
 // Where the mock is simpler, the place says so.
 
@@ -13,7 +18,6 @@ import type {
   BillingEntryInput,
   BillingProductRow,
   BillingSettingsResult,
-  BillingVatIdCheck,
 } from "../../src/lib/api/types/index.ts";
 import {
   assertOpen,
@@ -28,14 +32,11 @@ import {
 } from "../billing/common.ts";
 import { DAY_PATTERN, printedDay } from "../billing/dates.ts";
 import {
-  blankDocument,
-  carriesEInvoice,
   convertDocument,
   documentById,
   documentPdf,
   documentResult,
   documentRow,
-  documentXml,
   draftFromInput,
   issueCorrecting,
   issueDocument,
@@ -49,8 +50,6 @@ import {
   remainingBill,
   reminderPdf,
   totalsOf,
-  viesCheck,
-  xrechnungMissing,
   type DocumentInput,
 } from "../billing/documents.ts";
 import {
@@ -88,7 +87,7 @@ import {
   parseBillingSettings,
 } from "../billing/settings.ts";
 import type { ContactRecord, DocumentRecord } from "../billing/store.ts";
-import { correctionOf, vatInGross } from "../billing/totals.ts";
+import { correctionOf } from "../billing/totals.ts";
 import type { Db } from "../db.ts";
 import { companyMissing } from "../domain.ts";
 import {
@@ -130,7 +129,6 @@ const zCountry = z
 const zMoney = z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT);
 const zReason = z.strictObject({ reason: z.string().min(1).max(500) });
 const zLocale = z.enum(["en", "de"]);
-const zCustomerType = z.enum(["b2b", "b2c"]);
 const zMethod = z.enum(["bank_transfer", "cash", "card", "paypal", "other"]);
 
 const decimals = (places: number) => (value: number) =>
@@ -145,8 +143,6 @@ const zBuyer = z.strictObject({
   city: opt(z.string().max(120)),
   countryCode: zCountry,
   email: opt(zEmail),
-  vatId: opt(z.string().max(20)),
-  buyerReference: opt(z.string().max(100)),
 });
 
 const zLine = z.strictObject({
@@ -171,9 +167,9 @@ const zLine = z.strictObject({
   vatRate: z.number().int().min(0).max(10_000),
 });
 
+/** What decides the amounts of a document. Every price includes VAT. */
 const previewShape = {
-  customerType: zCustomerType,
-  taxTreatment: opt(z.enum(["domestic", "intra_community", "export", "oss"])),
+  taxTreatment: opt(z.enum(["domestic", "export", "oss"])),
   lines: z.array(zLine).min(1).max(200),
   shipping: opt(z.number().int().min(0).max(MAX_AMOUNT)),
 };
@@ -196,12 +192,7 @@ const zDocument = z.strictObject({
   closing: opt(z.string().max(2000)),
   notes: opt(z.string().max(2000)),
   issue: opt(z.boolean()),
-  vatIdConfirmation: opt(z.string().max(500)),
   idempotencyKey: opt(z.string().min(8).max(100)),
-});
-
-const zIssue = z.strictObject({
-  vatIdConfirmation: opt(z.string().max(500)),
 });
 
 const zCorrect = z.strictObject({
@@ -233,7 +224,6 @@ const zContact = z.strictObject({
     .refine((roles) => new Set(roles).size === roles.length, {
       message: "every role once",
     }),
-  customerType: zCustomerType,
   name: z.string().min(1).max(200),
   contactPerson: opt(z.string().max(200)),
   address: z.strictObject({
@@ -245,12 +235,10 @@ const zContact = z.strictObject({
   }),
   email: opt(zEmail),
   phone: opt(z.string().max(40)),
+  // Of a supplier. Only the form of the VAT id is checked.
   vatId: opt(z.string().max(20)),
   taxNumber: opt(z.string().max(40)),
-  buyerReference: opt(z.string().max(100)),
-  paymentTermDays: opt(z.number().int().min(0).max(365)),
   language: opt(zLocale),
-  customerId: opt(zId),
   cashAccounting: opt(z.boolean()),
   notes: opt(z.string().max(2000)),
 });
@@ -341,6 +329,22 @@ function assertOrder(from: string | undefined, to: string | undefined): void {
 const yearParam = (ctx: Ctx) =>
   intParam(ctx.query, "year", Number(todayOf(ctx.now).slice(0, 4)), 2000, 2100);
 
+/**
+ * A query parameter the API no longer knows (`customerType`, `segment`):
+ * sending it is refused, as the API refuses every unknown field.
+ */
+function refuseParam(query: URLSearchParams, ...names: string[]): void {
+  const sent = names.filter((name) => query.has(name));
+  if (sent.length > 0) {
+    throw validationFailed(
+      sent.map((name) => ({
+        field: name,
+        problems: [`property ${name} should not exist`],
+      })),
+    );
+  }
+}
+
 /** A short text of the query, or nothing. */
 function textParam(
   query: URLSearchParams,
@@ -379,7 +383,7 @@ function contactById(db: Db, id: string): ContactRecord {
 
 type ContactFields = Omit<
   BillingContact,
-  "id" | "vatIdCheck" | "archivedAt" | "createdAt" | "updatedAt"
+  "id" | "archivedAt" | "createdAt" | "updatedAt"
 >;
 
 function contactFields(input: z.output<typeof zContact>): ContactFields {
@@ -398,7 +402,6 @@ function contactFields(input: z.output<typeof zContact>): ContactFields {
   }
   return {
     roles: input.roles,
-    customerType: input.customerType,
     name: input.name,
     contactPerson: input.contactPerson ?? null,
     address: {
@@ -412,10 +415,7 @@ function contactFields(input: z.output<typeof zContact>): ContactFields {
     phone: input.phone ?? null,
     vatId,
     taxNumber: input.taxNumber ?? null,
-    buyerReference: input.buyerReference ?? null,
-    paymentTermDays: input.paymentTermDays ?? null,
     language: input.language ?? "de",
-    customerId: input.customerId ?? null,
     cashAccounting: input.cashAccounting ?? false,
     notes: input.notes ?? null,
   };
@@ -436,8 +436,7 @@ const addressLinesOf = (address: {
 
 /**
  * What the buyer field of a document offers: the contacts of billing that
- * are customers, then the customers of the webshop. A customer of the
- * webshop is always a consumer here.
+ * are customers, then the customers of the webshop.
  */
 function contactLookup(
   db: Db,
@@ -462,14 +461,11 @@ function contactLookup(
     .map((entry): BillingContactLookupRow => ({
       source: "contact",
       id: entry.id,
-      customerType: entry.customerType,
       name: entry.name,
       contactPerson: entry.contactPerson,
       email: entry.email,
       addressLines: addressLinesOf(entry.address),
       countryCode: entry.address.countryCode,
-      vatId: entry.vatId,
-      paymentTermDays: entry.paymentTermDays,
       language: entry.language,
     }));
   const customers = db.customers
@@ -496,7 +492,6 @@ function contactLookup(
       return {
         source: "customer",
         id: entry.id,
-        customerType: "b2c",
         name: address?.company || person || entry.email,
         contactPerson: address?.company && person ? person : null,
         email: entry.email,
@@ -509,8 +504,6 @@ function contactLookup(
             })
           : [],
         countryCode: address?.countryCode ?? "DE",
-        vatId: null,
-        paymentTermDays: null,
         language: entry.locale,
       };
     });
@@ -520,14 +513,13 @@ function contactLookup(
 // --- Products for a line --------------------------------------------------------------
 
 /**
- * What the line of a document offers: the pack sizes of the shop with
- * their selling price (net for a business, gross for a consumer), then the
- * SKUs of the wholesale catalogue, which have no price of their own.
+ * What the line of a document offers: the pack sizes of the webshop with
+ * their selling price, VAT included. Nothing else: no article of the
+ * wholesale catalogue, no buying cost.
  */
 function productLookup(
   db: Db,
   q: string,
-  customerType: "b2b" | "b2c",
   language: "en" | "de",
 ): BillingProductRow[] {
   const sku = q.trim().toLowerCase();
@@ -547,45 +539,15 @@ function productLookup(
     );
     for (const variant of exact.length > 0 ? exact : product.variants) {
       if (!variant.isEnabled) continue;
-      const gross = variant.salePrice ?? variant.regularPrice;
       rows.push({
-        source: "retail",
         productId: product.id,
         variantId: variant.id,
         sku: variant.sku,
         description: `${nameOf(product.name)}, ${variant.packSize.label}`,
         unit: language === "de" ? "Stk." : "pcs",
         vatRate: product.vatRate,
-        unitPrice:
-          customerType === "b2c"
-            ? gross
-            : gross - vatInGross(gross, product.vatRate),
-      });
-    }
-  }
-  const wholesale = db.wholesaleProducts
-    .filter(
-      (product) =>
-        wordsMatch(q, [product.name.en, product.name.de]) ||
-        product.skus.some((entry) => entry.sku.toLowerCase() === sku),
-    )
-    .slice(0, 12);
-  for (const product of wholesale) {
-    const exact = product.skus.filter(
-      (entry) => entry.sku.toLowerCase() === sku,
-    );
-    for (const entry of exact.length > 0 ? exact : product.skus) {
-      if (!entry.isEnabled) continue;
-      rows.push({
-        source: "wholesale",
-        productId: product.id,
-        variantId: null,
-        sku: entry.sku,
-        description: `${nameOf(product.name)}, ${entry.packSize.label}`,
-        unit: language === "de" ? "Karton" : "carton",
-        vatRate: product.vatRate,
-        unitPrice: null,
-        unitsPerCarton: entry.unitsPerCarton,
+        // The selling price of the webshop, VAT included.
+        unitPrice: variant.salePrice ?? variant.regularPrice,
       });
     }
   }
@@ -640,7 +602,6 @@ function applyDraft(target: DocumentRecord, fresh: DocumentRecord): void {
     idempotencyKey: _key,
     sourceId: _sourceId,
     sourceNumber: _sourceNumber,
-    quotationId: _quotationId,
     ...fields
   } = fresh;
   Object.assign(target, fields);
@@ -806,20 +767,16 @@ export function registerBilling(router: Router): void {
   // ---- Contacts ----------------------------------------------------------------------
 
   router.get(contacts, read, (ctx) => {
+    refuseParam(ctx.query, "customerType");
     const q = searchParam(ctx.query);
     const role = enumParam(ctx.query, "role", [
       "customer",
       "supplier",
     ] as const);
-    const customerType = enumParam(ctx.query, "customerType", [
-      "b2b",
-      "b2c",
-    ] as const);
     const archived = boolParam(ctx.query, "archived") === true;
     const rows = ctx.db.billing.contacts
       .filter((entry) => Boolean(entry.archivedAt) === archived)
       .filter((entry) => !role || entry.roles.includes(role))
-      .filter((entry) => !customerType || entry.customerType === customerType)
       .filter((entry) =>
         wordsMatch(q, [
           entry.name,
@@ -847,7 +804,6 @@ export function registerBilling(router: Router): void {
     const contact: ContactRecord = {
       id: newId(ctx.now),
       ...fields,
-      vatIdCheck: null,
       archivedAt: null,
       createdAt: iso(ctx.now),
       updatedAt: iso(ctx.now),
@@ -864,8 +820,6 @@ export function registerBilling(router: Router): void {
   router.put(`${contacts}/:id`, manage, async (ctx) => {
     const contact = contactById(ctx.db, ctx.params.id ?? "");
     const fields = contactFields(await ctx.body(zContact));
-    // A check belongs to the number it was made for.
-    if (fields.vatId !== contact.vatId) contact.vatIdCheck = null;
     Object.assign(contact, fields, { updatedAt: iso(ctx.now) });
     audit(scopeOf(ctx), "contact.update", {
       type: "contact",
@@ -899,76 +853,13 @@ export function registerBilling(router: Router): void {
     return json(contact);
   });
 
-  // The check of a VAT id. Always 200: the result is in `vatIdCheck`. The
-  // mock's stand-in for the EU's service is described in
-  // `mocks/billing/documents.ts`: `XX…` is unavailable, `…000` is invalid.
-  router.post(`${contacts}/:id/vat-id-check`, manage, async (ctx) => {
-    const contact = contactById(ctx.db, ctx.params.id ?? "");
-    const input = await ctx.body(
-      z.strictObject({
-        manual: opt(z.boolean()),
-        note: opt(z.string().max(500)),
-      }),
-    );
-    if (!contact.vatId) {
-      throw fail(409, "BILLING_VAT_ID_INVALID", "This contact has no VAT id.");
-    }
-    if (!parseVatId(contact.vatId)) {
-      throw fail(
-        400,
-        "BILLING_VAT_ID_INVALID",
-        "This is not a VAT id of a member state of the EU.",
-        { field: "vatId" },
-      );
-    }
-    let check: BillingVatIdCheck;
-    if (input.manual) {
-      if (!input.note) {
-        throw validationFailed([
-          { field: "note", problems: ["note is required with manual"] },
-        ]);
-      }
-      check = {
-        vatId: contact.vatId,
-        status: "valid",
-        checkedAt: iso(ctx.now),
-        source: "manual",
-        requestId: null,
-        name: null,
-        address: null,
-        note: input.note,
-      };
-    } else {
-      const answer = viesCheck(contact.vatId, ctx.now);
-      // A valid answer of the EU's service names the business it knows.
-      check =
-        answer.status === "valid"
-          ? {
-              ...answer,
-              name: contact.name,
-              address: addressLinesOf(contact.address).join(", ") || null,
-            }
-          : answer;
-    }
-    contact.vatIdCheck = check;
-    contact.updatedAt = iso(ctx.now);
-    audit(scopeOf(ctx), "contact.vat_id_check", {
-      type: "contact",
-      id: contact.id,
-      label: contact.name,
-      details: {
-        vatId: check.vatId,
-        status: check.status,
-        source: check.source,
-        requestId: check.requestId,
-      },
-    });
-    return json(contact);
-  });
+  // No `vat-id-check`: whether a VAT id exists is not asked anywhere. The
+  // route is gone and answers 404 like every unknown one.
 
   // ---- Documents ---------------------------------------------------------------------
 
   router.get(documents, read, (ctx) => {
+    refuseParam(ctx.query, "customerType");
     const today = todayOf(ctx.now);
     const payment = enumParam(ctx.query, "payment", [
       "open",
@@ -993,10 +884,6 @@ export function registerBilling(router: Router): void {
           "accepted",
           "declined",
         ] as const);
-    const customerType = enumParam(ctx.query, "customerType", [
-      "b2b",
-      "b2c",
-    ] as const);
     const contactId = idParam(ctx.query, "contactId");
     const customerId = idParam(ctx.query, "customerId");
     const q = searchParam(ctx.query);
@@ -1005,7 +892,6 @@ export function registerBilling(router: Router): void {
     const rows = ctx.db.billing.documents
       .filter((entry) => !kind || entry.kind === kind)
       .filter((entry) => !status || entry.status === status)
-      .filter((entry) => !customerType || entry.customerType === customerType)
       .filter((entry) => !contactId || entry.contactId === contactId)
       .filter((entry) => !customerId || entry.customerId === customerId)
       .filter((entry) =>
@@ -1040,34 +926,18 @@ export function registerBilling(router: Router): void {
   });
 
   router.get(`${documents}/products`, read, (ctx) => {
+    refuseParam(ctx.query, "customerType");
     const q = searchParam(ctx.query);
-    const customerType = enumParam(ctx.query, "customerType", [
-      "b2b",
-      "b2c",
-    ] as const);
     const language = enumParam(ctx.query, "language", ["en", "de"] as const);
-    const problems = [
-      ...(q
-        ? []
-        : [
-            {
-              field: "q",
-              problems: ["q must be longer than or equal to 1 characters"],
-            },
-          ]),
-      ...(customerType
-        ? []
-        : [
-            {
-              field: "customerType",
-              problems: [
-                "customerType must be one of the following values: b2b, b2c",
-              ],
-            },
-          ]),
-    ];
-    if (!q || !customerType) throw validationFailed(problems);
-    return json(productLookup(ctx.db, q, customerType, language ?? "de"));
+    if (!q) {
+      throw validationFailed([
+        {
+          field: "q",
+          problems: ["q must be longer than or equal to 1 characters"],
+        },
+      ]);
+    }
+    return json(productLookup(ctx.db, q, language ?? "de"));
   });
 
   // The bill of a form that is not saved yet: the page shows it while the
@@ -1075,25 +945,22 @@ export function registerBilling(router: Router): void {
   router.post(`${documents}/preview`, read, async (ctx) => {
     const input = await ctx.body(zPreview);
     const taxTreatment = input.taxTreatment ?? "domestic";
-    const taxFree =
-      taxTreatment === "intra_community" || taxTreatment === "export";
     // Without a buyer there is no country: the rates of the One-Stop-Shop
     // are checked when the document is saved.
-    const rates = taxFree
-      ? [0]
-      : taxTreatment === "oss"
-        ? input.lines.map((line) => line.vatRate)
-        : ctx.db.billing.settings.vatRates;
+    const rates =
+      taxTreatment === "export"
+        ? [0]
+        : taxTreatment === "oss"
+          ? input.lines.map((line) => line.vatRate)
+          : ctx.db.billing.settings.vatRates;
     const lines = linesOf(input.lines, taxTreatment, rates);
-    const pricesIncludeVat = input.customerType === "b2c";
     return json({
-      pricesIncludeVat,
       lines: lines.map((line, index) => ({
         line: index,
         vatRate: line.vatRate,
         lineTotal: line.lineTotal,
       })),
-      totals: totalsOf(lines, input.shipping ?? 0, pricesIncludeVat),
+      totals: totalsOf(lines, input.shipping ?? 0),
     });
   });
 
@@ -1108,8 +975,7 @@ export function registerBilling(router: Router): void {
   );
 
   router.post(documents, manage, async (ctx) => {
-    const { issue, vatIdConfirmation, idempotencyKey, ...input } =
-      await ctx.body(zDocument);
+    const { issue, idempotencyKey, ...input } = await ctx.body(zDocument);
     // The same key twice answers the first document: nothing is made twice.
     const earlier = idempotencyKey
       ? ctx.db.billing.documents.find(
@@ -1132,7 +998,7 @@ export function registerBilling(router: Router): void {
       const before = ctx.db.billing.audit.length;
       audit(scope, "document.create", created);
       try {
-        issueDocument(scope, draft, vatIdConfirmation);
+        issueDocument(scope, draft);
       } catch (error) {
         ctx.db.billing.audit.length = before;
         throw error;
@@ -1144,96 +1010,14 @@ export function registerBilling(router: Router): void {
     return json(documentResult(ctx.db, draft, ctx.now), 201);
   });
 
-  // A draft from a priced request of the wholesale site (24): one line per
-  // pack size, by the carton.
-  router.post(
-    `${documents}/from-quotation/:quotationId`,
-    manage,
-    async (ctx) => {
-      const input = await ctx.body(
-        z.strictObject({
-          kind: opt(z.enum(["quote", "delivery_note", "invoice"])),
-        }),
-      );
-      const quotation = ctx.db.quotations.find(
-        (entry) => entry.id === ctx.params.quotationId,
-      );
-      if (!quotation) {
-        throw fail(404, "QUOTATION_NOT_FOUND", "Quotation not found.");
-      }
-      if (quotation.items.some((item) => item.unitPrice === null)) {
-        throw fail(
-          409,
-          "BILLING_DOCUMENT_STATE",
-          "This request has no prices yet. Price it first.",
-        );
-      }
-      const lines = linesOf(
-        quotation.items.map((item) => ({
-          description: [
-            item.brand,
-            item.name,
-            `${item.packSize.value} ${item.packSize.unit}`,
-            `(${item.carton.units} / Karton)`,
-          ]
-            .filter(Boolean)
-            .join(" "),
-          sku: item.sku,
-          productId: item.productId,
-          variantId: item.skuId,
-          unit: "Karton",
-          quantity: item.cartons,
-          unitPrice: item.unitPrice ?? 0,
-          vatRate: item.vatRate,
-        })),
-        "domestic",
-        // The rates of the catalogue stand: the request was priced with them.
-        quotation.items.map((item) => item.vatRate),
-      );
-      const draft = blankDocument(ctx.now, {
-        kind: input.kind ?? "quote",
-        customerType: "b2b",
-        taxTreatment: "domestic",
-        buyer: {
-          name: quotation.contact.company,
-          contactPerson: quotation.contact.name,
-          street: null,
-          additionalLine: null,
-          postalCode: null,
-          city: quotation.contact.city ?? null,
-          countryCode: "DE",
-          email: quotation.contact.email,
-          phone: null,
-          website: null,
-          vatId: null,
-          taxNumber: null,
-          registration: null,
-          buyerReference: null,
-        },
-        language: "de",
-        reference: quotation.number,
-        lines,
-        shipping: 0,
-        totals: totalsOf(lines, 0, false),
-        quotationId: quotation.id,
-      });
-      ctx.db.billing.documents.push(draft);
-      audit(scopeOf(ctx), "document.create", {
-        type: "document",
-        id: draft.id,
-        label: labelOf(draft),
-        details: { quotation: quotation.number },
-      });
-      return json(documentResult(ctx.db, draft, ctx.now), 201);
-    },
-  );
+  // No `from-quotation`: a request of the wholesale site is no document of
+  // billing. The route is gone and answers 404 like every unknown one.
 
   router.put(`${documents}/:id`, manage, async (ctx) => {
     const document = documentById(ctx.db, ctx.params.id ?? "");
     // `issue` belongs to the creation; a saved draft is issued with its own step.
     const {
       issue: _issue,
-      vatIdConfirmation: _confirmation,
       idempotencyKey: _key,
       ...input
     } = await ctx.body(zDocument);
@@ -1272,10 +1056,10 @@ export function registerBilling(router: Router): void {
     return noContent();
   });
 
-  router.post(`${documents}/:id/issue`, manage, async (ctx) => {
+  // No body: the draft is numbered and locked as it stands.
+  router.post(`${documents}/:id/issue`, manage, (ctx) => {
     const document = documentById(ctx.db, ctx.params.id ?? "");
-    const input = await ctx.body(zIssue);
-    issueDocument(scopeOf(ctx), document, input.vatIdConfirmation);
+    issueDocument(scopeOf(ctx), document);
     return json(documentResult(ctx.db, document, ctx.now));
   });
 
@@ -1545,47 +1329,8 @@ export function registerBilling(router: Router): void {
     );
   });
 
-  // The XRechnung of an issued invoice for a business. The copy for the
-  // archive is kept at the first download.
-  router.get(`${documents}/:id/xml`, read, (ctx) => {
-    const document = documentById(ctx.db, ctx.params.id ?? "");
-    if (!carriesEInvoice(document) || !document.number) {
-      throw fail(
-        409,
-        "BILLING_DOCUMENT_STATE",
-        "Only an issued invoice for a business customer can be written as an electronic invoice.",
-      );
-    }
-    const missing = xrechnungMissing(document);
-    if (missing.length > 0) {
-      throw fail(
-        409,
-        "BILLING_DOCUMENT_INCOMPLETE",
-        "The XRechnung needs details this invoice does not have.",
-        { missing },
-      );
-    }
-    const xml = documentXml(document);
-    const name = `${document.number}.xml`;
-    const kept = ctx.db.billing.files.some(
-      (file) => file.ownerId === document.id && file.purpose === "issued_xml",
-    );
-    if (!kept) {
-      storeFile(
-        ctx.db,
-        ctx.now,
-        {
-          bytes: new TextEncoder().encode(xml),
-          name,
-          contentType: "application/xml",
-        },
-        "issued_xml",
-        ctx.db.billing.settings.retention.documentsYears,
-        { type: "document", id: document.id },
-      );
-    }
-    return sendFile(xml, name, "application/xml", "attachment");
-  });
+  // No `xml`: billing writes no electronic invoice. An issued document is a
+  // PDF, and the route answers 404 like every unknown one.
 
   // ---- Entries -----------------------------------------------------------------------
 
@@ -1742,16 +1487,12 @@ export function registerBilling(router: Router): void {
   // ---- Dashboard and reports ---------------------------------------------------------
 
   router.get(`${base}/dashboard`, read, (ctx) => {
+    refuseParam(ctx.query, "segment");
     const from = dayParam(ctx.query, "from");
     const to = dayParam(ctx.query, "to");
-    const segment = enumParam(ctx.query, "segment", [
-      "all",
-      "b2b",
-      "b2c",
-    ] as const);
     const today = todayOf(ctx.now);
     assertOrder(from ?? `${today.slice(0, 7)}-01`, to ?? today);
-    return json(dashboard(ctx.db, { from, to, segment }, ctx.now));
+    return json(dashboard(ctx.db, { from, to }, ctx.now));
   });
 
   router.get(`${base}/vat-returns`, read, (ctx) =>

@@ -1,17 +1,13 @@
 "use client";
 
-import { Archive, ArchiveRestore, Contact, ShieldCheck } from "lucide-react";
+import { Archive, ArchiveRestore, Contact } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { z } from "zod";
 import { ActionButton } from "@/components/domain/permission";
-import {
-  CheckboxField,
-  UnitField,
-  UnsavedGuard,
-} from "@/components/form/fields";
+import { CheckboxField, UnsavedGuard } from "@/components/form/fields";
 import {
   FormError,
   SelectField,
@@ -25,7 +21,6 @@ import {
 import { PageBody, PageHeader, gutter } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Textarea } from "@/components/ui/input";
 import {
   Alert,
   Card,
@@ -37,7 +32,6 @@ import {
 import { notify } from "@/components/ui/toast";
 import { hasErrorCode } from "@/lib/api/errors";
 import {
-  BILLING_CUSTOMER_TYPES,
   BILLING_LIMITS,
   LOCALES,
   type BillingContact,
@@ -46,19 +40,12 @@ import {
 } from "@/lib/api/types";
 import { routes } from "@/lib/routes";
 import { billingErrorMessage } from "../error-text";
-import {
-  CustomerTypeTag,
-  HistoryLink,
-  ReadOnlyNote,
-  RecordState,
-} from "../parts";
+import { HistoryLink, ReadOnlyNote, RecordState } from "../parts";
 import type { BillingRules } from "../rules";
 import { useBilling } from "../use-billing";
-import { VatIdStatusBadge } from "./contacts-view";
 import {
   useArchiveBillingContact,
   useBillingContact,
-  useCheckBillingVatId,
   useCreateBillingContact,
   useRestoreBillingContact,
   useUpdateBillingContact,
@@ -73,7 +60,6 @@ function contactSchema(rules: BillingRules, roleRequired: string) {
     .object({
       roleCustomer: z.boolean(),
       roleSupplier: z.boolean(),
-      customerType: z.enum(BILLING_CUSTOMER_TYPES),
       name: rules.text(limit.nameMaxLength),
       contactPerson: rules.optionalText(limit.contactPersonMaxLength),
       street: rules.optionalText(limit.streetMaxLength),
@@ -85,11 +71,6 @@ function contactSchema(rules: BillingRules, roleRequired: string) {
       phone: rules.optionalText(limit.phoneMaxLength),
       vatId: rules.optionalText(limit.vatIdMaxLength),
       taxNumber: rules.optionalText(limit.taxNumberMaxLength),
-      buyerReference: rules.optionalText(limit.buyerReferenceMaxLength),
-      paymentTermDays: rules.optionalInt({
-        min: 0,
-        max: BILLING_LIMITS.document.paymentTermDaysMax,
-      }),
       language: z.enum(["en", "de"]),
       cashAccounting: z.boolean(),
       notes: rules.optionalText(limit.notesMaxLength),
@@ -114,7 +95,6 @@ function newContactFields(supplier: boolean): ContactFields {
   return {
     roleCustomer: !supplier,
     roleSupplier: supplier,
-    customerType: "b2b",
     name: "",
     contactPerson: "",
     street: "",
@@ -126,8 +106,6 @@ function newContactFields(supplier: boolean): ContactFields {
     phone: "",
     vatId: "",
     taxNumber: "",
-    buyerReference: "",
-    paymentTermDays: "",
     language: "de",
     cashAccounting: false,
     notes: "",
@@ -138,7 +116,6 @@ function contactFields(contact: BillingContact): ContactFields {
   return {
     roleCustomer: contact.roles.includes("customer"),
     roleSupplier: contact.roles.includes("supplier"),
-    customerType: contact.customerType,
     name: contact.name,
     contactPerson: contact.contactPerson ?? "",
     street: contact.address.street ?? "",
@@ -150,9 +127,6 @@ function contactFields(contact: BillingContact): ContactFields {
     phone: contact.phone ?? "",
     vatId: contact.vatId ?? "",
     taxNumber: contact.taxNumber ?? "",
-    buyerReference: contact.buyerReference ?? "",
-    paymentTermDays:
-      contact.paymentTermDays === null ? "" : String(contact.paymentTermDays),
     language: contact.language,
     cashAccounting: contact.cashAccounting,
     notes: contact.notes ?? "",
@@ -161,19 +135,17 @@ function contactFields(contact: BillingContact): ContactFields {
 
 /**
  * The body of `POST` and `PUT`: the whole contact. An empty field is left
- * out, which the API reads as "not provided". The account in the webshop
- * is not a field of this form: it is sent on as the contact has it.
+ * out, which the API reads as "not provided". The VAT ID, the tax number
+ * and the taxation on payments are those of a supplier: they are fields of
+ * the form only while the role is ticked, and are not sent without it.
  */
-function toContactInput(
-  values: ContactValues,
-  contact?: BillingContact,
-): BillingContactInput {
+function toContactInput(values: ContactValues): BillingContactInput {
   const roles: BillingContactRole[] = [];
   if (values.roleCustomer) roles.push("customer");
   if (values.roleSupplier) roles.push("supplier");
+  const supplier = values.roleSupplier;
   return {
     roles,
-    customerType: values.customerType,
     name: values.name,
     contactPerson: values.contactPerson,
     address: {
@@ -185,13 +157,10 @@ function toContactInput(
     },
     email: values.email,
     phone: values.phone,
-    vatId: values.vatId,
-    taxNumber: values.taxNumber,
-    buyerReference: values.buyerReference,
-    paymentTermDays: values.paymentTermDays,
+    vatId: supplier ? values.vatId : undefined,
+    taxNumber: supplier ? values.taxNumber : undefined,
     language: values.language,
-    customerId: contact?.customerId ?? undefined,
-    cashAccounting: values.cashAccounting,
+    cashAccounting: supplier && values.cashAccounting,
     notes: values.notes,
   };
 }
@@ -210,15 +179,12 @@ function ContactForm({
   contact,
   supplier = false,
   onCreated,
-  onVatIdDirty,
 }: {
   /** Set when an existing contact is changed. */
   contact?: BillingContact;
   /** A new contact starts as a supplier. */
   supplier?: boolean;
   onCreated?: (contact: BillingContact) => void;
-  /** Whether the VAT ID in the form differs from the saved one. */
-  onVatIdDirty?: (dirty: boolean) => void;
 }) {
   const { t, manage, rules, language } = useBilling();
   const c = t.contacts;
@@ -234,19 +200,11 @@ function ContactForm({
       : newContactFields(supplier),
   });
 
-  // The contact changed underneath (a VAT ID check, another admin): the
-  // form follows in every field that was not touched.
+  // The contact changed underneath (an archive, another admin): the form
+  // follows in every field that was not touched.
   useFollowRecord(form, contact, contactFields);
 
-  const customerType = form.watch("customerType");
   const isSupplier = form.watch("roleSupplier");
-  const vatId = form.watch("vatId");
-  const vatIdDirty =
-    contact !== undefined && vatId.trim() !== (contact.vatId ?? "");
-  // The card next to the form offers no check of a number that is not saved.
-  useEffect(() => {
-    onVatIdDirty?.(vatIdDirty);
-  }, [onVatIdDirty, vatIdDirty]);
 
   const { onSubmit, state, pending } = useSubmit(
     form,
@@ -255,7 +213,7 @@ function ContactForm({
         if (contact) {
           const saved = await update.mutateAsync({
             id: contact.id,
-            input: toContactInput(values, contact),
+            input: toContactInput(values),
           });
           notify.success(c.saved);
           form.reset(contactFields(saved));
@@ -265,7 +223,7 @@ function ContactForm({
         notify.success(c.created(created.name));
         onCreated?.(created);
       } catch (error) {
-        // The number has not the form of a VAT ID: said at its field.
+        // The number has not the form of its country: said at its field.
         if (
           hasErrorCode(error, "BILLING_VAT_ID_INVALID") &&
           error.details?.field === "vatId"
@@ -330,15 +288,10 @@ function ContactForm({
                   {c.rolesHint}
                 </p>
               </fieldset>
-              <SelectField
-                form={form}
-                name="customerType"
-                label={c.customerType}
-                hint={c.customerTypeHint[customerType]}
-              >
-                {BILLING_CUSTOMER_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {t.common.customerType[type]}
+              <SelectField form={form} name="language" label={c.language}>
+                {LOCALES.map((locale) => (
+                  <option key={locale} value={locale}>
+                    {t.common.documentLanguage[locale]}
                   </option>
                 ))}
               </SelectField>
@@ -428,55 +381,32 @@ function ContactForm({
               </div>
             </fieldset>
 
-            <fieldset className="flex min-w-0 flex-col gap-4">
-              <legend className="mb-3 text-sm font-semibold text-ink">
-                {c.taxTitle}
-              </legend>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextField
-                  form={form}
-                  name="vatId"
-                  label={c.vatId}
-                  hint={c.vatIdHint}
-                  optional
-                  autoComplete="off"
-                  spellCheck={false}
-                  maxLength={BILLING_LIMITS.party.vatIdMaxLength}
-                />
-                <TextField
-                  form={form}
-                  name="taxNumber"
-                  label={c.taxNumber}
-                  optional
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-                <TextField
-                  form={form}
-                  name="buyerReference"
-                  label={c.buyerReference}
-                  hint={c.buyerReferenceHint}
-                  optional
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-                <UnitField
-                  form={form}
-                  name="paymentTermDays"
-                  label={c.paymentTermDays}
-                  hint={c.paymentTermHint}
-                  unit={c.paymentTermUnit}
-                  optional
-                />
-                <SelectField form={form} name="language" label={c.language}>
-                  {LOCALES.map((locale) => (
-                    <option key={locale} value={locale}>
-                      {t.common.documentLanguage[locale]}
-                    </option>
-                  ))}
-                </SelectField>
-              </div>
-              {isSupplier ? (
+            {isSupplier ? (
+              <fieldset className="flex min-w-0 flex-col gap-4">
+                <legend className="mb-3 text-sm font-semibold text-ink">
+                  {c.taxTitle}
+                </legend>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextField
+                    form={form}
+                    name="vatId"
+                    label={c.vatId}
+                    hint={c.vatIdHint}
+                    optional
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={BILLING_LIMITS.party.vatIdMaxLength}
+                  />
+                  <TextField
+                    form={form}
+                    name="taxNumber"
+                    label={c.taxNumber}
+                    optional
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={BILLING_LIMITS.party.taxNumberMaxLength}
+                  />
+                </div>
                 <CheckboxField
                   form={form}
                   name="cashAccounting"
@@ -484,8 +414,8 @@ function ContactForm({
                   hint={c.cashAccountingHint}
                   disabled={!manage}
                 />
-              ) : null}
-            </fieldset>
+              </fieldset>
+            ) : null}
 
             <TextareaField
               form={form}
@@ -514,184 +444,6 @@ function ContactForm({
   );
 }
 
-// --- The VAT ID check ---------------------------------------------------------------
-
-function VatCheckCard({
-  contact,
-  vatIdDirty,
-}: {
-  contact: BillingContact;
-  vatIdDirty: boolean;
-}) {
-  const { t, f, manage, fail } = useBilling();
-  const v = t.contacts.vat;
-  const check = useCheckBillingVatId();
-  const [manual, setManual] = useState(false);
-  const [note, setNote] = useState("");
-  const noteId = useId();
-  const result = contact.vatIdCheck;
-  const blocked = !contact.vatId
-    ? v.enterFirst
-    : vatIdDirty
-      ? v.saveFirst
-      : null;
-  const source =
-    result && result.source in v.source
-      ? v.source[result.source as keyof typeof v.source]
-      : result?.source;
-
-  function ask() {
-    check.mutate(
-      { id: contact.id },
-      {
-        onSuccess: (checked) => {
-          const answer = checked.vatIdCheck;
-          if (answer?.status === "valid") notify.success(v.resultValid);
-          else if (answer?.status === "invalid") {
-            notify.info(
-              v.resultInvalid,
-              answer.source === "format" ? v.resultInvalidFormat : undefined,
-            );
-          } else if (answer?.status === "unavailable") {
-            notify.info(v.resultUnavailable, v.resultUnavailableHint);
-          }
-        },
-        onError: (error) => fail(error),
-      },
-    );
-  }
-
-  return (
-    <Card aria-label={v.title}>
-      <CardHeader title={v.title} description={v.description} />
-      <CardBody className="flex flex-col gap-4">
-        {!contact.vatId ? (
-          <p className="text-13 text-ink-muted">{v.none}</p>
-        ) : result ? (
-          <>
-            {result.status === "unavailable" ? (
-              <Alert tone="warning" title={v.resultUnavailable}>
-                {v.resultUnavailableHint}
-              </Alert>
-            ) : null}
-            {result.status === "invalid" && result.source === "format" ? (
-              <Alert tone="danger" title={v.resultInvalid}>
-                {v.resultInvalidFormat}
-              </Alert>
-            ) : null}
-            <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-              <Fact label={v.result}>
-                <VatIdStatusBadge status={result.status} />
-              </Fact>
-              <Fact label={v.checkedNumber}>
-                <span className="tabular">{result.vatId}</span>
-              </Fact>
-              <Fact label={v.checkedAt}>{f.dateTime(result.checkedAt)}</Fact>
-              <Fact label={v.sourceLabel}>{source}</Fact>
-              {result.requestId ? (
-                <Fact label={v.requestId} className="sm:col-span-2">
-                  <span className="break-all tabular">{result.requestId}</span>
-                  <span className="block text-xs text-ink-subtle">
-                    {v.requestIdHint}
-                  </span>
-                </Fact>
-              ) : null}
-              {result.name ? (
-                <Fact label={v.answeredName} className="sm:col-span-2">
-                  {result.name}
-                </Fact>
-              ) : null}
-              {result.address ? (
-                <Fact label={v.answeredAddress} className="sm:col-span-2">
-                  <span className="whitespace-pre-line">{result.address}</span>
-                </Fact>
-              ) : null}
-              {result.note ? (
-                <Fact label={v.note} className="sm:col-span-2">
-                  <span className="whitespace-pre-line">{result.note}</span>
-                </Fact>
-              ) : null}
-            </dl>
-          </>
-        ) : (
-          <p className="text-13 text-ink-muted">
-            <span className="text-ink tabular">{contact.vatId}</span>
-            {": "}
-            {v.notChecked}
-          </p>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-          <ActionButton
-            permission="billing.manage"
-            variant={result ? "secondary" : "primary"}
-            icon={<ShieldCheck />}
-            blocked={blocked}
-            loading={check.isPending && !manual}
-            onClick={ask}
-          >
-            {result ? v.checkAgain : v.check}
-          </ActionButton>
-          {manage && contact.vatId ? (
-            <ActionButton
-              permission="billing.manage"
-              variant="ghost"
-              blocked={blocked}
-              onClick={() => setManual(true)}
-            >
-              {v.manual}
-            </ActionButton>
-          ) : null}
-        </div>
-      </CardBody>
-
-      <ConfirmDialog
-        open={manual}
-        onOpenChange={(open) => {
-          setManual(open);
-          if (!open) setNote("");
-        }}
-        title={v.manualTitle}
-        description={v.manualDescription}
-        facts={[
-          {
-            label: t.contacts.vatId,
-            value: <span className="tabular">{contact.vatId}</span>,
-          },
-        ]}
-        confirmLabel={v.manualConfirm}
-        cancelLabel={t.common.notNow}
-        canConfirm={note.trim() !== ""}
-        onConfirm={async () => {
-          await check.mutateAsync({
-            id: contact.id,
-            input: { manual: true, note: note.trim() },
-          });
-          setNote("");
-          notify.success(v.manualSaved);
-        }}
-      >
-        <div className="flex flex-col gap-1">
-          <label htmlFor={noteId} className="text-13 font-medium text-ink">
-            {v.manualNote}
-          </label>
-          <Textarea
-            id={noteId}
-            rows={3}
-            value={note}
-            maxLength={BILLING_LIMITS.vatIdCheckNoteMaxLength}
-            aria-describedby={`${noteId}-hint`}
-            onChange={(event) => setNote(event.target.value)}
-          />
-          <p id={`${noteId}-hint`} className="text-xs text-ink-subtle">
-            {v.manualNoteHint}
-          </p>
-        </div>
-      </ConfirmDialog>
-    </Card>
-  );
-}
-
 // --- What else belongs to the contact ---------------------------------------------------
 
 function ContactFacts({ contact }: { contact: BillingContact }) {
@@ -706,16 +458,6 @@ function ContactFacts({ contact }: { contact: BillingContact }) {
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
           <Fact label={c.createdAt}>{f.dateTime(contact.createdAt)}</Fact>
           <Fact label={c.updatedAt}>{f.dateTime(contact.updatedAt)}</Fact>
-          {contact.customerId ? (
-            <Fact label={c.webshopCustomer} className="sm:col-span-2">
-              <Link
-                href={routes.customer(contact.customerId)}
-                className={linkClass}
-              >
-                {c.openCustomer}
-              </Link>
-            </Fact>
-          ) : null}
         </dl>
         <ul className="flex flex-col gap-1.5 border-t border-line pt-3">
           <li>
@@ -771,7 +513,7 @@ export function BillingContactNewView() {
   );
 }
 
-/** The page of a contact: its form, the VAT ID check, archive and restore. */
+/** The page of a contact: its form, archive and restore. */
 export function BillingContactView() {
   const { id } = useParams<{ id: string }>();
   const { t, f } = useBilling();
@@ -780,7 +522,6 @@ export function BillingContactView() {
   const archive = useArchiveBillingContact();
   const restore = useRestoreBillingContact();
   const [asking, setAsking] = useState<"archive" | "restore" | null>(null);
-  const [vatIdDirty, setVatIdDirty] = useState(false);
   const back = { href: routes.billingContacts, label: c.backToList };
   const contact = query.data;
 
@@ -810,7 +551,6 @@ export function BillingContactView() {
         title={contact.name}
         badges={
           <>
-            <CustomerTypeTag type={contact.customerType} />
             {contact.roles.map((role) => (
               <Badge key={role} dot={false}>
                 {t.common.contactRole[role] ?? role}
@@ -852,13 +592,8 @@ export function BillingContactView() {
           </Alert>
         ) : null}
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <ContactForm
-            key={contact.id}
-            contact={contact}
-            onVatIdDirty={setVatIdDirty}
-          />
+          <ContactForm key={contact.id} contact={contact} />
           <div className="flex min-w-0 flex-col gap-4">
-            <VatCheckCard contact={contact} vatIdDirty={vatIdDirty} />
             <ContactFacts contact={contact} />
             <HistoryLink entityType="contact" id={contact.id} />
           </div>

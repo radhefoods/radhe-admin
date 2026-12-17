@@ -15,12 +15,10 @@ const en = {
   searchLabel: "Search contacts",
   searchPlaceholder: "Name, email, town, VAT ID",
   filterRole: "Role",
-  filterType: "Customer type",
   filterArchived: "Shown",
   archivedOnly: "Archived",
 
   columnName: "Name",
-  columnType: "Type",
   columnRoles: "Role",
   columnPlace: "Town",
   columnVatId: "VAT ID",
@@ -49,13 +47,8 @@ const en = {
   roles: "Roles",
   rolesHint: "A contact is a customer, a supplier or both.",
   roleRequired: "Choose at least one role.",
-  customerType: "Customer type",
-  customerTypeHint: {
-    b2b: "Documents are priced without VAT; the VAT is added.",
-    b2c: "Documents are priced with VAT.",
-  },
   name: "Name",
-  nameHint: "The company, or the person.",
+  nameHint: "The person, or the company of a supplier.",
   contactPerson: "Contact person",
   addressTitle: "Address",
   street: "Street and house number",
@@ -65,16 +58,11 @@ const en = {
   country: "Country",
   email: "Email",
   phone: "Phone",
-  taxTitle: "Tax and payment",
+  taxTitle: "Tax details of the supplier",
   vatId: "VAT ID",
   vatIdHint:
-    "Stored without spaces, in capitals. A changed VAT ID loses its confirmation.",
+    "Of the supplier. Stored without spaces, in capitals. Only its form is checked, not whether the number exists.",
   taxNumber: "Tax number",
-  buyerReference: "Buyer reference (Leitweg-ID)",
-  buyerReferenceHint: "Of a public body; an XRechnung needs it.",
-  paymentTermDays: "Payment term",
-  paymentTermUnit: "days",
-  paymentTermHint: "Empty: the term of the settings.",
   language: "Language of the documents",
   cashAccounting: "Supplier taxed on payments",
   cashAccountingHint:
@@ -90,8 +78,6 @@ const en = {
   factsTitle: "About this contact",
   createdAt: "Created",
   updatedAt: "Last changed",
-  webshopCustomer: "Webshop account",
-  openCustomer: "Open the customer",
   archivedSince: (day: string) => `Archived since ${day}`,
   archivedNote:
     "An archived contact is in no lookup. Its documents and entries stay as they are.",
@@ -109,54 +95,6 @@ const en = {
   restoreDescription: "The contact is in the list and the lookups again.",
   restoreConfirm: "Restore the contact",
   restored: (name: string) => `${name} restored`,
-
-  // --- The VAT ID check -------------------------------------------------------
-  vat: {
-    title: "VAT ID check",
-    description:
-      "Asks the service of the EU (VIES) and keeps the answer with the contact. A tax-free delivery within the EU needs a confirmed VAT ID.",
-    none: "This contact has no VAT ID.",
-    notChecked: "Not checked yet.",
-    saveFirst: "Save the changed VAT ID first.",
-    enterFirst: "Enter a VAT ID and save the contact first.",
-    check: "Check VAT ID",
-    checkAgain: "Check again",
-    status: {
-      valid: "Valid",
-      invalid: "Not valid",
-      unavailable: "No answer",
-    },
-    source: {
-      vies: "Service of the EU (VIES)",
-      manual: "Confirmed by hand",
-      format: "Form of the number",
-    },
-    checkedNumber: "Checked number",
-    result: "Result",
-    checkedAt: "Checked on",
-    sourceLabel: "Source",
-    requestId: "Consultation number",
-    requestIdHint: "The proof that the question was asked on that day.",
-    answeredName: "Name the EU answered",
-    answeredAddress: "Address the EU answered",
-    note: "Note",
-    resultValid: "The VAT ID is valid",
-    resultInvalid: "The VAT ID is not valid",
-    resultInvalidFormat:
-      "The number does not have the form of a VAT ID, so the EU was not asked.",
-    resultUnavailable: "The service of the EU gave no answer",
-    resultUnavailableHint:
-      "Try again later, or record a confirmation obtained another way.",
-    manual: "Confirm by hand",
-    manualTitle: "Record a confirmation of the VAT ID",
-    manualDescription:
-      "For when the service of the EU gives no answer and the number was confirmed another way. The note says how.",
-    manualNote: "How the number was confirmed",
-    manualNoteHint:
-      "For example: confirmation of the tax office by phone on 17 December, reference 4711.",
-    manualConfirm: "Record the confirmation",
-    manualSaved: "Confirmation recorded",
-  },
 };
 
 const de: typeof en = {
@@ -171,12 +109,10 @@ const de: typeof en = {
   searchLabel: "Kontakte suchen",
   searchPlaceholder: "Name, E-Mail, Ort, USt-IdNr.",
   filterRole: "Rolle",
-  filterType: "Kundenart",
   filterArchived: "Anzeige",
   archivedOnly: "Archiviert",
 
   columnName: "Name",
-  columnType: "Art",
   columnRoles: "Rolle",
   columnPlace: "Ort",
   columnVatId: "USt-IdNr.",
@@ -205,13 +141,8 @@ const de: typeof en = {
   roles: "Rollen",
   rolesHint: "Ein Kontakt ist Kunde, Lieferant oder beides.",
   roleRequired: "Bitte mindestens eine Rolle wählen.",
-  customerType: "Kundenart",
-  customerTypeHint: {
-    b2b: "Dokumente werden ohne Umsatzsteuer berechnet; die Umsatzsteuer kommt dazu.",
-    b2c: "Dokumente werden mit Umsatzsteuer berechnet.",
-  },
   name: "Name",
-  nameHint: "Die Firma oder die Person.",
+  nameHint: "Die Person oder die Firma eines Lieferanten.",
   contactPerson: "Ansprechpartner",
   addressTitle: "Anschrift",
   street: "Straße und Hausnummer",
@@ -221,16 +152,11 @@ const de: typeof en = {
   country: "Land",
   email: "E-Mail",
   phone: "Telefon",
-  taxTitle: "Steuer und Zahlung",
+  taxTitle: "Steuerangaben des Lieferanten",
   vatId: "USt-IdNr.",
   vatIdHint:
-    "Wird ohne Leerzeichen und in Großbuchstaben gespeichert. Eine geänderte USt-IdNr. verliert ihre Bestätigung.",
+    "Des Lieferanten. Wird ohne Leerzeichen und in Großbuchstaben gespeichert. Geprüft wird nur die Form, nicht, ob es die Nummer gibt.",
   taxNumber: "Steuernummer",
-  buyerReference: "Käuferreferenz (Leitweg-ID)",
-  buyerReferenceHint: "Einer öffentlichen Stelle; eine XRechnung braucht sie.",
-  paymentTermDays: "Zahlungsziel",
-  paymentTermUnit: "Tage",
-  paymentTermHint: "Leer: das Zahlungsziel der Einstellungen.",
   language: "Sprache der Dokumente",
   cashAccounting: "Lieferant versteuert nach vereinnahmten Entgelten",
   cashAccountingHint:
@@ -245,8 +171,6 @@ const de: typeof en = {
   factsTitle: "Über diesen Kontakt",
   createdAt: "Angelegt",
   updatedAt: "Zuletzt geändert",
-  webshopCustomer: "Konto im Webshop",
-  openCustomer: "Kunden öffnen",
   archivedSince: (day) => `Archiviert seit ${day}`,
   archivedNote:
     "Ein archivierter Kontakt steht in keiner Suche. Seine Dokumente und Buchungen bleiben, wie sie sind.",
@@ -265,54 +189,6 @@ const de: typeof en = {
     "Der Kontakt steht wieder in der Liste und in den Suchen.",
   restoreConfirm: "Kontakt zurückholen",
   restored: (name) => `${name} zurückgeholt`,
-
-  vat: {
-    title: "Prüfung der USt-IdNr.",
-    description:
-      "Fragt den Dienst der EU (VIES) und hält die Antwort am Kontakt fest. Eine steuerfreie innergemeinschaftliche Lieferung braucht eine bestätigte USt-IdNr.",
-    none: "Dieser Kontakt hat keine USt-IdNr.",
-    notChecked: "Noch nicht geprüft.",
-    saveFirst: "Bitte zuerst die geänderte USt-IdNr. speichern.",
-    enterFirst:
-      "Bitte zuerst eine USt-IdNr. eintragen und den Kontakt speichern.",
-    check: "USt-IdNr. prüfen",
-    checkAgain: "Erneut prüfen",
-    status: {
-      valid: "Gültig",
-      invalid: "Nicht gültig",
-      unavailable: "Keine Antwort",
-    },
-    source: {
-      vies: "Dienst der EU (VIES)",
-      manual: "Von Hand bestätigt",
-      format: "Form der Nummer",
-    },
-    checkedNumber: "Geprüfte Nummer",
-    result: "Ergebnis",
-    checkedAt: "Geprüft am",
-    sourceLabel: "Quelle",
-    requestId: "Konsultationsnummer",
-    requestIdHint: "Der Nachweis, dass an diesem Tag angefragt wurde.",
-    answeredName: "Name laut EU",
-    answeredAddress: "Anschrift laut EU",
-    note: "Notiz",
-    resultValid: "Die USt-IdNr. ist gültig",
-    resultInvalid: "Die USt-IdNr. ist nicht gültig",
-    resultInvalidFormat:
-      "Die Nummer hat nicht die Form einer USt-IdNr., deshalb wurde die EU nicht gefragt.",
-    resultUnavailable: "Der Dienst der EU hat nicht geantwortet",
-    resultUnavailableHint:
-      "Bitte später erneut versuchen oder eine anders erhaltene Bestätigung festhalten.",
-    manual: "Von Hand bestätigen",
-    manualTitle: "Bestätigung der USt-IdNr. festhalten",
-    manualDescription:
-      "Für den Fall, dass der Dienst der EU nicht antwortet und die Nummer auf anderem Weg bestätigt wurde. Die Notiz sagt, wie.",
-    manualNote: "Wie die Nummer bestätigt wurde",
-    manualNoteHint:
-      "Zum Beispiel: telefonische Bestätigung des Finanzamts am 17. Dezember, Zeichen 4711.",
-    manualConfirm: "Bestätigung festhalten",
-    manualSaved: "Bestätigung festgehalten",
-  },
 };
 
 export const contactsText = { en, de };

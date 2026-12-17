@@ -12,11 +12,9 @@ import type {
   BillingCancelInput,
   BillingConvertInput,
   BillingCorrectInput,
-  BillingCustomerType,
   BillingDocumentFilters,
   BillingDocumentInput,
   BillingDocumentResult,
-  BillingIssueInput,
   BillingPaymentInput,
   BillingPreviewInput,
   BillingQuoteStatusInput,
@@ -71,18 +69,17 @@ export function useContactLookup(q: string, minLength = 2) {
   });
 }
 
-/** Lines to pick: the webshop at its price for the customer type, wholesale without a price. */
+/** Lines to pick: the pack sizes of the webshop at their price, VAT included. */
 export function useProductLookup(
   q: string,
-  customerType: BillingCustomerType,
   language: Locale,
   enabled: boolean,
 ) {
   const text = q.trim();
   return useQuery({
-    queryKey: queryKeys.billingLookup.products(text, customerType, language),
+    queryKey: queryKeys.billingLookup.products(text, language),
     queryFn: ({ signal }) =>
-      api.billing.lookupProducts({ q: text, customerType, language }, signal),
+      api.billing.lookupProducts({ q: text, language }, signal),
     enabled: enabled && text.length >= 2,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
@@ -160,8 +157,7 @@ export function useRemoveDocument(id: Id) {
 export function useIssueDocument(id: Id) {
   const keep = useKeep();
   return useMutation({
-    mutationFn: (input: BillingIssueInput) =>
-      api.billing.issueDocument(id, input),
+    mutationFn: () => api.billing.issueDocument(id),
     onSuccess: keep,
     meta: META,
   });

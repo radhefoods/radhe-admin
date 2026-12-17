@@ -3,7 +3,6 @@
 import {
   Ban,
   Download,
-  FileCode2,
   FileText,
   Lock,
   Mail,
@@ -62,7 +61,6 @@ import {
 import {
   Amount,
   BillingPdfDialog,
-  CustomerTypeTag,
   DocumentStatusBadge,
   FileList,
   HistoryLink,
@@ -490,12 +488,7 @@ function Party({ party }: { party: BillingParty }) {
       {party.phone ? <span className="block">{party.phone}</span> : null}
       {party.vatId ? (
         <span className="block">
-          {t.documents.buyerVatId}: {party.vatId}
-        </span>
-      ) : null}
-      {party.buyerReference ? (
-        <span className="block">
-          {t.documents.buyerReference}: {party.buyerReference}
+          {t.documents.partyVatId}: {party.vatId}
         </span>
       ) : null}
     </address>
@@ -661,7 +654,6 @@ function DocumentPage({ result }: { result: BillingDocumentResult }) {
   const id = document.id;
   const [open, setOpen] = useState<Open | null>(null);
   const [reminderSend, setReminderSend] = useState(false);
-  const [confirmation, setConfirmation] = useState("");
   const close = () => setOpen(null);
   const pdf = useBillingPdf();
   const download = useBillingDownload();
@@ -697,13 +689,6 @@ function DocumentPage({ result }: { result: BillingDocumentResult }) {
       ),
     ),
   ];
-  const xrechnungMissing = [
-    ...new Set(
-      document.eInvoice.xrechnungMissing.map((detail) =>
-        billingMissingText(detail, language, true),
-      ),
-    ),
-  ];
 
   return (
     <>
@@ -729,12 +714,7 @@ function DocumentPage({ result }: { result: BillingDocumentResult }) {
             ) : null}
           </>
         }
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            {document.buyer.name}
-            <CustomerTypeTag type={document.customerType} />
-          </span>
-        }
+        description={document.buyer.name}
         actions={
           draft ? (
             <>
@@ -789,19 +769,6 @@ function DocumentPage({ result }: { result: BillingDocumentResult }) {
               >
                 {d.downloadPdf}
               </Button>
-              {document.eInvoice.xrechnung ? (
-                <Button
-                  icon={<FileCode2 />}
-                  onClick={() =>
-                    download.save(
-                      () => api.billing.documentXml(id),
-                      `${document.number ?? title}.xml`,
-                    )
-                  }
-                >
-                  {d.xrechnung}
-                </Button>
-              ) : null}
               <ActionButton
                 permission={MANAGE}
                 icon={<Mail />}
@@ -1263,15 +1230,6 @@ function DocumentPage({ result }: { result: BillingDocumentResult }) {
                   <Fact label={d.documentLanguage}>
                     {t.common.documentLanguage[document.language]}
                   </Fact>
-                  {document.vatIdCheck ? (
-                    <Fact label={d.vatIdCheck}>
-                      {d.vatIdCheckLine(
-                        document.vatIdCheck.vatId,
-                        d.vatIdCheckStatus[document.vatIdCheck.status],
-                        f.dateTime(document.vatIdCheck.checkedAt),
-                      )}
-                    </Fact>
-                  ) : null}
                   {!draft ? (
                     <Fact label={d.sentShort}>
                       {document.sentAt
@@ -1292,16 +1250,6 @@ function DocumentPage({ result }: { result: BillingDocumentResult }) {
                       </Link>
                     </Fact>
                   ) : null}
-                  {document.quotationId ? (
-                    <Fact label={d.fromQuotation}>
-                      <Link
-                        href={routes.quotation(document.quotationId)}
-                        className="font-semibold text-link hover:underline"
-                      >
-                        {d.openQuotation}
-                      </Link>
-                    </Fact>
-                  ) : null}
                   {document.bank ? (
                     <Fact label={d.bank}>
                       {document.bank.accountHolder}
@@ -1318,35 +1266,6 @@ function DocumentPage({ result }: { result: BillingDocumentResult }) {
                 </dl>
               </CardBody>
             </Card>
-
-            {isInvoice ||
-            document.kind === "cancellation" ||
-            document.kind === "correction" ? (
-              !draft ? (
-                <Card>
-                  <CardHeader title={d.xrechnung} />
-                  <CardBody className="flex flex-col gap-2 text-13 text-ink-muted">
-                    {document.eInvoice.zugferd ? <p>{d.zugferd}</p> : null}
-                    {!document.eInvoice.zugferd &&
-                    !document.eInvoice.xrechnung &&
-                    xrechnungMissing.length === 0 ? (
-                      <p>{d.noEInvoice}</p>
-                    ) : null}
-                    {!document.eInvoice.xrechnung &&
-                    xrechnungMissing.length > 0 ? (
-                      <div>
-                        <p>{d.xrechnungMissing}</p>
-                        <ul className="list-disc pl-4">
-                          {xrechnungMissing.map((text) => (
-                            <li key={text}>{text}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
-                  </CardBody>
-                </Card>
-              ) : null
-            ) : null}
 
             {files.length > 0 ? (
               <Card>
@@ -1375,10 +1294,7 @@ function DocumentPage({ result }: { result: BillingDocumentResult }) {
         confirmLabel={d.issueNow[writableKind]}
         cancelLabel={t.common.notNow}
         onConfirm={async () => {
-          const text = confirmation.trim();
-          const issued = await issue.mutateAsync(
-            text ? { vatIdConfirmation: text } : {},
-          );
+          const issued = await issue.mutateAsync();
           notify.success(
             d.issued(issued.document.number ?? t.common.kind[document.kind]),
             d.issuedText,
@@ -1396,19 +1312,7 @@ function DocumentPage({ result }: { result: BillingDocumentResult }) {
             </span>
           ) : null
         }
-      >
-        {document.taxTreatment === "intra_community" ? (
-          <TextareaControl
-            label={d.vatIdConfirmation}
-            hint={d.vatIdConfirmationHint}
-            optional
-            rows={2}
-            value={confirmation}
-            onValue={setConfirmation}
-            maxLength={BILLING_LIMITS.document.vatIdConfirmationMaxLength}
-          />
-        ) : null}
-      </ConfirmDialog>
+      />
 
       <ConfirmDialog
         open={open?.kind === "delete"}

@@ -7,7 +7,6 @@
 import type {
   BillingCancellationInvoiceResult,
   BillingCsvType,
-  BillingCustomerType,
   BillingDashboard,
   BillingDatevPreview,
   BillingEur,
@@ -21,7 +20,6 @@ import type {
   BillingRegisterRow,
   BillingRegisterSource,
   BillingRegisterType,
-  BillingSegment,
   BillingSettings,
   BillingShopOrderIssue,
   BillingShopOrderRow,
@@ -95,7 +93,6 @@ interface Family {
   source: "shop" | "billing";
   /** The number of the invoice. */
   number: string;
-  customerType: BillingCustomerType;
   taxTreatment: BillingTaxTreatment;
   country: string;
   buyerName: string;
@@ -120,10 +117,9 @@ const isShopCancellation = (db: Db, invoice: InvoiceDetail) =>
   db.billing.shopCancellations.includes(invoice.id);
 
 /**
- * Every event of every sale, of the webshop and of billing. A tax-free
- * delivery within the EU and a sale under the One-Stop-Shop count with
- * their invoice whatever the method; everything else counts when it is
- * paid while taxation on payments is on.
+ * Every event of every sale, of the webshop and of billing. A sale under
+ * the One-Stop-Shop counts with its invoice whatever the method;
+ * everything else counts when it is paid while taxation on payments is on.
  */
 function ledger(db: Db): LedgerEvent[] {
   const settings = db.billing.settings;
@@ -156,13 +152,10 @@ function ledger(db: Db): LedgerEvent[] {
         method: payment.method,
       }));
     const taxedOnPayment =
-      invoice.taxTreatment !== "intra_community" &&
-      invoice.taxTreatment !== "oss" &&
-      isCashAccountingOn(settings, issueDate);
+      invoice.taxTreatment !== "oss" && isCashAccountingOn(settings, issueDate);
     const family: Family = {
       source: "billing",
       number,
-      customerType: invoice.customerType,
       taxTreatment: invoice.taxTreatment,
       country: invoice.buyer.countryCode,
       buyerName: invoice.buyer.name,
@@ -218,7 +211,6 @@ function ledger(db: Db): LedgerEvent[] {
     const family: Family = {
       source: "shop",
       number: invoice.number,
-      customerType: "b2c",
       taxTreatment: "domestic",
       country: order?.deliveryAddress.countryCode ?? "DE",
       buyerName: invoice.customer.company || invoice.customer.name,
@@ -272,10 +264,6 @@ const LABELS: Record<string, { de: string; en: string }> = {
   "-": {
     de: "Inlandsumsätze ohne Umsatzsteuer (vom Steuerberater einzuordnen)",
     en: "Domestic sales without VAT (for the tax adviser to classify)",
-  },
-  "41": {
-    de: "Steuerfreie innergemeinschaftliche Lieferungen an Abnehmer mit USt-IdNr.",
-    en: "Tax-free intra-Community supplies to buyers with a VAT ID",
   },
   "43": {
     de: "Steuerfreie Ausfuhrlieferungen",
@@ -359,8 +347,6 @@ function vatReturnOf(
       if (treatment === "oss") {
         oss.net += part.net;
         oss.vat += part.vat;
-      } else if (treatment === "intra_community") {
-        add("41", 0, part.net, 0);
       } else if (treatment === "export") {
         add("43", 0, part.net, 0);
       } else if (part.vatRate === 1900) {
@@ -401,7 +387,6 @@ function vatReturnOf(
   sale("86", true);
   sale("35", true);
   sale("-", false);
-  sale("41", false);
   sale("43", false);
   const acquisitions: [string, VatAmount[]][] = [
     ["89", purchases.acquisition.filter((part) => part.vatRate === 1900)],
@@ -627,10 +612,8 @@ export function thresholds(db: Db, year: number): BillingThresholds {
     const net =
       document.kind === "invoice" ? document.totals.net : -document.totals.net;
     turnover += net;
-    if (
-      document.customerType === "b2c" &&
-      otherEu(document.buyer.countryCode)
-    ) {
+    // Every buyer of billing is a consumer.
+    if (otherEu(document.buyer.countryCode)) {
       addCountry(document.buyer.countryCode, net);
     }
   }
@@ -731,11 +714,10 @@ export function ossReport(
 
 export function dashboard(
   db: Db,
-  query: { from?: string; to?: string; segment?: BillingSegment },
+  query: { from?: string; to?: string },
   now: number,
 ): BillingDashboard {
   const today = todayOf(now);
-  const segment = query.segment ?? "all";
   const range = {
     from: query.from ?? `${today.slice(0, 7)}-01`,
     to: query.to ?? today,
@@ -753,16 +735,14 @@ export function dashboard(
   const previousDue = vatReturnDueDate(previous, settings);
   const limits = thresholds(db, Number(today.slice(0, 4)));
 
-  const inSegment = (event: LedgerEvent) =>
-    segment === "all" || event.family.customerType === segment;
   const moneyOf = (part: DayRange) => {
     const sales = sums(
       events
-        .filter((event) => within(event.day, part) && inSegment(event))
+        .filter((event) => within(event.day, part))
         .flatMap((event) => event.received),
     );
     const costs = cashOf(db, part);
-    const other = segment === "all" ? costs.otherIncome : 0;
+    const other = costs.otherIncome;
     return {
       sales: sales.net,
       other,
@@ -809,7 +789,6 @@ export function dashboard(
   const unpaid = { count: 0, amount: 0, overdueCount: 0, overdueAmount: 0 };
   for (const document of db.billing.documents) {
     if (document.kind !== "invoice" || document.status !== "issued") continue;
-    if (segment !== "all" && document.customerType !== segment) continue;
     const owed = outstandingOf(document);
     if (owed <= 0) continue;
     unpaid.count += 1;
@@ -823,7 +802,6 @@ export function dashboard(
   return {
     from: range.from,
     to: range.to,
-    segment,
     income: { sales: money.sales, other: money.other, total: money.income },
     expenses: {
       entries: money.entries,
@@ -872,11 +850,7 @@ export function eur(db: Db, range: DayRange): BillingEur {
   const events = ledger(db).filter((event) => within(event.day, range));
   const received = addParts(events.map((event) => event.received));
   const taxFree = events
-    .filter(
-      (event) =>
-        event.family.taxTreatment === "intra_community" ||
-        event.family.taxTreatment === "export",
-    )
+    .filter((event) => event.family.taxTreatment === "export")
     .flatMap((event) => event.received);
   const salesNet = sums(received).net;
   const vatReceived = sums(received).vat;
@@ -1014,7 +988,6 @@ export function registerRows(
         number: invoice.number,
         issuedAt: invoice.issuedAt,
         buyerName: invoice.customer.company || invoice.customer.name,
-        customerType: "b2c",
         orderNumber: invoice.orderNumber,
         originalNumber: invoice.invoiceNumber,
         net: sign * invoice.totals.netTotal,
@@ -1047,7 +1020,6 @@ export function registerRows(
         number: document.number,
         issuedAt: document.issuedAt,
         buyerName: document.buyer.name,
-        customerType: document.customerType,
         orderNumber: document.reference,
         originalNumber: document.original?.number ?? null,
         net: sign * document.totals.net,
@@ -1418,7 +1390,6 @@ export function invoiceCheck(
         buyer: {
           name: invoice.customer.company || invoice.customer.name,
           hasAddress: hasAddress(invoice.customer.addressLines),
-          vatId: null,
         },
         lines: invoice.lines,
         // The webshop is paid before it delivers and issues the invoice at
@@ -1534,7 +1505,6 @@ export function csvExport(
         { label: "Zu Rechnung" },
         { label: "Herkunft" },
         { label: "Kunde" },
-        { label: "Kundentyp" },
         { label: "Land" },
         { label: "Steuerliche Behandlung" },
         { label: "Bestellung" },
@@ -1558,7 +1528,6 @@ export function csvExport(
           event.type === "correction" ? event.family.number : "",
           SOURCE_NAMES[event.family.source],
           event.family.buyerName,
-          event.family.customerType.toUpperCase(),
           event.family.country,
           event.family.taxTreatment,
           event.family.orderNumber ?? "",

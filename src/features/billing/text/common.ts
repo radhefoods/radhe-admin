@@ -119,11 +119,6 @@ const en = {
     stay: "Stay",
   },
 
-  customerType: {
-    b2b: "Business customer",
-    b2c: "Private customer",
-  },
-  customerTypeShort: { b2b: "B2B", b2c: "B2C" },
   kind: {
     quote: "Quotation",
     delivery_note: "Delivery note",
@@ -161,7 +156,6 @@ const en = {
   },
   taxTreatment: {
     domestic: "Germany, with VAT",
-    intra_community: "Tax-free delivery within the EU",
     export: "Export to a country outside the EU",
     oss: "Consumer in another EU country (One-Stop-Shop)",
   },
@@ -296,11 +290,6 @@ const de: typeof en = {
     stay: "Bleiben",
   },
 
-  customerType: {
-    b2b: "Geschäftskunde",
-    b2c: "Privatkunde",
-  },
-  customerTypeShort: { b2b: "B2B", b2c: "B2C" },
   kind: {
     quote: "Angebot",
     delivery_note: "Lieferschein",
@@ -338,7 +327,6 @@ const de: typeof en = {
   },
   taxTreatment: {
     domestic: "Inland, mit Umsatzsteuer",
-    intra_community: "Steuerfreie innergemeinschaftliche Lieferung",
     export: "Ausfuhr in ein Land außerhalb der EU",
     oss: "Verbraucher in einem anderen EU-Land (One-Stop-Shop)",
   },

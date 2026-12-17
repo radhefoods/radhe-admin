@@ -18,7 +18,6 @@ import { Button } from "@/components/ui/button";
 import { tabClass, tabListClass } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/surface";
 import {
-  BILLING_CUSTOMER_TYPES,
   BILLING_DOCUMENT_KINDS,
   BILLING_DOCUMENT_STATUSES,
   BILLING_LIMITS,
@@ -31,12 +30,7 @@ import { cn } from "@/lib/cn";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
 import { DayFilter, dayParam } from "../blocks";
-import {
-  Amount,
-  CustomerTypeTag,
-  DocumentStatusBadge,
-  PaymentBadges,
-} from "../parts";
+import { Amount, DocumentStatusBadge, PaymentBadges } from "../parts";
 import { useBilling } from "../use-billing";
 import { useBillingDocuments } from "./queries";
 
@@ -98,7 +92,6 @@ function DocumentCard({ row }: { row: BillingDocumentRow }) {
       </div>
       <span className="flex min-w-0 items-center gap-2 text-13 text-ink">
         <span className="truncate">{row.buyerName}</span>
-        <CustomerTypeTag type={row.customerType} />
       </span>
       <StateBadges row={row} />
       <span className="flex flex-wrap gap-x-3 text-13 text-ink-subtle">
@@ -127,7 +120,6 @@ export function BillingDocumentsView() {
     kind: param.oneOf(BILLING_DOCUMENT_KINDS),
     q: param.text(BILLING_LIMITS.searchMaxLength),
     status: param.oneOf(BILLING_DOCUMENT_STATUSES),
-    customerType: param.oneOf(BILLING_CUSTOMER_TYPES),
     payment: param.oneOf(BILLING_PAYMENT_FILTERS),
     from: dayParam(),
     to: dayParam(),
@@ -139,7 +131,6 @@ export function BillingDocumentsView() {
     kind: state.kind,
     q: state.q || undefined,
     status: state.status,
-    customerType: state.customerType,
     payment: state.payment,
     from: state.from || undefined,
     to: state.to || undefined,
@@ -151,7 +142,6 @@ export function BillingDocumentsView() {
   const filtered = Boolean(
     state.q ||
     state.status ||
-    state.customerType ||
     state.payment ||
     state.from ||
     state.to ||
@@ -184,7 +174,6 @@ export function BillingDocumentsView() {
             <span className="truncate" title={row.original.buyerName}>
               {row.original.buyerName}
             </span>
-            <CustomerTypeTag type={row.original.customerType} />
           </span>
         ),
         meta: { skeleton: "w-40", className: "max-w-64" },
@@ -314,15 +303,6 @@ export function BillingDocumentsView() {
               label: t.common.documentStatus[value],
             }))}
             onChange={(status) => setState({ status })}
-          />
-          <FilterSelect
-            label={d.filterCustomerType}
-            value={state.customerType}
-            options={BILLING_CUSTOMER_TYPES.map((value) => ({
-              value,
-              label: t.common.customerType[value],
-            }))}
-            onChange={(customerType) => setState({ customerType })}
           />
           <FilterSelect
             label={d.filterPayment}

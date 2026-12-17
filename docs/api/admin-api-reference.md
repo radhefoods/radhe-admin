@@ -2821,7 +2821,9 @@ At least one category or one brand is needed. With both, a product must be in on
 
 ## 40. Billing and accounting
 
-Added on 2026-12-17. Quotations, delivery notes and invoices written by hand for business and private customers, their payments and reminders, expenses with receipts, and the reports for the tax office: the advance VAT return, the profit on the cash basis (EÜR), the One-Stop-Shop, DATEV and CSV exports. It reads the customers, products, orders and invoices of the webshop where they are and copies nothing; invoices of both sides share one gapless numbering. **[billing.md](../features/billing.md) is the contract**: every field, rule, error and the screens of the panel (its section 17). This section lists the calls.
+Added on 2026-12-17. Quotations, delivery notes and invoices written by hand for consumers, their payments and reminders, expenses with receipts, and the reports for the tax office: the advance VAT return, the profit on the cash basis (EÜR), the One-Stop-Shop, DATEV and CSV exports. It reads the customers, products, orders and invoices of the webshop where they are and copies nothing; invoices of both sides share one gapless numbering. **[billing.md](../features/billing.md) is the contract**: every field, rule, error and the screens of the panel (its section 17). This section lists the calls.
+
+**Consumers only.** The business sells to consumers, so every price of a document includes VAT and there is no kind of customer. What a sale to a business needs was taken out on 2026-12-17: `customerType`, net prices (`pricesIncludeVat`), the VAT id of a buyer with its check, the tax treatment `intra_community`, the electronic forms of an invoice (XRechnung, ZUGFeRD), documents from a wholesale request and the dashboard filter `segment`. A request that still sends one of these fields is refused with `400 VALIDATION_FAILED`; the three routes that went with them answer `404`. Section 1 of [billing.md](../features/billing.md) has the list.
 
 Base: `/v1/admin/billing`. Amounts are cents, VAT rates hundredths of a percent (`700` = 7 %), days `YYYY-MM-DD`. **The panel computes nothing**: totals come from `…/documents/preview`.
 
@@ -2829,21 +2831,19 @@ Base: `/v1/admin/billing`. Amounts are cents, VAT rates hundredths of a percent 
 | --- | --- | --- |
 | `GET /v1/admin/billing/settings` | | `{ settings, archiveEnabled, companyMissing[] }` |
 | `PUT /v1/admin/billing/settings` | the whole `settings` object | the same |
-| `GET /v1/admin/billing/contacts?q=&role=&customerType=&archived=&page=&limit=` | | page of contacts, by name |
+| `GET /v1/admin/billing/contacts?q=&role=&archived=&page=&limit=` | | page of contacts, by name |
 | `GET /v1/admin/billing/contacts/lookup?q=` | | rows of contacts (`source: "contact"`) and customers of the webshop (`source: "customer"`) |
-| `POST /v1/admin/billing/contacts` (`201`), `PUT /v1/admin/billing/contacts/{id}` | `{ roles[], customerType, name, address { street?, additionalLine?, postalCode?, city?, countryCode }, contactPerson?, email?, phone?, vatId?, taxNumber?, buyerReference?, paymentTermDays?, language?, customerId?, cashAccounting?, notes? }` | the contact |
+| `POST /v1/admin/billing/contacts` (`201`), `PUT /v1/admin/billing/contacts/{id}` | `{ roles[], name, address { street?, additionalLine?, postalCode?, city?, countryCode }, contactPerson?, email?, phone?, vatId?, taxNumber?, language?, cashAccounting?, notes? }` (`vatId`, `taxNumber`: of a supplier) | the contact |
 | `GET /v1/admin/billing/contacts/{id}` | | the contact |
 | `POST /v1/admin/billing/contacts/{id}/archive`, `POST /v1/admin/billing/contacts/{id}/restore` | | the contact |
-| `POST /v1/admin/billing/contacts/{id}/vat-id-check` | `{ manual?, note? }` | the contact with `vatIdCheck` |
-| `GET /v1/admin/billing/documents?kind=&status=&customerType=&payment=&contactId=&customerId=&from=&to=&q=&page=&limit=` | | page of document rows, newest first |
-| `GET /v1/admin/billing/documents/products?q=&customerType=&language=` | | rows to pick a line from: `source` (`retail`, `wholesale`), `productId`, `variantId`, `sku`, `description`, `unit`, `vatRate`, `unitPrice` |
-| `POST /v1/admin/billing/documents/preview` | `{ customerType, taxTreatment?, lines[], shipping? }` | `{ pricesIncludeVat, lines: [{ line, vatRate, lineTotal }], totals }`; nothing is stored |
-| `POST /v1/admin/billing/documents` | `{ kind, customerType, taxTreatment?, contactId? \| customerId? \| buyer?, lines: [{ description, quantity, unitPrice, vatRate, unit?, discountPercent?, sku?, productId?, variantId? }], shipping?, language?, serviceDate?, serviceTo?, paymentTermDays?, validUntil?, reference?, intro?, closing?, notes?, issue?, vatIdConfirmation?, idempotencyKey? }` | `201` the document object |
-| `POST /v1/admin/billing/documents/from-quotation/{quotationId}` | `{ kind? }` | `201` the document object (a draft) |
+| `GET /v1/admin/billing/documents?kind=&status=&payment=&contactId=&customerId=&from=&to=&q=&page=&limit=` | | page of document rows, newest first |
+| `GET /v1/admin/billing/documents/products?q=&language=` | | the pack sizes of the webshop to pick a line from: `productId`, `variantId`, `sku`, `description`, `unit`, `vatRate`, `unitPrice` (VAT included) |
+| `POST /v1/admin/billing/documents/preview` | `{ taxTreatment?, lines[], shipping? }`, prices with VAT | `{ lines: [{ line, vatRate, lineTotal }], totals }`; nothing is stored |
+| `POST /v1/admin/billing/documents` | `{ kind, taxTreatment?, contactId? \| customerId? \| buyer?, lines: [{ description, quantity, unitPrice, vatRate, unit?, discountPercent?, sku?, productId?, variantId? }], shipping?, language?, serviceDate?, serviceTo?, paymentTermDays?, validUntil?, reference?, intro?, closing?, notes?, issue?, idempotencyKey? }`; `unitPrice` and `shipping` include VAT | `201` the document object |
 | `GET /v1/admin/billing/documents/{id}` | | the document object: `{ document, payments[], corrections[], followUps[], correctable, files[] }` |
 | `PUT /v1/admin/billing/documents/{id}` | the body of the create call | the document object; a draft only |
 | `DELETE /v1/admin/billing/documents/{id}` | | `204`; a draft only |
-| `POST /v1/admin/billing/documents/{id}/issue` | `{ vatIdConfirmation? }` | the document object, numbered and locked |
+| `POST /v1/admin/billing/documents/{id}/issue` | | the document object, numbered and locked |
 | `POST /v1/admin/billing/documents/{id}/convert` | `{ to: "delivery_note" \| "invoice" }` | `201` the new draft |
 | `POST /v1/admin/billing/documents/{id}/status` | `{ status: "accepted" \| "declined" }` | the document object (a quotation) |
 | `POST /v1/admin/billing/documents/{id}/cancel` | `{ reason }` | `201` the cancellation invoice (Stornorechnung) |
@@ -2853,8 +2853,7 @@ Base: `/v1/admin/billing`. Amounts are cents, VAT rates hundredths of a percent 
 | `POST /v1/admin/billing/documents/{id}/reminders` | `{ send? }` | `201` the document object |
 | `GET /v1/admin/billing/documents/{id}/reminders/{level}/pdf` | | the PDF |
 | `POST /v1/admin/billing/documents/{id}/send` | `{ to?, message? }` | the document object |
-| `GET /v1/admin/billing/documents/{id}/pdf` | | the PDF (ZUGFeRD for a business customer) |
-| `GET /v1/admin/billing/documents/{id}/xml` | | the XRechnung |
+| `GET /v1/admin/billing/documents/{id}/pdf` | | the PDF |
 | `GET /v1/admin/billing/entries?type=&category=&state=&contactId=&from=&to=&q=&page=&limit=` | | page of entries |
 | `POST /v1/admin/billing/entries` (`201`), `PUT /v1/admin/billing/entries/{id}` | `{ type, date, contactId? \| partyName?, partyCountry?, partyVatId?, number?, description, category, taxTreatment?, amountsIncludeVat?, lines: [{ vatRate, amount, vat? }], importVat?, goodsReceivedOn?, invoiceReceivedOn?, validInvoice?, supplierCashAccounting?, notes?, fileIds?, paid? }` | `{ entry, files[] }` |
 | `GET /v1/admin/billing/entries/{id}` | | `{ entry, files[] }` |
@@ -2865,7 +2864,7 @@ Base: `/v1/admin/billing`. Amounts are cents, VAT rates hundredths of a percent 
 | `POST /v1/admin/billing/files` | multipart `file` | `201 { id, name, contentType, size, sha256, purpose, retainUntil, createdAt }` |
 | `GET /v1/admin/billing/files/{id}` | | the file |
 | `DELETE /v1/admin/billing/files/{id}` | | `204` |
-| `GET /v1/admin/billing/dashboard?from=&to=&segment=` | `segment`: `all`, `b2b`, `b2c` | `{ income, expenses, profit, vat { current, due }, unpaid, thresholds, warnings[], series[] }` |
+| `GET /v1/admin/billing/dashboard?from=&to=` | | `{ from, to, income, expenses, profit, vat { current, due }, unpaid, thresholds, warnings[], series[] }` |
 | `GET /v1/admin/billing/vat-returns?year=` | | `{ year, interval, periods[] }` |
 | `GET /v1/admin/billing/vat-returns/{period}` | `period`: `2026-Q4`, `2026-11` | `{ period, from, to, dueDate, complete, overdue, figures, filedAt, filedFigures, differs, cashAccounting }` |
 | `POST /v1/admin/billing/vat-returns/{period}/file` | | the same, filed |
@@ -2885,8 +2884,8 @@ Base: `/v1/admin/billing`. Amounts are cents, VAT rates hundredths of a percent 
 
 **What the webshop does differently since this section:** a paid order that is cancelled gets a cancellation invoice, a credit note with `creditReason: "cancellation"` (section 12) that raises `payment.creditedAmount` of the order (section 9); the German PDF of a credit note reads "Rechnungskorrektur", that of a cancellation "Stornorechnung".
 
-**Errors:** `400 VALIDATION_FAILED`, and the codes that begin with `BILLING_` ([billing.md](../features/billing.md#13-errors) has the table with the `details` of each): `BILLING_DOCUMENT_LOCKED`, `BILLING_DOCUMENT_INCOMPLETE` (`details.missing[]`), `BILLING_DOCUMENT_STATE`, `BILLING_CORRECTION_INVALID` (`details.problem`), `BILLING_PAYMENT_INVALID`, `BILLING_VAT_ID_INVALID`, `BILLING_VAT_ID_CHECK_UNAVAILABLE`, `BILLING_OSS_RATE_MISSING`, `BILLING_ENTRY_INVALID`, `BILLING_FILE_INVALID`, `BILLING_ARCHIVE_NOT_CONFIGURED`, `BILLING_RETENTION_ACTIVE` (`details.retainUntil`), `BILLING_PERIOD_LOCKED`, `BILLING_PERIOD_INVALID`, `BILLING_E_INVOICE_UNREADABLE`, `BILLING_EMAIL_FAILED`, and the five `…_NOT_FOUND`.
+**Errors:** `400 VALIDATION_FAILED`, and the codes that begin with `BILLING_` ([billing.md](../features/billing.md#13-errors) has the table with the `details` of each): `BILLING_DOCUMENT_LOCKED`, `BILLING_DOCUMENT_INCOMPLETE` (`details.missing[]`), `BILLING_DOCUMENT_STATE`, `BILLING_CORRECTION_INVALID` (`details.problem`), `BILLING_PAYMENT_INVALID`, `BILLING_VAT_ID_INVALID`, `BILLING_OSS_RATE_MISSING`, `BILLING_ENTRY_INVALID`, `BILLING_FILE_INVALID`, `BILLING_ARCHIVE_NOT_CONFIGURED`, `BILLING_RETENTION_ACTIVE` (`details.retainUntil`), `BILLING_PERIOD_LOCKED`, `BILLING_PERIOD_INVALID`, `BILLING_E_INVOICE_UNREADABLE`, `BILLING_EMAIL_FAILED`, and the five `…_NOT_FOUND`.
 
 **Permissions:** `billing.read` to look, download and preview; `billing.manage` for everything that writes. Two new permissions; the role of the owner has them, other roles get them in the role form.
 
-**In the panel:** a new area "Billing & Accounting" (dashboard, documents, contacts, expenses, webshop, register, VAT return, reports, settings, audit log), in German and English, usable on a phone. Nothing is built yet.
+**In the panel:** the area "Billing & Accounting" (dashboard, documents, contacts, expenses, webshop, register, VAT return, reports, settings, audit log), in German and English, usable on a phone. It is built, and still has to take out the parts for business customers ([prompt](../integration/prompts/admin-panel-billing-consumers-only.md)).

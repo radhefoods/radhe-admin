@@ -34,7 +34,7 @@ const en = {
   deductible: "Lowers the profit",
   nonDeductible: "Not deductible",
   salesAt: (rate: string) => `Sales at ${rate}, net`,
-  salesTaxFree: "Of the sales: tax-free deliveries within the EU and exports",
+  salesTaxFree: "Of the sales: exports, without VAT",
   salesNet: "Sales, net",
   vatReceived: "VAT received",
   vatRefunded: "VAT refunded by the tax office",
@@ -162,8 +162,7 @@ const de: typeof en = {
   deductible: "Mindert den Gewinn",
   nonDeductible: "Nicht abziehbar",
   salesAt: (rate) => `Umsätze zu ${rate}, netto`,
-  salesTaxFree:
-    "Von den Umsätzen: steuerfreie Lieferungen in die EU und Ausfuhren",
+  salesTaxFree: "Von den Umsätzen: Ausfuhren, ohne USt.",
   salesNet: "Umsätze, netto",
   vatReceived: "Vereinnahmte Umsatzsteuer",
   vatRefunded: "Vom Finanzamt erstattete Umsatzsteuer",

@@ -4,7 +4,6 @@ import type {
   AutomaticDiscountQuery,
   BillingAuditFilters,
   BillingContactFilters,
-  BillingCustomerType,
   BillingDashboardQuery,
   BillingDocumentFilters,
   BillingEntryFilters,
@@ -363,11 +362,8 @@ export const queryKeys = {
   /** What the invoice form looks up while the admin types; never made stale by a change. */
   billingLookup: {
     contacts: (q: string) => ["billing-lookup", "contacts", q] as const,
-    products: (
-      q: string,
-      customerType: BillingCustomerType,
-      language: string,
-    ) => ["billing-lookup", "products", q, customerType, language] as const,
+    products: (q: string, language: string) =>
+      ["billing-lookup", "products", q, language] as const,
     preview: (input: unknown) => ["billing-lookup", "preview", input] as const,
   },
 } as const;
@@ -464,8 +460,6 @@ export const invalidation = {
   ],
   /** Any change in billing and accounting (40): the whole area. */
   billing: [queryKeys.billing.all],
-  /** A document of billing made from a request of the wholesale site: the area, and the request. */
-  billingFromQuotation: [queryKeys.billing.all, queryKeys.quotations.all],
   /** A cancellation invoice of a shop order (40): the area, and the invoices of the webshop. */
   billingShop: [
     queryKeys.billing.all,

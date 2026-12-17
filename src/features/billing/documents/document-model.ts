@@ -2,7 +2,6 @@ import { fieldProblems, hasErrorCode } from "@/lib/api/errors";
 import {
   BILLING_LIMITS,
   type BillingContactLookupRow,
-  type BillingCustomerType,
   type BillingDocument,
   type BillingDocumentInput,
   type BillingLineInput,
@@ -28,7 +27,8 @@ import type { BillingText } from "../text";
 // keeps what the admin typed, as text; this file turns it into the body of
 // the API (whole cents, numbers, days) and sorts what the API refuses to
 // the fields. No amount is worked out here: the bill is the answer of the
-// preview.
+// preview. Billing sells to consumers only: every price includes VAT and a
+// document has no kind of customer.
 
 export interface LineDraft {
   /** The line's own key in the form; never sent. */
@@ -53,8 +53,6 @@ export interface BuyerDraft {
   city: string;
   countryCode: string;
   email: string;
-  vatId: string;
-  buyerReference: string;
 }
 
 /** The contact or webshop customer the document is written to. */
@@ -66,13 +64,10 @@ export interface PickedParty {
   addressLines: string[];
   countryCode: string;
   email: string | null;
-  vatId: string | null;
-  paymentTermDays: number | null;
 }
 
 export interface DocumentDraft {
   kind: BillingWritableKind;
-  customerType: BillingCustomerType;
   taxTreatment: BillingTaxTreatment;
   picked: PickedParty | null;
   /** The `buyer` fields are open: a new customer, or another address for this document. */
@@ -89,7 +84,6 @@ export interface DocumentDraft {
   intro: string;
   closing: string;
   notes: string;
-  vatIdConfirmation: string;
 }
 
 /** Where a problem is shown: a field of the form, by its key. */
@@ -128,14 +122,12 @@ export const EMPTY_BUYER: BuyerDraft = {
   city: "",
   countryCode: "DE",
   email: "",
-  vatId: "",
-  buyerReference: "",
 };
 
 /**
  * A new document with the defaults of billing.md, section 17: an invoice in
  * German, delivered today, the payment term and the texts left to the
- * contact and the settings.
+ * settings.
  */
 export function newDraft(
   kind: BillingWritableKind,
@@ -144,7 +136,6 @@ export function newDraft(
 ): DocumentDraft {
   return {
     kind,
-    customerType: "b2b",
     taxTreatment: "domestic",
     picked: null,
     buyerOpen: false,
@@ -160,7 +151,6 @@ export function newDraft(
     intro: "",
     closing: "",
     notes: "",
-    vatIdConfirmation: "",
   };
 }
 
@@ -186,13 +176,10 @@ export function draftOfDocument(
           addressLines: [],
           countryCode: buyer.countryCode,
           email: buyer.email,
-          vatId: buyer.vatId,
-          paymentTermDays: null,
         }
       : null;
   return {
     kind,
-    customerType: document.customerType,
     taxTreatment: document.taxTreatment,
     picked,
     // The draft has its own copy of the buyer: it is shown and sent back.
@@ -206,8 +193,6 @@ export function draftOfDocument(
       city: buyer.city ?? "",
       countryCode: buyer.countryCode,
       email: buyer.email ?? "",
-      vatId: buyer.vatId ?? "",
-      buyerReference: buyer.buyerReference ?? "",
     },
     lines:
       document.lines.length > 0
@@ -238,7 +223,6 @@ export function draftOfDocument(
     intro: document.intro ?? "",
     closing: document.closing ?? "",
     notes: document.notes ?? "",
-    vatIdConfirmation: "",
   };
 }
 
@@ -252,12 +236,10 @@ export function pickedOf(row: BillingContactLookupRow): PickedParty {
     addressLines: row.addressLines,
     countryCode: row.countryCode,
     email: row.email,
-    vatId: row.vatId,
-    paymentTermDays: row.paymentTermDays,
   };
 }
 
-/** A row of the product lookup, filled into a line. The price is the API's. */
+/** A row of the product lookup, filled into a line. The price is the API's, VAT included. */
 export function lineOfProduct(
   line: LineDraft,
   row: BillingProductRow,
@@ -271,21 +253,8 @@ export function lineOfProduct(
     variantId: row.variantId,
     unit: row.unit,
     vatRate: row.vatRate,
-    // A wholesale article has no fixed price: the field stays for the admin.
-    unitPrice:
-      row.unitPrice === null
-        ? ""
-        : BILLING_FORMATS[language].moneyInput(row.unitPrice),
+    unitPrice: BILLING_FORMATS[language].moneyInput(row.unitPrice),
   };
-}
-
-/** The tax treatments a customer type can have (billing.md, rule 7). */
-export function taxTreatmentsOf(
-  customerType: BillingCustomerType,
-): BillingTaxTreatment[] {
-  return customerType === "b2b"
-    ? ["domestic", "intra_community", "export"]
-    : ["domestic", "export", "oss"];
 }
 
 /** Nothing was typed into the line: it is not part of the document. */
@@ -380,7 +349,6 @@ export function previewOf(
   const shipping = shippingOf(draft.shipping);
   return {
     input: {
-      customerType: draft.customerType,
       taxTreatment: draft.taxTreatment,
       lines,
       ...(typeof shipping === "number" && { shipping }),
@@ -491,7 +459,6 @@ export function buildDocument(
   const { buyer } = draft;
   const input: BillingDocumentInput = {
     kind: draft.kind,
-    customerType: draft.customerType,
     taxTreatment: draft.taxTreatment,
     ...(draft.picked?.source === "contact" && { contactId: draft.picked.id }),
     ...(draft.picked?.source === "customer" && {
@@ -511,10 +478,6 @@ export function buildDocument(
         ...(text(buyer.postalCode) && { postalCode: text(buyer.postalCode) }),
         ...(text(buyer.city) && { city: text(buyer.city) }),
         ...(text(buyer.email) && { email: text(buyer.email) }),
-        ...(text(buyer.vatId) && { vatId: text(buyer.vatId) }),
-        ...(text(buyer.buyerReference) && {
-          buyerReference: text(buyer.buyerReference),
-        }),
       },
     }),
     lines,
@@ -539,7 +502,6 @@ export function buildDocument(
 const MISSING_FIELD: Partial<Record<string, string>> = {
   buyer_name: "buyer.name",
   buyer_address: "buyer.street",
-  buyer_vat_id: "buyer.vatId",
   service_date: "serviceDate",
   line_description: "lines",
   line_quantity: "lines",
@@ -550,7 +512,6 @@ const SELLER_DETAILS = new Set([
   "seller_name",
   "seller_address",
   "seller_tax_id",
-  "seller_vat_id",
 ]);
 
 /** The field of the form a field of the API belongs to. */
@@ -654,16 +615,6 @@ export function sortProblems(
     return sorted;
   }
 
-  if (
-    hasErrorCode(
-      error,
-      "BILLING_VAT_ID_INVALID",
-      "BILLING_VAT_ID_CHECK_UNAVAILABLE",
-    )
-  ) {
-    place("vatIdConfirmation", billingErrorMessage(error, language));
-    return sorted;
-  }
   if (hasErrorCode(error, "BILLING_OSS_RATE_MISSING")) {
     place("taxTreatment", billingErrorMessage(error, language));
     return sorted;

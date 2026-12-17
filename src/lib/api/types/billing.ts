@@ -28,8 +28,8 @@ import type { InvoiceType, PaymentStatus } from "./payments";
 // ---- Shared ------------------------------------------------------------------
 
 /**
- * Whole cents. Without VAT or with it, as the field says: a document for
- * a business customer is priced without VAT, one for a consumer with it.
+ * Whole cents. Billing sells to consumers only, so every price of a
+ * document includes VAT; `net` and `vat` are worked out from it by the API.
  */
 export type BillingCents = number;
 
@@ -38,10 +38,6 @@ export interface BillingTranslated {
   de: string;
   en: string;
 }
-
-/** `b2b`: prices without VAT, the VAT is added. `b2c`: prices with VAT. */
-export const BILLING_CUSTOMER_TYPES = ["b2b", "b2c"] as const;
-export type BillingCustomerType = (typeof BILLING_CUSTOMER_TYPES)[number];
 
 /**
  * The limits of the request bodies, for the forms to mirror. Every page
@@ -70,7 +66,6 @@ export const BILLING_LIMITS = {
     phoneMaxLength: 40,
     vatIdMaxLength: 20,
     taxNumberMaxLength: 40,
-    buyerReferenceMaxLength: 100,
     notesMaxLength: 2000,
   },
   document: {
@@ -89,7 +84,6 @@ export const BILLING_LIMITS = {
     paymentTermDaysMax: 365,
     referenceMaxLength: 100,
     textMaxLength: 2000,
-    vatIdConfirmationMaxLength: 500,
     idempotencyKeyMinLength: 8,
     idempotencyKeyMaxLength: 100,
     /** `reason` of a cancellation, a correction and of every void. */
@@ -110,7 +104,6 @@ export const BILLING_LIMITS = {
     fileIdsMax: 10,
     paymentReferenceMaxLength: 200,
   },
-  vatIdCheckNoteMaxLength: 500,
   yearMin: 2000,
   yearMax: 2100,
 } as const;
@@ -187,7 +180,6 @@ export const BILLING_TEXT_KEYS = [
   "quoteClosing",
   "deliveryNoteClosing",
   "paymentTerms",
-  "intraCommunity",
   "export",
   "oss",
   "cancellation",
@@ -252,7 +244,6 @@ export interface BillingSettings {
     accountLength: number;
     /** Revenue accounts by VAT rate: `{ "700": "8300" }`. */
     revenue: Record<string, string>;
-    intraCommunity: string;
     export: string;
     oss: string;
     bank: string;
@@ -302,40 +293,6 @@ export interface BillingSettingsResult {
 export const BILLING_CONTACT_ROLES = ["customer", "supplier"] as const;
 export type BillingContactRole = (typeof BILLING_CONTACT_ROLES)[number];
 
-export const BILLING_VAT_ID_CHECK_STATUSES = [
-  "valid",
-  "invalid",
-  "unavailable",
-] as const;
-export type BillingVatIdCheckStatus =
-  (typeof BILLING_VAT_ID_CHECK_STATUSES)[number];
-
-/**
- * The values the API writes into `vatIdCheck.source`. The backend types
- * the field as a plain text. `format`: the number has not the form of a
- * VAT id, so the EU was not asked.
- */
-export const BILLING_VAT_ID_CHECK_SOURCES = [
-  "vies",
-  "manual",
-  "format",
-] as const;
-
-/** What the EU answered about a VAT id, or what the admin confirmed by hand. */
-export interface BillingVatIdCheck {
-  vatId: string;
-  status: BillingVatIdCheckStatus;
-  checkedAt: IsoDateTime;
-  /** One of `BILLING_VAT_ID_CHECK_SOURCES`; a plain text in the backend. */
-  source: string;
-  /** The consultation number of the EU service. */
-  requestId: string | null;
-  name: string | null;
-  address: string | null;
-  /** The note of a manual confirmation, or why the service gave no answer. */
-  note: string | null;
-}
-
 export interface BillingContactAddress {
   street: string | null;
   additionalLine: string | null;
@@ -349,22 +306,16 @@ export interface BillingContactAddress {
 export interface BillingContact {
   id: Id;
   roles: BillingContactRole[];
-  customerType: BillingCustomerType;
   name: string;
   contactPerson: string | null;
   address: BillingContactAddress;
   email: string | null;
   phone: string | null;
-  /** Stored without spaces, in capitals. */
+  /** Of a supplier. Stored without spaces, in capitals. Whether the number exists is not checked. */
   vatId: string | null;
+  /** Of a supplier. */
   taxNumber: string | null;
-  /** `null` until the VAT id was checked; lost when the VAT id changes. */
-  vatIdCheck: BillingVatIdCheck | null;
-  buyerReference: string | null;
-  paymentTermDays: number | null;
   language: Locale;
-  /** The account in the webshop. */
-  customerId: Id | null;
   /** A supplier taxed on payments. */
   cashAccounting: boolean;
   notes: string | null;
@@ -390,7 +341,6 @@ export interface BillingContactAddressInput {
 export interface BillingContactInput {
   /** At least one, no value twice. */
   roles: BillingContactRole[];
-  customerType: BillingCustomerType;
   /** 1 to 200 characters. */
   name: string;
   /** Up to 200 characters. */
@@ -400,17 +350,12 @@ export interface BillingContactInput {
   email?: string;
   /** Up to 40 characters. */
   phone?: string;
-  /** Up to 20 characters; must have the form of an EU VAT id (`BILLING_VAT_ID_INVALID`, `details.field: "vatId"`). */
+  /** Of a supplier. Up to 20 characters; must have the form of an EU VAT id (`BILLING_VAT_ID_INVALID`, `details.field: "vatId"`). */
   vatId?: string;
-  /** Up to 40 characters. */
+  /** Of a supplier. Up to 40 characters. */
   taxNumber?: string;
-  /** The Leitweg-ID of a public body; up to 100 characters. */
-  buyerReference?: string;
-  /** Whole days, 0 to 365. Left out: none (`null` in the answer). */
-  paymentTermDays?: number;
   /** Left out: `de`. */
   language?: Locale;
-  customerId?: Id;
   /** Left out: `false`. */
   cashAccounting?: boolean;
   /** Up to 2000 characters. */
@@ -422,17 +367,8 @@ export interface BillingContactFilters extends PageQuery {
   /** Name, contact person, email, town, postcode, VAT id; up to 100 characters. */
   q?: string;
   role?: BillingContactRole;
-  customerType?: BillingCustomerType;
   /** `true`: the archived contacts instead of the active ones. */
   archived?: boolean;
-}
-
-/** The body of `POST /contacts/{id}/vat-id-check`. */
-export interface BillingVatIdCheckInput {
-  /** `true` records a confirmation obtained another way; needs `note`. */
-  manual?: boolean;
-  /** Up to 500 characters. */
-  note?: string;
 }
 
 /** `GET /contacts/lookup`: `q` is needed, 1 to 100 characters. */
@@ -443,22 +379,18 @@ export interface BillingContactLookupQuery {
 /**
  * A row of the lookup. The answer is a bare array: up to ten contacts of
  * billing (active ones with the role `customer`), then up to ten customers
- * of the webshop. A customer of the webshop is always `b2c`, with `vatId`
- * and `paymentTermDays` `null`.
+ * of the webshop.
  */
 export interface BillingContactLookupRow {
   source: "contact" | "customer";
   /** Sent as `contactId` for `contact` and as `customerId` for `customer`. */
   id: Id;
-  customerType: BillingCustomerType;
   name: string;
   contactPerson: string | null;
   email: string | null;
   /** The address as the lines of a letter, without the country. */
   addressLines: string[];
   countryCode: string;
-  vatId: string | null;
-  paymentTermDays: number | null;
   language: Locale;
 }
 
@@ -468,7 +400,6 @@ export const BILLING_FILE_PURPOSES = [
   "receipt",
   "e_invoice",
   "issued_pdf",
-  "issued_xml",
 ] as const;
 export type BillingFilePurpose = (typeof BILLING_FILE_PURPOSES)[number];
 
@@ -524,12 +455,7 @@ export const BILLING_DOCUMENT_STATUSES = [
 ] as const;
 export type BillingDocumentStatus = (typeof BILLING_DOCUMENT_STATUSES)[number];
 
-export const BILLING_TAX_TREATMENTS = [
-  "domestic",
-  "intra_community",
-  "export",
-  "oss",
-] as const;
+export const BILLING_TAX_TREATMENTS = ["domestic", "export", "oss"] as const;
 export type BillingTaxTreatment = (typeof BILLING_TAX_TREATMENTS)[number];
 
 /** `payment` of an issued invoice; worked out by the API, never stored. */
@@ -570,30 +496,10 @@ export const BILLING_MISSING_DETAILS = [
   "net_and_tax_by_rate",
   "gross_and_rate",
   "exemption_note",
-  "seller_vat_id",
-  "buyer_vat_id",
   "original_invoice",
   "cash_accounting_note",
 ] as const;
 export type BillingMissingDetail = (typeof BILLING_MISSING_DETAILS)[number];
-
-/**
- * What an XRechnung still lacks: `eInvoice.xrechnungMissing`, and
- * `details.missing` of `GET /documents/{id}/xml`. The backend types the
- * list as plain texts; these are the values it writes. `seller_address`
- * and `buyer_address` mean postcode and town here.
- */
-export const BILLING_XRECHNUNG_MISSING = [
-  "buyer_reference",
-  "seller_phone",
-  "seller_email",
-  "seller_address",
-  "buyer_email",
-  "buyer_address",
-  "iban",
-] as const;
-export type BillingXRechnungMissing =
-  (typeof BILLING_XRECHNUNG_MISSING)[number];
 
 export const BILLING_CORRECTION_PROBLEMS = [
   "unknown_line",
@@ -619,13 +525,12 @@ export interface BillingParty {
   phone: string | null;
   /** The seller only. */
   website: string | null;
+  /** The seller only. */
   vatId: string | null;
   /** The seller only. */
   taxNumber: string | null;
   /** The seller only: court and number of the commercial register. */
   registration: string | null;
-  /** The buyer only: the Leitweg-ID. */
-  buyerReference: string | null;
 }
 
 /** `buyer` of a document body: who it is written to. */
@@ -646,10 +551,6 @@ export interface BillingBuyerInput {
   countryCode: string;
   /** An email address, up to 254 characters. */
   email?: string;
-  /** Up to 20 characters. */
-  vatId?: string;
-  /** Up to 100 characters. */
-  buyerReference?: string;
 }
 
 /** A line of a document body. */
@@ -664,7 +565,7 @@ export interface BillingLineInput {
   unit?: string;
   /** 0.001 to 1,000,000, up to three decimals. */
   quantity: number;
-  /** Whole cents of one unit, as the customer type prices; negative for a line that takes off. */
+  /** Whole cents of one unit, VAT included; negative for a line that takes off. */
   unitPrice: BillingCents;
   /** 0 to 100, up to two decimals. */
   discountPercent?: number;
@@ -674,21 +575,20 @@ export interface BillingLineInput {
 
 /** The body of `POST /documents/preview`: what decides the amounts. */
 export interface BillingPreviewInput {
-  customerType: BillingCustomerType;
   /** Left out: `domestic`. */
   taxTreatment?: BillingTaxTreatment;
   /** 1 to 200 lines. */
   lines: BillingLineInput[];
-  /** Whole cents, 0 or more, priced like the lines. */
+  /** Whole cents, 0 or more, VAT included. */
   shipping?: BillingCents;
 }
 
 /** The subtotal of one VAT rate, as printed on the document. */
 export interface BillingRateTotals {
   vatRate: VatRate;
-  /** The lines of this rate, as priced. */
+  /** The lines of this rate, VAT included. */
   goods: BillingCents;
-  /** The share of the shipping costs this rate carries, as priced. */
+  /** The share of the shipping costs this rate carries, VAT included. */
   shipping: BillingCents;
   net: BillingCents;
   vat: BillingCents;
@@ -698,10 +598,9 @@ export interface BillingRateTotals {
 /** The bill of a document. */
 export interface BillingTotals {
   currency: "EUR";
-  pricesIncludeVat: boolean;
-  /** The sum of the lines, as priced. */
+  /** The sum of the lines, VAT included. */
   goods: BillingCents;
-  /** The shipping costs, as priced. */
+  /** The shipping costs, VAT included. */
   shipping: BillingCents;
   net: BillingCents;
   vat: BillingCents;
@@ -720,7 +619,6 @@ export interface BillingPreviewLine {
 
 /** The answer of `POST /documents/preview` (200). Nothing is stored. */
 export interface BillingPreview {
-  pricesIncludeVat: boolean;
   lines: BillingPreviewLine[];
   totals: BillingTotals;
 }
@@ -729,21 +627,21 @@ export interface BillingPreview {
  * The body of `POST /documents` and `PUT /documents/{id}`: the whole
  * document. One of `contactId`, `customerId` and `buyer` names the buyer;
  * with an id the details are copied unless `buyer` is sent too. `PUT`
- * takes the same body and does not read `issue`, `vatIdConfirmation` and
- * `idempotencyKey`: a changed draft is issued by `POST /documents/{id}/issue`.
+ * takes the same body and does not read `issue` and `idempotencyKey`: a
+ * changed draft is issued by `POST /documents/{id}/issue`.
  */
 export interface BillingDocumentInput extends BillingPreviewInput {
   kind: BillingWritableKind;
   contactId?: Id;
   customerId?: Id;
   buyer?: BillingBuyerInput;
-  /** Left out: the contact's, else `de`. */
+  /** Left out: `de`. */
   language?: Locale;
   /** Left out on an invoice: the day it is issued. */
   serviceDate?: CalendarDay;
   /** Needs a `serviceDate` that is not later. */
   serviceTo?: CalendarDay;
-  /** Whole days, 0 to 365. Kept on an invoice only. Left out: the contact's, else the settings' at the issue. */
+  /** Whole days, 0 to 365. Kept on an invoice only. Left out: the days of the settings, at the issue. */
   paymentTermDays?: number;
   /** Kept on a quotation only. */
   validUntil?: CalendarDay;
@@ -757,8 +655,6 @@ export interface BillingDocumentInput extends BillingPreviewInput {
   notes?: string;
   /** `true` issues in the same request, or creates nothing when it cannot be issued. */
   issue?: boolean;
-  /** Up to 500 characters. */
-  vatIdConfirmation?: string;
   /** 8 to 100 characters, made up once by the form. */
   idempotencyKey?: string;
 }
@@ -770,15 +666,14 @@ export interface BillingDocumentRow {
   status: BillingDocumentStatus;
   /** `null` on a draft. */
   number: string | null;
-  customerType: BillingCustomerType;
   taxTreatment: BillingTaxTreatment;
   buyerName: string;
   contactId: Id | null;
+  /** The customer of the webshop the document is written to. */
   customerId: Id | null;
   issueDate: CalendarDay | null;
   dueDate: CalendarDay | null;
   validUntil: CalendarDay | null;
-  pricesIncludeVat: boolean;
   net: BillingCents;
   vat: BillingCents;
   gross: BillingCents;
@@ -837,15 +732,6 @@ export interface BillingOriginalInvoice {
   issueDate: CalendarDay;
 }
 
-export interface BillingEInvoiceState {
-  /** The PDF carries the invoice as XML. */
-  zugferd: boolean;
-  /** The XML alone can be downloaded. */
-  xrechnung: boolean;
-  /** One of `BILLING_XRECHNUNG_MISSING` each; plain texts in the backend. */
-  xrechnungMissing: string[];
-}
-
 /**
  * One document with everything printed on it. On a draft the fields the
  * issue fixes are still empty: `seller`, `number`, `issueDate`, `dueDate`,
@@ -874,9 +760,6 @@ export interface BillingDocument extends BillingDocumentRow {
   /** The document this one was made from. */
   sourceId: Id | null;
   sourceNumber: string | null;
-  /** The request of the wholesale site this one was made from. */
-  quotationId: Id | null;
-  vatIdCheck: BillingVatIdCheck | null;
   cancelledAt: IsoDateTime | null;
   settledAt: IsoDateTime | null;
   issuedAt: IsoDateTime | null;
@@ -888,7 +771,6 @@ export interface BillingDocument extends BillingDocumentRow {
   intact: boolean | null;
   /** Empty when complete, and on a quotation or delivery note. A draft is checked as it would be issued today. */
   missingDetails: BillingMissingDetail[];
-  eInvoice: BillingEInvoiceState;
 }
 
 /** A payment of an invoice of billing. */
@@ -929,8 +811,7 @@ export interface BillingCorrectable {
  * The answer of every call that reads or changes one document: `GET`,
  * `POST` (201), `PUT`, `issue`, `convert` (201, the new draft), `status`,
  * `cancel` (201, the cancellation), `correct` (201, the correction),
- * `payments` (201), the void of a payment, `reminders` (201), `send`
- * and `from-quotation` (201).
+ * `payments` (201), the void of a payment, `reminders` (201) and `send`.
  */
 export interface BillingDocumentResult {
   document: BillingDocument;
@@ -942,7 +823,7 @@ export interface BillingDocumentResult {
   followUps: BillingDocumentRow[];
   /** `null` unless the document is an issued invoice that is not cancelled. */
   correctable: BillingCorrectable | null;
-  /** The archived copies: `issued_pdf` and `issued_xml` of an invoice, cancellation or correction. */
+  /** The archived copies: the `issued_pdf` of the issue and of every reminder. */
   files: BillingFile[];
 }
 
@@ -950,7 +831,6 @@ export interface BillingDocumentResult {
 export interface BillingDocumentFilters extends PageQuery {
   kind?: BillingDocumentKind;
   status?: BillingDocumentStatus;
-  customerType?: BillingCustomerType;
   payment?: BillingPaymentFilter;
   /** Number, name, contact person, email, town, reference, the number of the corrected invoice; up to 100 characters. */
   q?: string;
@@ -962,17 +842,18 @@ export interface BillingDocumentFilters extends PageQuery {
   to?: CalendarDay;
 }
 
-/** `GET /documents/products`: `q` (1 to 100 characters) and `customerType` are needed. */
+/** `GET /documents/products`: `q` (1 to 100 characters) is needed. */
 export interface BillingProductQuery {
   q: string;
-  customerType: BillingCustomerType;
   /** The language of `description` and `unit`. Left out: `de`. */
   language?: Locale;
 }
 
-/** A pack size of the webshop, at its selling price as the customer type needs it. */
-export interface BillingRetailProductRow {
-  source: "retail";
+/**
+ * A row of `GET /documents/products`: a pack size of the webshop at its
+ * selling price, VAT included. The answer is a bare array.
+ */
+export interface BillingProductRow {
   productId: Id;
   variantId: Id;
   sku: string;
@@ -981,29 +862,6 @@ export interface BillingRetailProductRow {
   unit: string;
   vatRate: VatRate;
   unitPrice: BillingCents;
-}
-
-/** An article of the wholesale catalogue: no fixed price, the price is typed. */
-export interface BillingWholesaleProductRow {
-  source: "wholesale";
-  productId: Id;
-  variantId: null;
-  sku: string;
-  description: string;
-  unit: string;
-  vatRate: VatRate;
-  unitPrice: null;
-  unitsPerCarton: number;
-}
-
-/** A row of `GET /documents/products`. The answer is a bare array, retail rows first. */
-export type BillingProductRow =
-  BillingRetailProductRow | BillingWholesaleProductRow;
-
-/** The body of `POST /documents/{id}/issue`. */
-export interface BillingIssueInput {
-  /** Up to 500 characters. */
-  vatIdConfirmation?: string;
 }
 
 /** The body of `POST /documents/{id}/convert`. */
@@ -1069,12 +927,6 @@ export interface BillingSendInput {
   to?: string;
   /** Up to 2000 characters. */
   message?: string;
-}
-
-/** The body of `POST /documents/from-quotation/{quotationId}`. */
-export interface BillingFromQuotationInput {
-  /** Left out: `quote`. */
-  kind?: BillingWritableKind;
 }
 
 // ---- 5. Expenses and other income --------------------------------------------------
@@ -1320,9 +1172,6 @@ export interface BillingEInvoiceResult {
 
 // ---- 8. The dashboard -----------------------------------------------------------------
 
-export const BILLING_SEGMENTS = ["all", "b2b", "b2c"] as const;
-export type BillingSegment = (typeof BILLING_SEGMENTS)[number];
-
 export const BILLING_THRESHOLD_STATES = ["ok", "warning", "exceeded"] as const;
 export type BillingThresholdState = (typeof BILLING_THRESHOLD_STATES)[number];
 
@@ -1395,7 +1244,6 @@ export interface BillingDashboardVatPeriod {
 export interface BillingDashboard {
   from: CalendarDay;
   to: CalendarDay;
-  segment: BillingSegment;
   /** Money received for sales in the range, without VAT, and other income. */
   income: { sales: BillingCents; other: BillingCents; total: BillingCents };
   /** Money paid, without VAT, and what the payment provider kept. */
@@ -1434,8 +1282,6 @@ export interface BillingDashboardQuery {
   from?: CalendarDay;
   /** Left out: today. Not before `from`. */
   to?: CalendarDay;
-  /** Left out: `all`. */
-  segment?: BillingSegment;
 }
 
 // ---- 10. The advance VAT return -------------------------------------------------------
@@ -1647,8 +1493,6 @@ export interface BillingRegisterRow {
   number: string;
   issuedAt: IsoDateTime;
   buyerName: string;
-  /** Always `b2c` for `shop`. */
-  customerType: BillingCustomerType;
   /** The order of the webshop; for `billing` the `reference` of the document. */
   orderNumber: string | null;
   originalNumber: string | null;
@@ -1867,7 +1711,6 @@ export const BILLING_AUDIT_ACTIONS = [
   "contact.update",
   "contact.archive",
   "contact.restore",
-  "contact.vat_id_check",
   "file.upload",
   "file.delete",
   "settings.update",
@@ -1918,7 +1761,6 @@ export const BILLING_ERROR_CODES = [
   "BILLING_PAYMENT_INVALID",
   "BILLING_PAYMENT_NOT_FOUND",
   "BILLING_VAT_ID_INVALID",
-  "BILLING_VAT_ID_CHECK_UNAVAILABLE",
   "BILLING_OSS_RATE_MISSING",
   "BILLING_ENTRY_NOT_FOUND",
   "BILLING_ENTRY_INVALID",
@@ -1943,13 +1785,9 @@ export interface BillingFieldProblem {
   problems: string[];
 }
 
-/**
- * `409 BILLING_DOCUMENT_INCOMPLETE`. At the issue `missing` holds values of
- * `BILLING_MISSING_DETAILS`; from `GET /documents/{id}/xml` values of
- * `BILLING_XRECHNUNG_MISSING`.
- */
+/** `409 BILLING_DOCUMENT_INCOMPLETE`: what § 14 UStG still asks for. */
 export interface BillingIncompleteDetails {
-  missing: (BillingMissingDetail | BillingXRechnungMissing)[];
+  missing: BillingMissingDetail[];
 }
 
 /** `400 BILLING_CORRECTION_INVALID`. */
@@ -1993,17 +1831,9 @@ export interface BillingPeriodInvalidDetails {
   to?: CalendarDay;
 }
 
-/** `BILLING_VAT_ID_INVALID` (400 or 409). No details when a contact has no VAT id. */
+/** `400 BILLING_VAT_ID_INVALID`: the VAT id of a contact has not the form of its country. */
 export interface BillingVatIdInvalidDetails {
-  /** `vatId`: of a contact. `buyer.vatId`: of the document. */
-  field?: "vatId" | "buyer.vatId";
-  /** The number the EU service calls not valid. */
-  vatId?: string;
-}
-
-/** `503 BILLING_VAT_ID_CHECK_UNAVAILABLE`. */
-export interface BillingVatIdCheckUnavailableDetails {
-  vatId: string;
+  field?: "vatId";
 }
 
 /** `409 BILLING_OSS_RATE_MISSING`. */

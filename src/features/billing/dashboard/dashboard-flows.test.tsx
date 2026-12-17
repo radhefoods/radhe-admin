@@ -123,43 +123,54 @@ describe("the dashboard of billing", () => {
     expect(reads().map((call) => call.path)).toEqual([BASE]);
   });
 
-  it("asks again for B2B and for B2C and shows their income and unpaid invoices", async () => {
-    const b2b = await dashboardOf("?segment=b2b");
+  it("carries no segment in its address, its request and its links", async () => {
+    const data = await dashboardOf();
     api.calls.length = 0;
-    const { user } = renderPanel(<BillingDashboardView />, {
-      path: "/billing",
+    renderPanel(<BillingDashboardView />, { path: "/billing" });
+    await screen.findByRole("heading", { name: en.dashboard.title });
+
+    expect(
+      (await screen.findAllByText(billingMoney(data.income.total, "en")))
+        .length,
+    ).toBeGreaterThan(0);
+    // Billing sells to consumers only: there is no kind of customer to choose.
+    for (const name of ["All", "B2B", "B2C"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(
+      screen.getByRole("link", { name: en.dashboard.showUnpaid }),
+    ).toHaveAttribute("href", "/billing/documents?kind=invoice&payment=open");
+    expect(testNavigation.location).not.toContain("segment");
+    expect(reads().length).toBeGreaterThan(0);
+    for (const call of reads()) {
+      expect(call.path).not.toContain("segment");
+    }
+  });
+
+  it("does not read a segment from an address of the time before", async () => {
+    renderPanel(<BillingDashboardView />, { path: "/billing?segment=b2b" });
+    await screen.findByRole("heading", { name: en.dashboard.title });
+
+    // The API refuses a parameter it does not know: the request has none.
+    await waitFor(() => expect(reads().length).toBeGreaterThan(0));
+    expect(reads().map((call) => call.path)).toEqual([BASE]);
+    expect(
+      await screen.findByRole("link", { name: en.dashboard.showUnpaid }),
+    ).toHaveAttribute("href", "/billing/documents?kind=invoice&payment=open");
+  });
+
+  it("asks the API for the range in the address", async () => {
+    const data = await dashboardOf();
+    api.calls.length = 0;
+    renderPanel(<BillingDashboardView />, {
+      path: `/billing?from=${data.from}&to=${data.to}`,
     });
     await screen.findByRole("heading", { name: en.dashboard.title });
 
-    const all = screen.getByRole("button", {
-      name: en.dashboard.segmentName.all,
-    });
-    expect(all).toHaveAttribute("aria-pressed", "true");
-    await user.click(
-      screen.getByRole("button", { name: en.dashboard.segmentName.b2b }),
-    );
-    await waitFor(() =>
-      expect(reads().at(-1)?.path).toBe(`${BASE}?segment=b2b`),
-    );
-    expect(testNavigation.location).toBe("/billing?segment=b2b");
-    expect(
-      (await screen.findAllByText(billingMoney(b2b.income.total, "en"))).length,
-    ).toBeGreaterThan(0);
-    await waitFor(() =>
-      expect(
-        screen.getByRole("link", { name: en.dashboard.showUnpaid }),
-      ).toHaveAttribute(
-        "href",
-        "/billing/documents?kind=invoice&payment=open&customerType=b2b",
-      ),
-    );
-
-    await user.click(
-      screen.getByRole("button", { name: en.dashboard.segmentName.b2c }),
-    );
-    await waitFor(() =>
-      expect(reads().at(-1)?.path).toBe(`${BASE}?segment=b2c`),
-    );
+    await waitFor(() => expect(reads().length).toBeGreaterThan(0));
+    expect(reads().map((call) => call.path)).toEqual([
+      `${BASE}?from=${data.from}&to=${data.to}`,
+    ]);
   });
 
   it("speaks German when the browser remembers German", async () => {
@@ -184,7 +195,7 @@ describe("the dashboard of billing", () => {
       expect(screen.getByText(warningText(warning, "de"))).toBeInTheDocument();
     }
     expect(
-      screen.getByRole("button", { name: de.dashboard.segmentName.all }),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: de.dashboard.showUnpaid }),
+    ).toHaveAttribute("href", "/billing/documents?kind=invoice&payment=open");
   });
 });

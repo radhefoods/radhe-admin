@@ -10,15 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Alert, Card, CardBody, CardHeader } from "@/components/ui/surface";
 import { api } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/query-keys";
-import {
-  BILLING_SEGMENTS,
-  type BillingDashboard,
-  type BillingDashboardQuery,
-  type BillingThreshold,
-  type BillingWarning,
+import type {
+  BillingDashboard,
+  BillingDashboardQuery,
+  BillingThreshold,
+  BillingWarning,
 } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
-import { param, useUrlState } from "@/lib/hooks/use-url-state";
+import { useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
 import { DayFilter, Tile, dayParam } from "../blocks";
 import { Amount, RecordState } from "../parts";
@@ -160,9 +159,8 @@ function Figures({ data }: { data: BillingDashboard }) {
   // The period whose return is not filed yet comes first; else the running one.
   const due = data.vat.due;
   const vat = due ?? data.vat.current;
-  const unpaidHref = `${routes.billingDocuments}?kind=invoice&payment=open${
-    data.segment === "all" ? "" : `&customerType=${data.segment}`
-  }` as Route;
+  const unpaidHref =
+    `${routes.billingDocuments}?kind=invoice&payment=open` as Route;
 
   return (
     <>
@@ -352,12 +350,11 @@ function Figures({ data }: { data: BillingDashboard }) {
   );
 }
 
-/** The dashboard of Billing & Accounting (40): the figures of a range, for all customers or one kind. */
+/** The dashboard of Billing & Accounting (40): the figures of a range. */
 export function BillingDashboardView() {
   const { t } = useBilling();
   const d = t.dashboard;
   const [state, setState] = useUrlState({
-    segment: param.oneOfOr(BILLING_SEGMENTS, "all"),
     from: dayParam(),
     to: dayParam(),
   });
@@ -365,7 +362,6 @@ export function BillingDashboardView() {
     // Left out, the API answers this month up to today.
     from: state.from || undefined,
     to: state.to || undefined,
-    segment: state.segment === "all" ? undefined : state.segment,
   });
 
   return (
@@ -375,29 +371,6 @@ export function BillingDashboardView() {
         description={d.description}
         actions={
           <>
-            <div
-              role="group"
-              aria-label={d.segment}
-              title={d.segmentHint}
-              className="flex shrink-0 items-center gap-0.5 rounded-ctl bg-sunken p-0.5"
-            >
-              {BILLING_SEGMENTS.map((segment) => (
-                <button
-                  key={segment}
-                  type="button"
-                  aria-pressed={state.segment === segment}
-                  onClick={() => setState({ segment })}
-                  className={cn(
-                    "h-ctl-sm rounded-sm px-3 text-13 font-semibold transition-colors pointer-coarse:h-9",
-                    state.segment === segment
-                      ? "bg-surface text-ink shadow-card"
-                      : "text-ink-muted hover:text-ink",
-                  )}
-                >
-                  {d.segmentName[segment]}
-                </button>
-              ))}
-            </div>
             <DayFilter
               label={t.common.from}
               value={state.from}

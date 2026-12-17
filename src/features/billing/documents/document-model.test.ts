@@ -11,7 +11,6 @@ import {
   newDraft,
   previewOf,
   sortProblems,
-  taxTreatmentsOf,
   type DocumentDraft,
   type LineDraft,
 } from "./document-model";
@@ -39,13 +38,11 @@ function draft(changes: Partial<DocumentDraft> = {}): DocumentDraft {
 const contact = {
   source: "contact" as const,
   id: "c1",
-  name: "Bio Markt Köln GmbH",
+  name: "Mira Albrecht",
   contactPerson: null,
   addressLines: ["Aachener Str. 12", "50674 Köln"],
   countryCode: "DE",
   email: null,
-  vatId: null,
-  paymentTermDays: 30,
 };
 
 describe("a new document", () => {
@@ -53,7 +50,8 @@ describe("a new document", () => {
     const invoice = newDraft("invoice", settings, "2026-12-17");
     expect(invoice.kind).toBe("invoice");
     expect(invoice.language).toBe("de");
-    expect(invoice.customerType).toBe("b2b");
+    expect(invoice).not.toHaveProperty("customerType");
+    expect(invoice.taxTreatment).toBe("domestic");
     expect(invoice.serviceDate).toBe("2026-12-17");
     expect(invoice.paymentTermDays).toBe("");
     expect(invoice.lines).toHaveLength(1);
@@ -64,23 +62,13 @@ describe("a new document", () => {
   it("leaves the delivery date of a quotation empty", () => {
     expect(newDraft("quote", settings, "2026-12-17").serviceDate).toBe("");
   });
-
-  it("offers the tax treatments of the customer type", () => {
-    expect(taxTreatmentsOf("b2b")).toEqual([
-      "domestic",
-      "intra_community",
-      "export",
-    ]);
-    expect(taxTreatmentsOf("b2c")).toEqual(["domestic", "export", "oss"]);
-  });
 });
 
 describe("a picked product", () => {
-  it("fills the line with the API's price; a wholesale article leaves the price open", () => {
+  it("fills the line with the API's price, VAT included", () => {
     const retail = lineOfProduct(
       line({}),
       {
-        source: "retail",
         productId: "p1",
         variantId: "v1",
         sku: "RF-ATTA-5",
@@ -94,24 +82,6 @@ describe("a picked product", () => {
     expect(retail.unitPrice).toBe("10,99");
     expect(retail.variantId).toBe("v1");
     expect(retail.vatRate).toBe(700);
-
-    const wholesale = lineOfProduct(
-      line({ unitPrice: "3,00" }),
-      {
-        source: "wholesale",
-        productId: "w1",
-        variantId: null,
-        sku: "WS-1",
-        description: "Basmati 20 kg",
-        unit: "Karton",
-        vatRate: 700,
-        unitPrice: null,
-        unitsPerCarton: 4,
-      },
-      "de",
-    );
-    expect(wholesale.unitPrice).toBe("");
-    expect(wholesale.variantId).toBeNull();
   });
 });
 
@@ -143,7 +113,6 @@ describe("what the preview is asked", () => {
     );
     expect(asked?.keys).toEqual([first.key, second.key]);
     expect(asked?.input).toEqual({
-      customerType: "b2b",
       taxTreatment: "domestic",
       lines: [
         { description: "Reis", quantity: 2, unitPrice: 2500, vatRate: 700 },
@@ -211,7 +180,6 @@ describe("the body of a document", () => {
     expect(built.errors).toEqual({});
     expect(built.input).toEqual({
       kind: "invoice",
-      customerType: "b2b",
       taxTreatment: "domestic",
       contactId: "c1",
       lines: [
@@ -240,8 +208,6 @@ describe("the body of a document", () => {
           city: "Berlin",
           countryCode: "de",
           email: "",
-          vatId: "",
-          buyerReference: "",
         },
         lines: [line({ description: "Tee", quantity: "1", unitPrice: "4,50" })],
       }),
@@ -322,15 +288,14 @@ describe("what the API refuses, at the field", () => {
     );
   });
 
-  it("puts a refused VAT ID at its confirmation and anything else above the buttons", () => {
-    const vat = new ApiError({
+  it("puts a missing OSS rate at the tax treatment and anything else above the buttons", () => {
+    const oss = new ApiError({
       status: 409,
-      code: "BILLING_VAT_ID_INVALID",
+      code: "BILLING_OSS_RATE_MISSING",
       message: "",
+      details: { country: "AT" },
     });
-    expect(
-      sortProblems(vat, [], "en", en).fields.vatIdConfirmation,
-    ).toBeTruthy();
+    expect(sortProblems(oss, [], "en", en).fields.taxTreatment).toBeTruthy();
 
     const locked = new ApiError({
       status: 409,
