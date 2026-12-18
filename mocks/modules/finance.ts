@@ -163,7 +163,8 @@ function costingOf(item: Item, markup: boolean): Costing {
 }
 
 /**
- * The costs of an order as they were when it was placed. Every sixth demo
+ * The costs of an order as they were when it was placed; the delivery cost
+ * is what the delivery service is paid, VAT included. Every sixth demo
  * order is "from before they were kept" and has none.
  */
 function snapshotOf(order: OrderRecord): OrderProfit["costs"] {
@@ -405,17 +406,18 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
       other: perOrder ? (snapshot?.other ?? 0) : 0,
       goodwill,
     };
-    const total = sum(Object.values(costs));
+    // The delivery cost holds the VAT of the delivery service: it is taken
+    // out of the cost at the rate kept with the order (699 at 19 % holds
+    // 112), not put on top of it. Without a rate there is none to take out.
+    const deliverySupplierVat =
+      deliveryVatRate === null ? null : vatOf(costs.delivery, deliveryVatRate);
+    // That VAT comes back from the tax office and is no cost. It leaves
+    // the costs here, once, and is counted nowhere else in the profit.
+    const total = fine(sum(Object.values(costs)) - (deliverySupplierVat ?? 0));
     const netProfit = fine(netTotal - total);
     // The two parts of the VAT. The VAT in the delivery fees leaves the
-    // VAT of the bill, so that it is counted with the delivery only. The
-    // VAT of the delivery service is the delivery cost at the rate kept
-    // with the order; without a rate it is `null`, and nothing is taken off.
+    // VAT of the bill, so that it is counted with the delivery only.
     const goodsVat = customerVat - deliveryFeesVat;
-    const deliverySupplierVat =
-      deliveryVatRate === null
-        ? null
-        : roundCents(supplierVatOn(costs.delivery, deliveryVatRate));
     const goodsNetVat = fine(goodsVat - supplierVat);
     const deliveryNetVat = deliveryFeesVat - (deliverySupplierVat ?? 0);
     return {
@@ -426,7 +428,7 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
         vatRounding: fine(netTotal - products - delivery),
         total: netTotal,
       },
-      costs: { ...costs, total },
+      costs: { ...costs, deliveryVat: deliverySupplierVat, total },
       goods: {
         buyingTotal,
         supplierPayment: fine(buyingTotal + supplierVat),
@@ -506,6 +508,7 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
       deliveryFees: ordered.revenue.deliveryFees,
       deliveryFeesVat: ordered.revenue.deliveryFeesVat,
       deliveryCost: ordered.costs.delivery,
+      deliveryCostVat: ordered.costs.deliveryVat,
       packagingCost: ordered.costs.packaging,
       paymentFee: ordered.costs.paymentFee,
       otherCosts: ordered.costs.other,

@@ -56,7 +56,7 @@ function OrderCostsForm({ saved }: { saved: OrderCostSettings }) {
   return (
     <SettingsFormCard
       title="Order costs"
-      description="What one order costs the shop besides its goods. The profit of an order is worked out with these. All amounts without VAT."
+      description="What one order costs the shop besides its goods. The profit of an order is worked out with these. All amounts without VAT, except the delivery cost."
       onSubmit={onSubmit}
       state={state}
       pending={pending}
@@ -66,7 +66,7 @@ function OrderCostsForm({ saved }: { saved: OrderCostSettings }) {
       className="max-w-3xl"
     >
       <UnsavedGuard when={form.formState.isDirty} />
-      <SettingRow explanation="What it costs the shop to bring one order to the customer. Not what the customer pays for delivery: that is the delivery fee.">
+      <SettingRow explanation="What the delivery service is paid to bring one order to the customer, VAT included. Not what the customer pays for delivery: that is the delivery fee.">
         <MoneyField
           form={form}
           name="deliveryCost"
@@ -75,7 +75,7 @@ function OrderCostsForm({ saved }: { saved: OrderCostSettings }) {
           hint={PER_ORDER_OR_BOX}
         />
       </SettingRow>
-      <SettingRow explanation="What the delivery service adds to the delivery cost. The order page shows it as the supplier VAT (Vorsteuer) of the delivery. 0 is an invoice without VAT; empty means the rate is not stated.">
+      <SettingRow explanation="The VAT rate included in the delivery cost. The order page shows that VAT as the supplier VAT (Vorsteuer) of the delivery and counts the delivery cost without it. 0 is an invoice without VAT; empty means the rate is not stated.">
         <UnitField
           form={form}
           name="deliveryCostVatRate"
@@ -83,7 +83,7 @@ function OrderCostsForm({ saved }: { saved: OrderCostSettings }) {
           unit="%"
           decimal
           optional
-          hint="As on the invoice of your delivery service. Leave empty if you do not know it: no VAT is then assumed. Counts for orders placed from now on."
+          hint="As on the invoice of your delivery service. Leave empty if you do not know it: no VAT is then taken out. Counts for orders placed from now on."
         />
       </SettingRow>
       <SettingRow explanation="Box, filling and tape of one order, or of one box when the order is priced by the box.">

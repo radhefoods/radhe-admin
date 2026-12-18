@@ -581,7 +581,7 @@ function Summary({ profit }: { profit: OrderProfit }) {
       value: formatCost(summary.fulfilmentCosts),
     },
     {
-      // What the customer was charged, VAT included: the one row that is.
+      // What the customer was charged, VAT included.
       label: (
         <>
           Delivery fees
@@ -594,7 +594,21 @@ function Summary({ profit }: { profit: OrderProfit }) {
       ),
       value: formatFine(summary.deliveryFees),
     },
-    { label: "Delivery cost", value: formatCost(summary.deliveryCost) },
+    {
+      // What the delivery service is paid, VAT included. The VAT in it is
+      // named only where the API sent one: `null` is "not on record".
+      label: (
+        <>
+          Delivery cost
+          {summary.deliveryCostVat !== null && summary.deliveryCostVat > 0 ? (
+            <span className="block text-13 text-ink-subtle">
+              of which VAT {formatFine(summary.deliveryCostVat)}
+            </span>
+          ) : null}
+        </>
+      ),
+      value: formatCost(summary.deliveryCost),
+    },
     { label: "Packaging cost", value: formatCost(summary.packagingCost) },
     {
       label: (
@@ -639,7 +653,7 @@ function Summary({ profit }: { profit: OrderProfit }) {
   return (
     <Panel
       title="Order summary"
-      note="All amounts without VAT, except the delivery fees."
+      note="All amounts without VAT, except the delivery fees and the delivery cost. The profit counts both without their VAT."
       rows={rows}
     />
   );
@@ -715,7 +729,7 @@ function GoodsAndVat({ profit }: { profit: OrderProfit }) {
   return (
     <Panel
       title="Goods and VAT"
-      note='As the order ended. The goods without VAT, before the costs of the order itself. The VAT in the delivery fees is counted with the delivery only. Supplier VAT of the delivery is the delivery cost at the VAT rate that was set when the order was placed; orders placed without a rate show "not on record".'
+      note='As the order ended. The goods without VAT, before the costs of the order itself. The VAT in the delivery fees is counted with the delivery only. Supplier VAT of the delivery is the VAT included in the delivery cost, at the VAT rate that was set when the order was placed; orders placed without a rate show "not on record".'
       rows={rows}
     >
       <RowGroup title="Goods VAT" rows={goodsVat} />

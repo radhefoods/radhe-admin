@@ -492,7 +492,7 @@ describe("the order costs", () => {
     expect(rate).toHaveValue("");
     expect(rate).not.toBeRequired();
     expect(rate).toHaveAccessibleDescription(
-      "As on the invoice of your delivery service. Leave empty if you do not know it: no VAT is then assumed. Counts for orders placed from now on.",
+      "As on the invoice of your delivery service. Leave empty if you do not know it: no VAT is then taken out. Counts for orders placed from now on.",
     );
     const sent = () =>
       (writes().at(-1)?.body as { deliveryCostVatRate?: unknown })

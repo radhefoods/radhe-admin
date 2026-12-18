@@ -154,6 +154,24 @@ describe("the mock breakdown", () => {
       );
       near(ordered.revenue.total - ordered.costs.total, ordered.netProfit);
       near(final.revenue.total - final.costs.total, final.netProfit);
+      // Every cost as it is paid, less the VAT in the delivery cost: that
+      // comes back from the tax office. Without a rate nothing is taken off.
+      for (const { costs, vat } of [ordered, final]) {
+        near(
+          costs.total,
+          costs.buying +
+            costs.fulfilment +
+            costs.delivery -
+            (costs.deliveryVat ?? 0) +
+            costs.packaging +
+            costs.paymentFee +
+            costs.other +
+            costs.goodwill,
+        );
+        expect(costs.deliveryVat).toBe(vat.delivery.supplier);
+      }
+      expect(summary.deliveryCost).toBe(ordered.costs.delivery);
+      expect(summary.deliveryCostVat).toBe(ordered.costs.deliveryVat);
       // The revenue holds the delivery fees without their VAT.
       for (const { revenue } of [ordered, final]) {
         near(
@@ -268,9 +286,10 @@ describe("the mock breakdown", () => {
           expect(vat.supplier).toBe(vat.goods.supplier);
         } else {
           expect(vat.delivery.supplierVatPercent).toBe(rate / 100);
-          // The delivery cost of the order at that rate, halves up.
+          // The VAT in the delivery cost: taken out of it at that rate,
+          // never put on top.
           expect(vat.delivery.supplier).toBe(
-            Math.round((costs.delivery * rate) / 10_000 + 1e-9),
+            Math.round((costs.delivery * rate) / (10_000 + rate)),
           );
           near(
             vat.delivery.net,
@@ -290,6 +309,44 @@ describe("the mock breakdown", () => {
     expect(finals.some((part) => part.supplier === null)).toBe(true);
     expect(finals.some((part) => (part.supplier ?? 0) > 0)).toBe(true);
     expect(finals.some((part) => part.net < 0)).toBe(true);
+  });
+
+  it("takes the VAT out of the delivery cost, and counts the cost without it", () => {
+    const orders = api.mock.db().orders;
+    // 4.50 at 19 % hold 0.72, as in the example of the API's document.
+    const withRate = orders
+      .map((order) => breakdown(order))
+      .filter((profit) => profit.ordered.vat.delivery.supplierVatRate === 1900);
+    expect(withRate.length).toBeGreaterThan(0);
+    for (const { ordered, summary } of withRate) {
+      expect(ordered.costs.delivery).toBe(450);
+      expect(ordered.costs.deliveryVat).toBe(72);
+      expect(summary.deliveryCostVat).toBe(72);
+      // The profit is higher by that VAT than the costs as paid would give.
+      const asPaid =
+        ordered.costs.buying +
+        ordered.costs.fulfilment +
+        ordered.costs.delivery +
+        ordered.costs.packaging +
+        ordered.costs.paymentFee +
+        ordered.costs.other;
+      expect(
+        Math.abs(ordered.netProfit - (ordered.revenue.total - asPaid) - 72),
+      ).toBeLessThan(0.001);
+    }
+    // Without a rate: no VAT in the answer, and the whole cost counts.
+    const without = orders
+      .map((order) => breakdown(order))
+      .filter((profit) => profit.ordered.vat.delivery.supplierVatRate === null);
+    expect(without.length).toBeGreaterThan(0);
+    for (const { ordered, final, summary } of without) {
+      expect(ordered.costs.deliveryVat).toBeNull();
+      expect(final.costs.deliveryVat).toBeNull();
+      expect(summary.deliveryCostVat).toBeNull();
+    }
+    expect(without.some((profit) => profit.ordered.costs.delivery > 0)).toBe(
+      true,
+    );
   });
 
   it("rounds the VAT of the supplier once, for the order, not line by line", () => {
@@ -396,6 +453,14 @@ describe("cost and profit of an order", () => {
     expect(valueOf(list, "Delivery cost")).toBe(
       formatCost(profit.summary.deliveryCost),
     );
+    // The VAT in it stands under the label where the API sent one.
+    const costVat = profit.summary.deliveryCostVat;
+    const costRow = within(list).getByText("Delivery cost").closest("div");
+    if (costVat !== null && costVat > 0) {
+      expect(costRow).toHaveTextContent(`of which VAT ${formatFine(costVat)}`);
+    } else {
+      expect(costRow).not.toHaveTextContent("of which VAT");
+    }
     expect(valueOf(list, "Packaging cost")).toBe(
       formatCost(profit.summary.packagingCost),
     );
@@ -421,7 +486,7 @@ describe("cost and profit of an order", () => {
     expect(within(card).queryByRole("region", { name: "Refunds" })).toBeNull();
     expect(
       within(summary).getByText(
-        "All amounts without VAT, except the delivery fees.",
+        "All amounts without VAT, except the delivery fees and the delivery cost. The profit counts both without their VAT.",
       ),
     ).toBeInTheDocument();
 
@@ -486,7 +551,7 @@ describe("cost and profit of an order", () => {
     ).toHaveClass("font-semibold");
     expect(
       within(frame).getByText(
-        'As the order ended. The goods without VAT, before the costs of the order itself. The VAT in the delivery fees is counted with the delivery only. Supplier VAT of the delivery is the delivery cost at the VAT rate that was set when the order was placed; orders placed without a rate show "not on record".',
+        'As the order ended. The goods without VAT, before the costs of the order itself. The VAT in the delivery fees is counted with the delivery only. Supplier VAT of the delivery is the VAT included in the delivery cost, at the VAT rate that was set when the order was placed; orders placed without a rate show "not on record".',
       ),
     ).toBeInTheDocument();
 
@@ -525,8 +590,70 @@ describe("cost and profit of an order", () => {
     await open(order);
     const list = await summaryList();
     expect(valueOf(list, "Delivery fees")).toBe("€0.00");
-    expect(within(list).queryByText(/of which VAT/)).toBeNull();
+    expect(
+      within(list).getByText("Delivery fees").closest("div"),
+    ).not.toHaveTextContent("of which VAT");
   });
+
+  it("names the VAT in the delivery cost under it, on the left, as under the delivery fees", async () => {
+    const order = find(complete, "delivered order with every buying price");
+    // 6.99 at 19 % hold 1.12; the rows as paid would give 7.50, and the
+    // API counts 5.87 of the delivery cost: 8.62.
+    answerSummary({
+      deliveryFees: 499,
+      deliveryFeesVat: 40,
+      deliveryCost: 699,
+      deliveryCostVat: 112,
+      profitAsOrdered: 862,
+      refundAdjustment: 0,
+      netProfit: 862,
+    });
+    await open(order);
+    const list = await summaryList();
+    // The amount of the row is what the delivery service is paid.
+    expect(valueOf(list, "Delivery cost")).toBe("−€6.99");
+    const term = within(list).getByText("Delivery cost");
+    expect(term.tagName).toBe("DT");
+    expect(term).toHaveTextContent("Delivery costof which VAT €1.12");
+    // One row, and nothing of the line in the amount column.
+    const row = term.closest("div") as HTMLElement;
+    expect(row.querySelectorAll("dt, dd")).toHaveLength(2);
+    expect(row.querySelector("dd")).not.toHaveTextContent("1.12");
+    // The same element and classes as the line under the delivery fees.
+    const line = within(term).getByText("of which VAT €1.12");
+    const feesLine = within(within(list).getByText("Delivery fees")).getByText(
+      "of which VAT €0.40",
+    );
+    expect(line.tagName).toBe(feesLine.tagName);
+    expect(line.className).toBe(feesLine.className);
+    expect(line).toHaveClass("block", "text-13", "text-ink-subtle");
+    // The profit is the API's, not the rows added up.
+    expect(valueOf(list, "Profit as ordered")).toBe("€8.62");
+    expect(valueOf(list, "Final net profit")).toBe("€8.62");
+    // No row of its own for the cost with or without its VAT.
+    expect(
+      [...list.querySelectorAll("dt")].filter((entry) =>
+        /delivery cost/i.test(entry.textContent ?? ""),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it.each([
+    ["no VAT on record (null)", null],
+    ["a VAT of 0", 0],
+  ])(
+    "shows no line under the delivery cost for %s",
+    async (_what, deliveryCostVat) => {
+      const order = find(complete, "delivered order with every buying price");
+      answerSummary({ deliveryCost: 699, deliveryCostVat });
+      await open(order);
+      const list = await summaryList();
+      expect(valueOf(list, "Delivery cost")).toBe("−€6.99");
+      expect(
+        within(list).getByText("Delivery cost").closest("div"),
+      ).not.toHaveTextContent("of which VAT");
+    },
+  );
 
   it("names the VAT rate of the delivery service where the order has one on record", async () => {
     const order = find(
@@ -577,6 +704,12 @@ describe("cost and profit of an order", () => {
       "Net VAT – Delivery (Zahllast)",
     ]);
     expect(valueOf(list, "Supplier VAT (Vorsteuer)")).toBe("not on record");
+    expect(breakdown(order).summary.deliveryCostVat).toBeNull();
+    expect(
+      within(await summaryList())
+        .getByText("Delivery cost")
+        .closest("div"),
+    ).not.toHaveTextContent("of which VAT");
     // Nothing was taken off for the delivery: the total is the VAT of the
     // bill less the VAT of the goods' supplier, what the card showed before.
     expect(vat.supplier).toBe(vat.goods.supplier);
@@ -594,13 +727,13 @@ describe("cost and profit of an order", () => {
     // A delivery that cost the shop 6.99 at 19 % and the customer nothing.
     answerVat({
       customer: 84,
-      supplier: 183,
-      net: -99,
+      supplier: 162,
+      net: -78,
       goods: { customer: 84, supplier: 50, net: 34 },
       delivery: {
         customer: 0,
-        supplier: 133,
-        net: -133,
+        supplier: 112,
+        net: -112,
         supplierVatRate: 1900,
         supplierVatPercent: 19,
       },
@@ -616,17 +749,47 @@ describe("cost and profit of an order", () => {
     const deliveryVat = within(frame).getByLabelText("Delivery VAT");
     expect(valueOf(deliveryVat, "Customer VAT (Umsatzsteuer)")).toBe("€0.00");
     expect(valueOf(deliveryVat, "Supplier VAT (Vorsteuer, 19 %)")).toBe(
-      "€1.33",
+      "€1.12",
     );
     expect(valueOf(deliveryVat, "Net VAT – Delivery (Zahllast)")).toBe(
-      "−€1.33",
+      "−€1.12",
     );
     expect(
       valueOf(
         within(frame).getByLabelText("Total"),
         "Total Net VAT (Zahllast)",
       ),
-    ).toBe("−€0.99");
+    ).toBe("−€0.78");
+  });
+
+  it("shows the VAT of a paid delivery as the API states it: 0.40 from the customer, 1.12 in the cost", async () => {
+    const order = find(complete, "delivered order with every buying price");
+    // Delivery fees of 4.99 holding 0.40, a delivery cost of 6.99 at 19 %.
+    answerVat({
+      customer: 124,
+      supplier: 162,
+      net: -38,
+      goods: { customer: 84, supplier: 50, net: 34 },
+      delivery: {
+        customer: 40,
+        supplier: 112,
+        net: -72,
+        supplierVatRate: 1900,
+        supplierVatPercent: 19,
+      },
+    });
+    await open(order);
+    const frame = within(await section()).getByRole("region", {
+      name: "Goods and VAT",
+    });
+    const deliveryVat = within(frame).getByLabelText("Delivery VAT");
+    expect(valueOf(deliveryVat, "Customer VAT (Umsatzsteuer)")).toBe("€0.40");
+    expect(valueOf(deliveryVat, "Supplier VAT (Vorsteuer, 19 %)")).toBe(
+      "€1.12",
+    );
+    expect(valueOf(deliveryVat, "Net VAT – Delivery (Zahllast)")).toBe(
+      "−€0.72",
+    );
   });
 
   it("prints a rate of 0 % and its €0.00 as figures, not as missing", async () => {

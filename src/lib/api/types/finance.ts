@@ -31,19 +31,22 @@ export interface PaymentFeeEstimate {
 
 /**
  * What one order costs the shop besides its goods (`GET` / `PUT
- * /finance/settings`): whole cents without VAT, 0 to 1,000,000 each. A
- * change counts for orders placed from then on; every order keeps the
- * costs that were valid when it was placed. The `PUT` takes the whole
- * document.
+ * /finance/settings`): whole cents, 0 to 1,000,000 each; without VAT,
+ * except the delivery cost. A change counts for orders placed from then
+ * on; every order keeps the costs that were valid when it was placed. The
+ * `PUT` takes the whole document.
  */
 export interface OrderCostSettings {
+  /** What the delivery service is paid, as it is invoiced: **VAT included**. */
   deliveryCost: Cents;
   /**
-   * The VAT rate the delivery service adds to `deliveryCost` on its
-   * invoice, in hundredths of a percent: `1900` is 19 %, `0` an invoice
-   * without VAT. `null`: not stated, and none is assumed. The one field
-   * the `PUT` may leave out (the stored rate then stays); the panel sends
-   * it every time, and `null` to clear it.
+   * The VAT rate of the delivery service, which `deliveryCost` holds, in
+   * hundredths of a percent: `1900` is 19 %, `0` an invoice without VAT.
+   * The VAT is taken out of the delivery cost at this rate (`699` at
+   * `1900` holds `112`) and the profit counts the rest. `null`: not
+   * stated, none is assumed, and the whole delivery cost counts. The one
+   * field the `PUT` may leave out (the stored rate then stays); the panel
+   * sends it every time, and `null` to clear it.
    */
   deliveryCostVatRate: VatRate | null;
   packagingCost: Cents;
@@ -166,12 +169,21 @@ export interface OrderFigures {
   costs: {
     buying: FineCents;
     fulfilment: FineCents;
+    /** What the delivery service is paid for the order, **VAT included**. */
     delivery: Cents;
+    /**
+     * The VAT in `delivery`, taken out of it at the rate kept with the
+     * order: the same figure as `vat.delivery.supplier`. It comes back
+     * from the tax office and is no cost. `null`: the order has no rate on
+     * record, and nothing is taken out. 0 for a rate of 0.
+     */
+    deliveryVat: Cents | null;
     packaging: Cents;
     paymentFee: FineCents;
     other: Cents;
     /** Money given back beyond the bill. Only in `final`. */
     goodwill: Cents;
+    /** Every cost above, the delivery cost without `deliveryVat`. */
     total: FineCents;
   };
   /** The goods alone: what they cost, what the supplier is paid, what they earn before the costs of the order. */
@@ -240,13 +252,21 @@ export interface ProfitSummary {
   buyingCosts: FineCents;
   fulfilmentCosts: FineCents;
   /**
-   * What the customer was charged for the delivery, **VAT included**: the
-   * only amount of the summary that is. 0 for a free delivery.
+   * What the customer was charged for the delivery, **VAT included**, as
+   * `deliveryCost` is: the two amounts of the summary that are. 0 for a
+   * free delivery.
    */
   deliveryFees: Cents;
   /** The VAT in `deliveryFees`: the part of them the profit does not hold. */
   deliveryFeesVat: Cents;
+  /** What the delivery service is paid, **VAT included**. Does not depend on the fees. */
   deliveryCost: Cents;
+  /**
+   * The VAT in `deliveryCost`, which is no cost: the profit counts the
+   * delivery cost without it. `null`: the order has no VAT rate of the
+   * delivery service on record.
+   */
+  deliveryCostVat: Cents | null;
   packagingCost: Cents;
   paymentFee: FineCents;
   otherCosts: Cents;
