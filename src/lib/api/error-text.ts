@@ -247,6 +247,10 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   STOCK_ALERT_NOT_IN_STOCK:
     "This pack size cannot be ordered, so nobody is told about it.",
   STOCK_ALERT_NOT_FOUND: "This request does not exist (any more).",
+  // the newsletter (41)
+  NEWSLETTER_DISABLED: "The newsletter sign-up of the shop is switched off.",
+  NEWSLETTER_SUBSCRIBER_NOT_FOUND:
+    "This address is no longer in the list. The list was loaded again.",
   // Trustpilot
   TRUSTPILOT_NOT_CONFIGURED: "Trustpilot is not set up on the server.",
   TRUSTPILOT_ERROR: "Trustpilot refused the request or did not answer.",

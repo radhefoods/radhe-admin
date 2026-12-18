@@ -24,6 +24,7 @@ import { faqGroupsApi, faqsApi } from "./endpoints/faq";
 import { quotationsApi } from "./endpoints/quotations";
 import { financeApi } from "./endpoints/finance";
 import { fulfilmentApi } from "./endpoints/fulfilment";
+import { newsletterApi } from "./endpoints/newsletter";
 import { rewardsApi } from "./endpoints/rewards";
 import { searchSynonymsApi } from "./endpoints/search";
 import { shippingApi } from "./endpoints/shipping";
@@ -83,6 +84,7 @@ export function createAdminApi(transport: SessionTransport) {
     supply: supplyApi(transport),
     stockAlerts: stockAlertsApi(transport),
     trustpilot: trustpilotApi(transport),
+    newsletter: newsletterApi(transport),
     searchSynonyms: searchSynonymsApi(transport),
     // Temporary (37): removed once the design of the emails is chosen.
     emailTesting: emailTestingApi(transport),

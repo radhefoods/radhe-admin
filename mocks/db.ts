@@ -27,6 +27,7 @@ import type {
   Role,
   Settings,
   ShippingSettings,
+  NewsletterSettings,
   StockAlertSettings,
   StockMovement,
   TrustpilotConfigured,
@@ -53,6 +54,10 @@ import type {
   RewardAccountRecord,
   RewardTransactionRecord,
 } from "./modules/rewards.ts";
+import {
+  DEFAULT_NEWSLETTER_SETTINGS,
+  type NewsletterSubscriberRecord,
+} from "./modules/newsletter.ts";
 import {
   DEFAULT_STOCK_ALERT_SETTINGS,
   type StockAlertRecord,
@@ -323,6 +328,9 @@ export interface Db {
   /** Back-in-stock emails (35): the rules and the requests. The emails are notifications. */
   stockAlertSettings: StockAlertSettings;
   stockAlerts: StockAlertRecord[];
+  /** The newsletter (41): the switch of the sign-up, and the addresses without an account. */
+  newsletterSettings: NewsletterSettings;
+  newsletterSubscribers: NewsletterSubscriberRecord[];
   /** Trustpilot (36): the setting, the invitations, and the copy of the profile with the last test. */
   trustpilotSettings: TrustpilotSettings;
   trustpilotInvitations: TrustpilotInvitationRecord[];
@@ -465,6 +473,8 @@ export function emptyDb(config: MockConfig): Db {
     rewardTransactions: [],
     stockAlertSettings: { ...DEFAULT_STOCK_ALERT_SETTINGS },
     stockAlerts: [],
+    newsletterSettings: { ...DEFAULT_NEWSLETTER_SETTINGS },
+    newsletterSubscribers: [],
     trustpilotSettings: {
       ...DEFAULT_TRUSTPILOT_SETTINGS,
       invitations: {

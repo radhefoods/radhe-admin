@@ -59,6 +59,7 @@ Columns: Announcement (English subject and message, "Cancelled" when it was), Ab
 
 - Empty optional fields are left out of the request (`toAnnouncementInput`).
 - "N customers" is `max(recipients.email, recipients.whatsapp)` of the preview (`customersReached`): the WhatsApp recipients are among the email recipients. "Messages in all" is their sum (`messagesQueued`). Both numbers come from the API's preview; who is a recipient is decided by the API (the customer's opt-in).
+- Since 18 December 2026 `recipients.email` also counts the addresses that signed up for the newsletter in the shop without an account ([newsletter](newsletter.md)), and so does `recipients` of an announcement. The preview says so under the two counts: "Includes newsletter subscribers without an account." The labels still say "customers".
 - Without a link the button leads to the product page when a product is chosen, else to the shop; the preview shows the address the API resolved.
 
 ## API calls

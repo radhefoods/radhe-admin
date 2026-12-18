@@ -11,7 +11,7 @@ Back-in-stock emails ("Notify me"). A customer who finds a pack size sold out as
 | ------- | --------- | ---- | ------------- |
 | `/communication/back-in-stock` | `src/app/(panel)/communication/back-in-stock/page.tsx` | `BackInStockView` | The summary, "Check now", and three tabs kept in the address (`?tab=`): Demand, Requests, Rules. |
 
-The address is `routes.backInStock` in `src/lib/routes.ts`. "Back in stock" is the third entry of the Communication group in `src/components/shell/nav.ts`.
+The address is `routes.backInStock` in `src/lib/routes.ts`. "Back in stock" is the last entry of the Communication group in `src/components/shell/nav.ts`.
 
 The detail of a request is a dialog on the Requests tab, kept in the address as `?request=<id>`; there is no page per request. The emails themselves are messages of the log ([notifications](notifications.md)), where a failed one is sent again.
 

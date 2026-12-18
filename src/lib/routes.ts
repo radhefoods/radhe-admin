@@ -110,6 +110,8 @@ export const routes = {
   announcements: "/communication/announcements" as Route,
   announcementNew: "/communication/announcements/new" as Route,
   announcement: (id: Id) => `/communication/announcements/${id}` as Route,
+  /** The newsletter (41): the addresses that signed up in the shop without an account. */
+  newsletter: "/communication/newsletter" as Route,
   /** Back-in-stock emails (35): who waits for which pack size, and the rules. */
   backInStock: "/communication/back-in-stock" as Route,
 

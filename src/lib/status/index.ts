@@ -9,6 +9,7 @@ import type {
   InvoiceType,
   IssueStatus,
   LegalStatus,
+  NewsletterStatus,
   NotificationDeliveryStatus,
   NotificationStatus,
   OrderRewardsState,
@@ -281,6 +282,12 @@ export const STOCK_ALERT_STATUS = table<StockAlertStatus>(
   { unconfirmed: "Not confirmed", active: "Waiting", notified: "Told" },
 );
 
+/** An address of the newsletter (41): it gets the announcements, or nothing. */
+export const NEWSLETTER_STATUS = table<NewsletterStatus>({
+  subscribed: "success",
+  unsubscribed: "neutral",
+});
+
 /** An invitation to review the shop on Trustpilot (36). */
 export const TRUSTPILOT_INVITATION_STATUS = table<TrustpilotInvitationStatus>(
   {
@@ -318,6 +325,7 @@ export const STATUS_TABLES = {
   rewardTransaction: REWARD_TRANSACTION_STATE,
   rewardUse: REWARD_USE_STATE,
   stockAlert: STOCK_ALERT_STATUS,
+  newsletter: NEWSLETTER_STATUS,
   trustpilotInvitation: TRUSTPILOT_INVITATION_STATUS,
 } as const;
 

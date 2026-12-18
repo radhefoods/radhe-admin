@@ -99,6 +99,7 @@ const STATUS_TITLES: Record<StatusKind, string> = {
   rewardTransaction: "Coin movement",
   rewardUse: "Coins redeemed on an order",
   stockAlert: "Back-in-stock request",
+  newsletter: "Newsletter subscriber",
   trustpilotInvitation: "Trustpilot invitation",
 };
 

@@ -88,6 +88,12 @@ export function AnnouncementPreviewPanel({
                 },
               ]}
             />
+            {byEmail ? (
+              // The count by email holds the addresses of the newsletter (41).
+              <p className="text-13 text-ink-muted">
+                Includes newsletter subscribers without an account.
+              </p>
+            ) : null}
             {byWhatsapp ? (
               <WhatsappState enabled={preview.whatsappEnabled}>
                 {preview.whatsappEnabled

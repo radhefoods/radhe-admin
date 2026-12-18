@@ -16,6 +16,7 @@ import {
   GalleryHorizontal,
   HandCoins,
   KeyRound,
+  MailPlus,
   Megaphone,
   MessageSquareWarning,
   Newspaper,
@@ -330,6 +331,14 @@ export const NAVIGATION: NavGroup[] = [
         icon: Megaphone,
         requires: "notifications.read",
         keywords: "news notify customers marketing",
+      },
+      {
+        label: "Newsletter",
+        href: routes.newsletter,
+        icon: MailPlus,
+        requires: "notifications.read",
+        keywords:
+          "subscribers sign-up footer email addresses unsubscribe consent news",
       },
       {
         label: "Back in stock",

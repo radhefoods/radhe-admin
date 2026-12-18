@@ -24,6 +24,8 @@ import type {
   InvoiceQuery,
   IssueQuery,
   LegalType,
+  NewsletterSubscriberFilters,
+  NewsletterSubscriberQuery,
   NotificationQuery,
   OrderQuery,
   PageQuery,
@@ -242,6 +244,24 @@ export const queryKeys = {
     detail: (id: Id) => ["stock-alerts", "detail", id] as const,
   },
   /**
+   * The newsletter (41): the switch of the sign-up, the counts, and the
+   * addresses that signed up in the shop without an account.
+   */
+  newsletter: {
+    all: ["newsletter"] as const,
+    settings: ["newsletter", "settings"] as const,
+    summary: ["newsletter", "summary"] as const,
+    subscribersAll: ["newsletter", "subscribers"] as const,
+    /** Every page of every list: what a changed or deleted address touches. */
+    lists: ["newsletter", "subscribers", "list"] as const,
+    list: (query: NewsletterSubscriberQuery = {}) =>
+      ["newsletter", "subscribers", "list", query] as const,
+    counts: ["newsletter", "subscribers", "count"] as const,
+    count: (query: NewsletterSubscriberFilters = {}) =>
+      ["newsletter", "subscribers", "count", query] as const,
+    detail: (id: Id) => ["newsletter", "subscribers", "detail", id] as const,
+  },
+  /**
    * Trustpilot (36): the setting, how the account stands, its templates,
    * the figures of the profile, the invitations.
    */
@@ -453,6 +473,15 @@ export const invalidation = {
    * and their counts, and the emails that were queued.
    */
   stockAlert: [queryKeys.stockAlerts.all, queryKeys.notifications.all],
+  /**
+   * An address unsubscribed or deleted (41): the lists and their counts,
+   * the summary, and what an announcement would reach.
+   */
+  newsletterSubscriber: [
+    queryKeys.newsletter.lists,
+    queryKeys.newsletter.counts,
+    queryKeys.newsletter.summary,
+  ],
   /** An invitation sent again or withdrawn (36): the lists, and the counts of the status. */
   trustpilotInvitation: [
     queryKeys.trustpilot.invitationsAll,

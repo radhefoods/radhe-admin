@@ -11,6 +11,11 @@ import type {
 } from "../../src/lib/api/types/index.ts";
 import type { Db } from "../db.ts";
 import { accountsAttention } from "./accounts.ts";
+import {
+  countNewsletterRecipients,
+  newsletterRecipients,
+  queueNewsletterEmail,
+} from "./newsletter.ts";
 import { quotationAttention } from "./quotations.ts";
 import {
   orderNeedsRefund,
@@ -334,7 +339,10 @@ export function registerCommunication(router: Router): void {
       };
       return json({
         recipients: {
-          email: channels.includes("email") ? recipients.length : 0,
+          // Customers and the addresses of the newsletter, together (41).
+          email: channels.includes("email")
+            ? recipients.length + countNewsletterRecipients(ctx.db)
+            : 0,
           whatsapp: channels.includes("whatsapp")
             ? recipients.filter(
                 (customer) => customer.communication.whatsappOptIn,
@@ -377,7 +385,7 @@ export function registerCommunication(router: Router): void {
       const input = await ctx.body(announcementBody);
       const { product, channels, link } = resolveAnnouncement(ctx.db, input);
       const recipients = recipientsOf(ctx.db);
-      if (recipients.length === 0) {
+      if (recipients.length + countNewsletterRecipients(ctx.db) === 0) {
         throw fail(
           409,
           "ANNOUNCEMENT_NO_RECIPIENTS",
@@ -403,6 +411,23 @@ export function registerCommunication(router: Router): void {
           ctx.now,
         );
       }
+      // The addresses without an account have only an email address (41).
+      const addresses = channels.includes("email")
+        ? newsletterRecipients(ctx.db)
+        : [];
+      for (const subscriber of addresses) {
+        queueNewsletterEmail(
+          ctx.db,
+          subscriber,
+          {
+            id,
+            productId: product?.id,
+            subject: input.subject,
+            data: { message: input.message, link },
+          },
+          ctx.now,
+        );
+      }
       const announcement: Announcement = {
         id,
         subject: input.subject,
@@ -412,7 +437,7 @@ export function registerCommunication(router: Router): void {
         productId: product?.id ?? null,
         productName: product?.name.en ?? null,
         channels,
-        recipients: recipients.length,
+        recipients: recipients.length + addresses.length,
         queued: ctx.db.notifications.length - before,
         createdBy: ctx.admin.id,
         cancelledAt: null,

@@ -22,6 +22,23 @@ const optedIn = () =>
       (customer) =>
         customer.status === "active" && customer.communication.marketingOptIn,
     );
+/**
+ * Everyone an announcement reaches by email: these customers, and the
+ * addresses that signed up for the newsletter without an account (41).
+ */
+const reachedByEmail = () =>
+  optedIn().length +
+  api.mock
+    .db()
+    .newsletterSubscribers.filter((record) => record.status === "subscribed")
+    .length;
+/** Nobody is left to send to: no customer with news, no newsletter address. */
+function everyoneLeaves() {
+  for (const customer of api.mock.db().customers) {
+    customer.communication.marketingOptIn = false;
+  }
+  api.mock.db().newsletterSubscribers = [];
+}
 const writes = () => api.calls.filter((call) => call.method !== "GET");
 const sends = () =>
   api.calls.filter(
@@ -75,8 +92,8 @@ describe("writing an announcement", () => {
   });
 
   it("shows the preview of the API, then sends after restating the recipients", async () => {
-    const recipients = optedIn().length;
-    expect(recipients).toBeGreaterThan(0);
+    const recipients = reachedByEmail();
+    expect(recipients).toBeGreaterThan(optedIn().length);
     const { user } = compose();
     await write(user);
     await preview(user);
@@ -93,6 +110,10 @@ describe("writing an announcement", () => {
     expect(
       screen.getAllByText(`${recipients} customers`).length,
     ).toBeGreaterThan(0);
+    // The count by email holds the addresses of the newsletter.
+    expect(
+      screen.getByText("Includes newsletter subscribers without an account."),
+    ).toBeInTheDocument();
     expect(
       screen.getByText("Nothing has been sent yet.", { exact: false }),
     ).toBeInTheDocument();
@@ -169,9 +190,7 @@ describe("writing an announcement", () => {
   });
 
   it("offers nothing to send when no customer has asked for news", async () => {
-    for (const customer of api.mock.db().customers) {
-      customer.communication.marketingOptIn = false;
-    }
+    everyoneLeaves();
     const { user } = compose();
     await write(user);
     await preview(user);
@@ -185,14 +204,12 @@ describe("writing an announcement", () => {
   });
 
   it("shows the API's refusal when the last recipient left before the send", async () => {
-    const recipients = optedIn().length;
+    const recipients = reachedByEmail();
     const { user, unhandled } = compose();
     await write(user);
     await preview(user);
     // Between the preview and the send, everyone opted out.
-    for (const customer of api.mock.db().customers) {
-      customer.communication.marketingOptIn = false;
-    }
+    everyoneLeaves();
     await user.click(
       screen.getByRole("button", { name: `Send to ${recipients} customers` }),
     );
@@ -296,7 +313,7 @@ describe("the WhatsApp channel", () => {
   it("can be chosen once WhatsApp is on, and its recipients are restated", async () => {
     api = installTestApi({ whatsapp: true });
     await api.signIn();
-    const byEmail = optedIn().length;
+    const byEmail = reachedByEmail();
     const byWhatsapp = optedIn().filter(
       (customer) => customer.communication.whatsappOptIn,
     ).length;

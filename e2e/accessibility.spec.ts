@@ -25,6 +25,7 @@ const PAGES = [
   "/communication/notifications",
   "/communication/announcements",
   "/communication/back-in-stock",
+  "/communication/newsletter",
   "/settings",
   "/settings/shipping",
   "/settings/legal",

@@ -91,6 +91,7 @@ From `NAVIGATION` in `src/components/shell/nav.ts`. "Count" is what the attentio
 | Content | FAQ | `/content/faq` | `content.read` | |
 | Communication | Notifications | `/communication/notifications` | `notifications.read` | `notifications.failed` (danger) |
 | Communication | Announcements | `/communication/announcements` | `notifications.read` | |
+| Communication | Newsletter | `/communication/newsletter` | `notifications.read` | |
 | Communication | Back in stock | `/communication/back-in-stock` | `notifications.read` | |
 | Settings | Shop settings | `/settings` (not `/settings/legal`, `/settings/team`, `/settings/roles`) | `settings.read`, or `catalog.read`, or `finance.read` | |
 | Settings | Legal texts | `/settings/legal` | `legal.read` | |

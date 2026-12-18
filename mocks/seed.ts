@@ -54,6 +54,7 @@ import {
 } from "./modules/discounts.ts";
 import { seedQuotations } from "./modules/quotations.ts";
 import { seedShipping } from "./modules/shipping.ts";
+import { seedNewsletter } from "./modules/newsletter.ts";
 import { seedStockAlerts } from "./modules/stock-alerts.ts";
 import { seedTrustpilot } from "./modules/trustpilot.ts";
 import {
@@ -2225,6 +2226,8 @@ export function seed(options: SeedOptions): Db {
   seedShipping(db);
   // --- Back-in-stock emails (35): requests in every status ---------------------
   seedStockAlerts(db, now, owner.id);
+  // --- The newsletter (41): addresses without an account, in both statuses -----
+  seedNewsletter(db, now, owner.id);
   // --- Trustpilot (36): only with the account on the server --------------------
   seedTrustpilot(db, now, owner.id);
   // --- What became of the emails the provider took (13.2) ----------------------
