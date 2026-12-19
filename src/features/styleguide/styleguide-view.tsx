@@ -91,6 +91,7 @@ const STATUS_TITLES: Record<StatusKind, string> = {
   legal: "Legal text",
   invoiceType: "Invoice type",
   banner: "Banner",
+  homepageSection: "Homepage section",
   discount: "Discount code",
   discountUse: "Use of a discount code",
   issue: "Problem report",

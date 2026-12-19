@@ -6,6 +6,7 @@ import type {
   AutomaticDiscountState,
   DiscountState,
   DiscountUseState,
+  SectionStatus,
   InvoiceType,
   IssueStatus,
   LegalStatus,
@@ -180,6 +181,17 @@ export const BANNER_STATUS = table<BannerStatus>({
   inactive: "neutral",
 });
 
+/**
+ * A section of the homepage (42). A live one reaches the shop once the
+ * homepage itself is switched on.
+ */
+export const HOMEPAGE_SECTION_STATUS = table<SectionStatus>({
+  live: "success",
+  scheduled: "planned",
+  expired: "neutral",
+  inactive: "neutral",
+});
+
 /** A scheduled post is published with a date in the future: the shop shows it then. */
 export const BLOG_VISIBILITY = table<BlogVisibility>({
   draft: "neutral",
@@ -314,6 +326,7 @@ export const STATUS_TABLES = {
   legal: LEGAL_STATUS,
   invoiceType: INVOICE_TYPE,
   banner: BANNER_STATUS,
+  homepageSection: HOMEPAGE_SECTION_STATUS,
   blogPost: BLOG_VISIBILITY,
   quotation: QUOTATION_STATUS,
   discount: DISCOUNT_STATE,

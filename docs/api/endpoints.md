@@ -252,6 +252,21 @@ Temporary (section 37): removed once the design of the emails is chosen. See [sh
 | `adjustments` | GET | `/v1/admin/fulfilment-tracker/adjustments` |
 | `adjust` | POST | `/v1/admin/fulfilment-tracker/adjustments` |
 
+### `api.homepage` (`src/lib/api/endpoints/homepage.ts`)
+
+| Function | Method | Path |
+| --- | --- | --- |
+| `overview` | GET | `/v1/admin/homepage` |
+| `setStatus` | PUT | `/v1/admin/homepage/status` |
+| `preview` | GET | `/v1/admin/homepage/preview` |
+| `brands` | GET | `/v1/admin/homepage/brands` |
+| `create` | POST | `/v1/admin/homepage/sections` |
+| `reorder` | PUT | `/v1/admin/homepage/sections/order` |
+| `get` | GET | `/v1/admin/homepage/sections/:id` |
+| `update` | PATCH | `/v1/admin/homepage/sections/:id` |
+| `setItems` | PUT | `/v1/admin/homepage/sections/:id/items` |
+| `remove` | DELETE | `/v1/admin/homepage/sections/:id` |
+
 ### `api.orders` (`src/lib/api/endpoints/orders.ts`)
 
 | Function | Method | Path |

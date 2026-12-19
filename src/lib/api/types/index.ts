@@ -14,6 +14,7 @@ export * from "./payments";
 export * from "./notifications";
 export * from "./attention";
 export * from "./banners";
+export * from "./homepage";
 export * from "./analytics";
 export * from "./faq";
 export * from "./blog";

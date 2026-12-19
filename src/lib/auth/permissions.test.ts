@@ -86,6 +86,8 @@ describe("the navigation follows the permissions", () => {
       "Categories",
       "Search synonyms",
       "Banners",
+      // The homepage sections (42) stand next to the banners.
+      "Homepage",
       // "Pricing & supplier" is a section of the shop settings (31).
       "Shop settings",
       "Legal texts",

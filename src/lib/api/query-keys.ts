@@ -16,6 +16,7 @@ import type {
   FulfilmentFilters,
   FulfilmentOrdersQuery,
   FulfilmentReportQuery,
+  HomepagePreviewQuery,
   BlogPostQuery,
   CustomerQuery,
   DiscountQuery,
@@ -93,6 +94,20 @@ export const queryKeys = {
   banners: {
     all: ["banners"] as const,
     list: () => ["banners", "list"] as const,
+  },
+  /**
+   * The homepage of the shop as sections (42): the switch with the list,
+   * one section with its entries, the preview, and the brands to pick.
+   */
+  homepage: {
+    all: ["homepage"] as const,
+    overview: () => ["homepage", "overview"] as const,
+    sections: ["homepage", "section"] as const,
+    section: (id: Id) => ["homepage", "section", id] as const,
+    previews: ["homepage", "preview"] as const,
+    preview: (query: HomepagePreviewQuery = {}) =>
+      ["homepage", "preview", query] as const,
+    brands: () => ["homepage", "brands"] as const,
   },
   products: {
     all: ["products"] as const,

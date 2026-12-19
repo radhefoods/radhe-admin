@@ -135,6 +135,13 @@ export const API_ERROR_CODES = [
   "BANNER_LIMIT_REACHED",
   "BANNER_SCHEDULE_INVALID",
   "BANNER_ORDER_INVALID",
+  // the homepage as sections (42)
+  "HOMEPAGE_SECTION_NOT_FOUND",
+  "HOMEPAGE_SECTION_INVALID",
+  "HOMEPAGE_ITEMS_INVALID",
+  "HOMEPAGE_ORDER_INVALID",
+  "HOMEPAGE_SCHEDULE_INVALID",
+  "HOMEPAGE_SECTION_LIMIT_REACHED",
   // analytics (21)
   "ANALYTICS_RANGE_INVALID",
   // FAQ (22)
@@ -293,6 +300,19 @@ export interface ErrorDetails {
   IMAGE_ORDER_INVALID: { expected: Id[] } | undefined;
   BANNER_LIMIT_REACHED: { maximum: number };
   BANNER_ORDER_INVALID: { expected: Id[] } | undefined;
+  /** The source does not fit the type, or the source `category` has no category of the catalogue. */
+  HOMEPAGE_SECTION_INVALID:
+    { type?: string; source?: string; categoryId?: Id | null } | undefined;
+  /** `wrong_kind` and `duplicate` name the place of the entry; `unknown` the entries. */
+  HOMEPAGE_ITEMS_INVALID:
+    | {
+        reason?: "wrong_kind" | "duplicate" | "unknown";
+        index?: number;
+        items?: unknown[];
+      }
+    | undefined;
+  HOMEPAGE_ORDER_INVALID: { expected: Id[] } | undefined;
+  HOMEPAGE_SECTION_LIMIT_REACHED: { maximum: number } | undefined;
   FAQ_ORDER_INVALID: { unknown: Id[]; expected: Id[] } | undefined;
   FAQ_GROUP_ORDER_INVALID: { expected: Id[] } | undefined;
   FAQ_GROUP_HAS_FAQS: { faqs: number } | undefined;

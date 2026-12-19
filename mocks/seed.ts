@@ -55,6 +55,7 @@ import {
 import { seedQuotations } from "./modules/quotations.ts";
 import { seedShipping } from "./modules/shipping.ts";
 import { seedNewsletter } from "./modules/newsletter.ts";
+import { seedHomepage } from "./modules/homepage.ts";
 import { seedStockAlerts } from "./modules/stock-alerts.ts";
 import { seedTrustpilot } from "./modules/trustpilot.ts";
 import {
@@ -2238,6 +2239,9 @@ export function seed(options: SeedOptions): Db {
   // --- Billing & Accounting (40): contacts, documents, entries, one filed VAT
   // return. After the orders, whose invoices share the numbers ----------------
   seedBilling(db, now, owner);
+  // --- The homepage as sections (42): every source and status, the page
+  // switched off. Last: it reads the catalogue and the stock as they stand ------
+  seedHomepage(db, now);
 
   return db;
 }

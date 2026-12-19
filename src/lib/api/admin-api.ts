@@ -24,6 +24,7 @@ import { faqGroupsApi, faqsApi } from "./endpoints/faq";
 import { quotationsApi } from "./endpoints/quotations";
 import { financeApi } from "./endpoints/finance";
 import { fulfilmentApi } from "./endpoints/fulfilment";
+import { homepageApi } from "./endpoints/homepage";
 import { newsletterApi } from "./endpoints/newsletter";
 import { rewardsApi } from "./endpoints/rewards";
 import { searchSynonymsApi } from "./endpoints/search";
@@ -62,6 +63,7 @@ export function createAdminApi(transport: SessionTransport) {
     announcements: announcementsApi(transport),
     attention: attentionApi(transport),
     banners: bannersApi(transport),
+    homepage: homepageApi(transport),
     analytics: analyticsApi(transport),
     faqGroups: faqGroupsApi(transport),
     faqs: faqsApi(transport),

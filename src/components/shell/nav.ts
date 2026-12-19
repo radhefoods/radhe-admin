@@ -16,6 +16,7 @@ import {
   GalleryHorizontal,
   HandCoins,
   KeyRound,
+  LayoutList,
   MailPlus,
   Megaphone,
   MessageSquareWarning,
@@ -269,6 +270,14 @@ export const NAVIGATION: NavGroup[] = [
         icon: GalleryHorizontal,
         requires: "catalog.read",
         keywords: "homepage hero carousel slides promotion offer pictures",
+      },
+      {
+        label: "Homepage",
+        href: routes.homepage,
+        icon: LayoutList,
+        requires: "catalog.read",
+        keywords:
+          "home page sections rows bestsellers deals new arrivals featured brands top categories preview builder",
       },
       {
         label: "Discount codes",

@@ -85,6 +85,7 @@ From `NAVIGATION` in `src/components/shell/nav.ts`. "Count" is what the attentio
 | Catalogue | Products | `/catalogue/products` | `catalog.read` | |
 | Catalogue | Categories | `/catalogue/categories` | `catalog.read` | |
 | Catalogue | Banners | `/catalogue/banners` | `catalog.read` | |
+| Catalogue | Homepage | `/catalogue/homepage` | `catalog.read` | |
 | Catalogue | Discount codes | `/catalogue/discounts` | `discounts.read` | |
 | Content | Blog | `/content/blog` (not `/content/blog/categories`) | `content.read` | |
 | Content | Blog categories | `/content/blog/categories` | `content.read` | |

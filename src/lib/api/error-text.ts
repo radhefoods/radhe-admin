@@ -158,6 +158,17 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   BANNER_SCHEDULE_INVALID: "The end must come after the start.",
   BANNER_ORDER_INVALID:
     "The banners changed in the meantime. The list was loaded again.",
+  // the homepage as sections (42)
+  HOMEPAGE_SECTION_NOT_FOUND:
+    "This section does not exist (any more). The list was loaded again.",
+  HOMEPAGE_SECTION_INVALID:
+    "This source does not fit the section, or its category is not in the catalogue.",
+  HOMEPAGE_ITEMS_INVALID: "The entries of the section were not accepted.",
+  HOMEPAGE_ORDER_INVALID:
+    "The sections changed in the meantime. The list was loaded again.",
+  HOMEPAGE_SCHEDULE_INVALID: "The end must come after the start.",
+  HOMEPAGE_SECTION_LIMIT_REACHED:
+    "The homepage holds 100 sections at most. Delete one first.",
   // analytics
   ANALYTICS_RANGE_INVALID:
     "This period is not possible: the custom range needs a start and an end, the start before the end, and at most two years between them.",
@@ -351,6 +362,35 @@ export function errorMessage(error: unknown): string {
     const d = error.details;
     if (d && typeof d.maximum === "number") {
       return `The shop holds ${d.maximum} banners at most. Delete one first.`;
+    }
+  }
+  if (hasErrorCode(error, "HOMEPAGE_SECTION_LIMIT_REACHED")) {
+    const d = error.details;
+    if (d && typeof d.maximum === "number") {
+      return `The homepage holds ${d.maximum} sections at most. Delete one first.`;
+    }
+  }
+  if (hasErrorCode(error, "HOMEPAGE_SECTION_INVALID")) {
+    const d = error.details;
+    if (d && "categoryId" in d) {
+      return d.categoryId
+        ? "The category of the section is not in the catalogue (any more). Choose another one."
+        : "A section that follows a category needs its category.";
+    }
+    if (d?.type && d.source) {
+      return `A section of ${d.type} cannot take its content from "${d.source}".`;
+    }
+  }
+  if (hasErrorCode(error, "HOMEPAGE_ITEMS_INVALID")) {
+    switch (error.details?.reason) {
+      case "duplicate":
+        return "This entry is in the section already.";
+      case "unknown":
+        return "An entry is not in the catalogue (any more): deleted in the meantime. The entries were loaded again.";
+      case "wrong_kind":
+        return "An entry does not fit what the section shows.";
+      default:
+        break;
     }
   }
   if (hasErrorCode(error, "IMAGE_LIMIT_REACHED")) {

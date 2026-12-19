@@ -59,6 +59,10 @@ import {
   type NewsletterSubscriberRecord,
 } from "./modules/newsletter.ts";
 import {
+  DEFAULT_HOMEPAGE_SETTINGS,
+  type HomepageSectionRecord,
+} from "./modules/homepage.ts";
+import {
   DEFAULT_STOCK_ALERT_SETTINGS,
   type StockAlertRecord,
 } from "./modules/stock-alerts.ts";
@@ -290,6 +294,9 @@ export interface Db {
   announcements: Announcement[];
   /** The homepage banners (20). */
   banners: BannerRecord[];
+  /** The homepage as sections (42): the switch of the page, and the sections. */
+  homepageSettings: { enabled: boolean };
+  homepageSections: HomepageSectionRecord[];
   /** The FAQ (22): the groups and the questions. */
   faqGroups: FaqGroupRecord[];
   faqs: FaqRecord[];
@@ -425,6 +432,8 @@ export function emptyDb(config: MockConfig): Db {
     notifications: [],
     announcements: [],
     banners: [],
+    homepageSettings: { ...DEFAULT_HOMEPAGE_SETTINGS },
+    homepageSections: [],
     faqGroups: [],
     faqs: [],
     searchSynonyms: [],

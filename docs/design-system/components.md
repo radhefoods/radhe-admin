@@ -303,6 +303,7 @@ Bound fields take `form`, `name`, `label`, `hint?`, `required?`, `optional?`, `a
 | `legal` | `draft` neutral, `published` success |
 | `invoiceType` | `invoice` planned, `credit_note` moving |
 | `banner` | `live` success, `scheduled` planned, `expired` neutral, `inactive` neutral |
+| `homepageSection` | `live` success, `scheduled` planned, `expired` neutral, `inactive` neutral |
 | `blogPost` | `draft` neutral, `scheduled` planned, `published` success |
 | `quotation` | `new` attention, `draft` moving, `sent` planned, `accepted` success, `declined` neutral, `cancelled` neutral |
 | `discount` | `active` success, `scheduled` planned, `expired` neutral, `exhausted` neutral, `inactive` neutral |

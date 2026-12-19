@@ -48,6 +48,9 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 37. Email testing (temporary: any email of the shop to an address of your own, in one of 21 designs)
 38. Search synonyms (the names the search of the shop treats as one)
 39. Automatic discounts (prices reduced by brand and category, without a code)
+40. Billing and accounting
+41. Newsletter (subscribers without an account, the switch of the sign-up)
+42. Homepage management (sections of products, categories and brands, their order, the switch of the page, the preview)
 
 Added on 2026-11-01 ([customer-accounts.md](../features/customer-accounts.md) has the long version): guest orders and deleted accounts (sections 4 and 9), referrals (27), reviews (28), problem reports (29), the attention overview with reports and reviews (15), `issueWindowDays` in the return policy (5), the permissions `reviews.read` and `reviews.manage`.
 
@@ -1972,7 +1975,7 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
 
 ## 14. Announcements ("Notify customers")
 
-News about a product or an offer, written by the admin, sent to the customers who opted in to news (`marketingOptIn`), by email and — when chosen and configured — by WhatsApp to those who also opted in to WhatsApp. **Never automatic:** creating a product sends nothing. Every message lands in the notifications list with the `announcementId`.
+News about a product or an offer, written by the admin, sent to the customers who opted in to news (`marketingOptIn`), by email and — when chosen and configured — by WhatsApp to those who also opted in to WhatsApp. Since 2026-12-18 the addresses that signed up for the newsletter without an account get it too, by email only (section 41); the preview and `recipients` count them. **Never automatic:** creating a product sends nothing. Every message lands in the notifications list with the `announcementId`.
 
 ### 14.1 Objects
 
@@ -1999,7 +2002,7 @@ News about a product or an offer, written by the admin, sent to the customers wh
 }
 ```
 
-`recipients` = customers addressed; `queued` = messages queued by any channel. `productName` is the English name at the time of sending.
+`recipients` = customers and newsletter addresses addressed; `queued` = messages queued by any channel. `productName` is the English name at the time of sending.
 
 **Progress** (counts per channel and status, always all keys):
 
@@ -2889,3 +2892,124 @@ Base: `/v1/admin/billing`. Amounts are cents, VAT rates hundredths of a percent 
 **Permissions:** `billing.read` to look, download and preview; `billing.manage` for everything that writes. Two new permissions; the role of the owner has them, other roles get them in the role form.
 
 **In the panel:** the area "Billing & Accounting" (dashboard, documents, contacts, expenses, webshop, register, VAT return, reports, settings, audit log), in German and English, usable on a phone. It is built, and still has to take out the parts for business customers ([prompt](../integration/prompts/admin-panel-billing-consumers-only.md)).
+
+---
+
+## 41. Newsletter
+
+Added on 2026-12-18 ([newsletter.md](../features/newsletter.md) has the long version, with the rules and the screen of the panel). A visitor of the shop signs up for the newsletter in the footer with an email address and is subscribed at once: no account, no confirmation email. Such an address gets the announcements (section 14) by email. These routes list the addresses **without an account**; a customer who switched the news on is a customer (section 4) and is counted in the summary.
+
+| Call | Body / query | Answers |
+| --- | --- | --- |
+| `GET /v1/admin/newsletter/settings` | | `{ settings: { enabled } }` |
+| `PUT /v1/admin/newsletter/settings` | `{ enabled }` | `{ settings }`. Off: the shop hides the field and refuses sign-ups; subscribers stay subscribed |
+| `GET /v1/admin/newsletter/summary` | | `{ enabled, subscribers: { subscribed, unsubscribed }, customers, recipients }`. `customers`: customers with the news switched on; `recipients`: how many an announcement by email reaches |
+| `GET /v1/admin/newsletter/subscribers` | `status?` (`subscribed`, `unsubscribed`), `locale?` (`en`, `de`), `q?` (the beginning of the address, at least 2 characters), `limit`, `cursor`, `sort` (`createdAt`, `subscribedAt`, `email`, `status`) | `{ items, nextCursor }`, newest first unless sorted |
+| `GET /v1/admin/newsletter/subscribers/count` | the same filters | `{ total }` |
+| `GET /v1/admin/newsletter/subscribers/{id}` | | `{ subscriber }` |
+| `POST /v1/admin/newsletter/subscribers/{id}/unsubscribe` | | `{ subscriber }`. An address that is unsubscribed already stays as it is |
+| `DELETE /v1/admin/newsletter/subscribers/{id}` | | `204`. The record and its consent are gone for good |
+
+**A subscriber:**
+
+```json
+{
+  "id": "6761…",
+  "email": "gita@example.com",
+  "locale": "de",
+  "status": "subscribed",
+  "source": "footer",
+  "subscribedAt": "2026-12-18T17:02:11.000Z",
+  "consent": {
+    "source": "footer",
+    "at": "2026-12-18T17:02:11.000Z",
+    "ip": "203.0.113.7",
+    "userAgent": "Mozilla/5.0 …"
+  },
+  "unsubscribedAt": null,
+  "unsubscribedBy": null,
+  "unsubscribedByAdmin": null,
+  "createdAt": "2026-12-18T17:02:11.000Z",
+  "updatedAt": "2026-12-18T17:02:11.000Z"
+}
+```
+
+`unsubscribedBy` is `link` (the unsubscribe link of an email) or `admin`, then with `unsubscribedByAdmin { id, name }`. `subscribedAt` is the sign-up in force; `createdAt` the first sign-up of the address. `consent` is all there is to show for the yes: no email confirmed the address.
+
+**Errors:** `404 NEWSLETTER_SUBSCRIBER_NOT_FOUND`, `400 VALIDATION_FAILED`.
+
+**Permissions:** `notifications.read` to look; `notifications.manage` for the switch, "Unsubscribe" and "Delete". No new permission.
+
+**In the panel:** a page "Newsletter" under Communication ([prompt](../integration/prompts/admin-panel-newsletter-subscribers.md)). The emails to an address are in the list of notifications with the address in `to` and `customer: null`.
+
+---
+
+## 42. Homepage management
+
+Added on 2026-12-19 ([homepage.md](../features/homepage.md) has the long version: the rules of what the shop shows, every field, every error and the screens of the panel). The admin arranges the homepage of the shop as sections of products, categories or brands. A section is filled by hand (`source: "manual"`, the `items` in the admin's order) or follows the catalogue by itself. Nothing of the catalogue is copied into a section. One switch decides whether the shop shows the sections or its built-in homepage; it starts off.
+
+| Call | Body / query | Answers |
+| --- | --- | --- |
+| `GET /v1/admin/homepage` | | `{ enabled, sections }`: the switch and every section in display order |
+| `PUT /v1/admin/homepage/status` | `{ enabled }` | `{ enabled }`. Off: the shop shows its built-in homepage, whatever the sections say |
+| `GET /v1/admin/homepage/preview` | `locale?` (`en`, `de`), `scope?` (`all`, `live`) | `{ enabled, sections }` as the shop is answered (section 30 of the customer documentation), each section with `status`; `scope=all` (default) also shows what is switched off, scheduled, over or empty |
+| `GET /v1/admin/homepage/brands` | | `{ items: [{ name, productCount }] }`: the brands to pick from |
+| `POST /v1/admin/homepage/sections` | `title { en, de? }`, `type`, and optionally `source`, `items`, `categoryId`, `salesPeriodDays`, `maxItems`, `hideSoldOut`, `showSeeAll`, `seeAllUrl`, `isActive`, `startsAt`, `endsAt` | `201 { section }`, last in the order, switched off unless `isActive` is sent |
+| `PUT /v1/admin/homepage/sections/order` | `{ orderedIds }`: every section exactly once | `204` |
+| `GET /v1/admin/homepage/sections/{id}` | | `{ section }` with `entries` |
+| `PATCH /v1/admin/homepage/sections/{id}` | any field of the creation but `type` and `items`; `null` removes `categoryId`, `seeAllUrl`, `startsAt`, `endsAt` | `{ section }` |
+| `PUT /v1/admin/homepage/sections/{id}/items` | `{ items }`: every entry, in display order | `{ section }`. Adding, removing and moving an entry are all this call |
+| `DELETE /v1/admin/homepage/sections/{id}` | | `204` |
+
+**The section object**
+
+```json
+{
+  "id": "6764…",
+  "title": { "en": "Trending now", "de": "Jetzt im Trend" },
+  "type": "products",
+  "source": "manual",
+  "items": [
+    { "productId": "66f1…", "variantId": "66f2…" },
+    { "productId": "66f5…", "variantId": null }
+  ],
+  "itemCount": 2,
+  "categoryId": null,
+  "salesPeriodDays": 30,
+  "maxItems": 8,
+  "hideSoldOut": false,
+  "showSeeAll": true,
+  "seeAllUrl": null,
+  "isActive": true,
+  "status": "live",
+  "sortOrder": 0,
+  "startsAt": null,
+  "endsAt": null,
+  "createdAt": "2026-12-19T09:00:00.000Z",
+  "updatedAt": "2026-12-19T09:05:00.000Z"
+}
+```
+
+| `type` | `source` | An entry of `items` |
+| --- | --- | --- |
+| `products` | `manual`, `bestsellers`, `deals`, `new_arrivals`, `featured`, `category` (needs `categoryId`) | `{ productId, variantId? }`: with `variantId` exactly that pack size, without it the pack size that stands for the product |
+| `categories` | `manual`, `main`, `all` | `{ categoryId }` |
+| `brands` | `manual` | `{ brand }`: the name as the products carry it |
+
+`status` ∈ `live`, `inactive`, `scheduled`, `expired`. `maxItems` 1 to 100 (default 8), `salesPeriodDays` 1 to 365 (default 30), at most 100 entries per section and 100 sections. `seeAllUrl` is a path of the shop starting with `/` or an `https://` address.
+
+**`entries`** (on every answer with one section) are the `items` in their order, each with what it names, `shown` (whether the shop shows it at the moment) and `issue`:
+
+| Type | An entry |
+| --- | --- |
+| `products` | `{ productId, variantId, product, shown, issue }`; `product` as in the product list of section 8, `null` when deleted |
+| `categories` | `{ categoryId, category, shown, issue }`; `category` as in the category list of section 7, `null` when deleted |
+| `brands` | `{ brand, productCount, shown, issue }` |
+
+`issue` ∈ `null`, `sold_out`, `product_unavailable` (both shown unless the section has `hideSoldOut`), `deleted`, `inactive`, `category_hidden`, `not_offered`, `pack_size_deleted`, `pack_size_disabled`, `duplicate`, `no_products`, `over_limit` (none of these is shown).
+
+**Errors:** `400 VALIDATION_FAILED` (also for `type` in a `PATCH`), `400 HOMEPAGE_SECTION_INVALID` (the source does not fit the type, or `category` without a category of the catalogue), `400 HOMEPAGE_ITEMS_INVALID` (`details.reason`: `wrong_kind` or `duplicate` with `index`, `unknown` with `items`), `400 HOMEPAGE_SCHEDULE_INVALID`, `400 HOMEPAGE_ORDER_INVALID` (`details: { expected: [ids] }`), `400 HOMEPAGE_SECTION_LIMIT_REACHED`, `404 HOMEPAGE_SECTION_NOT_FOUND`.
+
+**Permissions:** `catalog.read` to look; `catalog.manage` for every change. No new permission.
+
+**In the panel:** a page "Homepage" under the catalogue ([prompt](../integration/prompts/admin-panel-homepage-management.md)). The shop follows a change with its next read; the answer the API keeps for the shop ends by itself with every change of a section or of the catalogue.
