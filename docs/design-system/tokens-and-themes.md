@@ -213,6 +213,7 @@ Rules of use are in [`CONTRIBUTING.md`](../../CONTRIBUTING.md) ("Glass"): do not
 | `skeleton` | A shimmering placeholder (`--neutral-bg` to `--sunken`). | `Skeleton` |
 | `hero-band` | The deep leaf band with two glows. | The sign-in layout, `src/app/(auth)/layout.tsx` |
 | `no-scrollbar` | Hides the scrollbar of a row that scrolls sideways. | The strip of tabs, the rail of the sidebar |
+| `fold` | What a card folds away: a grid whose one row goes from `0fr` to `1fr` in 280 ms when the element has `data-open`, and back. Shut it is `visibility: hidden`, but only once it has slid shut; opened it is visible at once, so a field in it can take the focus in the same moment. The child is clipped (`overflow: clip`), not scrolled. | `CollapsibleCard` |
 | `h-ctl`, `min-h-ctl`, `size-ctl`, `h-ctl-sm`, `size-ctl-sm` | The measure of a control from `--ctl-h` and `--ctl-h-sm`: 32 px and 28 px under a pointer, 40 px and 36 px under a finger (`@media (pointer: coarse)`). | `Button`, `Input`, `Select`, chips, the search fields, menu items, the buttons of the top bar |
 | `top-bar` | `top: var(--bar-h)`: right under the bar over every page (48 px). | The sticky head of `DataTable` |
 | `scroll-thin` | A thin scrollbar for a narrow pane. | The menu of the sidebar, the grid of pages behind "…" |

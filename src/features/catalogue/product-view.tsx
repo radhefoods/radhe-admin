@@ -47,6 +47,12 @@ import { categoryPath } from "./category-tree";
 import { PriceHistoryPanel } from "./price-history-panel";
 import { PricingPanel } from "./pricing-panel";
 import { ProductForm } from "./product-form";
+import {
+  PRODUCT_SECTIONS,
+  SectionsToggle,
+  useProductSections,
+  type ProductSectionId,
+} from "./product-sections";
 import { overviewState } from "./stock";
 import { StockPanel } from "./stock-panel";
 import {
@@ -57,16 +63,17 @@ import {
 } from "./queries";
 
 /**
- * The parts of the page, for jumping to one: the form is long. The parts
- * beside the form are listed only where they sit below it (narrow screens).
+ * The parts of the page, for jumping to one: the form is long. A section
+ * of the form opens when it is jumped to. The parts beside the form are
+ * listed only where they sit below it (narrow screens).
  */
-const PARTS: { id: string; label: string; aside?: boolean }[] = [
-  { id: "basics", label: "Basics" },
-  { id: "pack-sizes", label: "Pack sizes, prices and pictures" },
-  { id: "status", label: "Status and ordering" },
-  { id: "texts", label: "Texts" },
-  { id: "food", label: "Food information" },
-  { id: "seo", label: "Search and SEO" },
+const PARTS: {
+  id: string;
+  label: string;
+  section?: ProductSectionId;
+  aside?: boolean;
+}[] = [
+  ...PRODUCT_SECTIONS.map(({ id, label }) => ({ id, label, section: id })),
   { id: "stock", label: "Stock", aside: true },
   { id: "pricing", label: "Pricing", aside: true },
   { id: "price-history", label: "Price history", aside: true },
@@ -279,6 +286,7 @@ export function ProductView() {
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [gone, setGone] = useState(false);
+  const sections = useProductSections();
   const product = useProduct(id, !deleting && !gone);
   const categories = useCategories().data?.items;
   const back = { href: routes.products, label: "Products" };
@@ -427,36 +435,40 @@ export function ProductView() {
           </>
         }
       />
-      <nav
-        aria-label="Parts of this page"
-        className={cn(
-          gutter,
-          "mb-4 no-scrollbar flex items-center gap-x-4 overflow-x-auto text-13",
-        )}
-      >
-        <span aria-hidden="true" className="shrink-0 text-ink-subtle">
-          Jump to
-        </span>
-        {PARTS.map((part) => (
-          <a
-            key={part.id}
-            href={`#${part.id}`}
-            className={cn(
-              "shrink-0 rounded-xs font-medium whitespace-nowrap text-ink-muted underline-offset-4 hover:text-ink hover:underline",
-              part.aside && "xl:hidden",
-            )}
-          >
-            {part.label}
-          </a>
-        ))}
-      </nav>
+      <div className={cn(gutter, "mb-3 flex items-center gap-x-4")}>
+        <nav
+          aria-label="Parts of this page"
+          className="no-scrollbar flex min-w-0 flex-1 items-center gap-x-4 overflow-x-auto text-13"
+        >
+          <span aria-hidden="true" className="shrink-0 text-ink-subtle">
+            Jump to
+          </span>
+          {PARTS.map((part) => {
+            const { section } = part;
+            return (
+              <a
+                key={part.id}
+                href={`#${part.id}`}
+                onClick={section ? () => sections.open([section]) : undefined}
+                className={cn(
+                  "shrink-0 rounded-xs font-medium whitespace-nowrap text-ink-muted underline-offset-4 hover:text-ink hover:underline",
+                  part.aside && "xl:hidden",
+                )}
+              >
+                {part.label}
+              </a>
+            );
+          })}
+        </nav>
+        <SectionsToggle sections={sections} className="-my-1 shrink-0" />
+      </div>
       <div
         className={cn(
           gutter,
           "grid items-start gap-6 pb-12 xl:grid-cols-[minmax(0,1fr)_24rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]",
         )}
       >
-        <ProductForm product={data} />
+        <ProductForm product={data} sections={sections} />
         <aside
           aria-label="Stock, pricing and history"
           className="flex min-w-0 flex-col gap-6"

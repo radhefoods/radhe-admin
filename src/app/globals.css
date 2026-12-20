@@ -875,6 +875,30 @@
   scrollbar-color: var(--line-strong) transparent;
 }
 
+/* What a collapsible card folds away. It slides shut and only then leaves
+   the page for the keyboard and for screen readers; opened, it is there at
+   once, so a field in it can take the focus in the same moment. The child
+   is clipped, not scrolled: nothing in it loses a sticky place. */
+@utility fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s linear 280ms;
+
+  &[data-open] {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition: grid-template-rows 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  & > * {
+    min-height: 0;
+    overflow: clip;
+  }
+}
+
 @utility no-scrollbar {
   scrollbar-width: none;
 

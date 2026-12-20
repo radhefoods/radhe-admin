@@ -23,6 +23,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  CollapsibleCard,
   EmptyState,
   Fact,
   Kbd,
@@ -143,6 +144,7 @@ export function StyleguideView() {
   const [confirming, setConfirming] = useState<"primary" | "danger" | null>(
     null,
   );
+  const [unfolded, setUnfolded] = useState(false);
   const form = useZodForm(demoSchema, {
     defaultValues: {
       name: "",
@@ -353,6 +355,27 @@ export function StyleguideView() {
             <Kbd>Enter</Kbd>
           </Row>
         </Part>
+
+        <CollapsibleCard
+          title="A card that folds"
+          summary="Shut, it keeps its name and one line about what it holds"
+          flags={<Badge tone="attention">Unsaved</Badge>}
+          open={unfolded}
+          onOpenChange={setUnfolded}
+        >
+          <CardBody className="flex flex-col gap-2 text-13 text-ink-muted">
+            <p>
+              The header is one button with a chevron; what is inside slides
+              open and shut. What is folded away stays on the page with
+              everything typed into it, out of reach of the keyboard and of
+              screen readers.
+            </p>
+            <p>
+              The sections of the product form are such cards: all shut when the
+              page opens, and one with something to put right opens by itself.
+            </p>
+          </CardBody>
+        </CollapsibleCard>
 
         <Part title="Notices">
           <div className="grid gap-3 lg:grid-cols-2">

@@ -1,11 +1,12 @@
 import {
+  ChevronDown,
   CircleAlert,
   CircleCheck,
   Clock,
   Info,
   TriangleAlert,
 } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 /** A pane on the work surface: bright, flat, with a hairline around it. */
@@ -52,6 +53,96 @@ export function CardHeader({
 
 export function CardBody({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("px-4 py-4 sm:px-5", className)} {...props} />;
+}
+
+/**
+ * A card that folds down to its header: the header is one button with a
+ * chevron, and what is inside slides open and shut. What is folded away
+ * stays on the page with everything typed into it; it is only out of sight
+ * and out of reach of the keyboard and of screen readers. The page decides
+ * what is open (`open`, `onOpenChange`).
+ */
+export function CollapsibleCard({
+  title,
+  summary,
+  flags,
+  open,
+  onOpenChange,
+  className,
+  children,
+  ...props
+}: Omit<ComponentProps<"section">, "title"> & {
+  /** The name of the card: the heading, the name of the button and of the region. */
+  title: string;
+  /** One quiet line under the title: what the card holds, readable while it is shut. */
+  summary?: ReactNode;
+  /** States at the right edge of the header: badges. */
+  flags?: ReactNode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const id = useId();
+  const titleId = `${id}-title`;
+  const summaryId = `${id}-summary`;
+  const contentId = `${id}-content`;
+  return (
+    <Card aria-label={title} className={className} {...props}>
+      <h2 className="flex">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={contentId}
+          aria-labelledby={titleId}
+          aria-describedby={summary ? summaryId : undefined}
+          onClick={() => onOpenChange(!open)}
+          className={cn(
+            "group flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left -outline-offset-2 transition-colors duration-150 hover:bg-ink/4 sm:px-5",
+            // The corners of the card, inside its hairline.
+            open
+              ? "rounded-t-[calc(var(--radius-xl)-1px)]"
+              : "rounded-[calc(var(--radius-xl)-1px)]",
+          )}
+        >
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              "size-4 shrink-0 text-ink-subtle transition-[transform,color] duration-200 ease-out group-hover:text-ink",
+              !open && "-rotate-90",
+            )}
+          />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span
+              id={titleId}
+              className="text-sm leading-snug font-semibold text-ink"
+            >
+              {title}
+            </span>
+            {summary ? (
+              <span
+                id={summaryId}
+                className="mt-0.5 truncate text-13 leading-snug font-normal text-ink-muted"
+              >
+                {summary}
+              </span>
+            ) : null}
+          </span>
+          {flags ? (
+            <span className="flex shrink-0 items-center gap-1.5">{flags}</span>
+          ) : null}
+        </button>
+      </h2>
+      <div
+        id={contentId}
+        data-open={open ? "" : undefined}
+        inert={!open}
+        className="fold"
+      >
+        <div>
+          <div className="border-t border-line">{children}</div>
+        </div>
+      </div>
+    </Card>
+  );
 }
 
 export function Separator({ className }: { className?: string }) {

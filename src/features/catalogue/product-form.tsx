@@ -28,10 +28,11 @@ import {
   useZodForm,
 } from "@/components/form/form";
 import { followRows } from "@/components/form/rows";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { RadioGroup, RadioItem } from "@/components/ui/controls";
-import { Alert, Card, CardBody, CardHeader } from "@/components/ui/surface";
+import { Alert, CardBody, CollapsibleCard } from "@/components/ui/surface";
 import { notify } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api/error-text";
 import { hasErrorCode } from "@/lib/api/errors";
@@ -68,6 +69,16 @@ import {
   type ProductFormValues,
   type ProductPlan,
 } from "./product-schema";
+import {
+  SectionSummary,
+  SectionsToggle,
+  sectionLabel,
+  sectionsWith,
+  unsavedSections,
+  useProductSections,
+  type ProductSectionId,
+  type ProductSections,
+} from "./product-sections";
 import {
   useCategories,
   useSaveProduct,
@@ -109,22 +120,62 @@ const STORAGE_LABEL = {
   frozen: "Frozen",
 } as const;
 
+/**
+ * One section of the form: a card that folds down to its header. What is
+ * folded away stays in the form with everything typed into it. The fields
+ * are a group of their own, so a role that may only read can still open
+ * and shut the card.
+ */
 function Section({
   id,
-  title,
+  sections,
+  summary,
+  attention = false,
+  unsaved = false,
+  readOnly = false,
   description,
   children,
 }: {
-  id: string;
-  title: string;
+  id: ProductSectionId;
+  sections: ProductSections;
+  /** What the section holds, in one line: readable while it is shut. */
+  summary?: ReactNode;
+  /** Something in it has to be put right. */
+  attention?: boolean;
+  /** Something in it is changed and not saved. */
+  unsaved?: boolean;
+  readOnly?: boolean;
   description?: ReactNode;
   children: ReactNode;
 }) {
+  const title = sectionLabel(id);
   return (
-    <Card id={id} aria-label={title} className="scroll-mt-20">
-      <CardHeader title={title} description={description} />
-      <CardBody className="flex flex-col gap-4">{children}</CardBody>
-    </Card>
+    <CollapsibleCard
+      id={id}
+      title={title}
+      summary={summary}
+      flags={
+        attention || unsaved ? (
+          <>
+            {attention ? <Badge tone="danger">Needs attention</Badge> : null}
+            {unsaved ? <Badge tone="attention">Unsaved</Badge> : null}
+          </>
+        ) : undefined
+      }
+      open={sections.isOpen(id)}
+      onOpenChange={(open) => sections.set(id, open)}
+      className="scroll-mt-20"
+    >
+      <CardBody>
+        <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-4">
+          <legend className="sr-only">{title}</legend>
+          {description ? (
+            <p className="text-13 text-ink-muted">{description}</p>
+          ) : null}
+          {children}
+        </fieldset>
+      </CardBody>
+    </CollapsibleCard>
   );
 }
 
@@ -236,6 +287,9 @@ function afterPartialSave(
  * refusal, what went through stays saved, and the form says what is left.
  * The pictures belong to the pack sizes: a saved one has its gallery in its
  * row, a new product takes the files chosen per row along.
+ *
+ * Every section is a card that is shut when the page opens. A section the
+ * form or the API finds something wrong in opens by itself.
  */
 export function ProductForm({
   product,
@@ -245,6 +299,7 @@ export function ProductForm({
   onCancel,
   progress,
   readSize,
+  sections: givenSections,
 }: {
   /** Set when an existing product is changed. */
   product?: ProductDetail;
@@ -259,8 +314,16 @@ export function ProductForm({
   progress?: ReactNode;
   /** How the size of a picture file is read; tests have no decoder. */
   readSize?: SizeReader;
+  /**
+   * Which sections are open, kept by the page when something outside the
+   * form opens them too. Without it the form keeps them itself and shows
+   * the button that opens them all.
+   */
+  sections?: ProductSections;
 }) {
   const creating = !product;
+  const ownSections = useProductSections();
+  const sections = givenSections ?? ownSections;
   const manage = useCan()("catalog.manage");
   const schema = useMemo(() => productSchema({ creating }), [creating]);
   const form = useZodForm(schema, {
@@ -335,6 +398,90 @@ export function ProductForm({
     form.reset(next, { keepDirtyValues: true });
     form.setValue("variants", rows, { shouldDirty: true });
   }, [product, form]);
+
+  // A section with something to put right opens by itself: when a problem
+  // appears in it, and again on every save that is refused. In between it
+  // can be shut like any other; its header keeps saying so.
+  const flagged = sectionsWith({
+    ...form.formState.errors,
+    // What the API said about a pack size stands in its row.
+    ...(Object.keys(notices).length > 0 ? { variants: true } : {}),
+  });
+  const flaggedKey = flagged.join(" ");
+  const submits = form.formState.submitCount;
+  const formRef = useRef<HTMLFormElement>(null);
+  const noticed = useRef({ flagged: "", submits: 0 });
+  const focusOwed = useRef<ProductSectionId[] | null>(null);
+  useEffect(() => {
+    const before = noticed.current;
+    noticed.current = { flagged: flaggedKey, submits };
+    const now = flaggedKey.split(" ").filter(Boolean) as ProductSectionId[];
+    const known = before.flagged.split(" ");
+    const wanted =
+      submits === before.submits
+        ? now.filter((id) => !known.includes(id))
+        : now;
+    const shut = wanted.filter((id) => !sections.isOpen(id));
+    if (shut.length === 0) return;
+    focusOwed.current = shut;
+    sections.open(shut);
+  }, [flaggedKey, submits, sections]);
+  // The form could not put the cursor into a field of a shut section: once
+  // the section is open, the first field with a problem takes it.
+  useEffect(() => {
+    const owed = focusOwed.current;
+    if (!owed || owed.some((id) => !sections.isOpen(id))) return;
+    focusOwed.current = null;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      formRef.current?.contains(active) &&
+      active.matches('[aria-invalid="true"]')
+    ) {
+      return;
+    }
+    const target = formRef.current?.querySelector<HTMLElement>(
+      ':is(input, textarea, select, button)[aria-invalid="true"]',
+    );
+    if (!target) {
+      // Nothing to put the cursor in (a note at a pack size): the section
+      // itself is brought into view.
+      document.getElementById(owed[0]!)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    target.focus();
+    // The section is still sliding open under the field: once it stands,
+    // the field is brought to where it can be seen.
+    const pane = target.closest<HTMLElement>(".fold");
+    if (!pane) return;
+    const settled = (event: TransitionEvent) => {
+      if (event.target !== pane) return;
+      pane.removeEventListener("transitionend", settled);
+      if (document.activeElement !== target) return;
+      // Only when it is not in plain sight: under the bar at the top, or
+      // below the fold or the bar with the save button.
+      const { top, bottom } = target.getBoundingClientRect();
+      if (top < 80 || bottom > window.innerHeight - 120) {
+        target.scrollIntoView({ block: "center" });
+      }
+    };
+    pane.addEventListener("transitionend", settled);
+  }, [sections]);
+  const unsaved = creating ? [] : unsavedSections(form.formState.dirtyFields);
+  const categoryName = (id: string) => {
+    const entry = categories?.find((category) => category.id === id);
+    if (entry) return translated(entry.name);
+    return product?.categoryId === id ? translated(product.category.name) : "";
+  };
+  /** What every section gets: its place in the form's state. */
+  const part = (id: ProductSectionId) => ({
+    id,
+    sections,
+    readOnly: !manage,
+    attention: flagged.includes(id),
+    unsaved: unsaved.includes(id),
+    summary: <SectionSummary id={id} form={form} categoryName={categoryName} />,
+  });
 
   /** Runs the sequence of requests and brings the form in line with what came of it. */
   async function run(values: ProductFormValues, plan: ProductPlan) {
@@ -490,7 +637,12 @@ export function ProductForm({
     : [];
 
   return (
-    <form onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-6">
+    <form
+      ref={formRef}
+      onSubmit={submit}
+      noValidate
+      className="flex min-w-0 flex-col gap-6"
+    >
       <UnsavedGuard
         // A new product leaves for its own page once it is created. An
         // existing one is guarded whenever it differs from what is saved:
@@ -499,12 +651,14 @@ export function ProductForm({
         when={dirty && !(creating && form.formState.isSubmitSuccessful)}
       />
 
-      <fieldset disabled={!manage} className="flex min-w-0 flex-col gap-6">
-        <legend className="sr-only">
-          {creating ? "New product" : "Product"}
-        </legend>
+      <div className="flex min-w-0 flex-col gap-3">
+        {givenSections ? null : (
+          <div className="flex justify-end">
+            <SectionsToggle sections={sections} />
+          </div>
+        )}
 
-        <Section id="basics" title="Basics">
+        <Section {...part("basics")}>
           <BilingualField
             form={form}
             name="name"
@@ -560,8 +714,7 @@ export function ProductForm({
         </Section>
 
         <Section
-          id="pack-sizes"
-          title="Pack sizes, prices and pictures"
+          {...part("pack-sizes")}
           description={
             creating
               ? "Each pack size has its own article number, price, stock and pictures; the VAT rate is the product's. Prices are typed in euros and include VAT."
@@ -621,7 +774,7 @@ export function ProductForm({
           />
         </Section>
 
-        <Section id="status" title="Status and ordering">
+        <Section {...part("status")}>
           <Field label="Status">
             <Controller
               control={form.control}
@@ -699,8 +852,7 @@ export function ProductForm({
         </Section>
 
         <Section
-          id="texts"
-          title="Texts"
+          {...part("texts")}
           description="English is what the shop falls back to. A language that is still empty is marked."
         >
           <BilingualField
@@ -739,8 +891,7 @@ export function ProductForm({
         </Section>
 
         <Section
-          id="food"
-          title="Food information"
+          {...part("food")}
           description="What the label of the product says, in each language."
         >
           <BilingualField
@@ -798,7 +949,7 @@ export function ProductForm({
           </div>
         </Section>
 
-        <Section id="seo" title="Search and SEO">
+        <Section {...part("seo")}>
           <TagListField
             form={form}
             name="tags"
@@ -850,7 +1001,7 @@ export function ProductForm({
             }
           />
         </Section>
-      </fieldset>
+      </div>
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-3 border-t border-glass-line bg-glass px-4 pt-3 pb-safe backdrop-blur-xl sm:mx-0 sm:px-0 sm:pb-3">
         <FormError state={state} />

@@ -990,6 +990,8 @@ Since 2026-12-14 the `pricing` of a pack size in the admin answers also carries 
 
 Images are stored as WebP in three sizes (320 / 800 / 1600 px longest side, never enlarged) under immutable URLs. The original file is not kept.
 
+An image of a **pack size** has one field more, `framing`: `"normalised"` (the margin of the packshot was cut off and the product stands on a white square, see section 8, "Images"), `"unchanged"` (no plain white ground to cut off: stored as it came), `"kept"` (the admin kept it as uploaded) or `null` (stored before 2026-12-20). The images of categories, banners, the blog, problem reports and the wholesale catalogue do not have it.
+
 **Pack size** (an entry of `variants`, and `defaultVariant`):
 
 ```json
@@ -1288,13 +1290,15 @@ Images belong to **one pack size**; the product itself has none. The 5 kg bag an
 
 All of these need `catalog.manage` and answer `{ "product": { … } }`, the whole admin product.
 
+**One size for every product (2026-12-20).** An uploaded picture of a product on a plain, nearly white or transparent ground is brought to one size: its margin is cut off, the product is put in the middle of a square of pure white with its longer side taking 90 % of it, and what was left of the old ground becomes white. The three sizes are then squares (`width` equal to `height`); the product is never enlarged, so `large` can be smaller than 1600. A picture without such a ground (a photo, a coloured ground, a pack that fills the picture into its corners) is stored as it came, in its own proportions. The image says which happened as `framing`. With `?keepAsUploaded=true` on the upload or the replacement nothing is cut off. The upload is not kept, so there is no switch for a stored picture: replace it with its file. The pictures stored before are brought to one size by a command on the server ([product-images.md](../features/product-images.md#one-size-for-every-product)).
+
 **Old files stay for a day.** Replacing or deleting an image changes the answers of the API at once. The files of the old image stay reachable for 24 hours and are deleted then: the shop keeps a page for some minutes before it builds it again, and such a page shows the old picture until then, never a broken one. The same holds for the pictures of categories, banners, the blog and the wholesale catalogue. Uploading again does not make the shop show the new picture sooner.
 
 ### `POST /v1/admin/products/{id}/variants/{variantId}/images`
 
 **Purpose:** Upload one or more images (JPEG, PNG, WebP) to a pack size. The first image of a pack size becomes its main image. All-or-nothing: if one file is refused, nothing is stored, and the error names every refused file.
 
-**Request:** `multipart/form-data`, field `files` (1–10 files, ≤10 MB each, ≥200 px each side, ≤40 megapixels). At most 8 images per pack size.
+**Request:** `multipart/form-data`, field `files` (1–10 files, ≤10 MB each, ≥200 px each side, ≤40 megapixels). At most 8 images per pack size. Query `keepAsUploaded` (`true` | `false`, default `false`): store every file of the request as it came, without cutting its margin off (`framing: "kept"`).
 
 **Success Response (201):** `{ "product": { … } }`
 
@@ -1314,7 +1318,7 @@ All of these need `catalog.manage` and answer `{ "product": { … } }`, the whol
 
 ### `PUT /v1/admin/products/{id}/variants/{variantId}/images/{imageId}`
 
-**Purpose:** Replace the file of an image (position, description and main-image setting are kept). Only this pack size shows the new file: a pack size the image was copied to keeps the old one. **Request:** multipart field `file`. **Success Response (200):** `{ "product": { … } }`. **Possible Errors:** as upload, plus `404 IMAGE_NOT_FOUND`.
+**Purpose:** Replace the file of an image (position, description and main-image setting are kept). Only this pack size shows the new file: a pack size the image was copied to keeps the old one. **Request:** multipart field `file`; query `keepAsUploaded` as for the upload. The new file is brought to one size like an upload, whatever the old one was. **Success Response (200):** `{ "product": { … } }`. **Possible Errors:** as upload, plus `404 IMAGE_NOT_FOUND`.
 
 ### `PATCH /v1/admin/products/{id}/variants/{variantId}/images/{imageId}`
 
@@ -2412,7 +2416,7 @@ The products the wholesale site (`radhefoods.de`) shows, apart from the retail c
 | `POST /v1/admin/wholesale/products/{id}/skus`, `PATCH` \| `DELETE …/skus/{skuId}` | SKUs: `sku?` (generated `RFW-00001…`), `packSize { value, unit }`, `unitsPerCarton` 1–1000, `isEnabled`, `stock` (opening count, on create only) |
 | `PUT /v1/admin/wholesale/products/{id}/skus/{skuId}/stock` | `{ quantity }` or `{ delta }`, `note?`: sets or adjusts the cartons on hand through the ledger; below zero allowed. Answer `{ product, sku, movement }` |
 | `GET /v1/admin/wholesale/products/{id}/stock-movements?skuId=&page=&limit=` | The stock ledger of the product, newest first: `reason` (`adjustment` \| `import` \| `quotation_accepted`), `delta`, `quantityBefore`, `quantityAfter`, `quotationNumber`, `admin`, `note` |
-| `POST /v1/admin/wholesale/products/{id}/images`, `PUT …/images/order`, `PUT` \| `PATCH` \| `DELETE …/images/{imageId}` | As the retail product images (section 8) |
+| `POST /v1/admin/wholesale/products/{id}/images`, `PUT …/images/order`, `PUT` \| `PATCH` \| `DELETE …/images/{imageId}` | As the retail product images (section 8), but stored as uploaded: no margin is cut off, and there is no `keepAsUploaded` and no `framing` |
 | `POST /v1/admin/wholesale/import/preview`, `POST …/import`, `GET …/export?type=categories\|products` | The CSV flow of section 9 with the wholesale columns; the report has `skuId` where the retail one has `variantId` |
 
 **Errors:** `400 WHOLESALE_SKU_INVALID`, `400 WHOLESALE_CATEGORY_ORDER_INVALID`, `400 WHOLESALE_PRODUCT_ORDER_INVALID`, `400 STOCK_CHANGE_INVALID`, `404 WHOLESALE_CATEGORY_NOT_FOUND`, `404 WHOLESALE_PRODUCT_NOT_FOUND`, `404 WHOLESALE_SKU_NOT_FOUND`, `409 WHOLESALE_CATEGORY_SLUG_TAKEN`, `409 WHOLESALE_PRODUCT_SLUG_TAKEN`, `409 WHOLESALE_SKU_TAKEN`, `409 WHOLESALE_CATEGORY_HAS_PRODUCTS`, `409 WHOLESALE_SKU_LAST`.

@@ -13,6 +13,15 @@ test("a picture is uploaded to a pack size, and one that is too small is refused
     .getByRole("link", { name: /Urad Papad/ })
     .click();
 
+  // Every section of the form is shut when the page opens.
+  const packSizes = page.getByRole("button", {
+    name: "Pack sizes, prices and pictures",
+  });
+  await expect(packSizes).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByLabel("Choose pictures for 200 g")).toBeHidden();
+  await packSizes.click();
+  await expect(packSizes).toHaveAttribute("aria-expanded", "true");
+
   // The pictures belong to the pack size: its row holds its gallery.
   const pictures = page
     .getByRole("list", { name: "Pack sizes" })
@@ -92,6 +101,9 @@ test("a new product takes its pictures with it: created first, then the upload, 
     }
   });
 
+  // The sections are shut: a field in one cannot be reached before it opens.
+  await expect(page.locator('[name="name.en"]')).toBeHidden();
+  await page.getByRole("button", { name: "Expand all" }).click();
   await page.locator('[name="name.en"]').fill("Horse Gram");
   await page.locator('[name="categoryId"]').selectOption({ index: 1 });
   await page.locator('[name="variants.0.packSize.value"]').fill("500");
@@ -117,6 +129,9 @@ test("a new product takes its pictures with it: created first, then the upload, 
   expect(posts[1]).toMatch(
     new RegExp(`^/v1/admin/products/${id}/variants/[0-9a-f]{24}/images$`),
   );
+  await page
+    .getByRole("button", { name: "Pack sizes, prices and pictures" })
+    .click();
   await expect(
     page.getByRole("list", { name: "Pictures of 500 g" }).getByRole("listitem"),
   ).toHaveCount(2);
