@@ -6,8 +6,8 @@ A picture belongs to **one pack size** (SKU) of a retail product. The 5 kg bag a
 | --- | --- |
 | **Status** | Implemented |
 | **Since** | 2026-11-11 (pictures on the product before that); every product picture brought to one size since 2026-12-20 |
-| **Code** | `src/modules/catalog/products/variant-images.service.ts`; conversion in `src/media/image-processor.service.ts`, the product found on its ground in `src/media/packshot.ts`; the pictures stored before in `src/modules/catalog/products/product-picture-normalisation.service.ts` and `src/cli/normalise-product-pictures.ts`; files in `src/storage` |
-| **Data** | `products.variants[].images`, `products.variants[].primaryImageId`; `retiredFiles`, `pictureBackups` |
+| **Code** | `src/modules/catalog/products/variant-images.service.ts`; conversion in `src/media/image-processor.service.ts`, the product found on its ground in `src/media/packshot.ts`; files in `src/storage` |
+| **Data** | `products.variants[].images`, `products.variants[].primaryImageId`; `retiredFiles` |
 | **Permissions** | `catalog.manage` |
 | **Admin panel** | Built; "keep as uploaded" and the note on how a picture was framed are to follow ([brief](../integration/prompts/admin-panel-product-picture-framing.md)) |
 | **Retail website** | Built; nothing to change for pictures of one size |
@@ -57,7 +57,7 @@ Each picture says what was done with it, as `framing` in the admin answer:
 | `normalised` | The margin was cut off and the product stands on a white square |
 | `unchanged` | No plain, nearly white ground to cut off: stored as it came |
 | `kept` | The admin kept it as uploaded |
-| `null` | Stored before 2026-12-20 and not brought to one size yet |
+| `null` | Uploaded before 2026-12-20 and left as it was ([below](#the-pictures-uploaded-before-2026-12-20)) |
 
 It belongs to the files: a picture copied to another pack size, and the pictures of a copied product, carry it along. The shop is not told; its answers have the fields they had.
 
@@ -65,19 +65,20 @@ It belongs to the files: a picture copied to another pack size, and the pictures
 
 On 150 main pictures of the live shop (their `large` file), 141 would be cut and 9 left as they are: 6 packs that fill the picture into its corners, 3 on a grey or tinted ground. Before, the product took between 58 % and 100 % of the square, half of them more than 92 %.
 
-### The pictures stored before
+### The pictures uploaded before 2026-12-20
 
-`npm run pictures:normalise` brings them to one size ([commands](../architecture/deployment.md)).
+They were brought to one size once, on 2026-12-20, by a command that was removed afterwards together with its backup records and its rollback. Of the 1,133 pictures the shop had:
 
-- **Without `--apply` nothing is written.** The command lists every picture: the article numbers that show it, the share the product takes now and afterwards, the size of the largest file now and afterwards, and what would be done. `--product <id or article number>` takes one product, `--limit <n>` the first n pictures.
-- **The uploads were never kept**, only the three WebP files. A picture is made anew from its `large` file. That is a second lossy conversion: measured on 47 pictures of the shop, the result differs from what a fresh upload would give by a PSNR of 39 dB at the median and 36 dB at worst, which is not seen at the sizes the shop shows. The product keeps the pixels it has: where the `large` file showed it 1,300 px wide, the new `large` is a square of 1,445, and `small` and `medium` are made from it. To get the full quality back for a picture, upload its original again.
-- **A picture gets a new address.** The new files go to a folder of their own (`…/<new id>/large.webp`), as with every upload: the CDN and browsers keep the old files under the old addresses for a year. The picture keeps its id, position, description and main-picture setting, on every pack size that shows it.
-- **Nothing that exists is changed or deleted.** The three old files of a picture stay where they are, and the collection `pictureBackups` notes for every picture which files it had (and which were written for it). Only the reference in the product is pointed to the new files.
-- **`-- --rollback` puts every picture back exactly as it was:** it points to its old files again, under its old address, with the same id, position, description and main-picture setting. The files the command wrote are deleted a day later. `--product` limits it to one product. A picture the admin replaced or removed in the meantime is left as the admin made it.
-- **`-- --release-backups` ends that**, when the owner is content with the pictures: the backups go and the old files are deleted a day later. The small file an order shows for one of its lines stays, so that orders keep their pictures. After it, a picture gets its old look back only by uploading its file again. Until then the old files take their room in the storage twice over, which is the price of the way back.
-- **Left alone:** pictures the admin kept as uploaded, pictures that are normalised already (by their upload or an earlier run), pictures that already are a white square with the product at 90 %, and pictures without a ground to cut off. A run can be interrupted and started again; a second run changes nothing.
-- **Not to be run against the live shop before the owner says so**, neither `--apply` nor `--release-backups`. Run it without `--apply` first and read the list.
-- **It starts only what it needs** (database, storage, picture code), not the background jobs of the application, and builds no index.
+| Pictures | What happened |
+| --- | --- |
+| 1,007 | Made anew from their `large` file and marked `normalised`. Each kept its id, position, description and main-picture setting and got new files under a new address |
+| 83 | Left as they were: already a white square with the product at 90 %. `framing` is `null` |
+| 43 | Left as they were: no plain, nearly white ground to cut off. `framing` is `null`; the owner replaces them in the panel |
+
+- **The uploads were never kept**, only the three WebP files, so the 1,007 went through a second lossy conversion. It is not seen at the sizes the shop shows; to get the full quality back for a picture, upload its original again.
+- **The old files left the storage on 2026-12-21**, deleted by the hourly cleanup a day after the owner approved the result. The small file an order shows for one of its lines stayed, so that orders, their emails and their documents keep their pictures.
+- **The files as they were are kept outside the repository**, in the owner's backup folder `product-pictures-2026-12-20`. Its `README.txt` says how one pack size, one product or everything is put back with the tool that lies beside it.
+- **Nothing of this is needed for a new picture.** An upload is brought to one size as described above.
 
 A picture the cut spoils is put right in the panel: replace it with its original file and "keep as uploaded".
 
@@ -234,7 +235,6 @@ Bringing the pictures to one size changed none of them: the same three sizes und
 
 ## Database
 
-- On each entry of `products.variants`: `images` (a list of picture references: id, the keys and sizes of the three files, the description in both languages, who uploaded it, and `framing` since 2026-12-20: `normalised`, `unchanged` or `kept`, absent on pictures stored before) and `primaryImageId`. No index and no migration: the field is written with the next upload or by `npm run pictures:normalise`.
+- On each entry of `products.variants`: `images` (a list of picture references: id, the keys and sizes of the three files, the description in both languages, who uploaded it, and `framing` since 2026-12-20: `normalised`, `unchanged` or `kept`, absent on pictures uploaded before that were left as they were) and `primaryImageId`. No index: the field is written with the upload.
 - `retiredFiles`: the files of pictures that were replaced or removed, and the time from which they may be deleted.
-- `pictureBackups`: written only by `npm run pictures:normalise -- --apply`. One entry per picture it changed: the product, the pack sizes and picture ids, the files before and the files after. Read by `--rollback`, emptied by `--release-backups`. No index; the collection does not exist before the first run.
 - Records from before 2026-11-11 can still carry an empty `images` list on the product itself. Nothing reads it.
