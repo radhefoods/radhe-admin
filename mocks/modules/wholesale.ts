@@ -1095,11 +1095,15 @@ export function registerWholesale(router: Router): void {
         ? []
         : // The gallery that stands for the retail product: that of its
           // default pack size, else of the smallest one with pictures.
-          productGallery(retail).map((image, index) => ({
-            ...image,
-            id: newId(ctx.now + index + 1),
-            uploadedAt: iso(ctx.now),
-          }));
+          // The files are copied as they are; a wholesale picture has no
+          // `framing` (25).
+          productGallery(retail).map(
+            ({ framing: _framing, ...image }, index) => ({
+              ...image,
+              id: newId(ctx.now + index + 1),
+              uploadedAt: iso(ctx.now),
+            }),
+          );
     const product = createWholesaleProduct(
       ctx.db,
       {

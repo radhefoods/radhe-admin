@@ -48,6 +48,7 @@ import { plural, translated } from "@/lib/format/names";
 import { translatedDefaults } from "@/lib/validation";
 import { moveItem } from "./category-tree";
 import { ImageDrop, UploadProgress } from "./image-drop";
+import { FramingBadge, KeepAsUploaded, framingNote } from "./image-framing";
 import {
   IMAGE_ACCEPT,
   IMAGE_RULES_TEXT,
@@ -79,6 +80,8 @@ interface Failure {
   refused?: { name: string; problem: string }[];
   /** The files that are fine and can go without the refused ones. */
   rest?: File[];
+  /** "Keep as uploaded" was ticked for them. */
+  keep?: boolean;
 }
 
 // --- The description of a picture ---------------------------------------------
@@ -194,6 +197,7 @@ function AltForm({
   const form = useZodForm(altSchema, {
     defaultValues: { alt: translatedDefaults(image.alt) },
   });
+  const framing = framingNote(image.framing);
   const { onSubmit, state, pending } = useSubmit(form, async (values) => {
     // Both languages are named: an empty one is cleared.
     await onSave({ en: values.alt.en || null, de: values.alt.de || null });
@@ -245,6 +249,17 @@ function AltForm({
               <dt className="text-ink-subtle">Main picture</dt>
               <dd className="text-ink">{image.isPrimary ? "Yes" : "No"}</dd>
             </div>
+            {framing ? (
+              <div className="col-span-2">
+                <dt className="text-ink-subtle">Margins</dt>
+                <dd className="text-ink">
+                  {framing.text}
+                  <span className="block text-xs text-ink-muted">
+                    {framing.hint}
+                  </span>
+                </dd>
+              </div>
+            ) : null}
           </dl>
         </div>
         <BilingualField
@@ -440,7 +455,126 @@ function Tile({
           <AltMarks alt={image.alt} />
         </span>
       )}
+      <FramingBadge framing={image.framing} className="self-start" />
     </li>
+  );
+}
+
+// --- A new file for a picture, where the API can keep it as uploaded -----------
+
+/**
+ * "Replace the file" of a picture of a retail pack size: the new file and
+ * whether it is kept as uploaded. The API brings the new file to one size
+ * whatever the old one was, and cannot take a cut back, so the choice is
+ * made here, before the file goes.
+ */
+function ReplaceDialog({
+  image,
+  name,
+  whose,
+  holder,
+  onOpenChange,
+  onReplace,
+}: {
+  /** `null` closes the dialog. */
+  image: AdminImage | null;
+  /** "picture 2 of 5 kg". */
+  name: string;
+  /** " of 5 kg", or nothing. */
+  whose: string;
+  holder: string;
+  onOpenChange: (open: boolean) => void;
+  onReplace: (file: File, keepAsUploaded: boolean) => void;
+}) {
+  return (
+    <Dialog open={image !== null} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {image ? (
+          <ReplaceChoice
+            key={image.id}
+            image={image}
+            name={name}
+            whose={whose}
+            holder={holder}
+            onClose={() => onOpenChange(false)}
+            onReplace={onReplace}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReplaceChoice({
+  image,
+  name,
+  whose,
+  holder,
+  onClose,
+  onReplace,
+}: {
+  image: AdminImage;
+  name: string;
+  whose: string;
+  holder: string;
+  onClose: () => void;
+  onReplace: (file: File, keepAsUploaded: boolean) => void;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  // Off every time the dialog opens: keeping is asked for per file.
+  const [keep, setKeep] = useState(false);
+  return (
+    <>
+      <DialogHeader
+        title={`Replace ${name}`}
+        description={`Its place, description and main-picture setting are kept, and only this ${holder} shows the new file. The new file is trimmed like an upload, whatever was done with the old one.`}
+      />
+      <DialogBody>
+        <div className="flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element -- the API serves ready-made sizes */}
+          <img
+            src={image.sizes.small.url}
+            alt=""
+            className="size-20 shrink-0 rounded-md border border-line bg-sunken object-cover"
+          />
+          <div className="min-w-0 text-13">
+            <p className="text-ink-subtle">New file</p>
+            <p className="font-medium break-words text-ink">
+              {file
+                ? `${file.name}, ${formatBytes(file.size)}`
+                : "None chosen yet"}
+            </p>
+          </div>
+        </div>
+        <ImageDrop
+          multiple={false}
+          compact
+          onFiles={(files) => setFile(files[0] ?? null)}
+          inputLabel={`Choose the new file for the picture${whose}`}
+          hint={IMAGE_RULES_TEXT}
+        >
+          {file ? "Drop another file here, or" : "Drop the new file here, or"}
+        </ImageDrop>
+        <KeepAsUploaded checked={keep} onCheckedChange={setKeep} />
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="ghost" size="lg" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          variant="primary"
+          size="lg"
+          disabled={!file}
+          onClick={() => {
+            if (!file) return;
+            onReplace(file, keep);
+            onClose();
+          }}
+        >
+          Replace the picture
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 
@@ -452,6 +586,10 @@ function Tile({
  * main picture, descriptions, a new file for a picture, deletion. Files are
  * checked against the rules of the API before anything is sent. The
  * pictures, their limit and the calls come from the target.
+ *
+ * A `framed` target (a retail pack size) has "Keep as uploaded" at the
+ * upload and in "Replace the file", and a note on a picture that was kept
+ * or could not be trimmed. A wholesale product has neither.
  */
 export function ImageManager<P extends ImageOwner>({
   product,
@@ -490,6 +628,11 @@ export function ImageManager<P extends ImageOwner>({
   } | null>(null);
   const [describing, setDescribing] = useState<AdminImage | null>(null);
   const [deleting, setDeleting] = useState<AdminImage | null>(null);
+  /** "Keep as uploaded" of the next upload; off again once one went through. */
+  const [keep, setKeep] = useState(false);
+  /** The picture a new file is being chosen for, in the dialog. */
+  const [choosing, setChoosing] = useState<AdminImage | null>(null);
+  const framed = Boolean(target.framed);
   const abort = useRef<AbortController | null>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<string | null>(null);
@@ -513,7 +656,7 @@ export function ImageManager<P extends ImageOwner>({
     void client.invalidateQueries({ queryKey: target.detailKey });
   }
 
-  async function send(files: File[]): Promise<void> {
+  async function send(files: File[], keepAsUploaded = false): Promise<void> {
     const controller = new AbortController();
     abort.current = controller;
     setFailure(null);
@@ -522,8 +665,12 @@ export function ImageManager<P extends ImageOwner>({
       await upload.mutateAsync({
         files,
         signal: controller.signal,
+        keepAsUploaded,
         onProgress: (fraction) => setSending({ count: files.length, fraction }),
       });
+      // Asked for per upload. After a refusal the tick stays, so that
+      // trying again does not trim what was to be kept.
+      setKeep(false);
       notify.success(
         files.length === 1 ? "Picture added" : `${files.length} pictures added`,
         images.length === 0 ? "The first one is the main picture." : undefined,
@@ -542,6 +689,8 @@ export function ImageManager<P extends ImageOwner>({
 
   async function add(files: File[]): Promise<void> {
     if (busy) return;
+    // What was ticked when the files were handed over.
+    const kept = framed && keep;
     setFailure(null);
     setChecking(true);
     let check;
@@ -568,6 +717,7 @@ export function ImageManager<P extends ImageOwner>({
             : "Nothing was uploaded."),
         refused: check.refused,
         rest,
+        keep: kept,
       });
       return;
     }
@@ -578,10 +728,14 @@ export function ImageManager<P extends ImageOwner>({
       });
       return;
     }
-    await send(check.accepted);
+    await send(check.accepted, kept);
   }
 
-  async function replaceFile(imageId: string, file: File): Promise<void> {
+  async function replaceFile(
+    imageId: string,
+    file: File,
+    keepAsUploaded = false,
+  ): Promise<void> {
     setFailure(null);
     const problem = await imageProblem(file, readSize);
     if (problem) {
@@ -597,6 +751,7 @@ export function ImageManager<P extends ImageOwner>({
       await replace.mutateAsync({
         imageId,
         file,
+        keepAsUploaded,
         onProgress: (fraction) => setReplacing({ imageId, fraction }),
       });
       notify.success(
@@ -665,6 +820,12 @@ export function ImageManager<P extends ImageOwner>({
                 onMove={(to) => reorder.mutate(moveItem(ids, index, to))}
                 onMakeMain={() => void makeMain(image)}
                 onReplace={() => {
+                  // Where the API trims, the file is chosen in a dialog
+                  // that also asks whether to keep it as uploaded.
+                  if (framed) {
+                    setChoosing(image);
+                    return;
+                  }
                   replaceTarget.current = image.id;
                   replaceInput.current?.click();
                 }}
@@ -731,7 +892,7 @@ export function ImageManager<P extends ImageOwner>({
                   size="sm"
                   onClick={() => {
                     const rest = failure.rest ?? [];
-                    void send(rest);
+                    void send(rest, failure.keep);
                   }}
                 >
                   Upload the other {plural(failure.rest.length, "picture")}
@@ -763,33 +924,44 @@ export function ImageManager<P extends ImageOwner>({
 
       {manage ? (
         room > 0 ? (
-          <ImageDrop
-            onFiles={(files) => void add(files)}
-            inputLabel={
-              target.label
-                ? `Choose pictures for ${target.label}`
-                : "Choose pictures to upload"
-            }
-            disabled={busy}
-            compact={inline}
-            hint={
-              inline ? (
-                <>
-                  {IMAGE_RULES_TEXT} Up to{" "}
-                  {Math.min(room, IMAGE_RULES.maxFilesPerRequest)} at once, as a
-                  whole or not at all.
-                </>
-              ) : (
-                <>
-                  {IMAGE_RULES_TEXT} Up to{" "}
-                  {Math.min(room, IMAGE_RULES.maxFilesPerRequest)} at once; if
-                  the API refuses one file of an upload, it stores none of them.
-                </>
-              )
-            }
-          >
-            {checking ? "Checking the files…" : "Drop pictures here, or"}
-          </ImageDrop>
+          <>
+            <ImageDrop
+              onFiles={(files) => void add(files)}
+              inputLabel={
+                target.label
+                  ? `Choose pictures for ${target.label}`
+                  : "Choose pictures to upload"
+              }
+              disabled={busy}
+              compact={inline}
+              hint={
+                inline ? (
+                  <>
+                    {IMAGE_RULES_TEXT} Up to{" "}
+                    {Math.min(room, IMAGE_RULES.maxFilesPerRequest)} at once, as
+                    a whole or not at all.
+                  </>
+                ) : (
+                  <>
+                    {IMAGE_RULES_TEXT} Up to{" "}
+                    {Math.min(room, IMAGE_RULES.maxFilesPerRequest)} at once; if
+                    the API refuses one file of an upload, it stores none of
+                    them.
+                  </>
+                )
+              }
+            >
+              {checking ? "Checking the files…" : "Drop pictures here, or"}
+            </ImageDrop>
+            {framed ? (
+              <KeepAsUploaded
+                checked={keep}
+                onCheckedChange={setKeep}
+                disabled={busy}
+                whose={target.label ? `for ${target.label}` : ""}
+              />
+            ) : null}
+          </>
         ) : (
           <p className="rounded-lg border border-dashed border-line-strong px-3 py-2.5 text-13 text-ink-muted">
             The {holder} holds {limit} pictures, the most it can. Delete one to
@@ -798,26 +970,43 @@ export function ImageManager<P extends ImageOwner>({
         )
       ) : null}
 
-      <input
-        ref={replaceInput}
-        type="file"
-        accept={IMAGE_ACCEPT}
-        aria-label={`Choose the new file for the picture${whose}`}
-        tabIndex={-1}
-        className="sr-only"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          const imageId = replaceTarget.current;
-          replaceTarget.current = null;
-          if (file && imageId) void replaceFile(imageId, file);
-        }}
-      />
+      {framed ? null : (
+        <input
+          ref={replaceInput}
+          type="file"
+          accept={IMAGE_ACCEPT}
+          aria-label={`Choose the new file for the picture${whose}`}
+          tabIndex={-1}
+          className="sr-only"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            const imageId = replaceTarget.current;
+            replaceTarget.current = null;
+            if (file && imageId) void replaceFile(imageId, file);
+          }}
+        />
+      )}
     </>
   );
 
   const dialogs = (
     <>
+      {framed ? (
+        <ReplaceDialog
+          image={choosing}
+          name={choosing ? nameOf(choosing.id) : "the picture"}
+          whose={whose}
+          holder={holder}
+          onOpenChange={(open) => {
+            if (!open) setChoosing(null);
+          }}
+          onReplace={(file, keepAsUploaded) => {
+            if (choosing) void replaceFile(choosing.id, file, keepAsUploaded);
+          }}
+        />
+      ) : null}
+
       <ImageAltDialog
         image={describing}
         title={

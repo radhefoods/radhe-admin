@@ -34,6 +34,21 @@ import type {
 
 type Progress = (fraction: number) => void;
 
+/** What goes with the files of a picture of a pack size (8). */
+export interface PictureUploadOptions {
+  /**
+   * Store every file of the request as it came, with its own margins. Left
+   * out, the API cuts the margin of a packshot off and puts the product in
+   * the middle of a white square.
+   */
+  keepAsUploaded?: boolean;
+}
+
+/** `?keepAsUploaded=true` when it is asked for, and nothing otherwise. */
+function keptQuery(options?: PictureUploadOptions): Query | undefined {
+  return options?.keepAsUploaded ? { keepAsUploaded: true } : undefined;
+}
+
 function oneFile(file: File): FormData {
   const form = new FormData();
   form.append("file", file);
@@ -159,19 +174,24 @@ export function productsApi({ request, upload }: SessionTransport) {
       ),
     // The pictures of one pack size (8, doc/VARIANT_IMAGES.md). Every call
     // answers the whole product.
-    /** All-or-nothing: if one file is refused, nothing is stored. */
+    /**
+     * All-or-nothing: if one file is refused, nothing is stored. Each file
+     * is brought to one size, or kept as uploaded when the options say so.
+     */
     uploadImages: (
       id: Id,
       variantId: Id,
       files: File[],
       onProgress?: Progress,
       signal?: AbortSignal,
+      options?: PictureUploadOptions,
     ) => {
       const form = new FormData();
       for (const file of files) form.append("files", file);
       return upload<{ product: ProductDetail }>(images(id, variantId), {
         method: "POST",
         formData: form,
+        query: keptQuery(options),
         onProgress,
         signal,
       });
@@ -187,6 +207,7 @@ export function productsApi({ request, upload }: SessionTransport) {
         method: "PUT",
         body: { orderedIds },
       }),
+    /** The new file is brought to one size like an upload, whatever the old one was. */
     replaceImage: (
       id: Id,
       variantId: Id,
@@ -194,10 +215,17 @@ export function productsApi({ request, upload }: SessionTransport) {
       file: File,
       onProgress?: Progress,
       signal?: AbortSignal,
+      options?: PictureUploadOptions,
     ) =>
       upload<{ product: ProductDetail }>(
         `${images(id, variantId)}/${imageId}`,
-        { method: "PUT", formData: oneFile(file), onProgress, signal },
+        {
+          method: "PUT",
+          formData: oneFile(file),
+          query: keptQuery(options),
+          onProgress,
+          signal,
+        },
       ),
     patchImage: (id: Id, variantId: Id, imageId: Id, input: ImagePatch) =>
       request<{ product: ProductDetail }>(

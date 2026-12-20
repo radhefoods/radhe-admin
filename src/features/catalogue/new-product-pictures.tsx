@@ -9,6 +9,7 @@ import { IMAGE_LIMITS, IMAGE_RULES } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format/names";
 import { ImageDrop, UploadProgress } from "./image-drop";
+import { KeepAsUploaded } from "./image-framing";
 import {
   IMAGE_RULES_TEXT,
   checkImageFiles,
@@ -319,17 +320,23 @@ export function NewProductPictures({
 /**
  * The pictures chosen for one pack size of a retail product that does not
  * exist yet (8, doc/VARIANT_IMAGES.md): a part of the row of the pack size.
- * They are uploaded to the pack size right after the product is created.
+ * They are uploaded to the pack size right after the product is created,
+ * kept as uploaded when the row says so.
  */
 export function NewRowPictures({
   files,
   onChange,
+  keep,
+  onKeepChange,
   label,
   disabled = false,
   readSize,
 }: {
   files: File[];
   onChange: (files: File[]) => void;
+  /** "Keep as uploaded" for the pictures of this row. */
+  keep: boolean;
+  onKeepChange: (keep: boolean) => void;
   /** The pack as typed, "5 kg"; empty while nothing is typed. */
   label: string;
   disabled?: boolean;
@@ -365,6 +372,14 @@ export function NewRowPictures({
         words={words}
         compact
         hint="Optional: without a picture the shop shows the placeholder. Uploaded right after the product is created; the first one is the main picture."
+      />
+      {/* The API trims a packshot to one size (8); this row's pictures can
+          be stored as they come instead. */}
+      <KeepAsUploaded
+        checked={keep}
+        onCheckedChange={onKeepChange}
+        disabled={disabled}
+        whose={`for ${name}`}
       />
     </div>
   );

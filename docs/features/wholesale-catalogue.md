@@ -62,7 +62,7 @@ All permissions are listed in [`security/permissions.md`](../security/permission
 
 ### Pictures
 
-The product page reuses the picture manager of the retail catalogue (`ImageManager` from `src/features/catalogue/image-manager.tsx`) with the wholesale endpoints handed in by `wholesaleImages(id)`: upload, order, replace, alt text, delete. A wholesale product holds at most 12 pictures (`IMAGE_LIMITS.wholesaleProduct`). A category has one picture (`CategoryPicture` from `src/features/catalogue/category-picture.tsx`). The picture rules are described in [products](products.md).
+The product page reuses the picture manager of the retail catalogue (`ImageManager` from `src/features/catalogue/image-manager.tsx`) with the wholesale endpoints handed in by `wholesaleImages(id)`: upload, order, replace, alt text, delete. A wholesale product holds at most 12 pictures (`IMAGE_LIMITS.wholesaleProduct`). A category has one picture (`CategoryPicture` from `src/features/catalogue/category-picture.tsx`). The picture rules are described in [products](products.md). A wholesale picture is stored as uploaded: the gallery has no "Keep as uploaded" box and no note on how a picture was framed, which belong to the retail pack sizes only (`framed` on the target of `variantImages`).
 
 ### Copy from retail
 

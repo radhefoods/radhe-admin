@@ -1412,9 +1412,34 @@ export function registerCatalog(router: Router): void {
 
   const images = `${products}/:id/variants/:variantId/images`;
 
+  /**
+   * What the API does with the margins of an upload (8, "Images"). The mock
+   * cannot look at the ground of a picture: every upload counts as a
+   * packshot and becomes a square, unless the admin keeps it as uploaded.
+   * `unchanged` is never answered here.
+   */
+  const framed = (image: AdminImage, keepAsUploaded: boolean): AdminImage => {
+    if (keepAsUploaded) return { ...image, framing: "kept" };
+    const square = (size: AdminImage["sizes"]["small"]) => {
+      const side = Math.max(size.width, size.height);
+      return { ...size, width: side, height: side };
+    };
+    return {
+      ...image,
+      sizes: {
+        small: square(image.sizes.small),
+        medium: square(image.sizes.medium),
+        large: square(image.sizes.large),
+      },
+      framing: "normalised",
+    };
+  };
+
   router.post(images, { permission: "catalog.manage" }, async (ctx) => {
     const product = productById(ctx.db, ctx.params.id ?? "");
     const variant = variantById(product, ctx.params.variantId ?? "");
+    // `true` or `false` (the default); anything else is refused (8).
+    const keepAsUploaded = boolParam(ctx.query, "keepAsUploaded") === true;
     const files = await uploadedFiles(ctx.request, "files", 10);
     const remaining = MAX_IMAGES_PER_VARIANT - variant.images.length;
     if (files.length > remaining) throw imageLimitReached(remaining);
@@ -1454,7 +1479,9 @@ export function registerCatalog(router: Router): void {
       });
     }
     read.forEach((image, index) =>
-      variant.images.push(storeImage(ctx.db, image, ctx.now + index)),
+      variant.images.push(
+        framed(storeImage(ctx.db, image, ctx.now + index), keepAsUploaded),
+      ),
     );
     ensurePrimary(variant);
     product.updatedAt = iso(ctx.now);
@@ -1550,8 +1577,14 @@ export function registerCatalog(router: Router): void {
       const product = productById(ctx.db, ctx.params.id ?? "");
       const variant = variantById(product, ctx.params.variantId ?? "");
       const image = imageOf(variant, ctx.params.imageId ?? "");
+      const keepAsUploaded = boolParam(ctx.query, "keepAsUploaded") === true;
       const [file] = await uploadedFiles(ctx.request, "file", 1);
-      const stored = storeImage(ctx.db, await readImage(file as File), ctx.now);
+      // The new file is brought to one size like an upload, whatever the
+      // old one was.
+      const stored = framed(
+        storeImage(ctx.db, await readImage(file as File), ctx.now),
+        keepAsUploaded,
+      );
       // Position, description and main-image setting are kept. Only this
       // pack size shows the new file: a copy elsewhere keeps the old one.
       Object.assign(image, {
@@ -1559,6 +1592,7 @@ export function registerCatalog(router: Router): void {
         sizes: stored.sizes,
         bytes: stored.bytes,
         uploadedAt: stored.uploadedAt,
+        framing: stored.framing,
       });
       product.updatedAt = iso(ctx.now);
       return json({ product: productDetail(ctx.db, product) });

@@ -526,6 +526,12 @@ function Row({
                   shouldDirty: true,
                 })
               }
+              keep={row.keepPictures}
+              onKeepChange={(keep) =>
+                form.setValue(`variants.${index}.keepPictures`, keep, {
+                  shouldDirty: true,
+                })
+              }
               label={label}
               disabled={!manage || form.formState.isSubmitting}
               readSize={readSize}

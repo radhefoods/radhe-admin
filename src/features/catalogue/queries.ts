@@ -115,6 +115,8 @@ function keepProduct(client: QueryClient, product: ProductDetail): void {
 export interface RowPictures {
   packSize: { value: number; unit: PackUnit };
   files: File[];
+  /** Store them with their own margins: `?keepAsUploaded=true` (8). */
+  keepAsUploaded?: boolean;
 }
 
 export interface CreateWithImagesInput {
@@ -160,7 +162,7 @@ export function useCreateProductWithImages() {
       const total = chosen.reduce((sum, entry) => sum + entry.files.length, 0);
       const uploads: PictureUpload[] = [];
       let sent = 0;
-      for (const { packSize, files } of chosen) {
+      for (const { packSize, files, keepAsUploaded } of chosen) {
         const wanted = baseQuantity(packSize.value, packSize.unit);
         const variant = product.variants.find(
           (entry) =>
@@ -182,6 +184,8 @@ export function useCreateProductWithImages() {
               files,
               (fraction) =>
                 onProgress?.((before + fraction * files.length) / total),
+              undefined,
+              { keepAsUploaded },
             )
           ).product;
           uploads.push({ label, count: files.length, error: null });
@@ -388,6 +392,11 @@ export interface ImageOwner {
 
 type Progress = (fraction: number) => void;
 
+/** What goes with a file where the API can keep it as uploaded (8). */
+export interface UploadChoices {
+  keepAsUploaded?: boolean;
+}
+
 /** The five calls of the pictures of a record (8, 25), as the API client offers them. */
 export interface ImageEndpoints<P extends ImageOwner> {
   uploadImages: (
@@ -395,6 +404,7 @@ export interface ImageEndpoints<P extends ImageOwner> {
     files: File[],
     onProgress?: Progress,
     signal?: AbortSignal,
+    choices?: UploadChoices,
   ) => Promise<{ product: P }>;
   replaceImage: (
     id: Id,
@@ -402,6 +412,7 @@ export interface ImageEndpoints<P extends ImageOwner> {
     file: File,
     onProgress?: Progress,
     signal?: AbortSignal,
+    choices?: UploadChoices,
   ) => Promise<{ product: P }>;
   patchImage: (
     id: Id,
@@ -445,6 +456,12 @@ export interface ImageTarget<P extends ImageOwner> {
   label?: string;
   /** Further codes that say the holder is gone. */
   gone?: readonly ApiErrorCode[];
+  /**
+   * The API brings these pictures to one size and can keep one as uploaded
+   * (8): the pack sizes of the shop. Left out: the pictures are stored as
+   * uploaded anyway, and the gallery offers and says nothing about it.
+   */
+  framed?: boolean;
 }
 
 /** The pictures of a gallery, as the record has them. */
@@ -494,10 +511,25 @@ export function variantImages(
   return {
     id: productId,
     endpoints: {
-      uploadImages: (id, files, onProgress, signal) =>
-        products.uploadImages(id, variantId, files, onProgress, signal),
-      replaceImage: (id, imageId, file, onProgress, signal) =>
-        products.replaceImage(id, variantId, imageId, file, onProgress, signal),
+      uploadImages: (id, files, onProgress, signal, choices) =>
+        products.uploadImages(
+          id,
+          variantId,
+          files,
+          onProgress,
+          signal,
+          choices,
+        ),
+      replaceImage: (id, imageId, file, onProgress, signal, choices) =>
+        products.replaceImage(
+          id,
+          variantId,
+          imageId,
+          file,
+          onProgress,
+          signal,
+          choices,
+        ),
       patchImage: (id, imageId, input) =>
         products.patchImage(id, variantId, imageId, input),
       removeImage: (id, imageId) =>
@@ -528,6 +560,7 @@ export function variantImages(
     limit: IMAGE_LIMITS.variant,
     holder: "pack size",
     label: variant.packSize.label,
+    framed: true,
   };
 }
 
@@ -550,6 +583,16 @@ export interface UploadInput {
   files: File[];
   onProgress?: Progress;
   signal?: AbortSignal;
+  /** Only where the target is `framed`. */
+  keepAsUploaded?: boolean;
+}
+
+/** The choice travels only to a target that knows it. */
+function choicesFor<P extends ImageOwner>(
+  target: ImageTarget<P>,
+  keepAsUploaded: boolean | undefined,
+): UploadChoices | undefined {
+  return target.framed && keepAsUploaded ? { keepAsUploaded: true } : undefined;
 }
 
 /** The answer of a change is the record as it is now: the page shows it at once. */
@@ -565,13 +608,19 @@ function keepOwner<P extends ImageOwner>(
 export function useUploadImages<P extends ImageOwner>(target: ImageTarget<P>) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ files, onProgress, signal }: UploadInput) =>
+    mutationFn: async ({
+      files,
+      onProgress,
+      signal,
+      keepAsUploaded,
+    }: UploadInput) =>
       (
         await target.endpoints.uploadImages(
           target.id,
           files,
           onProgress,
           signal,
+          choicesFor(target, keepAsUploaded),
         )
       ).product,
     onSuccess: (product) => keepOwner(client, target, product),
@@ -587,11 +636,14 @@ export function useReplaceImage<P extends ImageOwner>(target: ImageTarget<P>) {
       file,
       onProgress,
       signal,
+      keepAsUploaded,
     }: {
       imageId: Id;
       file: File;
       onProgress?: Progress;
       signal?: AbortSignal;
+      /** Only where the target is `framed`. */
+      keepAsUploaded?: boolean;
     }) =>
       (
         await target.endpoints.replaceImage(
@@ -600,6 +652,7 @@ export function useReplaceImage<P extends ImageOwner>(target: ImageTarget<P>) {
           file,
           onProgress,
           signal,
+          choicesFor(target, keepAsUploaded),
         )
       ).product,
     onSuccess: (product) => keepOwner(client, target, product),

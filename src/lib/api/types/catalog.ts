@@ -29,6 +29,15 @@ export interface ImageSizes {
   large: ImageSize;
 }
 
+/**
+ * What the API did with the margins of a picture of a pack size (8,
+ * "Images"): `normalised` (the margin was cut off and the product stands
+ * in the middle of a white square), `unchanged` (no plain, nearly white
+ * ground to cut off: stored as it came) or `kept` (the admin kept it as
+ * uploaded).
+ */
+export type ImageFraming = "normalised" | "unchanged" | "kept";
+
 /** WebP in three sizes under immutable URLs. The original is not kept. */
 export interface AdminImage {
   id: Id;
@@ -38,6 +47,12 @@ export interface AdminImage {
   sizes: ImageSizes;
   bytes: number;
   uploadedAt: IsoDateTime;
+  /**
+   * Only on the pictures of a retail pack size; `null` on one stored before
+   * 2026-12-20. Categories, banners, the blog and the wholesale catalogue
+   * store a picture as uploaded and do not have the field.
+   */
+  framing?: ImageFraming | null;
 }
 
 /** The store-style image of a product summary: a plain `alt` string. */

@@ -322,6 +322,11 @@ const variantRowFields = z.object({
       (value) => typeof File !== "undefined" && value instanceof File,
     ),
   ),
+  /**
+   * "Keep as uploaded" for those pictures: they are stored with their own
+   * margins (`?keepAsUploaded=true`, 8). Not a field of the pack size.
+   */
+  keepPictures: z.boolean(),
 });
 
 export type VariantRowValues = z.input<typeof variantRowFields>;
@@ -474,6 +479,7 @@ export function variantRow(variant: ProductVariant): VariantRowValues {
     shipsSeparately: Boolean(variant.shipsSeparately),
     removed: false,
     pictures: [],
+    keepPictures: false,
   };
 }
 
@@ -500,6 +506,7 @@ export function emptyVariantRow(unit: PackUnit = "g"): VariantRowValues {
     shipsSeparately: false,
     removed: false,
     pictures: [],
+    keepPictures: false,
   };
 }
 
@@ -788,9 +795,11 @@ export function toVariantPatch(
  * the page uploads them once the product exists, and finds the pack sizes
  * by their pack (the API answers them smallest first).
  */
-export function rowPictures(
-  values: ProductFormValues,
-): { packSize: { value: number; unit: PackUnit }; files: File[] }[] {
+export function rowPictures(values: ProductFormValues): {
+  packSize: { value: number; unit: PackUnit };
+  files: File[];
+  keepAsUploaded: boolean;
+}[] {
   return values.variants
     .filter((row) => !row.removed && row.pictures.length > 0)
     .map((row) => ({
@@ -799,6 +808,7 @@ export function rowPictures(
         unit: row.packSize.unit,
       },
       files: row.pictures,
+      keepAsUploaded: row.keepPictures,
     }));
 }
 
