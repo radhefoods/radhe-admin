@@ -373,6 +373,7 @@ Temporary (section 37): removed once the design of the emails is chosen. See [sh
 | `putDelivery` | PUT | `/v1/admin/settings/delivery` |
 | `putReturnPolicy` | PUT | `/v1/admin/settings/return-policy` |
 | `putCompany` | PUT | `/v1/admin/settings/company` |
+| `putFooter` | PUT | `/v1/admin/settings/footer` |
 | `putPayments` | PUT | `/v1/admin/settings/payments` |
 
 ### `api.legal` (`src/lib/api/endpoints/shop.ts`)

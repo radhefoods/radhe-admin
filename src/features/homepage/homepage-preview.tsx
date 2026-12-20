@@ -1,7 +1,18 @@
 "use client";
 
-import { ExternalLink, RefreshCw } from "lucide-react";
-import { useId, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  RefreshCw,
+} from "lucide-react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { StatusBadge } from "@/components/domain/status-badge";
 import { Money } from "@/components/domain/values";
 import { Badge } from "@/components/ui/badge";
@@ -21,12 +32,19 @@ import {
 import { cn } from "@/lib/cn";
 import { LOCALE_LABEL, plural } from "@/lib/format/names";
 import { useHomepagePreview } from "./queries";
-import { SOURCE_LABEL, TYPE_LABEL, seeAllText } from "./rules";
+import {
+  LAYOUT_LABEL,
+  SOURCE_LABEL,
+  TYPE_LABEL,
+  layoutOf,
+  seeAllText,
+} from "./rules";
 
 // The homepage as the shop would show it (`GET /homepage/preview`): the
-// sections in their order, each with what it holds at this moment. Every
-// name, price and picture is the API's answer; nothing is put together or
-// counted here.
+// sections in their order, each with what it holds at this moment, laid
+// out as its `displayLayout` says: one row that moves sideways, or every
+// item at once in a grid. Every name, price and picture is the API's
+// answer; nothing is put together or counted here.
 
 const ORDERING_NOTE = {
   sold_out: "Sold out",
@@ -128,8 +146,119 @@ function BrandTile({ brand }: { brand: StoreBrandTile }) {
   );
 }
 
+/** "Full Grid": every item at once, in as many rows as they need. */
 const gridClass =
   "grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6";
+
+/** "Horizontal Scroll": cards of one width in one row; the rest waits behind the edge. */
+const rowClass =
+  "flex min-w-0 flex-1 gap-2.5 overflow-x-auto rounded-md pb-1.5 motion-safe:scroll-smooth [&>li]:w-36 [&>li]:shrink-0 sm:[&>li]:w-40";
+
+/**
+ * One row that moves sideways, as the shop lays a "Horizontal Scroll"
+ * section out: an arrow moves it by one card, and it scrolls by itself
+ * under a finger, a wheel or the arrow keys.
+ */
+function ScrollRow({
+  label,
+  name,
+  count,
+  children,
+}: {
+  label: string;
+  /** The heading of the section, for the names of the arrows. */
+  name: string;
+  /** How many cards the row holds: its width changes with them. */
+  count: number;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLUListElement>(null);
+  // Which way the row can still move. Without a layout (a test): neither.
+  const [room, setRoom] = useState({ back: false, on: false });
+
+  useLayoutEffect(() => {
+    const row = ref.current;
+    if (!row) return;
+    const measure = () =>
+      setRoom((current) => {
+        const back = row.scrollLeft > 1;
+        const on = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+        return current.back === back && current.on === on
+          ? current
+          : { back, on };
+      });
+    measure();
+    row.addEventListener("scroll", measure, { passive: true });
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => {
+      row.removeEventListener("scroll", measure);
+      observer.disconnect();
+    };
+  }, [count]);
+
+  /** One card further, or one back. */
+  function move(direction: 1 | -1): void {
+    const row = ref.current;
+    const card = row?.firstElementChild;
+    if (!row || !card) return;
+    const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
+    row.scrollBy({
+      left: direction * (card.getBoundingClientRect().width + gap),
+    });
+  }
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`${name}: one card back`}
+        disabled={!room.back}
+        onClick={() => move(-1)}
+      >
+        <ChevronLeft />
+      </Button>
+      <ul
+        ref={ref}
+        aria-label={label}
+        data-layout="horizontal_scroll"
+        // A row that scrolls must be reachable without a pointer.
+        tabIndex={0}
+        className={rowClass}
+      >
+        {children}
+      </ul>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`${name}: one card on`}
+        disabled={!room.on}
+        onClick={() => move(1)}
+      >
+        <ChevronRight />
+      </Button>
+    </div>
+  );
+}
+
+/** The cards of a section, by its type. */
+function cardsOf(section: PreviewSection): ReactNode {
+  switch (section.type) {
+    case "products":
+      return section.items.map((product) => (
+        <ProductCard key={product.variantId} product={product} />
+      ));
+    case "categories":
+      return section.items.map((category) => (
+        <CategoryCard key={category.id} category={category} />
+      ));
+    default:
+      return section.items.map((brand) => (
+        <BrandTile key={brand.name} brand={brand} />
+      ));
+  }
+}
 
 function Items({ section }: { section: PreviewSection }) {
   if (section.items.length === 0) {
@@ -140,32 +269,19 @@ function Items({ section }: { section: PreviewSection }) {
     );
   }
   const label = `${section.title}: what it shows`;
-  switch (section.type) {
-    case "products":
-      return (
-        <ul aria-label={label} className={gridClass}>
-          {section.items.map((product) => (
-            <ProductCard key={product.variantId} product={product} />
-          ))}
-        </ul>
-      );
-    case "categories":
-      return (
-        <ul aria-label={label} className={gridClass}>
-          {section.items.map((category) => (
-            <CategoryCard key={category.id} category={category} />
-          ))}
-        </ul>
-      );
-    default:
-      return (
-        <ul aria-label={label} className={gridClass}>
-          {section.items.map((brand) => (
-            <BrandTile key={brand.name} brand={brand} />
-          ))}
-        </ul>
-      );
+  // The same items in either layout: only how they are laid out differs.
+  if (layoutOf(section) === "full_grid") {
+    return (
+      <ul aria-label={label} data-layout="full_grid" className={gridClass}>
+        {cardsOf(section)}
+      </ul>
+    );
   }
+  return (
+    <ScrollRow label={label} name={section.title} count={section.items.length}>
+      {cardsOf(section)}
+    </ScrollRow>
+  );
 }
 
 function SectionPreview({ section }: { section: PreviewSection }) {
@@ -192,7 +308,12 @@ function SectionPreview({ section }: { section: PreviewSection }) {
             <StatusBadge kind="homepageSection" value={section.status} />
           ) : null}
           <span className="text-13 text-ink-subtle">
-            {TYPE_LABEL[section.type]} · {source}
+            <span>
+              {TYPE_LABEL[section.type]} · {source}
+            </span>{" "}
+            <span className="whitespace-nowrap">
+              · {LAYOUT_LABEL[layoutOf(section)]}
+            </span>
           </span>
         </div>
         {section.seeAll ? (

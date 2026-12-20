@@ -9,6 +9,7 @@ import type {
   Banner,
   Category,
   Customer,
+  FooterSettings,
   InvoiceDetail,
   LegalDocument,
   LegalType,
@@ -277,8 +278,8 @@ export interface Db {
   sessions: SessionRecord[];
   mfaTickets: MfaTicket[];
   customers: Customer[];
-  /** The groups of `GET /settings`; the shipping rules (34) are always there. */
-  settings: Settings & { shipping: ShippingSettings };
+  /** The groups of `GET /settings`; the shipping rules (34) and the footer are always there. */
+  settings: Settings & { shipping: ShippingSettings; footer: FooterSettings };
   legal: LegalDocument[];
   /** What the admin set for the page of a legal text (6): one record per type, at most. */
   legalPages: Partial<Record<LegalType, LegalPageRecord>>;
@@ -424,6 +425,30 @@ export function emptyDb(config: MockConfig): Db {
         missingForInvoices: [],
       },
       payments: { checkoutMinutes: 60 },
+      // What the footer of the website showed before it read the API: the
+      // default of the backend until the footer page is saved.
+      footer: {
+        socialLinks: [
+          {
+            network: "instagram",
+            url: "https://www.instagram.com/radhefoods.de/",
+            isActive: true,
+          },
+          {
+            network: "facebook",
+            url: "https://www.facebook.com/profile.php?id=61594678580069",
+            isActive: true,
+          },
+          { network: "x", url: "https://x.com/radhefoods_de", isActive: true },
+          {
+            network: "reddit",
+            url: "https://www.reddit.com/user/radhefoods/",
+            isActive: true,
+          },
+        ],
+        openingDays: { en: "Monday to Friday", de: "Montag bis Freitag" },
+        openingHours: { en: "9:00 to 17:00", de: "9:00 bis 17:00 Uhr" },
+      },
     },
     legal: [],
     legalPages: {},

@@ -563,6 +563,14 @@ The business rules the admin can change. `GET` returns all of them; each `PUT` r
     "missingForInvoices": []
   },
   "payments": { "checkoutMinutes": 60, "stripeConnected": true },
+  "footer": {
+    "socialLinks": [
+      { "network": "instagram", "url": "https://www.instagram.com/radhefoods.de/", "isActive": true },
+      { "network": "x", "url": "https://x.com/radhefoods_de", "isActive": false }
+    ],
+    "openingDays": { "en": "Monday to Friday", "de": "Montag bis Freitag" },
+    "openingHours": { "en": "9:00 to 17:00", "de": null }
+  },
   "integrations": { "stripeConnected": true, "whatsappConfigured": false }
 }
 ```
@@ -570,6 +578,7 @@ The business rules the admin can change. `GET` returns all of them; each `PUT` r
 - `company`: optional keys (`phone`, `website`, `vatId`, `taxNumber`, `registration`, `logoUrl`, `invoiceFooter`) are **absent** when unset. `missingForInvoices` lists what still blocks invoicing (`name`, `addressLines`, `email`, `vatId or taxNumber`); show a warning while it is not empty.
 - Defaults on a fresh installation: fee `[{0, 0}]` (free), `until_dispatched`, `radhe_delivery` with the estimate "2 to 4 working days" / "2 bis 4 Werktage", `14` days, company `{ name: "Radhe Foods", addressLines: [], email: "" }`, `checkoutMinutes` 60.
 - The shop reads the tiers, `freeFrom`, `delivery.estimate` and `returns.windowDays` from `GET /v1/store/settings` (customer API).
+- `footer` (since 2026-12-20) is what the footer of the shop shows besides the company details: every social media link in display order, switched on or not, and the opening days and hours (`null`, or `{ en, de }` with `de: null` while no German text was typed). The name, email address, phone number and address of the footer are `company.name`, `company.email`, `company.phone` and `company.addressLines`. Until it is saved, `footer` holds what the website showed before: the four profiles, switched on, and "Monday to Friday" / "9:00 to 17:00" in both languages.
 - `shipping` is delivery by the box (`PUT /v1/admin/settings/shipping`, section 34). Its default is the example above: the owner's first rules, switched off. While `shipping.enabled` is `false`, `deliveryFee` is what customers are charged.
 
 ### `PUT /v1/admin/settings/delivery-fee`
@@ -651,6 +660,48 @@ What is optional and left out keeps its value. The weight of a pack is its pack 
 | `invoiceFooter` | string | no | ≤1000 |
 
 **Success Response (200):** `{ "company": { …, "missingForInvoices": [] } }`
+
+### `PUT /v1/admin/settings/footer`
+
+Added on 2026-12-20 ([footer.md](../features/footer.md) has the long version, with the rules, the defaults and the screen).
+
+**Purpose:** What the footer of the shop shows: the social media links, the opening times, and the name, email address, phone number and address of the company. The shop reads it from `GET /v1/store/settings`, so a save shows on the website without a release.
+
+**Permission:** `settings.manage`.
+
+**Request Body:** every part is optional, and a part that is left out stays as it is. A part that is sent replaces that part as a whole.
+
+```json
+{
+  "socialLinks": [
+    { "network": "reddit", "url": "https://www.reddit.com/user/radhefoods/", "isActive": true },
+    { "network": "instagram", "url": "https://www.instagram.com/radhefoods.de/", "isActive": false }
+  ],
+  "openingDays": { "en": "Monday to Saturday", "de": "Montag bis Samstag" },
+  "openingHours": null,
+  "company": {
+    "name": "Radhe Foods",
+    "email": "info@radhefoods.de",
+    "phone": "+49 155 12345678",
+    "addressLines": ["Hauptstraße 1", "67655 Kaiserslautern"]
+  }
+}
+```
+
+| Field | Type | Validation |
+| ----- | ---- | ---------- |
+| `socialLinks` | array | The whole list in display order, 0–4 entries, no `network` twice. A link that is left out is removed. Adding, editing, removing, reordering, switching on and off are all this call |
+| `socialLinks[].network` | string | `instagram`, `facebook`, `x`, `reddit` |
+| `socialLinks[].url` | string | required; an `https://` address, ≤2000 |
+| `socialLinks[].isActive` | boolean | default `true`. The shop is answered only the links that are switched on |
+| `openingDays`, `openingHours` | object or `null` | `{ en, de? }`: `en` 1–120, `de` optional ≤120 (German falls back to English in the shop). `null`: none stated |
+| `company` | object | When sent, with all of its fields: `name` (1–120), `email`, `addressLines` (1–5 lines, ≤120 each, without the country), `phone` (≤40; `null`, empty or left out removes the number) |
+
+**`company` is not a copy.** Its four fields are written into the company details, the record `PUT /v1/admin/settings/company` writes: new invoices, emails and quotations name the seller with the same values. The other fields of the company details (`website`, `vatId`, `taxNumber`, `registration`, `logoUrl`, `invoiceFooter`) stay as they are.
+
+**Success Response (200):** `{ "footer": { "socialLinks", "openingDays", "openingHours" }, "company": { …, "missingForInvoices": [] } }`: `footer` as in `GET /v1/admin/settings`, `company` the whole record of the company details after the save.
+
+**Errors:** `400 VALIDATION_FAILED` (an unknown site, a site twice, an address that is not `https://`, an empty or too long text, a `company` without name, email or an address line, an unknown field).
 
 ### `PUT /v1/admin/settings/payments`
 
@@ -2971,7 +3022,7 @@ Added on 2026-12-19 ([homepage.md](../features/homepage.md) has the long version
 | `PUT /v1/admin/homepage/status` | `{ enabled }` | `{ enabled }`. Off: the shop shows its built-in homepage, whatever the sections say |
 | `GET /v1/admin/homepage/preview` | `locale?` (`en`, `de`), `scope?` (`all`, `live`) | `{ enabled, sections }` as the shop is answered (section 30 of the customer documentation), each section with `status`; `scope=all` (default) also shows what is switched off, scheduled, over or empty |
 | `GET /v1/admin/homepage/brands` | | `{ items: [{ name, productCount }] }`: the brands to pick from |
-| `POST /v1/admin/homepage/sections` | `title { en, de? }`, `type`, and optionally `source`, `items`, `categoryId`, `salesPeriodDays`, `maxItems`, `hideSoldOut`, `showSeeAll`, `seeAllUrl`, `isActive`, `startsAt`, `endsAt` | `201 { section }`, last in the order, switched off unless `isActive` is sent |
+| `POST /v1/admin/homepage/sections` | `title { en, de? }`, `type`, and optionally `source`, `items`, `categoryId`, `salesPeriodDays`, `maxItems`, `displayLayout`, `hideSoldOut`, `showSeeAll`, `seeAllUrl`, `isActive`, `startsAt`, `endsAt` | `201 { section }`, last in the order, switched off unless `isActive` is sent |
 | `PUT /v1/admin/homepage/sections/order` | `{ orderedIds }`: every section exactly once | `204` |
 | `GET /v1/admin/homepage/sections/{id}` | | `{ section }` with `entries` |
 | `PATCH /v1/admin/homepage/sections/{id}` | any field of the creation but `type` and `items`; `null` removes `categoryId`, `seeAllUrl`, `startsAt`, `endsAt` | `{ section }` |
@@ -2994,6 +3045,7 @@ Added on 2026-12-19 ([homepage.md](../features/homepage.md) has the long version
   "categoryId": null,
   "salesPeriodDays": 30,
   "maxItems": 8,
+  "displayLayout": "horizontal_scroll",
   "hideSoldOut": false,
   "showSeeAll": true,
   "seeAllUrl": null,
@@ -3014,6 +3066,8 @@ Added on 2026-12-19 ([homepage.md](../features/homepage.md) has the long version
 | `brands` | `manual` | `{ brand }`: the name as the products carry it |
 
 `status` ∈ `live`, `inactive`, `scheduled`, `expired`. `maxItems` 1 to 100 (default 8), `salesPeriodDays` 1 to 365 (default 30), at most 100 entries per section and 100 sections. `seeAllUrl` is a path of the shop starting with `/` or an `https://` address.
+
+`displayLayout` (since 2026-12-20) ∈ `horizontal_scroll` (default: one row that moves sideways, with arrows; "Horizontal Scroll" in the panel) and `full_grid` (every entry the section shows at once, in rows, without arrows; "Full Grid"). It is chosen per section, every `type` takes both, and it is sent with `POST` and `PATCH` like the other fields. It changes only how the shop lays the section out: the entries, their order and `maxItems` work the same in both. A section created before the field existed answers `horizontal_scroll`. Another value answers `400 VALIDATION_FAILED`.
 
 **`entries`** (on every answer with one section) are the `items` in their order, each with what it names, `shown` (whether the shop shows it at the moment) and `issue`:
 

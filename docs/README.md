@@ -70,7 +70,7 @@ docs/
 | Box-based shipping rules with calculator, the flat delivery fee | Implemented (met only the mock API so far) | [shipping](features/shipping.md) |
 | Search synonyms: the groups of names the search of the shop treats as one | Implemented (met only the mock API so far) | [search synonyms](features/search-synonyms.md) |
 | Homepage banners | Implemented | [banners](features/banners.md) |
-| Homepage sections: products, categories or brands in an order, picked by hand or following the catalogue, with a switch for the page and a preview | Implemented (met only the mock API so far) | [homepage](features/homepage.md) |
+| Homepage sections: products, categories or brands in an order, picked by hand or following the catalogue, each as one row or a full grid, with a switch for the page and a preview | Implemented (met only the mock API so far) | [homepage](features/homepage.md) |
 | Discount codes, including free delivery and codes for some categories and brands | Implemented (the scope met only the mock API so far) | [discount codes](features/discount-codes.md) |
 | Automatic discounts: rules that reduce the prices of brands and categories without a code, with a preview | Implemented (met only the mock API so far) | [automatic discounts](features/automatic-discounts.md) |
 | Brand management | Not built; `brand` is a text field of a product | [products](features/products.md) |
@@ -109,7 +109,7 @@ docs/
 
 | Feature | Status | Document |
 | ------- | ------ | -------- |
-| Shop settings: company, orders and returns, payments | Implemented | [shop settings](features/shop-settings.md) |
+| Shop settings: company, orders and returns, payments, the footer of the shop (social media links, contact, opening times) | Implemented | [shop settings](features/shop-settings.md) |
 | Legal texts: six pages, versions, publishing | Implemented | [legal texts](features/legal-texts.md) |
 | Team, roles and the permission matrix | Implemented | [team and roles](features/team-and-roles.md) |
 | Sign-in with authenticator, first-time setup, profile | Implemented | [sign-in and profile](features/sign-in-and-profile.md) |

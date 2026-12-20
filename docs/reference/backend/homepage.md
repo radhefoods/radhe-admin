@@ -5,12 +5,12 @@ The homepage of the shop as the admin arranges it: any number of sections of pro
 | | |
 | --- | --- |
 | **Status** | Implemented |
-| **Since** | 2026-12-19 |
+| **Since** | 2026-12-19; the display layout of a section since 2026-12-20 |
 | **Code** | `src/modules/homepage` |
 | **Collection** | `homepageSections`; the switch is the setting `homepage` |
 | **Permissions** | `catalog.read`, `catalog.manage` |
-| **Admin panel** | Not started ([prompt](../integration/prompts/admin-panel-homepage-management.md)) |
-| **Retail website** | Not started ([prompt](../integration/prompts/retail-website-homepage-sections.md)) |
+| **Admin panel** | Built ([prompt](../integration/prompts/admin-panel-homepage-management.md)); the display layout is to follow ([prompt](../integration/prompts/admin-panel-homepage-layout-and-footer.md)) |
+| **Retail website** | Built ([prompt](../integration/prompts/retail-website-homepage-sections.md)); the display layout is to follow ([prompt](../integration/prompts/retail-website-homepage-layout-and-footer.md)) |
 | **Tests** | `test/homepage.e2e-spec.ts`, `src/modules/homepage/homepage-rules.spec.ts` |
 
 ## 1. The model
@@ -37,6 +37,7 @@ So the homepage the shop has today stays until the new one is ready, and switchi
 | `categoryId` | The category of the source `category` |
 | `salesPeriodDays` | The days of sales the source `bestsellers` counts, 1 to 365, default 30 |
 | `maxItems` | The most entries the shop shows, 1 to 100, default 8 |
+| `displayLayout` | How the shop lays the entries out: `horizontal_scroll` (default) or `full_grid` (section 1.4) |
 | `hideSoldOut` | `true`: products that cannot be ordered at the moment are left out. `false` (default): they are shown as every list of the shop shows them, marked as sold out |
 | `showSeeAll`, `seeAllUrl` | Whether the section offers "See all", and where it leads: a path of the shop (`/categories/rice`) or an `https://` address. Without an address: the list behind the section (section 4.2) |
 | `isActive` | The switch of the section. A new section starts switched off unless the request says otherwise |
@@ -73,6 +74,20 @@ At most 100 sections can be kept and 100 entries per section: guards against a r
 | `brands` | `manual` | The picked brands | The admin's |
 
 A source that does not fit the type is refused with `400 HOMEPAGE_SECTION_INVALID`.
+
+### 1.4 The display layout
+
+Each section carries `displayLayout`, chosen by the admin for that section alone. Every type (products, categories, brands) and every source takes both values.
+
+| `displayLayout` | Name in the panel | The shop shows |
+| --- | --- | --- |
+| `horizontal_scroll` (default) | Horizontal Scroll | One row that moves sideways: an arrow moves it by **one card** per click, it scrolls smoothly and follows a finger on a touch screen |
+| `full_grid` | Full Grid | Every item of the section at once, in a grid of as many rows as they need, that follows the width of the screen. No sideways scrolling and no arrows. Cards of one size, with the same spacing and alignment in every row |
+
+- **Only the layout changes.** Which items a section shows, their order and their number (`maxItems`) are decided as before and are the same in both layouts: a grid shows the same items the row would. `hideSoldOut`, "See all", the switch, the period and the place on the page work as before.
+- **A section stored before 2026-12-20 carries no layout and is `horizontal_scroll`**, which is how the shop showed every section until then. Nothing is written to such a section: the value is filled in when it is read.
+- **How it looks is the shop's.** The API stores the choice and answers it; the number of columns, the width of a card and the movement of the row are the website's design.
+- A request with another value answers `400 VALIDATION_FAILED`.
 
 The examples of the brief map like this: Top Categories → `categories` + `manual`; Bestsellers → `products` + `manual` or `bestsellers`; Deals & Offers → `products` + `manual` or `deals`; See All Categories → `categories` + `all`; New Arrivals → `products` + `manual` or `new_arrivals`; Featured Brands → `brands` + `manual`; Trending, Recommended and any custom section → `manual`. The sources `featured` and `category` rebuild the two product rows of the built-in homepage ("Popular right now" and one row per category).
 
@@ -139,6 +154,7 @@ Products and categories to pick from are read with the calls the panel has: `GET
   "categoryId": null,
   "salesPeriodDays": 30,
   "maxItems": 8,
+  "displayLayout": "horizontal_scroll",
   "hideSoldOut": false,
   "showSeeAll": true,
   "seeAllUrl": null,
@@ -183,6 +199,7 @@ Every brand a product names, by name: `{ "items": [ { "name": "Balaji", "product
   "type": "products",
   "source": "deals",
   "maxItems": 12,
+  "displayLayout": "full_grid",
   "showSeeAll": true
 }
 ```
@@ -196,6 +213,7 @@ Every brand a product names, by name: `{ "items": [ { "name": "Balaji", "product
 | `categoryId` | required with `source: "category"` |
 | `salesPeriodDays` | integer 1 to 365, default 30 |
 | `maxItems` | integer 1 to 100, default 8 |
+| `displayLayout` | `horizontal_scroll` (default) or `full_grid`; every type takes both |
 | `hideSoldOut`, `showSeeAll`, `isActive` | booleans, default `false` |
 | `seeAllUrl` | a path starting with one `/`, or an `https://` address; no spaces; at most 2000 characters. `http://`, `javascript:` and `//host` are refused |
 | `startsAt`, `endsAt` | ISO 8601 instants; the end must come after the start |
@@ -271,7 +289,7 @@ Any of the fields of the creation but `type` and `items`; the others stay. `null
 ### Panel workflow
 
 1. Page "Homepage" under the catalogue: the switch of the page (`PUT …/status`) with the sentence "Off: the shop shows its built-in homepage", and the sections from `GET /v1/admin/homepage` as a list that is dragged into order (`PUT …/sections/order` with all ids after a drop). Per row: title, type and source, `status` as a badge, the switch `isActive`, edit and delete.
-2. "New section": title in both languages, type, source (only the ones of the type), the fields of the source (`categoryId`, `salesPeriodDays`), `maxItems`, `hideSoldOut`, "See all" with an optional address, the period.
+2. "New section": title in both languages, type, source (only the ones of the type), the fields of the source (`categoryId`, `salesPeriodDays`), `maxItems`, "Display layout" with the two choices "Horizontal Scroll" (`horizontal_scroll`, preselected) and "Full Grid" (`full_grid`), `hideSoldOut`, "See all" with an optional address, the period. The layout is sent with the other fields of the form (`POST …/sections`, `PATCH …/sections/{id}`); the row of the list may show it beside type and source.
 3. Entries of a manual section: a picker over the existing lists (products with their pack sizes, categories, brands), the picked entries as a list that is dragged into order, each with `issue` as a note and removed with one click. Every change sends the whole list with `PUT …/items`.
 4. Preview: `GET …/preview?locale=…` rendered as the shop would, sections that are not live marked with their `status`.
 
@@ -298,6 +316,7 @@ No authentication. `?locale=en|de`, else `Accept-Language`. `Cache-Control: publ
       "type": "categories",
       "source": "manual",
       "title": "Top Categories",
+      "displayLayout": "full_grid",
       "seeAll": { "linkUrl": null, "isExternal": false, "target": "categories" },
       "category": null,
       "items": [ { "…": "a category as GET /v1/store/categories answers it, without children" } ]
@@ -307,6 +326,7 @@ No authentication. `?locale=en|de`, else `Accept-Language`. `Cache-Control: publ
       "type": "products",
       "source": "category",
       "title": "Rice",
+      "displayLayout": "horizontal_scroll",
       "seeAll": { "linkUrl": null, "isExternal": false, "target": "category" },
       "category": { "id": "66a1…", "slug": "rice", "name": "Rice" },
       "items": [ { "…": "a product as GET /v1/store/products answers it" } ]
@@ -316,6 +336,7 @@ No authentication. `?locale=en|de`, else `Accept-Language`. `Cache-Control: publ
       "type": "brands",
       "source": "manual",
       "title": "Featured Brands",
+      "displayLayout": "horizontal_scroll",
       "seeAll": null,
       "category": null,
       "items": [
@@ -336,6 +357,7 @@ No authentication. `?locale=en|de`, else `Accept-Language`. `Cache-Control: publ
 | `sections` | The sections that are live and have something to show, in the order to show them |
 | `type`, `source` | As in section 1; `source` is for the shop's choice of a layout, the items are ready |
 | `title` | In the language of the answer |
+| `displayLayout` | `horizontal_scroll`: one row that moves sideways, with arrows. `full_grid`: every item at once in rows, without arrows (section 1.4). Always present |
 | `seeAll` | `null`: no "See all". Otherwise where it leads (section 4.2) |
 | `category` | The category of a `category` section, `{ id, slug, name }`; else `null` |
 | `items` | In the order to show them, never more than `maxItems`. Products exactly as an entry of `GET /v1/store/products` (with `variantId`, `pricing`, `ordering`, `image`, `variants`); categories as an entry of `GET /v1/store/categories` without `children`; brands as `{ name, productCount, image }` |
@@ -366,9 +388,10 @@ A brand leads to the product list filtered by it: `brand=<name>`.
 1. Read `GET /v1/store/homepage` on the server with the other reads of the homepage, cached like the catalogue. If the call fails, treat it as `{ "enabled": false, "sections": [] }`.
 2. `enabled` false or no section: render the built-in homepage as today, unchanged.
 3. Otherwise render, between the hero (the banners, unchanged) and the reviews (unchanged), one region per section in the order given: the `title` as the heading, "See all" when `seeAll` is not `null`, and the `items` in their order. Render every item of the answer: the limit and the order are applied already. Do not sort, filter, cut or fill up.
-4. By `type`: `products` with the product card of the lists (the card of `variantId`: an item is the same object as in `GET /v1/store/products`); `categories` with the category card; `brands` with a tile of `image` (or the placeholder) and `name`, linked to the product list filtered by the brand.
-5. The built-in rows are not rendered beside the sections: once the page is switched on, the sections are the page.
-6. Nothing of a section is asked for again in the browser: a section has no further pages.
+4. By `displayLayout`: `horizontal_scroll` as the row the shop has, `full_grid` as a grid of all items (section 1.4). A value the shop does not know is laid out as `horizontal_scroll`.
+5. By `type`: `products` with the product card of the lists (the card of `variantId`: an item is the same object as in `GET /v1/store/products`); `categories` with the category card; `brands` with a tile of `image` (or the placeholder) and `name`, linked to the product list filtered by the brand.
+6. The built-in rows are not rendered beside the sections: once the page is switched on, the sections are the page.
+7. Nothing of a section is asked for again in the browser: a section has no further pages.
 
 ## 5. Kept answers
 
@@ -396,6 +419,8 @@ The retail website keeps the answers of the catalogue for five minutes under its
 3. Arrange the sections in the panel, switch each on, look at the preview.
 4. Switch the homepage on. The website shows the sections from its next read.
 5. To go back: switch the homepage off.
+
+The display layout (2026-12-20) goes live the same way: a section stored before it carries no layout and is answered as `horizontal_scroll`, which is what the shop shows today, so the API can be deployed first and nothing is written to a stored section.
 
 No data is migrated and no record of the catalogue is changed. The collection `homepageSections` comes into being with the first section. `npm run db:indexes` creates its one index (the order of the page); a list of at most 100 sections is sorted fast without it, so nothing waits for that command.
 

@@ -128,6 +128,8 @@ export const routes = {
   settingsOrderCosts: "/settings/order-costs" as Route,
   settingsOrders: "/settings/orders" as Route,
   settingsPayments: "/settings/payments" as Route,
+  /** What the footer of the shop shows: social media links, contact, opening times. */
+  settingsFooter: "/settings/footer" as Route,
   /** Temporary (37): test emails for choosing their design; needs `settings.manage`. */
   settingsEmailTesting: "/settings/email-testing" as Route,
   legal: "/settings/legal" as Route,

@@ -1,11 +1,11 @@
 # Shop settings
 
 **Status:** Implemented
-**API reference:** section 5 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) (and sections 31, 32 and 34 for three of the tabs) · backend rules: the specifications named with each tab below
+**API reference:** section 5 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) (and sections 31, 32 and 34 for three of the tabs) · backend rules: the specifications named with each tab below; for Footer Settings [`reference/backend/footer.md`](../reference/backend/footer.md)
 
-The business rules of the shop that an admin sets without a developer: who the seller is, what delivery costs, how prices come about, what an order costs the shop, until when customers can cancel or return, and how long a payment page stays open. Each section is its own page with its own form and its own save button, because every `PUT` of the API replaces one group. A saved rule applies at once.
+The business rules of the shop that an admin sets without a developer: who the seller is, what delivery costs, how prices come about, what an order costs the shop, until when customers can cancel or return, how long a payment page stays open, and what the footer of the shop shows. Each section is its own page with its own form and its own save button, because every `PUT` of the API replaces one group. A saved rule applies at once.
 
-This document covers the frame, Company, Orders and returns, and Payments in full. Shipping rules, Delivery fee, Pricing & supplier and Order costs get one paragraph each and are documented in their own files. The last tab, **Email testing, is temporary** and has a part of its own below, with how to remove it.
+This document covers the frame, Company, Orders and returns, Payments and Footer Settings in full. Shipping rules, Delivery fee, Pricing & supplier and Order costs get one paragraph each and are documented in their own files. The last tab, **Email testing, is temporary** and has a part of its own below, with how to remove it.
 
 ## Pages
 
@@ -19,6 +19,7 @@ This document covers the frame, Company, Orders and returns, and Payments in ful
 | `/settings/order-costs` | `…/(shop)/order-costs/page.tsx` | `OrderCostsSection` | What one order costs the shop |
 | `/settings/orders` | `…/(shop)/orders/page.tsx` | `OrdersSection` | Cancellation rule, delivery method and estimate, return and report windows |
 | `/settings/payments` | `…/(shop)/payments/page.tsx` | `PaymentsSection` | Connected services, minutes of the payment page |
+| `/settings/footer` | `…/(shop)/footer/page.tsx` | `FooterSection` | The social media links, and the company and contact information of the shop's footer |
 | `/settings/email-testing` | `…/(shop)/email-testing/page.tsx` | `EmailTestingSection` | **Temporary.** Preview and send a test of any email of the shop, in the design in use or in one of twenty others |
 
 All tabs share `src/app/(panel)/settings/(shop)/layout.tsx`, which renders `SettingsFrame`. Legal texts, Team and Roles sit in the same navigation group but are pages of their own: [`legal-texts.md`](legal-texts.md), [`team-and-roles.md`](team-and-roles.md).
@@ -36,6 +37,7 @@ The tabs and what opens each (`SETTINGS_SECTIONS` in `src/features/settings/sett
 | Order costs | `finance.read` | `finance.manage` |
 | Orders and returns | `settings.read` | `settings.manage` |
 | Payments | `settings.read` | `settings.manage` |
+| Footer Settings | `settings.read` | `settings.manage` |
 | Email testing (temporary) | `settings.manage` | Nothing is saved; previewing and sending need `settings.manage` too |
 
 - The navigation entry "Shop settings" is shown with `settings.read`, `catalog.read` or `finance.read` (`orWith` in `src/components/shell/nav.ts`).
@@ -68,6 +70,37 @@ Three cards, three endpoints, three save buttons:
 
 - **Connected services** (read only, from `settings.integrations`): Online payment (Stripe) and WhatsApp, each On or Off with what that means. They are set on the server, not in the panel.
 - **Payments**: how many minutes a Stripe payment page stays open.
+
+### Footer Settings
+
+What the footer of the shop shows about the company, built on 2026-12-20 (brief: `docs/integration/prompts/admin-panel-homepage-layout-and-footer.md` in `radhe-api`). The tab reads `footer` and `company` from `GET /settings` and saves with `PUT /settings/footer`. Every part of that body is optional and a part that is left out stays, so each card sends only its own part. The answer is `{ footer, company }`, and both are put into the cached settings.
+
+**Card "Social media links".** The list `footer.socialLinks` in display order, as a sortable list like the sections of the homepage.
+
+| Part of a row | What it is |
+| ------------- | ---------- |
+| Site | Instagram, Facebook, X (Twitter) or Reddit (`NETWORK_LABEL`); each site once at most. |
+| Address | The `https://` address, as a link that opens in a new tab. |
+| Switch "Active" | `isActive`. "Only active links are shown on the website." |
+| Menu | "Edit", "Move up", "Move down", "Remove". |
+
+- **Add link** opens a dialog with the site, the address and the switch "Active" (on). It offers only the sites that are not in the list; with all four in the list the button is disabled with a hint. A new link goes last.
+- **Edit** opens the same dialog with the site fixed.
+- **Remove** asks first (`ConfirmDialog`), naming the address.
+- **Order:** drag a row by its handle (pointer, touch, or Space and the arrow keys), or "Move up"/"Move down".
+- **Every change sends the whole list**: `{ "socialLinks": [ { network, url, isActive } ] }`. The list follows at once and is put back when the API refuses. While a save is on its way, the switches, the menus and the handles wait.
+- Without a link the card says that the footer shows no row of buttons.
+
+**Card "Company and contact information".** One form with one save button: company name, email address, phone number, 1 to 5 address lines ("street, postcode and city, without the country"), and under "Opening times" the opening days and the opening hours, each in English and German.
+
+- The four company fields are filled from `company.name`, `company.email`, `company.phone` and `company.addressLines`, the opening times from `footer.openingDays` and `footer.openingHours`.
+- **The four company fields are the company details themselves, not a copy.** The card says so: "These are your company details. They are also printed on new invoices and shown in emails." After a save the Company tab shows the same values, because both read the same cached `company`. The other company fields (website, VAT id, tax number, register, logo, invoice footer) are not sent and stay.
+- Save sends `{ company: { name, email, phone, addressLines }, openingDays, openingHours }` (`toContactInput`). An emptied phone number is `null`. An opening text with both languages empty is `null`; German is left out while it is empty (the shop falls back to English). The links are not sent.
+- The warning "Invoices cannot be issued yet" of the frame follows the `company` of the answer.
+
+Without `settings.manage` both cards are read only: the switches are disabled, the handles and menus are not drawn, and "Add link" and the save button stay visible, disabled, with a hint.
+
+The Company tab is unchanged.
 
 ### The other tabs
 
@@ -125,6 +158,9 @@ Marked `Temporary (37)` in every one of these files; a search for that finds the
 | Return window in days after delivery (0 = off) | Orders and returns, "Returns and problem reports" | `PUT /v1/admin/settings/return-policy` |
 | Days to report a problem after delivery (0 = off) | Orders and returns, "Returns and problem reports" | `PUT /v1/admin/settings/return-policy` |
 | Minutes a payment page stays open | Payments | `PUT /v1/admin/settings/payments` |
+| Social media links of the shop's footer: which sites, their addresses, their order, which are shown | Footer Settings, "Social media links" | `PUT /v1/admin/settings/footer` (`socialLinks`) |
+| Opening days and opening hours in the shop's footer (English, German) | Footer Settings, "Company and contact information" | `PUT /v1/admin/settings/footer` (`openingDays`, `openingHours`) |
+| Company name, email address, phone number and address, as the footer, invoices and emails name them | Footer Settings, "Company and contact information", or Company | `PUT /v1/admin/settings/footer` (`company`), `PUT /v1/admin/settings/company` |
 | Flat delivery fee by goods value | Delivery fee | `PUT /v1/admin/settings/delivery-fee` |
 | Box-based shipping on or off, free box threshold, maximum weight per box, fee per paid box, weight of a pack sold by the piece | Shipping rules | `PUT /v1/admin/settings/shipping` |
 | Price rule (fulfilment, margin), safety buffer, check before activation, brand list | Pricing & supplier | `PUT /v1/admin/supply/settings` |
@@ -151,6 +187,11 @@ Checked before sending:
 | Delivery estimate | Both languages required, 1 to 120 characters each |
 | Return window, problem report window | Whole days, 0 to 365 |
 | Payment page | Whole minutes, 30 to 1440 |
+| Address of a social media link | Required; begins with `https://`, no spaces, at most 2,000 characters (`linkSchema`) |
+| Site of a social media link | `instagram`, `facebook`, `x` or `reddit`, each once: the dialog offers only the free ones |
+| Footer: company name, email, address | The rules of the Company tab (`companySchema`): name required and at most 120 characters, an email address, 1 to 5 lines of at most 120 characters |
+| Footer: phone number | Optional, 40 characters; empty is sent as `null` |
+| Opening days, opening hours | Each language at most 120 characters. Both empty: none stated. German without English is refused |
 
 Whether invoices can be issued (`missingForInvoices`: the name, the address, the email, a VAT id or a tax number) is decided by the API; the panel only names what is missing. Money in the other tabs is whole cents, weights whole grams: [`business-logic/money-vat-and-units.md`](../business-logic/money-vat-and-units.md).
 
@@ -166,10 +207,11 @@ Whether invoices can be issued (`missingForInvoices`: the name, the address, the
 | `PUT /v1/admin/settings/payments` | Minutes of the payment page | `api.settings.putPayments` |
 | `PUT /v1/admin/settings/delivery-fee` | Flat fee tiers | `api.settings.putDeliveryFee` |
 | `PUT /v1/admin/settings/shipping` | Box rules | `api.settings.putShipping` |
+| `PUT /v1/admin/settings/footer` | Footer Settings: the links (`{ socialLinks }`), or the company fields and opening times (`{ company, openingDays, openingHours }`) | `api.settings.putFooter` |
 
 Email testing (temporary) calls `GET /v1/admin/email-testing/options`, `POST …/preview` and `POST …/send` (`api.emailTesting.options`, `preview`, `send`); its query key is local to its folder.
 
-Query key: `queryKeys.settings`. Every save puts the answered group into the cached settings and invalidates the key (`useSaveGroup` in `queries.ts`). Errors: a field the API names is shown at that field (address lines are mapped from `addressLines.1` to the form's rows); anything else in the card's `FormError`. A load failure shows "The settings could not be loaded" with the request id and "Try again".
+Query key: `queryKeys.settings`. Every save puts the answered group into the cached settings and invalidates the key (`useSaveGroup` in `queries.ts`). The footer answers two groups, `footer` and `company`, and both are put there (`useSaveFooterContact`); the links are saved optimistically (`useSaveSocialLinks`: the cached list follows at once and is put back on a failure). Errors: a field the API names is shown at that field (address lines are mapped from `addressLines.1`, or `company.addressLines.1` on the footer tab, to the form's rows; a link from `socialLinks.2.url` to the address field of the dialog, when it is the link in the dialog); anything else in the card's `FormError`. A refused switch, move or removal of a link is a toast. A load failure shows "The settings could not be loaded" with the request id and "Try again".
 
 ## Source files
 
@@ -181,12 +223,14 @@ Query key: `queryKeys.settings`. Every save puts the answered group into the cac
 | `src/features/settings/company-section.tsx` | Company form and preview |
 | `src/features/settings/orders-section.tsx` | The three cards of Orders and returns |
 | `src/features/settings/payments-section.tsx` | Connected services, payment page |
+| `src/features/settings/footer-section.tsx` | Footer Settings: the list of links with its dialog, the contact form |
+| `src/features/settings/footer-schema.ts` | The rules of the footer: `linkSchema`, `contactSchema`, `toContactInput`, the list helpers (`withLink`, `withoutLink`, `inOrder`, `freeNetworks`), `NETWORK_LABEL` |
 | `src/features/settings/shipping-section.tsx`, `delivery-fee-section.tsx`, `delivery-fee.ts`, `pricing-section.tsx`, `order-costs-section.tsx` | The other tabs (documented elsewhere) |
 | `src/features/settings/queries.ts` | `useSettings`, the save mutations, `useFollowSaved` |
 | `src/features/email-testing/` (`email-testing-section.tsx`, `queries.ts`, `types.ts`, `email-testing-flows.test.tsx`), `src/lib/api/endpoints/email-testing.ts`, `mocks/modules/email-testing.ts` | Email testing, temporary: everything of it |
 | `src/lib/api/endpoints/shop.ts` (`settingsApi`), `src/lib/api/types/settings.ts` | Endpoint functions and types |
-| `src/features/settings/settings-flows.test.tsx`, `shipping-flows.test.tsx`, `delivery-fee.test.ts` | Component and unit tests |
-| `e2e/shipping.spec.ts`, `e2e/accessibility.spec.ts`, `e2e/phone.spec.ts` | Browser tests that open the settings |
+| `src/features/settings/settings-flows.test.tsx`, `shipping-flows.test.tsx`, `footer-flows.test.tsx`, `delivery-fee.test.ts` | Component and unit tests |
+| `e2e/shipping.spec.ts`, `e2e/accessibility.spec.ts` (also `/settings/footer`), `e2e/phone.spec.ts` | Browser tests that open the settings |
 | `mocks/modules/shop.ts`, `mocks/modules/supply.ts`, `mocks/modules/finance.ts`, `mocks/modules/shipping.ts` | The mock API |
 
 ## Not built, limits and known gaps
@@ -195,6 +239,10 @@ Query key: `queryKeys.settings`. Every save puts the answered group into the cac
 - Stripe and WhatsApp cannot be connected, tested or switched in the panel; the tab only reports the server's state. When `integrations` is missing from the answer, the card is not drawn.
 - No history of who changed a setting and when; the API keeps none.
 - The delivery methods are the fixed list of the API; none can be added.
-- No currency, language, VAT rate, tax or opening-hours setting exists in the panel or in section 5 of the API.
+- No currency, language, VAT rate or tax setting exists in the panel or in section 5 of the API. The opening times of the footer are two texts, not a timetable.
+- Footer Settings met only the mock API, and was not seen in a browser. The tab is in the list of `e2e/accessibility.spec.ts`; that spec was not run since, and no other browser test opens the tab.
+- The social media sites are the fixed four of the API; a site cannot be added and has no icon in the panel. There is no preview of the footer.
+- The retail website did not read the footer from the API when this was built (`reference/backend/footer.md`, "Retail website: Not started"): until it does, a change here does not show on the website. The four company fields apply to new invoices and emails at once.
+- The address rows of the footer card repeat the markup of the Company tab's; the Company tab was left untouched.
 - The save button of the third card of Orders and returns reads "Save the return window" although it saves both windows.
 - Email testing was tested against the mock only; the mock answers a small fixed page, not the emails of the backend. The navigation entry "Shop settings" is not shown to a role that has `settings.manage` without any of `settings.read`, `catalog.read` or `finance.read`; such a role reaches the tab by its address.

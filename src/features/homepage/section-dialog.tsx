@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Controller } from "react-hook-form";
 import { ActionButton } from "@/components/domain/permission";
 import {
   BerlinDateTimeField,
@@ -17,6 +18,7 @@ import {
   useZodForm,
 } from "@/components/form/form";
 import { Button } from "@/components/ui/button";
+import { RadioGroup, RadioItem } from "@/components/ui/controls";
 import {
   Dialog,
   DialogBody,
@@ -28,6 +30,7 @@ import { notify } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api/error-text";
 import { hasErrorCode } from "@/lib/api/errors";
 import {
+  DISPLAY_LAYOUTS,
   HOMEPAGE_RULES,
   SECTION_TYPES,
   type HomepageSection,
@@ -40,6 +43,8 @@ import { indentedName } from "@/features/catalogue/category-tree";
 import { useCategories } from "@/features/catalogue/queries";
 import { useCreateSection, useUpdateSection } from "./queries";
 import {
+  LAYOUT_LABEL,
+  LAYOUT_TEXT,
   SOURCE_LABEL,
   TYPE_LABEL,
   defaultSeeAllText,
@@ -88,6 +93,7 @@ function SectionForm({
     defaultValues: section ? sectionDefaults(section) : newSectionDefaults(),
   });
   const dirty = form.formState.isDirty;
+  const layoutId = useId();
   // The section changed underneath (the switch in the list, another admin):
   // untouched fields follow, what was typed stays.
   useFollowRecord(form, section ?? undefined, sectionDefaults);
@@ -307,6 +313,61 @@ function SectionForm({
               required
               hint={`${shown.min} to ${shown.max}. The shop shows the first ones that can be shown.`}
             />
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span
+              id={`${layoutId}-label`}
+              className="text-13 font-medium text-ink"
+            >
+              Display layout
+            </span>
+            <Controller
+              control={form.control}
+              name="displayLayout"
+              render={({ field }) => (
+                <RadioGroup
+                  aria-labelledby={`${layoutId}-label`}
+                  aria-describedby={`${layoutId}-hint`}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  disabled={!manage}
+                  className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2"
+                >
+                  {DISPLAY_LAYOUTS.map((layout) => (
+                    <div key={layout} className="flex items-start gap-2.5">
+                      <RadioItem
+                        id={`${layoutId}-${layout}`}
+                        value={layout}
+                        aria-describedby={`${layoutId}-${layout}-text`}
+                        className="mt-0.5"
+                      />
+                      <div className="flex min-w-0 flex-col">
+                        <label
+                          htmlFor={`${layoutId}-${layout}`}
+                          className="text-sm font-medium text-ink"
+                        >
+                          {LAYOUT_LABEL[layout]}
+                        </label>
+                        <p
+                          id={`${layoutId}-${layout}-text`}
+                          className="text-13 text-ink-muted"
+                        >
+                          {LAYOUT_TEXT[layout]}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </RadioGroup>
+              )}
+            />
+            <p
+              id={`${layoutId}-hint`}
+              className="text-xs leading-snug text-ink-subtle"
+            >
+              How the shop lays this section out. Its entries, their order and
+              the most shown are the same in both.
+            </p>
           </div>
 
           {type === "products" ? (

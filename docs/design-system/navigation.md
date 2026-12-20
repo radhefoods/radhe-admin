@@ -174,6 +174,7 @@ The shop settings are one entry of the navigation and several pages under `src/a
 | Order costs | `/settings/order-costs` | `finance.read` |
 | Orders and returns | `/settings/orders` | `settings.read` |
 | Payments | `/settings/payments` | `settings.read` |
+| Footer Settings | `/settings/footer` | `settings.read` |
 
 A tab is shown only with its permission. `/settings` itself opens the first section the admin may open (`firstSettingsSection`). The Company tab carries a gold dot and a hidden "(incomplete)" while the API reports details missing for invoices, and every `settings.read` section then shows the warning "Invoices cannot be issued yet". What each section holds is in [shop settings](../features/shop-settings.md).
 

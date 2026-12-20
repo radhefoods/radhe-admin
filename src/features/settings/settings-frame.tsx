@@ -62,6 +62,12 @@ export const SETTINGS_SECTIONS: {
     label: "Payments",
     requires: "settings.read",
   },
+  // The group `footer` of `GET /settings`, and four fields of `company`.
+  {
+    href: routes.settingsFooter,
+    label: "Footer Settings",
+    requires: "settings.read",
+  },
   // Temporary (37): removed once the design of the emails is chosen.
   {
     href: routes.settingsEmailTesting,

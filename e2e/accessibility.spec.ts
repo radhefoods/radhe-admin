@@ -29,6 +29,7 @@ const PAGES = [
   "/communication/newsletter",
   "/settings",
   "/settings/shipping",
+  "/settings/footer",
   "/settings/legal",
   "/settings/team",
   "/settings/roles",

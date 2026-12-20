@@ -57,6 +57,15 @@ export const SECTION_SOURCES: Record<SectionType, readonly SectionSource[]> = {
 };
 
 /**
+ * How the shop lays the entries of a section out (`homepage.md`, 1.4; since
+ * 2026-12-20). `horizontal_scroll`: one row that moves sideways, with
+ * arrows. `full_grid`: every entry at once, in rows, without arrows. Every
+ * type and source takes both; the entries are the same in either.
+ */
+export const DISPLAY_LAYOUTS = ["horizontal_scroll", "full_grid"] as const;
+export type DisplayLayout = (typeof DISPLAY_LAYOUTS)[number];
+
+/**
  * Computed by the API: whether the shop would show the section right now.
  * `scheduled` starts in the future, `expired` ended, `inactive` is switched
  * off. A live section reaches the shop once the homepage is switched on.
@@ -93,6 +102,8 @@ export interface HomepageSection {
   salesPeriodDays: number;
   /** The most entries the shop shows, 1 to 100. */
   maxItems: number;
+  /** A section created before the field existed answers `horizontal_scroll`. */
+  displayLayout: DisplayLayout;
   /** `true`: products that cannot be ordered at the moment are left out. */
   hideSoldOut: boolean;
   showSeeAll: boolean;
@@ -174,6 +185,8 @@ interface SectionFields {
   categoryId?: Id | null;
   salesPeriodDays?: number;
   maxItems?: number;
+  /** `horizontal_scroll` when left out of a creation. */
+  displayLayout?: DisplayLayout;
   hideSoldOut?: boolean;
   showSeeAll?: boolean;
   /** `null` removes it. */
@@ -294,6 +307,8 @@ interface PreviewSectionBase {
   source: SectionSource;
   /** In the language of the answer. */
   title: string;
+  /** How the shop lays `items` out. Always present. */
+  displayLayout: DisplayLayout;
   /** `null`: the section offers no "See all". */
   seeAll: PreviewSeeAll | null;
   /** The category of a `category` section; else `null`. */

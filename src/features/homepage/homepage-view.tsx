@@ -66,8 +66,10 @@ import {
   useUpdateSection,
 } from "./queries";
 import {
+  LAYOUT_LABEL,
   SWITCH_TEXT,
   contentText,
+  layoutOf,
   sectionLabel,
   sourceText,
   statusText,
@@ -92,7 +94,7 @@ interface Actions {
 const COLUMNS =
   "grid grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,17rem)_6.5rem_5.5rem_2rem]";
 
-/** What a section holds: its type and source, and how much of it the shop shows. */
+/** What a section holds: its type, source and layout, and how much of it the shop shows. */
 function Content({
   section,
   categories,
@@ -105,8 +107,12 @@ function Content({
   const limit = `up to ${section.maxItems} shown`;
   return (
     <span className="flex min-w-0 flex-col text-13">
-      <span className="truncate text-ink-muted">
-        {contentText(section, categories)}
+      {/* Wraps where it has to: the layout is never cut off. */}
+      <span className="min-w-0 break-words text-ink-muted">
+        <span>{contentText(section, categories)}</span>{" "}
+        <span className="whitespace-nowrap">
+          · {LAYOUT_LABEL[layoutOf(section)]}
+        </span>
       </span>
       {section.source === "manual" ? (
         <span className="min-w-0 truncate text-ink-subtle">

@@ -14,6 +14,8 @@ import type {
   CustomerStatusInput,
   DeliveryFeeTier,
   DeliverySettings,
+  FooterInput,
+  FooterResult,
   Id,
   LegalDocument,
   LegalDocumentList,
@@ -85,6 +87,15 @@ export function settingsApi({ request }: SessionTransport) {
       }),
     putCompany: (input: CompanyInput) =>
       request<{ company: CompanySettings }>(`${base}/company`, {
+        method: "PUT",
+        body: input,
+      }),
+    /**
+     * What the footer of the shop shows. A part that is left out stays;
+     * `company` writes four fields of the company details themselves.
+     */
+    putFooter: (input: FooterInput) =>
+      request<FooterResult>(`${base}/footer`, {
         method: "PUT",
         body: input,
       }),

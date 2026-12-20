@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 import type { HomepageSection } from "@/lib/api/types";
-import { defaultSeeAllText, itemKey, itemOf, sourceText } from "./rules";
+import {
+  defaultSeeAllText,
+  itemKey,
+  itemOf,
+  layoutOf,
+  sourceText,
+} from "./rules";
 import {
   newSectionDefaults,
   sectionDefaults,
@@ -22,6 +28,7 @@ const section: HomepageSection = {
   categoryId: null,
   salesPeriodDays: 30,
   maxItems: 8,
+  displayLayout: "horizontal_scroll",
   hideSoldOut: false,
   showSeeAll: true,
   seeAllUrl: "/products",
@@ -111,6 +118,7 @@ describe("what the API is sent", () => {
       type: "products",
       source: "manual",
       maxItems: 8,
+      displayLayout: "horizontal_scroll",
       hideSoldOut: false,
       showSeeAll: false,
       isActive: false,
@@ -136,10 +144,61 @@ describe("what the API is sent", () => {
       type: "categories",
       source: "main",
       maxItems: 8,
+      displayLayout: "horizontal_scroll",
       showSeeAll: false,
       isActive: false,
       endsAt: "2027-03-01T00:00:00+01:00",
     });
+  });
+
+  it("sends the layout of a new section, whatever its type and source", () => {
+    expect(newSectionDefaults().displayLayout).toBe("horizontal_scroll");
+    for (const change of [
+      { type: "products", source: "deals" },
+      { type: "categories", source: "all" },
+      { type: "brands", source: "manual" },
+    ] as const) {
+      expect(
+        toSectionInput(parse(valid({ ...change, displayLayout: "full_grid" }))),
+      ).toMatchObject({ ...change, displayLayout: "full_grid" });
+    }
+    expect(
+      messages(valid({ displayLayout: "carousel" as "full_grid" })),
+    ).toHaveProperty("displayLayout");
+  });
+
+  it("sends a changed layout alone, and nothing while it stays", () => {
+    const grid = parse({
+      ...sectionDefaults(section),
+      displayLayout: "full_grid",
+    });
+    expect(toSectionPatch(grid, section)).toEqual({
+      displayLayout: "full_grid",
+    });
+    const stored: HomepageSection = { ...section, displayLayout: "full_grid" };
+    expect(sectionDefaults(stored).displayLayout).toBe("full_grid");
+    expect(toSectionPatch(parse(sectionDefaults(stored)), stored)).toEqual({});
+    expect(
+      toSectionPatch(
+        parse({
+          ...sectionDefaults(stored),
+          displayLayout: "horizontal_scroll",
+        }),
+        stored,
+      ),
+    ).toEqual({ displayLayout: "horizontal_scroll" });
+  });
+
+  it("reads a section without a layout, or with one it does not know, as one row", () => {
+    const { displayLayout: _layout, ...before } = section;
+    expect(layoutOf({})).toBe("horizontal_scroll");
+    expect(sectionDefaults(before as HomepageSection).displayLayout).toBe(
+      "horizontal_scroll",
+    );
+    expect(layoutOf({ displayLayout: "carousel" as "full_grid" })).toBe(
+      "horizontal_scroll",
+    );
+    expect(layoutOf({ displayLayout: "full_grid" })).toBe("full_grid");
   });
 
   it("changes nothing when nothing was changed", () => {

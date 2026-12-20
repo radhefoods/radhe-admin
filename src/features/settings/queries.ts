@@ -10,10 +10,13 @@ import type {
   CustomerCancellation,
   DeliveryFeeTier,
   DeliverySettings,
+  FooterCompanyInput,
+  FooterTextInput,
   PaymentsInput,
   ReturnPolicyInput,
   Settings,
   ShippingSettings,
+  SocialLink,
 } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
 
@@ -87,6 +90,61 @@ export function useSavePayments() {
   return useSaveGroup((input: PaymentsInput) =>
     api.settings.putPayments(input),
   );
+}
+
+/** What the card "Company and contact information" of the footer sends. */
+export interface FooterContactInput {
+  company: FooterCompanyInput;
+  openingDays: FooterTextInput | null;
+  openingHours: FooterTextInput | null;
+}
+
+/**
+ * The company fields and the opening times of the footer. The other part
+ * of the footer (the links) is left out and stays. The answer carries the
+ * footer and the whole company record: both go into the cached settings,
+ * so the Company tab shows the same values.
+ */
+export function useSaveFooterContact() {
+  return useSaveGroup((input: FooterContactInput) =>
+    api.settings.putFooter(input),
+  );
+}
+
+/**
+ * The social media links of the footer, the whole list in display order:
+ * adding, changing, removing, moving and switching a link are all this
+ * call. The list follows at once and is put back when the call fails.
+ */
+export function useSaveSocialLinks() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (socialLinks: SocialLink[]) =>
+      api.settings.putFooter({ socialLinks }),
+    // The view that asked reports a failure, once.
+    meta: { invalidates: [queryKeys.settings], silent: true },
+    onMutate: async (socialLinks) => {
+      await client.cancelQueries({ queryKey: queryKeys.settings });
+      const before = client.getQueryData<Settings>(queryKeys.settings);
+      if (before?.footer) {
+        client.setQueryData<Settings>(queryKeys.settings, {
+          ...before,
+          footer: { ...before.footer, socialLinks },
+        });
+      }
+      return { before };
+    },
+    onSuccess: (answer) => {
+      client.setQueryData<Settings>(queryKeys.settings, (current) =>
+        current ? { ...current, ...answer } : current,
+      );
+    },
+    onError: (_error, _input, context) => {
+      if (context?.before) {
+        client.setQueryData(queryKeys.settings, context.before);
+      }
+    },
+  });
 }
 
 /**

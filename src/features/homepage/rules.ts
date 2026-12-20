@@ -1,5 +1,6 @@
 import type {
   Category,
+  DisplayLayout,
   EntryIssue,
   HomepageSection,
   PreviewSeeAll,
@@ -37,6 +38,31 @@ export const SOURCE_LABEL: Record<SectionSource, string> = {
   main: "Main categories",
   all: "All categories",
 };
+
+/** The two layouts as the panel names them (`homepage.md`, 1.4). */
+export const LAYOUT_LABEL: Record<DisplayLayout, string> = {
+  horizontal_scroll: "Horizontal Scroll",
+  full_grid: "Full Grid",
+};
+
+/** What a layout does in the shop, in the words of the brief. */
+export const LAYOUT_TEXT: Record<DisplayLayout, string> = {
+  horizontal_scroll: "One row with arrows; moves one card per click.",
+  full_grid: "All items at once in several rows, without arrows.",
+};
+
+/**
+ * The layout of a section. A value this panel does not know, or none at
+ * all, is the row: what the shop showed before the field existed, and
+ * what the shop does with a value it does not know.
+ */
+export function layoutOf(section: {
+  displayLayout?: DisplayLayout | null;
+}): DisplayLayout {
+  return section.displayLayout === "full_grid"
+    ? "full_grid"
+    : "horizontal_scroll";
+}
 
 /** What a section is called in the interface: its English heading. */
 export function sectionLabel(section: Pick<HomepageSection, "title">): string {

@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type {
   HomepageOverview,
+  HomepagePreview,
   HomepageSection,
   HomepageSectionDetail,
   ProductEntry,
@@ -114,6 +115,12 @@ describe("the sections of the homepage", () => {
         name: "Top Categories is switched on",
       }),
     ).toBeChecked();
+
+    // The layout stands beside type and source.
+    expect(top).toHaveTextContent("Categories · Picked by hand · Full Grid");
+    expect(items[1]).toHaveTextContent(
+      "Products · Bestsellers · Horizontal Scroll",
+    );
 
     // A section that follows the catalogue has no number of entries.
     const deals = items[2]!;
@@ -384,6 +391,13 @@ describe("the sections of the homepage", () => {
     await user.click(screen.getByRole("button", { name: "Bestsellers" }));
     const form = await screen.findByRole("dialog");
     expect(field("title.en")).toBeDisabled();
+    // The layout can be read, not chosen.
+    expect(
+      within(form).getByRole("radio", { name: "Horizontal Scroll" }),
+    ).toBeChecked();
+    expect(
+      within(form).getByRole("radio", { name: "Full Grid" }),
+    ).toBeDisabled();
     expect(
       within(form).getByRole("button", { name: "Save changes" }),
     ).toBeDisabled();
@@ -501,6 +515,7 @@ describe("the form of a section", () => {
             source: "category",
             categoryId: spices.id,
             maxItems: 12,
+            displayLayout: "horizontal_scroll",
             hideSoldOut: false,
             showSeeAll: true,
             isActive: false,
@@ -520,6 +535,106 @@ describe("the form of a section", () => {
     expect(items).toHaveLength(8);
     expect(items[7]).toHaveTextContent("From the spice shelf");
     expect(items[7]).toHaveTextContent("Products · Spices");
+  });
+
+  it("preselects Horizontal Scroll, offers both layouts to every type, and creates with the chosen one", async () => {
+    const { user } = renderPanel(<HomepageView />);
+    await rows();
+    await user.click(screen.getByRole("button", { name: "New section" }));
+    const dialog = await screen.findByRole("dialog");
+    const layouts = within(dialog).getByRole("radiogroup", {
+      name: "Display layout",
+    });
+    const row = within(layouts).getByRole("radio", {
+      name: "Horizontal Scroll",
+    });
+    const grid = within(layouts).getByRole("radio", { name: "Full Grid" });
+    expect(within(layouts).getAllByRole("radio")).toHaveLength(2);
+    expect(row).toBeChecked();
+    expect(row).toHaveAccessibleDescription(
+      "One row with arrows; moves one card per click.",
+    );
+    expect(grid).toHaveAccessibleDescription(
+      "All items at once in several rows, without arrows.",
+    );
+
+    // Every type and source offers both; a chosen layout stays through a change of type.
+    await user.click(grid);
+    for (const type of ["categories", "brands", "products"]) {
+      await user.selectOptions(field("type"), type);
+      expect(within(layouts).getAllByRole("radio")).toHaveLength(2);
+      expect(grid).toBeChecked();
+    }
+    await user.selectOptions(field("source"), "deals");
+    expect(grid).toBeChecked();
+
+    await user.type(field("title.en"), "This week's offers");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Create the section" }),
+    );
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "POST",
+          path: `${BASE}/sections`,
+          body: {
+            title: { en: "This week's offers" },
+            type: "products",
+            source: "deals",
+            maxItems: 8,
+            displayLayout: "full_grid",
+            hideSoldOut: false,
+            showSeeAll: false,
+            isActive: false,
+          },
+        },
+      ]),
+    );
+    const items = await rows();
+    await waitFor(() =>
+      expect(items[7]).toHaveTextContent("Products · Deals · Full Grid"),
+    );
+  });
+
+  it("shows the stored layout of a section and saves a change of it alone", async () => {
+    const { user } = renderPanel(<HomepageView />);
+    await rows();
+    await actionsFor(user, "Top Categories", "Edit");
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("radio", { name: "Full Grid" }),
+    ).toBeChecked();
+    await user.click(
+      within(dialog).getByRole("radio", { name: "Horizontal Scroll" }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    const top = section("Top Categories");
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "PATCH",
+          path: `${BASE}/sections/${top.id}`,
+          body: { displayLayout: "horizontal_scroll" },
+        },
+      ]),
+    );
+    // Nothing else of the section changed.
+    expect(stored(top.id)).toMatchObject({
+      displayLayout: "horizontal_scroll",
+      maxItems: top.maxItems,
+      items: top.items,
+      isActive: top.isActive,
+      showSeeAll: top.showSeeAll,
+      sortOrder: top.sortOrder,
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect((await rows())[0]).toHaveTextContent(
+      "Categories · Picked by hand · Horizontal Scroll",
+    );
   });
 
   it("goes on to the entries after creating a section picked by hand", async () => {
@@ -542,6 +657,7 @@ describe("the form of a section", () => {
             type: "brands",
             source: "manual",
             maxItems: 8,
+            displayLayout: "horizontal_scroll",
             showSeeAll: false,
             isActive: false,
           },
@@ -1186,6 +1302,52 @@ describe("the preview", () => {
     expect(cardOf("Diwali picks")).toHaveTextContent("Expired");
   });
 
+  it("lays each section out by its layout: one row with arrows, or every item at once", async () => {
+    renderPanel(<HomepageView />, { path: PREVIEW });
+    const page = await screen.findByRole("region", {
+      name: "The homepage in English",
+    });
+    const cardOf = (title: string) =>
+      within(page).getByRole("heading", { level: 3, name: title })
+        .parentElement!.parentElement!.parentElement!;
+    const itemsOf = (title: string) =>
+      within(page).getByRole("list", { name: `${title}: what it shows` });
+
+    // Full Grid: all items at once, no arrows.
+    const grid = cardOf("Top Categories");
+    expect(grid).toHaveTextContent("Categories · Picked by hand · Full Grid");
+    expect(itemsOf("Top Categories")).toHaveAttribute(
+      "data-layout",
+      "full_grid",
+    );
+    expect(within(grid).queryByRole("button")).not.toBeInTheDocument();
+
+    // Horizontal Scroll: one row, an arrow at each end, reachable by keyboard.
+    const row = cardOf("Trending now");
+    expect(row).toHaveTextContent(
+      "Products · Picked by hand · Horizontal Scroll",
+    );
+    expect(itemsOf("Trending now")).toHaveAttribute(
+      "data-layout",
+      "horizontal_scroll",
+    );
+    expect(itemsOf("Trending now")).toHaveAttribute("tabindex", "0");
+    expect(
+      within(row).getByRole("button", { name: "Trending now: one card back" }),
+    ).toBeInTheDocument();
+    expect(
+      within(row).getByRole("button", { name: "Trending now: one card on" }),
+    ).toBeInTheDocument();
+
+    // The same items in either layout: the limit and the order are the API's.
+    expect(
+      within(itemsOf("Trending now")).getAllByRole("listitem"),
+    ).toHaveLength(5);
+    expect(
+      within(itemsOf("Top Categories")).getAllByRole("listitem"),
+    ).toHaveLength(4);
+  });
+
   it("reads the preview again in German, and only what is live", async () => {
     const { user } = renderPanel(<HomepageView />, { path: PREVIEW });
     await screen.findByRole("region", { name: "The homepage in English" });
@@ -1276,6 +1438,48 @@ describe("the mock of the homepage calls", () => {
       "over_limit",
       "over_limit",
     ]);
+  });
+
+  it("answers the layout of every section, one row unless told otherwise, and refuses another value", async () => {
+    const overview = await api.request<HomepageOverview>("GET", BASE);
+    expect(overview.sections.map((entry) => entry.displayLayout)).toEqual([
+      "full_grid",
+      "horizontal_scroll",
+      "full_grid",
+      "horizontal_scroll",
+      "horizontal_scroll",
+      "horizontal_scroll",
+      "horizontal_scroll",
+    ]);
+    const created = await api.request<{ section: HomepageSectionDetail }>(
+      "POST",
+      `${BASE}/sections`,
+      { title: { en: "No layout named" }, type: "brands" },
+    );
+    expect(created.section.displayLayout).toBe("horizontal_scroll");
+    const changed = await api.request<{ section: HomepageSectionDetail }>(
+      "PATCH",
+      `${BASE}/sections/${created.section.id}`,
+      { displayLayout: "full_grid" },
+    );
+    expect(changed.section.displayLayout).toBe("full_grid");
+    expect(changed.section.maxItems).toBe(created.section.maxItems);
+
+    // The preview carries it, as the shop is answered.
+    const preview = await api.request<HomepagePreview>(
+      "GET",
+      `${BASE}/preview`,
+    );
+    expect(preview.sections[0]?.displayLayout).toBe("full_grid");
+    expect(preview.sections[1]?.displayLayout).toBe("horizontal_scroll");
+
+    expect(
+      await refusal(() =>
+        api.request("PATCH", `${BASE}/sections/${created.section.id}`, {
+          displayLayout: "carousel",
+        }),
+      ),
+    ).toContain("VALIDATION_FAILED");
   });
 
   it("refuses a source that does not fit the type, and a type in a change", async () => {

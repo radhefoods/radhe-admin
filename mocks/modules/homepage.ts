@@ -50,6 +50,9 @@ import { brandChoices } from "./automatic-discounts.ts";
 export const MAX_SECTIONS = 100;
 export const MAX_SECTION_ITEMS = 100;
 const DEFAULT_MAX_ITEMS = 8;
+/** What a section created before the field existed answers (1.4). */
+const DISPLAY_LAYOUTS = ["horizontal_scroll", "full_grid"] as const;
+const DEFAULT_DISPLAY_LAYOUT = "horizontal_scroll";
 const DEFAULT_SALES_PERIOD_DAYS = 30;
 
 const TYPES = ["products", "categories", "brands"] as const;
@@ -694,6 +697,7 @@ function previewOf(
     id: section.id,
     source: section.source,
     title: localize(section.title, locale) ?? section.title.en,
+    displayLayout: section.displayLayout,
     seeAll: section.showSeeAll
       ? {
           linkUrl: section.seeAllUrl,
@@ -795,6 +799,7 @@ const fields = {
   categoryId: zId.nullable().optional(),
   salesPeriodDays: z.number().int().min(1).max(365).optional(),
   maxItems: z.number().int().min(1).max(MAX_SECTION_ITEMS).optional(),
+  displayLayout: z.enum(DISPLAY_LAYOUTS).optional(),
   hideSoldOut: z.boolean().optional(),
   showSeeAll: z.boolean().optional(),
   seeAllUrl: z
@@ -906,6 +911,7 @@ export function registerHomepage(router: Router): void {
       categoryId: input.categoryId ?? null,
       salesPeriodDays: input.salesPeriodDays ?? DEFAULT_SALES_PERIOD_DAYS,
       maxItems: input.maxItems ?? DEFAULT_MAX_ITEMS,
+      displayLayout: input.displayLayout ?? DEFAULT_DISPLAY_LAYOUT,
       hideSoldOut: input.hideSoldOut ?? false,
       showSeeAll: input.showSeeAll ?? false,
       seeAllUrl: input.seeAllUrl ?? null,
@@ -974,6 +980,9 @@ export function registerHomepage(router: Router): void {
       record.salesPeriodDays = input.salesPeriodDays;
     }
     if (input.maxItems !== undefined) record.maxItems = input.maxItems;
+    if (input.displayLayout !== undefined) {
+      record.displayLayout = input.displayLayout;
+    }
     if (input.hideSoldOut !== undefined) record.hideSoldOut = input.hideSoldOut;
     if (input.showSeeAll !== undefined) record.showSeeAll = input.showSeeAll;
     if (input.seeAllUrl !== undefined) record.seeAllUrl = input.seeAllUrl;
@@ -1005,8 +1014,8 @@ export function registerHomepage(router: Router): void {
 
 /**
  * A page in the making: the switch is off, and the sections show every
- * source and status, with a manual section whose entries have something
- * the matter with them. Reads the catalogue of the demo by what the
+ * source and status and both layouts, with a manual section whose entries
+ * have something the matter with them. Reads the catalogue of the demo by what the
  * products are, not by their names, and draws no random number.
  */
 export function seedHomepage(db: Db, now: number): void {
@@ -1036,6 +1045,7 @@ export function seedHomepage(db: Db, now: number): void {
       categoryId: null,
       salesPeriodDays: DEFAULT_SALES_PERIOD_DAYS,
       maxItems: DEFAULT_MAX_ITEMS,
+      displayLayout: DEFAULT_DISPLAY_LAYOUT,
       hideSoldOut: false,
       showSeeAll: false,
       seeAllUrl: null,
@@ -1061,6 +1071,8 @@ export function seedHomepage(db: Db, now: number): void {
         ...mains.filter((category) => !category.isVisible).slice(0, 1),
       ].map((category) => ({ categoryId: category.id })),
       maxItems: 6,
+      // Every category at once, as the example of the backend's document.
+      displayLayout: "full_grid",
       showSeeAll: true,
     },
   );
@@ -1076,6 +1088,7 @@ export function seedHomepage(db: Db, now: number): void {
   section(now - 5 * DAY, ["Deals & Offers", "Angebote"], "products", "deals", {
     showSeeAll: true,
     hideSoldOut: true,
+    displayLayout: "full_grid",
   });
 
   // Picked by hand, with every kind of trouble an entry can have.

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { hasErrorCode } from "@/lib/api/errors";
 import {
+  DISPLAY_LAYOUTS,
   HOMEPAGE_RULES,
   SECTION_SOURCES,
   SECTION_TYPES,
@@ -12,12 +13,13 @@ import {
 } from "@/lib/api/types";
 import { berlinToIso, toLocalInput } from "@/lib/format/dates";
 import { translatedDefaults, zInt } from "@/lib/validation";
+import { layoutOf } from "./rules";
 
 // The rules of the API for a section (docs/reference/backend/homepage.md,
 // section 3): a heading, a type that is fixed once created, a source that
-// fits the type, the fields of the source, a limit, "See all" with an
-// optional address, the switch, and a period whose end comes after its
-// start.
+// fits the type, the fields of the source, a limit, a layout, "See all"
+// with an optional address, the switch, and a period whose end comes after
+// its start.
 
 const { titleMaxLength, linkMaxLength, shown, salesPeriod } = HOMEPAGE_RULES;
 
@@ -63,6 +65,7 @@ export const sectionSchema = z
     categoryId: z.string(),
     salesPeriodDays: zInt(salesPeriod),
     maxItems: zInt(shown),
+    displayLayout: z.enum(DISPLAY_LAYOUTS),
     hideSoldOut: z.boolean(),
     showSeeAll: z.boolean(),
     seeAllUrl: z
@@ -109,7 +112,7 @@ export const sectionSchema = z
 export type SectionFormValues = z.input<typeof sectionSchema>;
 export type SectionFormOutput = z.output<typeof sectionSchema>;
 
-/** A new section: products picked by hand, switched off, the defaults of the API. */
+/** A new section: products picked by hand in one row, switched off, the defaults of the API. */
 export function newSectionDefaults(): SectionFormValues {
   return {
     title: { en: "", de: "" },
@@ -118,6 +121,7 @@ export function newSectionDefaults(): SectionFormValues {
     categoryId: "",
     salesPeriodDays: String(salesPeriod.default),
     maxItems: String(shown.default),
+    displayLayout: "horizontal_scroll",
     hideSoldOut: false,
     showSeeAll: false,
     seeAllUrl: "",
@@ -135,6 +139,7 @@ export function sectionDefaults(section: HomepageSection): SectionFormValues {
     categoryId: section.categoryId ?? "",
     salesPeriodDays: String(section.salesPeriodDays),
     maxItems: String(section.maxItems),
+    displayLayout: layoutOf(section),
     hideSoldOut: section.hideSoldOut,
     showSeeAll: section.showSeeAll,
     seeAllUrl: section.seeAllUrl ?? "",
@@ -165,6 +170,7 @@ export function toSectionInput(values: SectionFormOutput): SectionInput {
     type: values.type,
     source: values.source,
     maxItems: values.maxItems,
+    displayLayout: values.displayLayout,
     showSeeAll: values.showSeeAll,
     isActive: values.isActive,
   };
@@ -213,6 +219,9 @@ export function toSectionPatch(
     patch.salesPeriodDays = values.salesPeriodDays;
   }
   if (values.maxItems !== section.maxItems) patch.maxItems = values.maxItems;
+  if (values.displayLayout !== layoutOf(section)) {
+    patch.displayLayout = values.displayLayout;
+  }
   if (
     section.type === "products" &&
     values.hideSoldOut !== section.hideSoldOut

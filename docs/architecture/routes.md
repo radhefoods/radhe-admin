@@ -47,7 +47,7 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/communication/newsletter`           | `newsletter/newsletter-view`           | `notifications.read` | [newsletter](../features/newsletter.md) |
 | `/billing`, `/billing/documents`, `/new`, `/[id]`, `/[id]/edit`, `/billing/contacts`, `/new`, `/[id]`, `/billing/entries`, `/new`, `/[id]`, `/[id]/edit`, `/billing/webshop`, `/register`, `/vat-returns`, `/vat-returns/[period]`, `/reports`, `/settings`, `/audit` | the views under `src/features/billing/` (see the feature document) | `billing.read`, checked once by the frame of the area (`billing/frame.tsx`); the forms need `billing.manage` | [billing and accounting](../features/billing.md) |
 | `/settings`                           | `settings/settings-index` (sends the admin to the first tab the role may open) | `settings.read` | [shop settings](../features/shop-settings.md) |
-| `/settings/company`, `/shipping`, `/delivery-fee`, `/orders`, `/payments` | `settings/company-section`, `shipping-section`, `delivery-fee-section`, `orders-section`, `payments-section` | gated by the settings frame (`settings.read`) | same, and [shipping](../features/shipping.md) |
+| `/settings/company`, `/shipping`, `/delivery-fee`, `/orders`, `/payments`, `/footer` | `settings/company-section`, `shipping-section`, `delivery-fee-section`, `orders-section`, `payments-section`, `footer-section` | gated by the settings frame (`settings.read`) | same, and [shipping](../features/shipping.md) |
 | `/settings/pricing`                   | `settings/pricing-section`             | `catalog.read`       | [pricing and supplier](../features/pricing-and-supplier.md) |
 | `/settings/order-costs`               | `settings/order-costs-section`         | `finance.read`       | [order costs and profit](../features/order-costs-and-profit.md) |
 | `/settings/legal`, `/settings/legal/[id]` | `legal/legal-view`, `legal-document-view` | `legal.read`    | [legal texts](../features/legal-texts.md) |
@@ -56,7 +56,7 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/profile`                            | `profile/profile-view`                 | any signed-in admin  | [sign-in and profile](../features/sign-in-and-profile.md) |
 | `/styleguide`                         | `styleguide/styleguide-view`           | any signed-in admin  | [design system](../design-system/README.md) |
 
-The seven settings pages under `src/app/(panel)/settings/(shop)/` share `layout.tsx`, which renders the settings frame with its tabs (`src/features/settings/settings-frame.tsx`).
+The eight settings pages (and the temporary email-testing page) under `src/app/(panel)/settings/(shop)/` share `layout.tsx`, which renders the settings frame with its tabs (`src/features/settings/settings-frame.tsx`).
 
 ## Special files
 

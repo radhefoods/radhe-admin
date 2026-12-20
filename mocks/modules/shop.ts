@@ -3,6 +3,7 @@
 import { z } from "zod";
 import type {
   Customer,
+  FooterText,
   LegalDocument,
   LegalPage,
   LegalSlugs,
@@ -66,6 +67,48 @@ const companyBody = z.strictObject({
     .optional(),
   invoiceFooter: z.string().max(1000).optional(),
 });
+// The footer of the shop (docs/reference/backend/footer.md, section 3).
+const SOCIAL_NETWORKS = ["instagram", "facebook", "x", "reddit"] as const;
+const footerText = z.strictObject({
+  en: z.string().min(1).max(120),
+  de: z.string().max(120).optional(),
+});
+const footerBody = z.strictObject({
+  socialLinks: z
+    .array(
+      z.strictObject({
+        network: z.enum(SOCIAL_NETWORKS),
+        url: z
+          .url()
+          .max(2000)
+          .regex(/^https:\/\/\S+$/, "url must be an https:// address"),
+        isActive: z.boolean().optional(),
+      }),
+    )
+    .max(SOCIAL_NETWORKS.length)
+    .refine(
+      (links) =>
+        new Set(links.map((link) => link.network)).size === links.length,
+      "socialLinks must name each network once at most",
+    )
+    .optional(),
+  openingDays: footerText.nullable().optional(),
+  openingHours: footerText.nullable().optional(),
+  // When sent, with all of its fields; only the phone number may be missing.
+  company: z
+    .strictObject({
+      name: z.string().min(1).max(120),
+      email: z.email(),
+      phone: z.string().max(40).nullable().optional(),
+      addressLines: z.array(z.string().min(1).max(120)).min(1).max(5),
+    })
+    .optional(),
+});
+/** As the panel is answered: `de` is `null` while no German text was typed. */
+const footerTextOf = (
+  sent: z.output<typeof footerText> | null,
+): FooterText | null => sent && { en: sent.en, de: sent.de || null };
+
 const paymentsBody = z.strictObject({
   checkoutMinutes: z.number().int().min(30).max(1440),
 });
@@ -389,6 +432,45 @@ export function registerShop(router: Router): void {
       const input = await ctx.body(companyBody);
       ctx.db.settings.company = { ...input, missingForInvoices: [] };
       return json({ company: company(ctx.db) });
+    },
+  );
+
+  // Every part is optional: a part that is left out stays as it is. The
+  // part `company` writes four fields of the company details themselves.
+  router.put(
+    `${settings}/footer`,
+    { permission: "settings.manage" },
+    async (ctx) => {
+      const input = await ctx.body(footerBody);
+      const stored = ctx.db.settings;
+      if (input.company) {
+        const { phone: _phone, ...rest } = stored.company;
+        const { name, email, phone, addressLines } = input.company;
+        stored.company = {
+          ...rest,
+          name,
+          email,
+          addressLines,
+          ...(phone ? { phone } : {}),
+        };
+      }
+      stored.footer = {
+        socialLinks:
+          input.socialLinks?.map(({ network, url, isActive }) => ({
+            network,
+            url,
+            isActive: isActive ?? true,
+          })) ?? stored.footer.socialLinks,
+        openingDays:
+          input.openingDays === undefined
+            ? stored.footer.openingDays
+            : footerTextOf(input.openingDays),
+        openingHours:
+          input.openingHours === undefined
+            ? stored.footer.openingHours
+            : footerTextOf(input.openingHours),
+      };
+      return json({ footer: stored.footer, company: company(ctx.db) });
     },
   );
 
