@@ -103,7 +103,7 @@ docs/
 | Message log (email, WhatsApp), retry and cancel | Implemented | [notifications](features/notifications.md) |
 | Announcements with preview and recipient counts | Implemented | [announcements](features/announcements.md) |
 | Back-in-stock emails ("Notify me"): demand per pack size, requests, rules, "Notify now" | Implemented (met only the mock API so far) | [back in stock](features/back-in-stock.md) |
-| Newsletter: the addresses that signed up in the shop without an account, the switch of the sign-up, "Unsubscribe", "Delete" | Implemented (met only the mock API so far) | [newsletter](features/newsletter.md) |
+| Newsletter: everybody who said yes (addresses without an account and customers) with the subscription source, the switch of the sign-up, "Unsubscribe", "Delete" | Implemented (met only the mock API so far) | [newsletter](features/newsletter.md) |
 
 ### Settings and access
 

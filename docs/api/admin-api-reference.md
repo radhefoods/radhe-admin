@@ -2897,18 +2897,20 @@ Base: `/v1/admin/billing`. Amounts are cents, VAT rates hundredths of a percent 
 
 ## 41. Newsletter
 
-Added on 2026-12-18 ([newsletter.md](../features/newsletter.md) has the long version, with the rules and the screen of the panel). A visitor of the shop signs up for the newsletter in the footer with an email address and is subscribed at once: no account, no confirmation email. Such an address gets the announcements (section 14) by email. These routes list the addresses **without an account**; a customer who switched the news on is a customer (section 4) and is counted in the summary.
+Added on 2026-12-18 ([newsletter.md](../features/newsletter.md) has the long version, with the rules and the screen of the panel). A visitor of the shop signs up for the newsletter in the footer with an email address and is subscribed at once: no account, no confirmation email. Such an address gets the announcements (section 14) by email.
+
+Since 2026-12-20 the list holds **everybody who said yes**: the addresses without an account and the customers whose news are on (or were switched off again), each once, read from where it is kept. Every entry says how its yes was given (`subscriptionSource`).
 
 | Call | Body / query | Answers |
 | --- | --- | --- |
 | `GET /v1/admin/newsletter/settings` | | `{ settings: { enabled } }` |
 | `PUT /v1/admin/newsletter/settings` | `{ enabled }` | `{ settings }`. Off: the shop hides the field and refuses sign-ups; subscribers stay subscribed |
-| `GET /v1/admin/newsletter/summary` | | `{ enabled, subscribers: { subscribed, unsubscribed }, customers, recipients }`. `customers`: customers with the news switched on; `recipients`: how many an announcement by email reaches |
-| `GET /v1/admin/newsletter/subscribers` | `status?` (`subscribed`, `unsubscribed`), `locale?` (`en`, `de`), `q?` (the beginning of the address, at least 2 characters), `limit`, `cursor`, `sort` (`createdAt`, `subscribedAt`, `email`, `status`) | `{ items, nextCursor }`, newest first unless sorted |
+| `GET /v1/admin/newsletter/summary` | | `{ enabled, subscribers: { subscribed, unsubscribed }, customers, recipients, sources: { signed_in, guest, unknown } }`. `subscribers`: the addresses without an account; `customers`: customers with the news switched on; `recipients`: how many an announcement by email reaches; `sources`: the same recipients by subscription source |
+| `GET /v1/admin/newsletter/subscribers` | `status?` (`subscribed`, `unsubscribed`), `subscriptionSource?` (`signed_in`, `guest`, `unknown`), `locale?` (`en`, `de`), `q?` (the beginning of the address, at least 2 characters), `limit`, `cursor`, `sort` (`subscribedAt`, `createdAt`, `email`, `status`) | `{ items, nextCursor }`, the latest yes first (`subscribedAt:desc`) unless sorted |
 | `GET /v1/admin/newsletter/subscribers/count` | the same filters | `{ total }` |
 | `GET /v1/admin/newsletter/subscribers/{id}` | | `{ subscriber }` |
-| `POST /v1/admin/newsletter/subscribers/{id}/unsubscribe` | | `{ subscriber }`. An address that is unsubscribed already stays as it is |
-| `DELETE /v1/admin/newsletter/subscribers/{id}` | | `204`. The record and its consent are gone for good |
+| `POST /v1/admin/newsletter/subscribers/{id}/unsubscribe` | | `{ subscriber }`. For a customer the news of the account are switched off. Who is unsubscribed already stays as it is |
+| `DELETE /v1/admin/newsletter/subscribers/{id}` | | `204`. The record and its consent are gone for good. `409 NEWSLETTER_SUBSCRIBER_IS_CUSTOMER` for an entry with `customer`: the entry is the account |
 
 **A subscriber:**
 
@@ -2918,6 +2920,8 @@ Added on 2026-12-18 ([newsletter.md](../features/newsletter.md) has the long ver
   "email": "gita@example.com",
   "locale": "de",
   "status": "subscribed",
+  "subscriptionSource": "guest",
+  "customer": null,
   "source": "footer",
   "subscribedAt": "2026-12-18T17:02:11.000Z",
   "consent": {
@@ -2934,13 +2938,22 @@ Added on 2026-12-18 ([newsletter.md](../features/newsletter.md) has the long ver
 }
 ```
 
-`unsubscribedBy` is `link` (the unsubscribe link of an email) or `admin`, then with `unsubscribedByAdmin { id, name }`. `subscribedAt` is the sign-up in force; `createdAt` the first sign-up of the address. `consent` is all there is to show for the yes: no email confirmed the address.
+| Field | Content |
+| --- | --- |
+| `id` | Of the address record; for a customer, the id of the customer. Works in every call above |
+| `subscriptionSource` | `signed_in`: the customer was signed in to the account of the address. `guest`: without a sign-in. `unknown`: a yes from before 2026-12-20 where it cannot be told any more. Show "Signed in", "Guest", "Unknown" |
+| `customer` | `{ id, name }` when the entry is a customer account (`name` can be `null`), for a link to the customer; `null` for an address without an account |
+| `source` | Where the yes was given: `footer`, `profile` |
+| `subscribedAt` | The yes in force, or the last one |
+| `consent` | All there is to show for the yes: no email confirmed the address. `ip` and `userAgent` are `null` where they were not kept |
+| `unsubscribedBy` | `link` (the unsubscribe link of an email), `profile` (the customer, in the profile), `admin` (then with `unsubscribedByAdmin { id, name }`); `null` while subscribed, and for a customer who said no before 2026-12-20 |
+| `createdAt` | For an address its first sign-up; for a customer the account |
 
-**Errors:** `404 NEWSLETTER_SUBSCRIBER_NOT_FOUND`, `400 VALIDATION_FAILED`.
+**Errors:** `404 NEWSLETTER_SUBSCRIBER_NOT_FOUND`, `409 NEWSLETTER_SUBSCRIBER_IS_CUSTOMER`, `400 VALIDATION_FAILED`.
 
 **Permissions:** `notifications.read` to look; `notifications.manage` for the switch, "Unsubscribe" and "Delete". No new permission.
 
-**In the panel:** a page "Newsletter" under Communication ([prompt](../integration/prompts/admin-panel-newsletter-subscribers.md)). The emails to an address are in the list of notifications with the address in `to` and `customer: null`.
+**In the panel:** a page "Newsletter" under Communication ([prompt](../integration/prompts/admin-panel-newsletter-subscribers.md)); the column "Subscription source" and its filter in a [prompt of their own](../integration/prompts/admin-panel-newsletter-subscription-source.md). The emails to an address are in the list of notifications with the address in `to` and `customer: null`.
 
 ---
 

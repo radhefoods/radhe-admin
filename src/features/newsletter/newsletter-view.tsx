@@ -10,13 +10,14 @@ import { notify } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api/error-text";
 import type { NewsletterSettings, NewsletterSummary } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
+import { plural } from "@/lib/format/names";
 import { pageFailed } from "@/lib/query/page-state";
 import {
   useNewsletterSettings,
   useNewsletterSummary,
   useSaveNewsletterSettings,
 } from "./queries";
-import { summaryText } from "./rules";
+import { sourcesText, summaryText } from "./rules";
 import { SubscribersList } from "./subscribers-list";
 
 const count = (value: number) => value.toLocaleString("en");
@@ -26,7 +27,8 @@ const tile =
 
 /**
  * Who gets the announcements (`GET /newsletter/summary`): the sentence, and
- * under it, quieter, how many unsubscribed. Every number is the API's.
+ * under it, quieter, the same people by subscription source and how many
+ * addresses unsubscribed. Every number is the API's.
  */
 function Summary({ summary }: { summary: NewsletterSummary }) {
   const text = summaryText(summary);
@@ -42,7 +44,9 @@ function Summary({ summary }: { summary: NewsletterSummary }) {
         : {text.parts}
       </p>
       <p className="text-13 text-ink-subtle tabular">
-        {count(summary.subscribers.unsubscribed)} unsubscribed
+        {summary.sources ? `${sourcesText(summary.sources)}. ` : null}
+        {plural(summary.subscribers.unsubscribed, "address", "addresses")}{" "}
+        without an account unsubscribed.
       </p>
     </Card>
   );
@@ -98,8 +102,8 @@ function SignUpSwitch({ settings }: { settings: NewsletterSettings }) {
 
 /**
  * The newsletter (41): how many get the announcements, the switch of the
- * sign-up in the shop, and the addresses that signed up without an
- * account. Reading needs `notifications.read`, the switch, "Unsubscribe"
+ * sign-up in the shop, and everybody who said yes: the addresses that
+ * signed up without an account, and the customers. Reading needs `notifications.read`, the switch, "Unsubscribe"
  * and "Delete" need `notifications.manage`.
  */
 export function NewsletterView() {
@@ -112,7 +116,7 @@ export function NewsletterView() {
     <RequirePermission permission="notifications.read">
       <PageHeader
         title="Newsletter"
-        description="A visitor signs up in the footer of the shop with an email address and is subscribed at once: no account, no confirmation email. These addresses get your announcements, as the customers do who switched the news on."
+        description="A visitor signs up in the footer of the shop with an email address and is subscribed at once: no account, no confirmation email. These addresses get your announcements, as the customers do who switched the news on. The list holds both."
       />
       <PageBody className="gap-4">
         {enabled === false ? (

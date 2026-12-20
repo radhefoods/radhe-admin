@@ -2,14 +2,18 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { NotificationView } from "@/features/notifications/notification-view";
+import { errorMessage } from "@/lib/api/error-text";
+import { ApiError } from "@/lib/api/errors";
+import type { NewsletterSubscriber, NewsletterSummary } from "@/lib/api/types";
 import { installTestApi, type TestApi } from "@/test/api";
-import { renderPanel } from "@/test/render";
+import { renderPanel, testNavigation } from "@/test/render";
 import { NewsletterView } from "./newsletter-view";
 
 // Communication → Newsletter (41), against the mock API: the summary, the
 // switch of the sign-up, the list with its filters and its count, the
-// details of an address, "Unsubscribe" and "Delete" with their questions,
-// and the page of an admin who may only read.
+// subscription source, the customers in the list, the details of an entry,
+// "Unsubscribe" and "Delete" with their questions, and the page of an
+// admin who may only read.
 
 const PAGE = "/communication/newsletter";
 const BASE = "/v1/admin/newsletter";
@@ -31,6 +35,75 @@ const customers = () =>
     (customer) =>
       customer.status === "active" && customer.communication.marketingOptIn,
   );
+
+/** The customers of the list: an active account whose news are on, or were. */
+const listedCustomers = () =>
+  db().customers.filter(
+    (customer) =>
+      customer.status === "active" &&
+      customer.kind !== "guest" &&
+      (customer.communication.marketingOptIn ||
+        customer.communication.marketingOptOutAt !== null),
+  );
+
+/** Everybody the list holds: the addresses without an account and the customers. */
+function listed(
+  filter: { status?: "subscribed" | "unsubscribed"; locale?: "en" | "de" } = {},
+) {
+  return [
+    ...subscribers().map((record) => ({
+      email: record.email,
+      status: record.status,
+      locale: record.locale,
+    })),
+    ...listedCustomers().map((customer) => ({
+      email: customer.email,
+      status: customer.communication.marketingOptIn
+        ? ("subscribed" as const)
+        : ("unsubscribed" as const),
+      locale: customer.locale,
+    })),
+  ].filter(
+    (entry) =>
+      (!filter.status || entry.status === filter.status) &&
+      (!filter.locale || entry.locale === filter.locale),
+  );
+}
+
+/** How many rows the first page of a list of this size shows, with the header. */
+const rowsOf = (entries: number) => Math.min(entries, 25) + 1;
+
+/** Leaves only the addresses without an account in the list. */
+function withoutCustomers() {
+  for (const customer of db().customers) {
+    customer.communication.marketingOptIn = false;
+    customer.communication.marketingOptOutAt = null;
+  }
+}
+
+/**
+ * What the API answers for the list, asked past the panel: the calls are
+ * forgotten again, so that a test sees only what the page sent.
+ */
+async function answered(query = ""): Promise<NewsletterSubscriber[]> {
+  const { items } = await api.request<{ items: NewsletterSubscriber[] }>(
+    "GET",
+    `${BASE}/subscribers?limit=100${query ? `&${query}` : ""}`,
+  );
+  api.calls.length = 0;
+  return items;
+}
+
+/** An entry that is a customer account, by what the API says of it. */
+async function customerEntry(
+  matches: (entry: NewsletterSubscriber) => boolean = () => true,
+): Promise<NewsletterSubscriber> {
+  const found = (await answered()).find(
+    (entry) => entry.customer !== null && matches(entry),
+  );
+  if (!found) throw new Error("No such customer in the demo data");
+  return found;
+}
 
 function one(status: "subscribed" | "unsubscribed", by?: "link" | "admin") {
   const record = subscribers().find(
@@ -87,7 +160,7 @@ describe("the summary", () => {
       `${subscribed + customers().length} people get your announcements: ${subscribed} newsletter subscribers and ${customers().length} customers.`,
     );
     expect(summary).toHaveTextContent(
-      `${withStatus("unsubscribed").length} unsubscribed`,
+      `${withStatus("unsubscribed").length} addresses without an account unsubscribed.`,
     );
     expect(paths()).toContain(`${BASE}/summary`);
     expect(
@@ -108,6 +181,39 @@ describe("the summary", () => {
     ).toHaveTextContent(
       "1 person gets your announcements: 1 newsletter subscriber and 0 customers.",
     );
+  });
+
+  it("says how the recipients said yes, and leaves `unknown` out while it is 0", async () => {
+    const { sources } = await api.request<NewsletterSummary>(
+      "GET",
+      `${BASE}/summary`,
+    );
+    expect(sources.signed_in).toBeGreaterThan(1);
+    expect(sources.guest).toBeGreaterThan(1);
+    expect(sources.unknown).toBe(1);
+    const view = renderPanel(<NewsletterView />, { path: PAGE });
+    const summary = await screen.findByRole("region", {
+      name: "Who gets your announcements",
+    });
+    expect(summary).toHaveTextContent(
+      `${sources.signed_in} signed in, ${sources.guest} guests, 1 unknown.`,
+    );
+    view.unmount();
+
+    // Nobody is left whose source cannot be told: the word goes.
+    db().newsletterCustomerNews.clear();
+    db().newsletterSubscribers = [one("subscribed")];
+    for (const customer of db().customers) {
+      customer.communication.marketingOptIn = false;
+    }
+    renderPanel(<NewsletterView />, { path: PAGE });
+    const alone = await screen.findByRole("region", {
+      name: "Who gets your announcements",
+    });
+    expect(alone).toHaveTextContent(
+      "0 signed in, 1 guest. 0 addresses without an account unsubscribed.",
+    );
+    expect(alone).not.toHaveTextContent("unknown");
   });
 });
 
@@ -136,7 +242,7 @@ describe("the switch", () => {
     expect(db().newsletterSettings).toEqual({ enabled: false });
     // Subscribers stay subscribed: the list is as it was.
     expect(within(await table()).getAllByRole("row")).toHaveLength(
-      subscribers().length + 1,
+      rowsOf(listed().length),
     );
 
     await waitFor(() => expect(toggle).toBeEnabled());
@@ -167,7 +273,7 @@ describe("the switch", () => {
 });
 
 describe("the list", () => {
-  it("shows every address with its language, status, date and source, and the count", async () => {
+  it("shows every entry with its language, status, date, source and subscription source, and the count", async () => {
     renderPanel(<NewsletterView />, { path: PAGE });
     const list = await table();
     const target = one("subscribed");
@@ -176,9 +282,9 @@ describe("the list", () => {
     });
     expect(paths()).toContain(`${BASE}/subscribers?limit=25`);
     expect(paths()).toContain(`${BASE}/subscribers/count`);
-    expect(within(list).getAllByRole("row")).toHaveLength(
-      subscribers().length + 1,
-    );
+    // The addresses without an account and the customers, in one list.
+    expect(listedCustomers().length).toBeGreaterThan(25);
+    expect(within(list).getAllByRole("row")).toHaveLength(26);
     expect(
       within(list)
         .getAllByRole("columnheader")
@@ -189,6 +295,7 @@ describe("the list", () => {
       "Status",
       "Date",
       "Source",
+      "Subscription source",
       "Actions",
     ]);
     const row = rowOf(target.email);
@@ -197,20 +304,20 @@ describe("the list", () => {
     );
     expect(row).toHaveTextContent("Subscribed");
     expect(row).toHaveTextContent("Footer");
+    // An address without an account cannot have been signed in to one.
+    expect(within(row).getByText("Guest")).toBeInTheDocument();
     expect(row.querySelector("time")).toHaveAttribute(
       "datetime",
       target.subscribedAt,
     );
     expect(rowOf(one("unsubscribed").email)).toHaveTextContent("Unsubscribed");
     expect(
-      await screen.findByText(
-        `${subscribers().length} subscribers, that is all`,
-      ),
+      await screen.findByText(`Showing 25 of ${listed().length} subscribers`),
     ).toBeInTheDocument();
-    // What the list is not, under its title.
+    // What the list holds, under its title.
     expect(
       screen.getByText(
-        "Addresses that signed up in the shop without an account. Customers who get the news are counted above.",
+        "Everybody who said yes to the newsletter, each once: addresses that signed up in the shop without an account, and customers.",
       ),
     ).toBeInTheDocument();
     // Only the person can give the yes.
@@ -224,13 +331,11 @@ describe("the list", () => {
       path: `${PAGE}?status=unsubscribed&locale=de`,
     });
     const list = await table();
-    const matching = withStatus("unsubscribed").filter(
-      (record) => record.locale === "de",
-    );
+    const matching = listed({ status: "unsubscribed", locale: "de" });
     expect(matching.length).toBeGreaterThan(0);
     await waitFor(() =>
       expect(within(list).getAllByRole("row")).toHaveLength(
-        matching.length + 1,
+        rowsOf(matching.length),
       ),
     );
     expect(paths()).toContain(
@@ -260,12 +365,10 @@ describe("the list", () => {
         `${BASE}/subscribers/count?status=subscribed&locale=en`,
       ),
     );
-    const matching = withStatus("subscribed").filter(
-      (record) => record.locale === "en",
-    );
+    const matching = listed({ status: "subscribed", locale: "en" });
     await waitFor(async () =>
       expect(within(await table()).getAllByRole("row")).toHaveLength(
-        matching.length + 1,
+        rowsOf(matching.length),
       ),
     );
   });
@@ -291,12 +394,10 @@ describe("the list", () => {
     expect(paths()).toContain(`${BASE}/subscribers/count?q=${prefix}`);
     // One character was never sent.
     expect(paths().some((path) => /[?&]q=.(&|$)/.test(path))).toBe(false);
-    const matching = subscribers().filter((record) =>
-      record.email.startsWith(prefix),
-    );
+    const matching = listed().filter((entry) => entry.email.startsWith(prefix));
     await waitFor(() =>
       expect(within(list).getAllByRole("row")).toHaveLength(
-        matching.length + 1,
+        rowsOf(matching.length),
       ),
     );
   });
@@ -308,8 +409,8 @@ describe("the list", () => {
     const list = await screen.findByRole("table", {
       name: "Newsletter subscribers, address, a to z",
     });
-    const sorted = subscribers()
-      .map((record) => record.email)
+    const sorted = listed()
+      .map((entry) => entry.email)
       .sort();
     await waitFor(() =>
       expect(within(list).getAllByRole("row")[1]).toHaveTextContent(sorted[0]!),
@@ -349,6 +450,7 @@ describe("the list", () => {
   });
 
   it("loads more by the cursor of the page before", async () => {
+    withoutCustomers();
     addAddresses(30);
     const { user } = renderPanel(<NewsletterView />, { path: PAGE });
     const more = await screen.findByRole("button", { name: "Load more" });
@@ -374,6 +476,7 @@ describe("the list", () => {
   });
 
   it("says that nobody has signed up yet", async () => {
+    withoutCustomers();
     db().newsletterSubscribers = [];
     renderPanel(<NewsletterView />, { path: PAGE });
     expect(
@@ -399,7 +502,7 @@ describe("the list", () => {
     );
     await waitFor(async () =>
       expect(within(await table()).getAllByRole("row")).toHaveLength(
-        subscribers().length + 1,
+        rowsOf(listed().length),
       ),
     );
   });
@@ -449,6 +552,8 @@ describe("the details", () => {
   });
 
   it("say when and how an address unsubscribed: by the link, or by an admin", async () => {
+    // Only the addresses: both rows are on the first page.
+    withoutCustomers();
     const byLink = one("unsubscribed", "link");
     const byAdmin = one("unsubscribed", "admin");
     const admin = db().admins.find(
@@ -601,6 +706,7 @@ describe("unsubscribe", () => {
 
 describe("delete", () => {
   it("asks first, says that it cannot be undone, then removes the row and reads the summary again", async () => {
+    withoutCustomers();
     const target = one("unsubscribed");
     const total = subscribers().length;
     const { user } = renderPanel(<NewsletterView />, { path: PAGE });
@@ -689,6 +795,318 @@ describe("delete", () => {
   });
 });
 
+describe("the subscription source", () => {
+  it.each([
+    [
+      "signed_in",
+      "Signed in",
+      "Subscribed while signed in to the account of this address",
+    ],
+    ["guest", "Guest", "Subscribed without signing in"],
+    ["unknown", "Unknown", "Subscribed before the source was recorded"],
+  ] as const)(
+    "shows %s as the tag “%s” in the list and in the details, with its hint",
+    async (source, label, hint) => {
+      const [target] = await answered(`subscriptionSource=${source}`);
+      if (!target) throw new Error(`No ${source} entry in the demo data`);
+      const { user } = renderPanel(<NewsletterView />, {
+        path: `${PAGE}?q=${target.email}`,
+      });
+      const open = await rowButton(`Open the details of ${target.email}`);
+      expect(within(rowOf(target.email)).getByText(label)).toHaveAttribute(
+        "title",
+        hint,
+      );
+      await user.click(open);
+      const dialog = await screen.findByRole("dialog");
+      const fact = within(dialog).getByText("Subscription source")
+        .nextElementSibling as HTMLElement;
+      expect(within(fact).getByText(label)).toBeInTheDocument();
+      expect(fact).toHaveTextContent(`${hint}.`);
+    },
+  );
+
+  it("is a filter on the page: sent to the list and to the count, and kept in the address", async () => {
+    const guests = await answered("subscriptionSource=guest");
+    const { user } = renderPanel(<NewsletterView />, { path: PAGE });
+    await table();
+    await user.click(
+      screen.getByRole("button", { name: "Subscription source" }),
+    );
+    expect(
+      (await screen.findAllByRole("menuitem")).map(
+        (option) => option.textContent,
+      ),
+    ).toEqual([
+      "All subscribers",
+      "Signed-in subscribers",
+      "Guest subscribers",
+    ]);
+    await user.click(
+      screen.getByRole("menuitem", { name: "Guest subscribers" }),
+    );
+    await waitFor(() =>
+      expect(paths()).toContain(
+        `${BASE}/subscribers?subscriptionSource=guest&limit=25`,
+      ),
+    );
+    await waitFor(() =>
+      expect(paths()).toContain(
+        `${BASE}/subscribers/count?subscriptionSource=guest`,
+      ),
+    );
+    expect(testNavigation.location).toBe(`${PAGE}?subscriptionSource=guest`);
+    await waitFor(async () =>
+      expect(within(await table()).getAllByRole("row")).toHaveLength(
+        rowsOf(guests.length),
+      ),
+    );
+    const list = await table();
+    expect(within(list).getAllByText("Guest")).toHaveLength(guests.length);
+    expect(within(list).queryByText("Signed in")).not.toBeInTheDocument();
+
+    // "All subscribers" takes the parameter away again.
+    api.calls.length = 0;
+    await user.click(
+      screen.getByRole("button", { name: /^Subscription source/ }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: "All subscribers" }),
+    );
+    await waitFor(() => expect(testNavigation.location).toBe(PAGE));
+    await waitFor(() =>
+      expect(paths()).toContain(`${BASE}/subscribers?limit=25`),
+    );
+    expect(paths().some((path) => path.includes("subscriptionSource"))).toBe(
+      false,
+    );
+  });
+
+  it("is taken from the address with the other filters, and cleared with them", async () => {
+    const { user } = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?status=subscribed&subscriptionSource=signed_in&locale=de`,
+    });
+    const list = await table();
+    await waitFor(() =>
+      expect(paths()).toContain(
+        `${BASE}/subscribers?status=subscribed&subscriptionSource=signed_in&locale=de&limit=25`,
+      ),
+    );
+    await waitFor(() =>
+      expect(paths()).toContain(
+        `${BASE}/subscribers/count?status=subscribed&subscriptionSource=signed_in&locale=de`,
+      ),
+    );
+    const tags = await within(list).findAllByText("Signed in");
+    expect(tags).toHaveLength(within(list).getAllByRole("row").length - 1);
+    // The filter shows what is chosen.
+    expect(
+      screen.getByRole("button", {
+        name: /^Subscription source\s*Signed-in subscribers$/,
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getAllByRole("button", { name: "Clear the filters" })[0]!,
+    );
+    await waitFor(() => expect(testNavigation.location).toBe(PAGE));
+    await waitFor(() =>
+      expect(paths()).toContain(`${BASE}/subscribers?limit=25`),
+    );
+    expect(paths()).toContain(`${BASE}/subscribers/count`);
+  });
+});
+
+describe("a customer in the list", () => {
+  const owner = () =>
+    db().admins.find((entry) => entry.email === "owner@radhefoods.de");
+
+  it("shows the name under the address and “Profile”, with “Unsubscribe” and no “Delete”", async () => {
+    const target = await customerEntry(
+      (entry) => entry.status === "subscribed" && entry.source === "profile",
+    );
+    expect(target.customer?.name).toBeTruthy();
+    renderPanel(<NewsletterView />, { path: `${PAGE}?q=${target.email}` });
+    await rowButton(`Open the details of ${target.email}`);
+    const row = rowOf(target.email);
+    expect(row).toHaveTextContent(target.customer!.name!);
+    expect(row).toHaveTextContent("Profile");
+    expect(within(row).getByText("Signed in")).toBeInTheDocument();
+    expect(
+      within(row).getByRole("button", { name: `Unsubscribe ${target.email}` }),
+    ).toBeEnabled();
+    // Neither in the row nor on the card for phones.
+    expect(
+      screen.queryByRole("button", { name: `Delete ${target.email}` }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("links to the customer in the details, where nothing can be deleted", async () => {
+    const target = await customerEntry(
+      (entry) =>
+        entry.status === "subscribed" &&
+        entry.source === "profile" &&
+        entry.consent.ip !== null,
+    );
+    renderPanel(<NewsletterView />, {
+      path: `${PAGE}?subscriber=${target.id}`,
+    });
+    const dialog = await screen.findByRole("dialog");
+    const link = await within(dialog).findByRole("link", {
+      name: target.customer!.name!,
+    });
+    expect(link).toHaveAttribute("href", `/customers/${target.id}`);
+    expect(dialog).toHaveTextContent(
+      "A customer account with the news switched on.",
+    );
+    const fact = (label: string) =>
+      within(dialog).getByText(label).nextElementSibling as HTMLElement;
+    expect(fact("Where")).toHaveTextContent("Profile");
+    expect(fact("IP address")).toHaveTextContent(target.consent.ip!);
+    // For a customer the first date is the account.
+    expect(fact("Account created").querySelector("time")).toHaveAttribute(
+      "datetime",
+      target.createdAt,
+    );
+    expect(within(dialog).queryByText("First signed up")).toBeNull();
+    expect(
+      within(dialog).getByRole("button", { name: "Unsubscribe" }),
+    ).toBeEnabled();
+    expect(
+      within(dialog).queryByRole("button", { name: "Delete" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("is unsubscribed after a question: the news of the account are switched off", async () => {
+    const target = await customerEntry(
+      (entry) => entry.status === "subscribed",
+    );
+    const { user } = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?q=${target.email}`,
+    });
+    await user.click(await rowButton(`Unsubscribe ${target.email}`));
+    const question = await screen.findByRole("alertdialog");
+    expect(question).toHaveTextContent("Unsubscribe this customer?");
+    expect(question).toHaveTextContent(
+      "The news of this customer account are switched off",
+    );
+    expect(question).toHaveTextContent(target.email);
+    expect(question).toHaveTextContent(target.customer!.name!);
+    expect(writes()).toHaveLength(0);
+    await user.click(
+      within(question).getByRole("button", { name: "Unsubscribe" }),
+    );
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "POST",
+          path: `${BASE}/subscribers/${target.id}/unsubscribe`,
+          body: undefined,
+        },
+      ]),
+    );
+    expect(
+      await screen.findByText("The customer is unsubscribed"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(rowOf(target.email)).toHaveTextContent("Unsubscribed"),
+    );
+    // The entry stays, and its row has nothing left to do.
+    expect(
+      within(rowOf(target.email)).queryByRole("button", {
+        name: /^(Unsubscribe|Delete) /,
+      }),
+    ).not.toBeInTheDocument();
+    const customer = db().customers.find((entry) => entry.id === target.id);
+    expect(customer?.status).toBe("active");
+    expect(customer?.communication.marketingOptIn).toBe(false);
+    expect(customer?.communication.marketingOptOutAt).not.toBeNull();
+
+    await user.click(await rowButton(`Open the details of ${target.email}`));
+    const ended = await screen.findByRole("region", { name: "Unsubscribed" });
+    expect(owner()?.name).toBeTruthy();
+    expect(ended).toHaveTextContent(`By ${owner()!.name}`);
+  });
+
+  it("says “In the profile” for a customer who switched the news off there, and the date alone where the way was not kept", async () => {
+    const inProfile = await customerEntry(
+      (entry) => entry.unsubscribedBy === "profile",
+    );
+    const notKept = await customerEntry(
+      (entry) =>
+        entry.status === "unsubscribed" && entry.unsubscribedBy === null,
+    );
+    const view = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?subscriber=${inProfile.id}`,
+    });
+    let ended = await screen.findByRole("region", { name: "Unsubscribed" });
+    expect(ended).toHaveTextContent("In the profile");
+    expect(ended.querySelector("time")).toHaveAttribute(
+      "datetime",
+      inProfile.unsubscribedAt!,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(
+      "The news of this customer account are switched off",
+    );
+    // An unsubscribed customer has no action at all.
+    expect(
+      within(dialog).queryByRole("button", { name: /^(Unsubscribe|Delete)$/ }),
+    ).not.toBeInTheDocument();
+    view.unmount();
+
+    renderPanel(<NewsletterView />, {
+      path: `${PAGE}?subscriber=${notKept.id}`,
+    });
+    ended = await screen.findByRole("region", { name: "Unsubscribed" });
+    expect(ended.querySelector("time")).toHaveAttribute(
+      "datetime",
+      notKept.unsubscribedAt!,
+    );
+    expect(within(ended).queryByText("How")).not.toBeInTheDocument();
+  });
+
+  it("without a name shows the address alone, and still links to the customer", async () => {
+    const target = await customerEntry(
+      (entry) => entry.status === "subscribed",
+    );
+    const customer = db().customers.find((entry) => entry.id === target.id)!;
+    customer.firstName = null;
+    customer.lastName = null;
+    const { user } = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?q=${target.email}`,
+    });
+    const open = await rowButton(`Open the details of ${target.email}`);
+    expect(rowOf(target.email)).not.toHaveTextContent(target.customer!.name!);
+    await user.click(open);
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      await within(dialog).findByRole("link", { name: "Open the customer" }),
+    ).toHaveAttribute("href", `/customers/${target.id}`);
+  });
+
+  it("is named without a link for an admin who may not read customers", async () => {
+    const target = await customerEntry(
+      (entry) => entry.status === "subscribed",
+    );
+    renderPanel(<NewsletterView />, {
+      path: `${PAGE}?subscriber=${target.id}`,
+      permissions: ["notifications.read"],
+    });
+    const dialog = await screen.findByRole("dialog");
+    const fact = (await within(dialog).findByText("Customer"))
+      .nextElementSibling as HTMLElement;
+    expect(fact).toHaveTextContent(target.customer!.name!);
+    expect(within(dialog).queryByRole("link")).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Unsubscribe" }),
+    ).toBeDisabled();
+    expect(
+      within(dialog).queryByRole("button", { name: "Delete" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("an admin who may only read", () => {
   it("sees the page without any action", async () => {
     const target = one("subscribed");
@@ -757,6 +1175,100 @@ describe("the API mock", () => {
       unsubscribedByAdmin: null,
       unsubscribedAt: target.unsubscribedAt,
     });
+  });
+
+  it("lists the customers with the addresses, each once, the latest yes first", async () => {
+    const items = await answered();
+    expect(items).toHaveLength(listed().length);
+    expect(new Set(items.map((entry) => entry.email)).size).toBe(items.length);
+    const dates = items.map((entry) => entry.subscribedAt);
+    expect(dates).toEqual([...dates].sort().reverse());
+    for (const source of ["signed_in", "guest", "unknown"]) {
+      expect(items.some((entry) => entry.subscriptionSource === source)).toBe(
+        true,
+      );
+    }
+    expect(items.some((entry) => entry.source === "profile")).toBe(true);
+    for (const entry of items) {
+      // A customer carries its own id; an address cannot have been signed in.
+      if (entry.customer) expect(entry.customer.id).toBe(entry.id);
+      else expect(entry.subscriptionSource).toBe("guest");
+    }
+    // A customer who never said yes, a blocked one and a guest are no entries.
+    const ids = new Set(items.map((entry) => entry.id));
+    for (const customer of db().customers) {
+      if (ids.has(customer.id)) {
+        expect(customer.status).toBe("active");
+        expect(customer.kind).not.toBe("guest");
+      }
+    }
+  });
+
+  it("filters by subscription source on the list and on the count, and refuses an unknown one", async () => {
+    for (const source of ["signed_in", "guest", "unknown"] as const) {
+      const items = await answered(`subscriptionSource=${source}`);
+      expect(items.length).toBeGreaterThan(0);
+      expect(items.every((entry) => entry.subscriptionSource === source)).toBe(
+        true,
+      );
+      const { total } = await api.request<{ total: number }>(
+        "GET",
+        `${BASE}/subscribers/count?subscriptionSource=${source}`,
+      );
+      expect(total).toBe(items.length);
+    }
+    await expect(
+      api.request("GET", `${BASE}/subscribers?subscriptionSource=visitor`),
+    ).rejects.toThrow(/answered 400.*VALIDATION_FAILED/);
+  });
+
+  it("counts the recipients by subscription source in the summary", async () => {
+    const summary = await api.request<NewsletterSummary>(
+      "GET",
+      `${BASE}/summary`,
+    );
+    const subscribed = await answered("status=subscribed");
+    for (const source of ["signed_in", "guest", "unknown"] as const) {
+      expect(summary.sources[source]).toBe(
+        subscribed.filter((entry) => entry.subscriptionSource === source)
+          .length,
+      );
+    }
+  });
+
+  it("refuses to delete a customer, and unsubscribes one by switching the news of the account off", async () => {
+    const target = await customerEntry(
+      (entry) => entry.status === "subscribed",
+    );
+    await expect(
+      api.request("DELETE", `${BASE}/subscribers/${target.id}`),
+    ).rejects.toThrow(/answered 409.*NEWSLETTER_SUBSCRIBER_IS_CUSTOMER/);
+    expect(
+      errorMessage(
+        new ApiError({
+          status: 409,
+          code: "NEWSLETTER_SUBSCRIBER_IS_CUSTOMER",
+          message: "",
+        }),
+      ),
+    ).toBe("This subscriber is a customer account. Unsubscribe it instead.");
+
+    const answer = await api.request<{ subscriber: NewsletterSubscriber }>(
+      "POST",
+      `${BASE}/subscribers/${target.id}/unsubscribe`,
+    );
+    expect(answer.subscriber).toMatchObject({
+      id: target.id,
+      status: "unsubscribed",
+      unsubscribedBy: "admin",
+      customer: target.customer,
+      subscriptionSource: target.subscriptionSource,
+    });
+    expect(answer.subscriber.unsubscribedByAdmin).not.toBeNull();
+    expect(
+      db().customers.find((customer) => customer.id === target.id)
+        ?.communication.marketingOptIn,
+    ).toBe(false);
   });
 
   it("answers 404 NEWSLETTER_SUBSCRIBER_NOT_FOUND for an address that is gone", async () => {

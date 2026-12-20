@@ -34,8 +34,17 @@ import {
   useSubscribers,
   useUnsubscribe,
 } from "./queries";
-import { LANGUAGE_OPTIONS, SORTS, SORT_VALUES, SOURCE_LABEL } from "./rules";
+import {
+  ALL_SUBSCRIBERS,
+  LANGUAGE_OPTIONS,
+  SORTS,
+  SORT_VALUES,
+  SOURCE_LABEL,
+  SUBSCRIPTION_SOURCE_FILTERS,
+  SUBSCRIPTION_SOURCE_OPTIONS,
+} from "./rules";
 import { SubscriberDialog } from "./subscriber-dialog";
+import { SubscriptionSourceTag } from "./subscription-source-tag";
 
 /**
  * What a row can do, handed to its buttons from the list. The columns are
@@ -71,7 +80,16 @@ function OpenButton({
   );
 }
 
-/** "Unsubscribe" on a subscribed address, "Delete" on any: with `notifications.manage`. */
+/** The name of the customer under the address, where the entry is an account with a name. */
+function customerNameOf(subscriber: NewsletterSubscriber): string | null {
+  return subscriber.customer?.name || null;
+}
+
+/**
+ * "Unsubscribe" on a subscribed entry, "Delete" on an address without an
+ * account: with `notifications.manage`. A customer has no "Delete": the
+ * entry is the account, which the customer closes.
+ */
 function RowButtons({ subscriber }: { subscriber: NewsletterSubscriber }) {
   const { unsubscribe, remove } = useContext(RowActions);
   return (
@@ -86,30 +104,39 @@ function RowButtons({ subscriber }: { subscriber: NewsletterSubscriber }) {
             Unsubscribe
           </Button>
         ) : null}
-        <Button
-          size="sm"
-          variant="danger-outline"
-          aria-label={`Delete ${subscriber.email}`}
-          onClick={() => remove(subscriber)}
-        >
-          Delete
-        </Button>
+        {subscriber.customer ? null : (
+          <Button
+            size="sm"
+            variant="danger-outline"
+            aria-label={`Delete ${subscriber.email}`}
+            onClick={() => remove(subscriber)}
+          >
+            Delete
+          </Button>
+        )}
       </span>
     </Can>
   );
 }
 
 function SubscriberCard({ subscriber }: { subscriber: NewsletterSubscriber }) {
+  const name = customerNameOf(subscriber);
   return (
     <div className="glass-card flex flex-col gap-2 rounded-xl p-3.5">
       <span className="flex items-start justify-between gap-3">
-        <OpenButton
-          subscriber={subscriber}
-          className="min-w-0 truncate text-left text-base font-semibold text-link hover:underline"
-        />
+        <span className="flex min-w-0 flex-col">
+          <OpenButton
+            subscriber={subscriber}
+            className="min-w-0 truncate text-left text-base font-semibold text-link hover:underline"
+          />
+          {name ? (
+            <span className="truncate text-13 text-ink-subtle">{name}</span>
+          ) : null}
+        </span>
         <StatusBadge kind="newsletter" value={subscriber.status} />
       </span>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13 text-ink-muted">
+        <SubscriptionSourceTag value={subscriber.subscriptionSource} />
         <span>{LOCALE_LABEL[subscriber.locale] ?? subscriber.locale}</span>
         <DateTime value={subscriber.subscribedAt} short />
         <span>{SOURCE_LABEL[subscriber.source] ?? subscriber.source}</span>
@@ -125,12 +152,22 @@ const columns: Column<NewsletterSubscriber>[] = [
   {
     id: "email",
     header: "Email address",
-    cell: ({ row }) => (
-      <OpenButton
-        subscriber={row.original}
-        className="block max-w-full truncate text-left font-semibold text-link hover:underline"
-      />
-    ),
+    cell: ({ row }) => {
+      const name = customerNameOf(row.original);
+      return (
+        <>
+          <OpenButton
+            subscriber={row.original}
+            className="block max-w-full truncate text-left font-semibold text-link hover:underline"
+          />
+          {name ? (
+            <span className="block truncate text-13 text-ink-subtle">
+              {name}
+            </span>
+          ) : null}
+        </>
+      );
+    },
     meta: {
       skeleton: "w-48",
       className: "max-w-64 min-[1440px]:max-w-96",
@@ -140,7 +177,7 @@ const columns: Column<NewsletterSubscriber>[] = [
     id: "language",
     header: "Language",
     cell: ({ row }) => LOCALE_LABEL[row.original.locale] ?? row.original.locale,
-    meta: { from: "md", skeleton: "w-16" },
+    meta: { from: "lg", skeleton: "w-16" },
   },
   {
     id: "status",
@@ -159,7 +196,15 @@ const columns: Column<NewsletterSubscriber>[] = [
     id: "source",
     header: "Source",
     cell: ({ row }) => SOURCE_LABEL[row.original.source] ?? row.original.source,
-    meta: { from: "lg", skeleton: "w-14" },
+    meta: { from: "xl", skeleton: "w-14" },
+  },
+  {
+    id: "subscriptionSource",
+    header: "Subscription source",
+    cell: ({ row }) => (
+      <SubscriptionSourceTag value={row.original.subscriptionSource} />
+    ),
+    meta: { from: "md", skeleton: "w-20" },
   },
   {
     id: "actions",
@@ -170,15 +215,18 @@ const columns: Column<NewsletterSubscriber>[] = [
 ];
 
 /**
- * The addresses that signed up in the shop without an account
- * (`GET /newsletter/subscribers`), with the total of `…/count`. A row opens
- * the details; an address is unsubscribed or deleted after a question.
- * There is no way to add or change an address: only the person can give
- * the yes.
+ * Everybody who said yes to the newsletter (`GET /newsletter/subscribers`),
+ * each once: the addresses that signed up in the shop without an account,
+ * and the customers whose news are on or were switched off again. The
+ * total is the one of `…/count`. A row opens the details; an entry is
+ * unsubscribed after a question, and an address without an account can be
+ * deleted. There is no way to add or change an entry: only the person can
+ * give the yes.
  */
 export function SubscribersList() {
   const [state, setState] = useUrlState({
     status: param.oneOf(NEWSLETTER_STATUSES),
+    subscriptionSource: param.oneOf(SUBSCRIPTION_SOURCE_FILTERS),
     locale: param.oneOf(LOCALES),
     q: param.text(NEWSLETTER_RULES.searchMax),
     sort: param.oneOf(SORT_VALUES),
@@ -186,7 +234,12 @@ export function SubscribersList() {
     subscriber: param.id(),
   });
   const q = state.q.length >= NEWSLETTER_RULES.searchMin ? state.q : undefined;
-  const filters = { status: state.status, locale: state.locale, q };
+  const filters = {
+    status: state.status,
+    subscriptionSource: state.subscriptionSource,
+    locale: state.locale,
+    q,
+  };
   const subscribers = useSubscribers({ ...filters, sort: state.sort });
   const total = useSubscriberCount(filters);
   const unsubscribe = useUnsubscribe();
@@ -196,13 +249,16 @@ export function SubscribersList() {
   const [deleting, setDeleting] = useState<NewsletterSubscriber | null>(null);
 
   const rows = subscribers.data?.pages.flatMap((page) => page.items);
-  const filtered = Boolean(state.status || state.locale || state.q);
+  const filtered = Boolean(
+    state.status || state.subscriptionSource || state.locale || state.q,
+  );
   const sortLabel =
     SORTS.find((option) => option.value === state.sort)?.label ??
     "newest first";
   const clear = () =>
     setState({
       status: undefined,
+      subscriptionSource: undefined,
       locale: undefined,
       q: "",
       sort: undefined,
@@ -224,7 +280,7 @@ export function SubscribersList() {
   return (
     <RowActions.Provider value={actions}>
       <section className="flex flex-col gap-3">
-        <SectionTitle description="Addresses that signed up in the shop without an account. Customers who get the news are counted above.">
+        <SectionTitle description="Everybody who said yes to the newsletter, each once: addresses that signed up in the shop without an account, and customers.">
           Subscribers
         </SectionTitle>
 
@@ -246,6 +302,17 @@ export function SubscribersList() {
             value={state.status}
             options={statusOptions(NEWSLETTER_STATUS)}
             onChange={(status) => setState({ status })}
+          />
+          <FilterSelect
+            label="Subscription source"
+            value={state.subscriptionSource}
+            options={SUBSCRIPTION_SOURCE_OPTIONS}
+            onChange={(source) =>
+              setState({
+                subscriptionSource:
+                  source === ALL_SUBSCRIBERS ? undefined : source,
+              })
+            }
           />
           <FilterSelect
             label="Language"
@@ -283,7 +350,7 @@ export function SubscribersList() {
             >
               {filtered
                 ? "Change the filters or clear them."
-                : "A visitor who signs up for the newsletter in the footer of the shop appears here."}
+                : "A visitor who signs up for the newsletter in the footer of the shop appears here, and so does a customer who switches the news on."}
             </EmptyState>
           }
           footer={
@@ -326,8 +393,16 @@ export function SubscribersList() {
           onOpenChange={(next) => {
             if (!next) setUnsubscribing(null);
           }}
-          title="Unsubscribe this address?"
-          description="This address will get no more announcements. It stays in the list as unsubscribed, and the person can sign up again in the shop."
+          title={
+            unsubscribing?.customer
+              ? "Unsubscribe this customer?"
+              : "Unsubscribe this address?"
+          }
+          description={
+            unsubscribing?.customer
+              ? "The news of this customer account are switched off: it will get no more announcements. It stays in the list as unsubscribed, and the customer can switch the news on again in the profile."
+              : "This address will get no more announcements. It stays in the list as unsubscribed, and the person can sign up again in the shop."
+          }
           facts={
             unsubscribing
               ? [
@@ -337,6 +412,14 @@ export function SubscribersList() {
                       <span className="break-all">{unsubscribing.email}</span>
                     ),
                   },
+                  ...(unsubscribing.customer?.name
+                    ? [
+                        {
+                          label: "Customer",
+                          value: unsubscribing.customer.name,
+                        },
+                      ]
+                    : []),
                 ]
               : []
           }
@@ -346,7 +429,12 @@ export function SubscribersList() {
           onConfirm={async () => {
             if (!unsubscribing) return;
             await unsubscribe.mutateAsync(unsubscribing.id);
-            notify.success("The address is unsubscribed", unsubscribing.email);
+            notify.success(
+              unsubscribing.customer
+                ? "The customer is unsubscribed"
+                : "The address is unsubscribed",
+              unsubscribing.email,
+            );
           }}
         />
 

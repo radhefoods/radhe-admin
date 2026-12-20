@@ -1,4 +1,4 @@
-import type { SortOption } from "@/components/data/filter-bar";
+import type { FilterOption, SortOption } from "@/components/data/filter-bar";
 import type {
   Locale,
   NewsletterSortField,
@@ -6,16 +6,61 @@ import type {
   NewsletterSubscriber,
   NewsletterSummary,
   SortParam,
+  SubscriptionSource,
 } from "@/lib/api/types";
+import type { Tone } from "@/lib/status";
 import { LOCALE_LABEL, plural } from "@/lib/format/names";
 
 // The words of the newsletter page (41). Every number comes from the API;
 // nothing is counted here.
 
-/** Where an address signed up. */
+/** Where the yes was given. */
 export const SOURCE_LABEL: Record<NewsletterSource, string> = {
   footer: "Footer",
+  profile: "Profile",
 };
+
+/**
+ * How the yes was given (`subscriptionSource`), as a tag. `unknown` is a
+ * yes from before the source was kept: quiet, with a hint.
+ */
+export const SUBSCRIPTION_SOURCE: Record<
+  SubscriptionSource,
+  { label: string; tone: Tone; hint: string; quiet?: boolean }
+> = {
+  signed_in: {
+    label: "Signed in",
+    tone: "moving",
+    hint: "Subscribed while signed in to the account of this address",
+  },
+  guest: {
+    label: "Guest",
+    tone: "neutral",
+    hint: "Subscribed without signing in",
+  },
+  unknown: {
+    label: "Unknown",
+    tone: "neutral",
+    hint: "Subscribed before the source was recorded",
+    quiet: true,
+  },
+};
+
+/**
+ * The filter "Subscription source". "All subscribers" sends no parameter
+ * and is what the list shows while nothing is chosen.
+ */
+export const SUBSCRIPTION_SOURCE_FILTERS = ["signed_in", "guest"] as const;
+export type SubscriptionSourceFilter =
+  (typeof SUBSCRIPTION_SOURCE_FILTERS)[number];
+export const ALL_SUBSCRIBERS = "all";
+export const SUBSCRIPTION_SOURCE_OPTIONS: FilterOption<
+  SubscriptionSourceFilter | typeof ALL_SUBSCRIBERS
+>[] = [
+  { value: ALL_SUBSCRIBERS, label: "All subscribers" },
+  { value: "signed_in", label: "Signed-in subscribers" },
+  { value: "guest", label: "Guest subscribers" },
+];
 
 export const LANGUAGE_OPTIONS: { value: Locale; label: string }[] = [
   { value: "en", label: LOCALE_LABEL.en },
@@ -49,8 +94,24 @@ export function summaryText(summary: NewsletterSummary): {
 }
 
 /**
- * How an address unsubscribed: by the link of an email, or by an admin.
- * `null` where the API names no way.
+ * The recipients by subscription source, as the API counts them: "12
+ * signed in, 7 guests". `unknown` is left out while it is 0.
+ */
+export function sourcesText(sources: NewsletterSummary["sources"]): string {
+  const parts = [
+    `${sources.signed_in.toLocaleString("en")} signed in`,
+    plural(sources.guest, "guest"),
+  ];
+  if (sources.unknown > 0) {
+    parts.push(`${sources.unknown.toLocaleString("en")} unknown`);
+  }
+  return parts.join(", ");
+}
+
+/**
+ * How somebody unsubscribed: by the link of an email, in the profile, or
+ * by an admin. `null` where the API names no way: a customer who said no
+ * before it was kept.
  */
 export function unsubscribedHow(
   subscriber: Pick<
@@ -61,6 +122,8 @@ export function unsubscribedHow(
   switch (subscriber.unsubscribedBy) {
     case "link":
       return "By the link in an email";
+    case "profile":
+      return "In the profile";
     case "admin":
       return subscriber.unsubscribedByAdmin
         ? `By ${subscriber.unsubscribedByAdmin.name}`

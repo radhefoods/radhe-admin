@@ -262,6 +262,8 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   NEWSLETTER_DISABLED: "The newsletter sign-up of the shop is switched off.",
   NEWSLETTER_SUBSCRIBER_NOT_FOUND:
     "This address is no longer in the list. The list was loaded again.",
+  NEWSLETTER_SUBSCRIBER_IS_CUSTOMER:
+    "This subscriber is a customer account. Unsubscribe it instead.",
   // Trustpilot
   TRUSTPILOT_NOT_CONFIGURED: "Trustpilot is not set up on the server.",
   TRUSTPILOT_ERROR: "Trustpilot refused the request or did not answer.",

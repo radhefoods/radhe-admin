@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import { ActionButton } from "@/components/domain/permission";
 import { StatusBadge } from "@/components/domain/status-badge";
@@ -17,9 +18,12 @@ import {
 import { Alert, Fact, Skeleton } from "@/components/ui/surface";
 import { errorMessage } from "@/lib/api/error-text";
 import type { Id, NewsletterSubscriber } from "@/lib/api/types";
+import { useCan } from "@/lib/auth/auth-provider";
 import { LOCALE_LABEL } from "@/lib/format/names";
+import { routes } from "@/lib/routes";
 import { reloadIfGone, useSubscriber } from "./queries";
-import { SOURCE_LABEL, unsubscribedHow } from "./rules";
+import { SOURCE_LABEL, SUBSCRIPTION_SOURCE, unsubscribedHow } from "./rules";
+import { SubscriptionSourceTag } from "./subscription-source-tag";
 
 function Group({
   title,
@@ -42,30 +46,74 @@ function Group({
 
 const NOT_RECORDED = <span className="text-ink-subtle">Not recorded</span>;
 
+/**
+ * The customer account of an entry, as a link to its page for an admin who
+ * may read customers. An account without a name still gets its link.
+ */
+function CustomerLink({
+  customer,
+}: {
+  customer: NonNullable<NewsletterSubscriber["customer"]>;
+}) {
+  const can = useCan();
+  if (!can("customers.read")) {
+    return (
+      <>{customer.name ?? <span className="text-ink-subtle">No name</span>}</>
+    );
+  }
+  return (
+    <Link
+      href={routes.customer(customer.id)}
+      className="font-medium text-link hover:underline"
+    >
+      {customer.name ?? "Open the customer"}
+    </Link>
+  );
+}
+
 function Details({ subscriber }: { subscriber: NewsletterSubscriber }) {
-  const { consent } = subscriber;
+  const { consent, customer } = subscriber;
   const how = unsubscribedHow(subscriber);
+  const source = SUBSCRIPTION_SOURCE[subscriber.subscriptionSource];
   return (
     <>
-      <Group title="The address">
+      <Group title={customer ? "The customer" : "The address"}>
         <Fact label="Email address">
           <span className="break-all">{subscriber.email}</span>
         </Fact>
+        {customer ? (
+          <Fact label="Customer">
+            <CustomerLink customer={customer} />
+          </Fact>
+        ) : null}
         <Fact label="Language of the emails">
           {LOCALE_LABEL[subscriber.locale] ?? subscriber.locale}
         </Fact>
         <Fact label="Signed up">
           <DateTime value={subscriber.subscribedAt} />
         </Fact>
-        <Fact label="First signed up">
+        {/* For an address its first sign-up; for a customer the account. */}
+        <Fact label={customer ? "Account created" : "First signed up"}>
           <DateTime value={subscriber.createdAt} />
         </Fact>
       </Group>
 
       <Group
         title="Consent"
-        note="This is all there is to show for the yes: no email confirmed the address."
+        note={
+          customer
+            ? "This is all that was recorded with the yes."
+            : "This is all there is to show for the yes: no email confirmed the address."
+        }
       >
+        <Fact label="Subscription source">
+          <span className="flex flex-col items-start gap-1">
+            <SubscriptionSourceTag value={subscriber.subscriptionSource} />
+            {source ? (
+              <span className="text-13 text-ink-muted">{source.hint}.</span>
+            ) : null}
+          </span>
+        </Fact>
         <Fact label="Where">
           {SOURCE_LABEL[consent.source] ?? consent.source}
         </Fact>
@@ -101,9 +149,25 @@ function Details({ subscriber }: { subscriber: NewsletterSubscriber }) {
 }
 
 /**
- * One address (`GET /newsletter/subscribers/{id}`): the consent, the first
- * sign-up, and when and how it unsubscribed. Opened from the list, which
- * hands over what it already has while the address loads.
+ * What the details say under their title: what the entry is, and what it
+ * gets.
+ */
+function describe(subscriber: NewsletterSubscriber | undefined): string {
+  if (subscriber?.customer) {
+    return subscriber.status === "unsubscribed"
+      ? "The news of this customer account are switched off: it gets no announcements. The customer can switch them on again in the profile."
+      : "A customer account with the news switched on. It gets your announcements.";
+  }
+  return subscriber?.status === "unsubscribed"
+    ? "This address gets no announcements. The record is kept; the person can sign up again in the shop."
+    : "An address that signed up in the shop without an account. It gets your announcements by email.";
+}
+
+/**
+ * One entry (`GET /newsletter/subscribers/{id}`): the subscription source,
+ * the consent, the link to the customer where the entry is an account, and
+ * when and how it unsubscribed. Opened from the list, which hands over
+ * what it already has while the entry loads.
  */
 export function SubscriberDialog({
   id,
@@ -145,11 +209,7 @@ export function SubscriberDialog({
               ) : null}
             </span>
           }
-          description={
-            subscriber?.status === "unsubscribed"
-              ? "This address gets no announcements. The record is kept; the person can sign up again in the shop."
-              : "An address that signed up in the shop without an account. It gets your announcements by email."
-          }
+          description={describe(subscriber)}
         />
         <DialogBody className="gap-5">
           {query.isError && !subscriber ? (
@@ -179,14 +239,17 @@ export function SubscriberDialog({
           </DialogClose>
           {subscriber ? (
             <>
-              <ActionButton
-                permission="notifications.manage"
-                variant="danger-outline"
-                size="lg"
-                onClick={() => onDelete(subscriber)}
-              >
-                Delete
-              </ActionButton>
+              {/* A customer is not deleted here: the entry is the account. */}
+              {subscriber.customer ? null : (
+                <ActionButton
+                  permission="notifications.manage"
+                  variant="danger-outline"
+                  size="lg"
+                  onClick={() => onDelete(subscriber)}
+                >
+                  Delete
+                </ActionButton>
+              )}
               {subscriber.status === "subscribed" ? (
                 <ActionButton
                   permission="notifications.manage"

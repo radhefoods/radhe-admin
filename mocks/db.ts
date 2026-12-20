@@ -56,6 +56,7 @@ import type {
 } from "./modules/rewards.ts";
 import {
   DEFAULT_NEWSLETTER_SETTINGS,
+  type CustomerNewsRecord,
   type NewsletterSubscriberRecord,
 } from "./modules/newsletter.ts";
 import {
@@ -335,9 +336,14 @@ export interface Db {
   /** Back-in-stock emails (35): the rules and the requests. The emails are notifications. */
   stockAlertSettings: StockAlertSettings;
   stockAlerts: StockAlertRecord[];
-  /** The newsletter (41): the switch of the sign-up, and the addresses without an account. */
+  /**
+   * The newsletter (41): the switch of the sign-up, the addresses without
+   * an account, and what an account keeps of its yes and its no, by the id
+   * of the customer.
+   */
   newsletterSettings: NewsletterSettings;
   newsletterSubscribers: NewsletterSubscriberRecord[];
+  newsletterCustomerNews: Map<string, CustomerNewsRecord>;
   /** Trustpilot (36): the setting, the invitations, and the copy of the profile with the last test. */
   trustpilotSettings: TrustpilotSettings;
   trustpilotInvitations: TrustpilotInvitationRecord[];
@@ -484,6 +490,7 @@ export function emptyDb(config: MockConfig): Db {
     stockAlerts: [],
     newsletterSettings: { ...DEFAULT_NEWSLETTER_SETTINGS },
     newsletterSubscribers: [],
+    newsletterCustomerNews: new Map(),
     trustpilotSettings: {
       ...DEFAULT_TRUSTPILOT_SETTINGS,
       invitations: {

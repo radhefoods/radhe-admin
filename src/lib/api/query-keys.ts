@@ -259,8 +259,8 @@ export const queryKeys = {
     detail: (id: Id) => ["stock-alerts", "detail", id] as const,
   },
   /**
-   * The newsletter (41): the switch of the sign-up, the counts, and the
-   * addresses that signed up in the shop without an account.
+   * The newsletter (41): the switch of the sign-up, the counts, and
+   * everybody who said yes: addresses without an account and customers.
    */
   newsletter: {
     all: ["newsletter"] as const,

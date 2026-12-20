@@ -28,7 +28,10 @@ export function newsletterApi({ request }: SessionTransport) {
       }),
     summary: (signal?: AbortSignal) =>
       request<NewsletterSummary>(`${base}/summary`, { signal }),
-    /** The addresses without an account, newest first unless sorted. */
+    /**
+     * Everybody who said yes, each once: the addresses without an account
+     * and the customers. The latest yes first unless sorted.
+     */
     subscribers: (
       query: NewsletterSubscriberQuery = {},
       signal?: AbortSignal,
@@ -48,13 +51,19 @@ export function newsletterApi({ request }: SessionTransport) {
         `${base}/subscribers/${id}`,
         { signal },
       ),
-    /** An address that is unsubscribed already stays as it is. */
+    /**
+     * For a customer the news of the account are switched off. Who is
+     * unsubscribed already stays as it is.
+     */
     unsubscribe: (id: Id) =>
       request<{ subscriber: NewsletterSubscriber }>(
         `${base}/subscribers/${id}/unsubscribe`,
         { method: "POST" },
       ),
-    /** `204`: the record and its consent are gone for good. */
+    /**
+     * `204`: the record and its consent are gone for good.
+     * `409 NEWSLETTER_SUBSCRIBER_IS_CUSTOMER` for a customer entry.
+     */
     remove: (id: Id) =>
       request<void>(`${base}/subscribers/${id}`, { method: "DELETE" }),
   };
