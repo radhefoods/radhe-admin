@@ -3,7 +3,7 @@
 import { BadgePercent, Power, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { DataTable, type Column } from "@/components/data/data-table";
 import { Pagination } from "@/components/data/pagination";
 import {
@@ -50,6 +50,7 @@ import { errorMessage } from "@/lib/api/error-text";
 import { hasErrorCode } from "@/lib/api/errors";
 import {
   DISCOUNT_RULES,
+  type CustomerEligibility,
   type DiscountCode,
   type DiscountUse,
 } from "@/lib/api/types";
@@ -62,11 +63,13 @@ import {
   discountDefaults,
   discountErrorField,
   discountSchema,
+  losesEmails,
   toDiscountInput,
   toDiscountPatch,
   type DiscountFormValues,
 } from "./discount-schema";
 import { switchedText } from "./discounts-view";
+import { EligibilityField } from "./eligibility-fields";
 import {
   useCreateDiscount,
   useDeleteDiscount,
@@ -74,7 +77,15 @@ import {
   useDiscountUses,
   useUpdateDiscount,
 } from "./queries";
-import { inUse, inUseText, periodText, usesText, valueText } from "./rules";
+import {
+  ELIGIBILITY_LABEL,
+  eligibilityText,
+  inUse,
+  inUseText,
+  periodText,
+  usesText,
+  valueText,
+} from "./rules";
 import {
   BOTH_HINT,
   BrandsField,
@@ -105,6 +116,14 @@ function DiscountForm({
   });
   const dirty = form.formState.isDirty;
   const locked = code ? inUse(code) : false;
+  // The email addresses the saved code has. A save that makes the code one
+  // for other customers removes them (26, section 2.2): it asks first.
+  const storedEmails =
+    code?.customerEligibility === "emails" ? code.eligibleEmails.length : 0;
+  const [removingFor, setRemovingFor] = useState<CustomerEligibility | null>(
+    null,
+  );
+  const removalConfirmed = useRef(false);
 
   // The code changed underneath (the switch in the header or in the list,
   // another admin): the form follows in every field that was not touched.
@@ -126,6 +145,10 @@ function DiscountForm({
             );
             // Typed another way (5 for 5.00): the form is the code again.
             form.reset(discountDefaults(code));
+            return;
+          }
+          if (losesEmails(patch, code) && !removalConfirmed.current) {
+            setRemovingFor(values.customerEligibility);
             return;
           }
           const saved = await update.mutateAsync({ id: code.id, ...patch });
@@ -366,6 +389,11 @@ function DiscountForm({
                 ) : null}
               </div>
             )}
+            <EligibilityField
+              form={form}
+              storedEmails={storedEmails}
+              disabled={!manage}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <MoneyField
                 form={form}
@@ -446,6 +474,28 @@ function DiscountForm({
           {code ? "Save changes" : "Create the code"}
         </ActionButton>
       </div>
+      {code ? (
+        <ConfirmDialog
+          open={removingFor !== null}
+          onOpenChange={(open) => {
+            if (!open) setRemovingFor(null);
+          }}
+          title={`Remove the ${plural(storedEmails, "email address", "email addresses")} of ${code.code}?`}
+          description={`The code is saved for "${ELIGIBILITY_LABEL[removingFor ?? "all"]}". The API keeps addresses only for "${ELIGIBILITY_LABEL.emails}", so the ${storedEmails === 1 ? "address is" : "addresses are"} removed with this save. To limit the code to email addresses again, they must be entered again.`}
+          confirmLabel="Save and remove the addresses"
+          tone="danger"
+          onConfirm={async () => {
+            // The same save as the button, with its checks and its errors
+            // at the fields; this time it does not ask.
+            removalConfirmed.current = true;
+            try {
+              await onSubmit();
+            } finally {
+              removalConfirmed.current = false;
+            }
+          }}
+        />
+      ) : null}
     </form>
   );
 }
@@ -468,6 +518,7 @@ function FactsCard({ code }: { code: DiscountCode }) {
           {code.type === "free_delivery" ? null : (
             <Fact label="Applies to">{scopeText(code.scope)}</Fact>
           )}
+          <Fact label="Customers">{eligibilityText(code)}</Fact>
           <Fact label="Paid orders">
             <span className="tabular">{code.usedCount}</span>
           </Fact>
@@ -498,6 +549,20 @@ function FactsCard({ code }: { code: DiscountCode }) {
           <Fact label="Last change">
             <DateTime value={code.updatedAt} />
           </Fact>
+          {code.customerEligibility === "emails" ? (
+            <Fact label="Email addresses" className="col-span-full">
+              <ul
+                aria-label={`Email addresses of ${code.code}`}
+                className="glass-inset mt-1 grid max-h-48 gap-x-6 gap-y-1 overflow-y-auto rounded-lg px-3 py-2 sm:grid-cols-2"
+              >
+                {code.eligibleEmails.map((email) => (
+                  <li key={email} className="truncate" title={email}>
+                    {email}
+                  </li>
+                ))}
+              </ul>
+            </Fact>
+          ) : null}
         </dl>
       </CardBody>
     </Card>

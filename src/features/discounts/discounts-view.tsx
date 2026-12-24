@@ -31,11 +31,17 @@ import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
 import { DISCOUNT_STATE, statusOptions } from "@/lib/status";
 import { useDiscounts, useUpdateDiscount } from "./queries";
-import { DISCOUNT_KIND_NOTE, periodText, usesText, valueText } from "./rules";
+import {
+  DISCOUNT_KIND_NOTE,
+  eligibilityText,
+  periodText,
+  usesText,
+  valueText,
+} from "./rules";
 import { scopeText } from "./scope-fields";
 
 /** What a code is for; a free-delivery code is for the order, not for products. */
-function AppliesTo({ code }: { code: DiscountCode }) {
+function Products({ code }: { code: DiscountCode }) {
   if (code.type === "free_delivery") {
     return <span className="text-ink-subtle">The order</span>;
   }
@@ -44,6 +50,16 @@ function AppliesTo({ code }: { code: DiscountCode }) {
     <span className="text-ink-muted">{text}</span>
   ) : (
     <span title={text}>{text}</span>
+  );
+}
+
+/** What a code is for, and under it who it is for (26, section 2.2). */
+function AppliesTo({ code }: { code: DiscountCode }) {
+  return (
+    <TwoLine
+      primary={<Products code={code} />}
+      secondary={eligibilityText(code)}
+    />
   );
 }
 
@@ -201,6 +217,9 @@ function DiscountCard({ code }: { code: DiscountCode }) {
             For {scopeText(code.scope)}
           </span>
         ) : null}
+        <span className="truncate text-13 text-ink-subtle">
+          {eligibilityText(code)}
+        </span>
       </div>
       <ActiveSwitch code={code} />
     </div>

@@ -232,6 +232,8 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   // One code, two rules (26): `errorMessage` says which was broken.
   DISCOUNT_SCOPE_INVALID:
     "A free-delivery code cannot be limited to categories or brands.",
+  // A code for some email addresses without an address (26, section 2.2).
+  DISCOUNT_ELIGIBILITY_INVALID: "Add at least one email address.",
   // automatic discounts (39)
   AUTOMATIC_DISCOUNT_NOT_FOUND:
     "This automatic discount does not exist (any more).",

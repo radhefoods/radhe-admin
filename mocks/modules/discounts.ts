@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import type {
+  CustomerEligibility,
   DiscountCode,
   DiscountState,
   DiscountType,
@@ -43,6 +44,10 @@ export interface DiscountCodeRecord {
   categoryIds?: string[];
   /** The brands the code is for; absent or empty: every brand. */
   brands?: string[];
+  /** Who may use the code (section 2.2); absent on a code made before 2026-12-24: all. */
+  customerEligibility?: CustomerEligibility;
+  /** The addresses of an `emails` code, trimmed and in lower case. */
+  eligibleEmails?: string[];
   minOrderValue: number | null;
   startsAt: string | null;
   expiresAt: string | null;
@@ -114,6 +119,8 @@ export function discountView(
       categoryIds: record.categoryIds ?? [],
       brands: record.brands ?? [],
     }),
+    customerEligibility: record.customerEligibility ?? "all",
+    eligibleEmails: record.eligibleEmails ?? [],
     minOrderValue: record.minOrderValue,
     startsAt: record.startsAt,
     expiresAt: record.expiresAt,
@@ -294,6 +301,36 @@ const zCode = z
       "code must be 4 to 20 letters, digits and hyphens, starting and ending with a letter or digit",
   });
 
+const MAX_ELIGIBLE_EMAILS = 500;
+const normalizeEmail = (value: string) => value.trim().toLowerCase();
+
+/** The addresses of a request: each a valid address, none twice, in any capitals. */
+const zEligibleEmails = z
+  .array(z.string())
+  .max(
+    MAX_ELIGIBLE_EMAILS,
+    `eligibleEmails must contain no more than ${MAX_ELIGIBLE_EMAILS} elements`,
+  )
+  .transform((list) => list.map(normalizeEmail))
+  .superRefine((list, context) => {
+    if (
+      list.some(
+        (email) => email.length > 254 || !z.email().safeParse(email).success,
+      )
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "each value in eligibleEmails must be an email",
+      });
+    }
+    if (new Set(list).size !== list.length) {
+      context.addIssue({
+        code: "custom",
+        message: "eligibleEmails must not name the same address twice",
+      });
+    }
+  });
+
 const zCreate = z.strictObject({
   code: zCode.optional(),
   note: z.string().max(200).optional(),
@@ -304,6 +341,8 @@ const zCreate = z.strictObject({
   appliesToSaleItems: z.boolean().optional(),
   categoryIds: z.array(zId).max(MAX_SCOPE_ENTRIES).nullish(),
   brands: z.array(z.string().max(80)).max(MAX_SCOPE_ENTRIES).nullish(),
+  customerEligibility: z.enum(["all", "registered", "emails"]).optional(),
+  eligibleEmails: zEligibleEmails.nullish(),
   minOrderValue: z.number().int().min(1).max(10_000_000).nullable().optional(),
   startsAt: zInstant.nullable().optional(),
   expiresAt: zInstant.nullable().optional(),
@@ -369,6 +408,28 @@ function scopeOf(
     }
   }
   return { categoryIds: ids, brands };
+}
+
+/**
+ * Who may use a code, checked (section 2.2): a code for some email
+ * addresses names at least one. The other kinds keep no addresses,
+ * whatever was sent along.
+ */
+function eligibilityOf(
+  kind: CustomerEligibility,
+  emails: string[] | null | undefined,
+): { customerEligibility: CustomerEligibility; eligibleEmails: string[] } {
+  if (kind !== "emails")
+    return { customerEligibility: kind, eligibleEmails: [] };
+  const cleaned = [...new Set((emails ?? []).filter(Boolean))];
+  if (cleaned.length === 0) {
+    throw fail(
+      400,
+      "DISCOUNT_ELIGIBILITY_INVALID",
+      "A code for specific email addresses needs at least one address.",
+    );
+  }
+  return { customerEligibility: kind, eligibleEmails: cleaned };
 }
 
 function assertSchedule(
@@ -440,6 +501,10 @@ export function registerDiscounts(router: Router): void {
     assertSchedule(startsAt, expiresAt);
     const value = valueFor(input.type, input.value);
     const scope = scopeOf(ctx.db, input.type, input.categoryIds, input.brands);
+    const eligibility = eligibilityOf(
+      input.customerEligibility ?? "all",
+      input.eligibleEmails,
+    );
     const code = input.code ?? generateCode(ctx.db);
     assertFree(ctx.db, code);
     const record: DiscountCodeRecord = {
@@ -450,6 +515,7 @@ export function registerDiscounts(router: Router): void {
       value,
       appliesToSaleItems: input.appliesToSaleItems ?? true,
       ...scope,
+      ...eligibility,
       minOrderValue: input.minOrderValue ?? null,
       startsAt,
       expiresAt,
@@ -507,6 +573,18 @@ export function registerDiscounts(router: Router): void {
               input.categoryIds !== undefined,
             )
           : null;
+      // Who the code is for: a request that names neither field leaves
+      // both as they are; the result must still have its addresses.
+      const eligibility =
+        input.customerEligibility !== undefined ||
+        input.eligibleEmails !== undefined
+          ? eligibilityOf(
+              input.customerEligibility ?? record.customerEligibility ?? "all",
+              input.eligibleEmails === undefined
+                ? record.eligibleEmails
+                : input.eligibleEmails,
+            )
+          : null;
       if (input.code !== undefined && input.code !== record.code) {
         if (inUse(record)) throw inUseError(record);
         assertFree(ctx.db, input.code, record.id);
@@ -532,6 +610,7 @@ export function registerDiscounts(router: Router): void {
         record.categoryIds = scope.categoryIds;
       }
       if (scope && input.brands !== undefined) record.brands = scope.brands;
+      if (eligibility) Object.assign(record, eligibility);
       record.updatedAt = iso(ctx.now);
       return json({ discount: discountView(ctx.db, record, ctx.now) });
     },
@@ -624,6 +703,8 @@ export function seedDiscountCodes(
       note: "Sign-up email",
       minOrderValue: 2500,
       oncePerCustomer: true,
+      // For customers with an account (section 2.2).
+      customerEligibility: "registered",
     }),
     diwali: make("DIWALI10", {
       type: "percent",
@@ -639,6 +720,13 @@ export function seedDiscountCodes(
       note: "Family and staff; switched off outside the test week",
       appliesToSaleItems: false,
       isActive: false,
+      // The one code of the demo for some email addresses (section 2.2).
+      customerEligibility: "emails",
+      eligibleEmails: [
+        "anna.schmidt@example.com",
+        "gita.rao@example.com",
+        "jonas.weber@example.com",
+      ],
     }),
     // The one code of the demo for some products only (section 2.1).
     xmas: make("XMAS20", {

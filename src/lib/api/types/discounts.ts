@@ -67,6 +67,18 @@ export interface DiscountScope {
   brands: string[];
 }
 
+/**
+ * Who may use a code (26, section 2.2; since 2026-12-24): everybody,
+ * customers who are signed in with an account, or the people behind some
+ * email addresses. A code made before answers `all`.
+ */
+export type CustomerEligibility = "all" | "registered" | "emails";
+export const CUSTOMER_ELIGIBILITIES: readonly CustomerEligibility[] = [
+  "all",
+  "registered",
+  "emails",
+];
+
 /** The limits of the API (sections 2 and 7). */
 export const DISCOUNT_RULES = {
   codeMinLength: 4,
@@ -84,6 +96,10 @@ export const DISCOUNT_RULES = {
   maxUsesMax: 1_000_000,
   /** The most categories or brands one code can name. */
   scopeMax: 200,
+  /** The most email addresses an `emails` code can name; it needs at least one. */
+  eligibleEmailsMax: 500,
+  /** The longest email address the API takes. */
+  emailMaxLength: 254,
   /** `limit` default of the lists. */
   pageLimit: 24,
 } as const;
@@ -101,6 +117,13 @@ export interface DiscountCode {
   appliesToSaleItems: boolean;
   /** Which products the code is for; `all` on every code made before 2026-12-14. */
   scope: DiscountScope;
+  /** Who may use the code; `all` on every code made before 2026-12-24. */
+  customerEligibility: CustomerEligibility;
+  /**
+   * The addresses of an `emails` code: trimmed, lower case, in the order
+   * they were sent. `[]` for the other two kinds.
+   */
+  eligibleEmails: string[];
   /** Cents the goods must be worth before the discount; `null`: none. */
   minOrderValue: Cents | null;
   startsAt: IsoDateTime | null;
@@ -135,6 +158,10 @@ export interface DiscountInput {
   categoryIds?: Id[];
   /** Brand names as the products carry them. Left out or empty: every brand. Not for `free_delivery`. */
   brands?: string[];
+  /** Left out: the code is for `all`. */
+  customerEligibility?: CustomerEligibility;
+  /** 1 to 500 addresses, needed for `emails` and kept for `emails` only. */
+  eligibleEmails?: string[];
   minOrderValue?: Cents;
   startsAt?: IsoDateTime;
   expiresAt?: IsoDateTime;
@@ -143,7 +170,11 @@ export interface DiscountInput {
   isActive?: boolean;
 }
 
-/** `PATCH /discounts/{id}`: any field; `null` removes the optional ones. */
+/**
+ * `PATCH /discounts/{id}`: any field; `null` removes the optional ones. A
+ * request that names neither `customerEligibility` nor `eligibleEmails`
+ * leaves both as they are.
+ */
 export interface DiscountPatch {
   code?: string;
   note?: string;
@@ -154,6 +185,10 @@ export interface DiscountPatch {
   categoryIds?: Id[];
   /** Replaces the list that was there; `[]` opens the code to every brand. */
   brands?: string[];
+  /** Another kind than `emails` removes the addresses of the code. */
+  customerEligibility?: CustomerEligibility;
+  /** Replaces the list that was there: the whole new list is sent. */
+  eligibleEmails?: string[];
   minOrderValue?: Cents | null;
   startsAt?: IsoDateTime | null;
   expiresAt?: IsoDateTime | null;

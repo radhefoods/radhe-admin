@@ -111,11 +111,12 @@ These are the backend's documents and are not edited here ([about the copies](..
 
 | What | State on 25 November 2026 |
 | ---- | ------------------------- |
-| The complete Vitest suite | All 105 files passed on 24 December 2026 (1,499 tests), run in parts with one worker because of the memory of the machine. |
+| The complete Vitest suite | All 105 files passed on 24 December 2026 (1,520 tests), run in parts with one worker because of the memory of the machine. |
 | The Leaf Glass look (30 November 2026) | Never seen in a browser, in either theme or at any width. Checked by the type check, the linter, the unit tests, a compile of the stylesheet (every class name the work relies on exists) and contrast arithmetic for 93 pairs of text and ground. The browser specs find the navigation, the account button and the pager by the same names as before, but none was run. The collapsed sidebar, the folding groups, the menu filter and the numbered pager have unit tests for their logic only. |
 | Browser tests | The whole Playwright suite ran once, on 5 and 6 November 2026 (52 tests passed). The specs written since, `fulfilment`, `shipping`, `back-in-stock` and `trustpilot`, have never been run, and nothing has been rerun after the features added since then. |
 | Areas without a test of their own | Return decisions (`src/features/returns`), the refund and invoice pages (`src/features/payments`), the Decisions tab (`src/features/today`), the sign-in screens as components (`src/features/auth`, covered by `e2e/auth.spec.ts` only); notifications, announcements, legal texts and most settings tabs have no browser test beyond the accessibility and phone specs. |
 | The work of 24 December 2026 | YouTube in the footer settings, the withdrawal declarations (card on the order page, the list, linking, the count of the menu) and the two new legal pages have only met the mock API and were never seen in a browser. The copies of the backend documents in this repository are older than the three additions. |
+| Customer eligibility of discount codes (24 December 2026) | The three choices, the list of email addresses and the confirmation before a list is removed have only met the mock API and were never seen in a browser. No browser spec covers them. |
 | The real backend | Box-based shipping, the back-in-stock emails, Trustpilot and several newer calls have only met the mock API. The backend says of its Trustpilot code that it was never run against Trustpilot itself. |
 | A production build and a look in a browser | Not done for the box-based shipping screens. |
 | The documentation itself | Written from reading the code; no test was run to confirm a described behaviour. |

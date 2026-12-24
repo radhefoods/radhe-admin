@@ -72,7 +72,7 @@ docs/
 | Search synonyms: the groups of names the search of the shop treats as one | Implemented (met only the mock API so far) | [search synonyms](features/search-synonyms.md) |
 | Homepage banners | Implemented | [banners](features/banners.md) |
 | Homepage sections: products, categories or brands in an order, picked by hand or following the catalogue, each as one row or a full grid, with a switch for the page and a preview | Implemented (met only the mock API so far) | [homepage](features/homepage.md) |
-| Discount codes, including free delivery and codes for some categories and brands | Implemented (the scope met only the mock API so far) | [discount codes](features/discount-codes.md) |
+| Discount codes, including free delivery, codes for some categories and brands, and customer eligibility | Implemented (the scope and the customer eligibility met only the mock API so far) | [discount codes](features/discount-codes.md) |
 | Automatic discounts: rules that reduce the prices of brands and categories without a code, with a preview | Implemented (met only the mock API so far) | [automatic discounts](features/automatic-discounts.md) |
 | Brand management | Not built; `brand` is a text field of a product | [products](features/products.md) |
 | Copy a product | Not used by decision | [`DECISIONS.md`](../DECISIONS.md) |

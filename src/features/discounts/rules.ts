@@ -1,4 +1,8 @@
-import type { DiscountCode, DiscountType } from "@/lib/api/types";
+import type {
+  CustomerEligibility,
+  DiscountCode,
+  DiscountType,
+} from "@/lib/api/types";
 import { formatMoney } from "@/lib/format/money";
 import { plural } from "@/lib/format/names";
 
@@ -20,6 +24,36 @@ export const DISCOUNT_KIND_NOTE: Record<DiscountType, string> = {
   fixed: "Fixed amount",
   free_delivery: "Nothing off the goods",
 };
+
+/** The three choices of "Customer eligibility" (26, section 2.2). */
+export const ELIGIBILITY_LABEL: Record<CustomerEligibility, string> = {
+  all: "All customers",
+  registered: "Registered customers only",
+  emails: "Specific email addresses",
+};
+
+/** What each choice means, under its label in the form. */
+export const ELIGIBILITY_HELP: Record<CustomerEligibility, string> = {
+  all: "Signed-in customers and guests.",
+  registered: "Only customers who have an account and are signed in.",
+  emails:
+    "Only customers using one of these email addresses. Customers with an account use the address of the account; guests confirm the address with a code sent to it.",
+};
+
+/** Who a code is for: "All customers", "Registered customers" or "3 email addresses". */
+export function eligibilityText(
+  code: Pick<DiscountCode, "customerEligibility" | "eligibleEmails">,
+): string {
+  if (code.customerEligibility === "registered") return "Registered customers";
+  if (code.customerEligibility === "emails") {
+    return plural(
+      code.eligibleEmails.length,
+      "email address",
+      "email addresses",
+    );
+  }
+  return "All customers";
+}
 
 /** "10 %", "€5.00" or "Free delivery". */
 export function valueText(code: Pick<DiscountCode, "type" | "value">): string {

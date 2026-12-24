@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { hasErrorCode } from "@/lib/api/errors";
 import {
+  CUSTOMER_ELIGIBILITIES,
   DISCOUNT_RULES,
   type DiscountCode,
   type DiscountInput,
@@ -32,6 +33,55 @@ const moment = z
 
 const WHOLE = /^\d+$/;
 
+// --- The email addresses of a code (section 2.2) -------------------------------------
+
+const address = z.email();
+
+/** An address as the API stores and compares it: trimmed, in lower case. */
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+/** What was typed or pasted, as single entries: commas, spaces and line breaks separate. */
+export function splitEmails(text: string): string[] {
+  return text
+    .split(/[\s,;]+/)
+    .map(normalizeEmail)
+    .filter(Boolean);
+}
+
+/** `null`, or what is wrong with one address by itself. */
+export function emailProblem(value: string): string | null {
+  const email = normalizeEmail(value);
+  if (email === "") return "Enter the address, or remove it from the list.";
+  if (email.length > DISCOUNT_RULES.emailMaxLength) {
+    return `An address has at most ${DISCOUNT_RULES.emailMaxLength} characters.`;
+  }
+  return address.safeParse(email).success
+    ? null
+    : "This is not an email address.";
+}
+
+export const EMAIL_REPEATED = "This address is on the list already.";
+export const EMAILS_MISSING = "Add at least one email address.";
+
+/**
+ * What is wrong with each address of a list, in its order: no address, or
+ * one the list has further up already. Capitals and spaces around an
+ * address do not count, as for the API.
+ */
+export function emailProblems(list: readonly string[]): (string | null)[] {
+  const seen = new Set<string>();
+  return list.map((value) => {
+    const problem = emailProblem(value);
+    if (problem) return problem;
+    const email = normalizeEmail(value);
+    if (seen.has(email)) return EMAIL_REPEATED;
+    seen.add(email);
+    return null;
+  });
+}
+
 export const discountSchema = z
   .object({
     /** Upper case as typed; empty with `generate` on a new code. */
@@ -49,6 +99,12 @@ export const discountSchema = z
     categoryIds: z.array(z.string()).max(DISCOUNT_RULES.scopeMax),
     /** The names of the brands; counted with `scopeMode: "selected"` only. */
     brands: z.array(z.string()).max(DISCOUNT_RULES.scopeMax),
+    /** Who may use the code (section 2.2). */
+    customerEligibility: z.enum(CUSTOMER_ELIGIBILITIES),
+    /** The addresses as typed; counted with `customerEligibility: "emails"` only. */
+    eligibleEmails: z.array(z.string()),
+    /** What stands in the field that adds addresses; never sent. */
+    emailEntry: z.string(),
     /** Euros, or nothing. */
     minOrderValue: z.string().trim(),
     startsAt: moment,
@@ -130,6 +186,34 @@ export const discountSchema = z
       );
     }
 
+    if (values.customerEligibility === "emails") {
+      const count = values.eligibleEmails.length;
+      if (values.emailEntry.trim() !== "") {
+        // Typed, but not on the list: a save would drop it without a word.
+        issue(
+          "emailEntry",
+          "Choose Add to put this on the list, or clear the field.",
+        );
+      } else if (count === 0) {
+        issue("eligibleEmails", EMAILS_MISSING);
+      }
+      if (count > DISCOUNT_RULES.eligibleEmailsMax) {
+        issue(
+          "eligibleEmails",
+          `At most ${DISCOUNT_RULES.eligibleEmailsMax} addresses: remove ${(count - DISCOUNT_RULES.eligibleEmailsMax).toLocaleString("en")}.`,
+        );
+      }
+      emailProblems(values.eligibleEmails).forEach((problem, index) => {
+        if (problem) {
+          context.addIssue({
+            code: "custom",
+            path: ["eligibleEmails", index],
+            message: problem,
+          });
+        }
+      });
+    }
+
     if (values.minOrderValue !== "") {
       const cents = parseEuros(values.minOrderValue);
       if (cents === null) {
@@ -189,6 +273,10 @@ export function discountDefaults(code?: DiscountCode): DiscountFormValues {
     scopeMode: code && code.scope.kind !== "all" ? "selected" : "all",
     categoryIds: code?.scope.categories.map((category) => category.id) ?? [],
     brands: code?.scope.brands ?? [],
+    // A code made before 2026-12-24 answers `all` and no address.
+    customerEligibility: code?.customerEligibility ?? "all",
+    eligibleEmails: [...(code?.eligibleEmails ?? [])],
+    emailEntry: "",
     minOrderValue: centsToInput(code?.minOrderValue ?? null),
     startsAt: toLocalInput(code?.startsAt ?? null),
     expiresAt: toLocalInput(code?.expiresAt ?? null),
@@ -209,6 +297,9 @@ interface Complete {
   /** Both empty: the code is for all products. */
   categoryIds: string[];
   brands: string[];
+  customerEligibility: DiscountCode["customerEligibility"];
+  /** Empty unless the code is for some email addresses. */
+  eligibleEmails: string[];
   minOrderValue: number | null;
   startsAt: string | null;
   expiresAt: string | null;
@@ -220,6 +311,11 @@ interface Complete {
 /** The same entries, in whatever order: a scope is a set. */
 function sameEntries(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((entry) => b.includes(entry));
+}
+
+/** The same entries in the same order: the API keeps the addresses as they were sent. */
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((entry, index) => entry === b[index]);
 }
 
 function complete(values: DiscountFormValues): Complete {
@@ -240,6 +336,12 @@ function complete(values: DiscountFormValues): Complete {
     // Free delivery is for the order: it cannot be limited to products.
     categoryIds: scoped ? values.categoryIds : [],
     brands: scoped ? values.brands : [],
+    customerEligibility: values.customerEligibility,
+    // The API keeps addresses for `emails` only: the other kinds send none.
+    eligibleEmails:
+      values.customerEligibility === "emails"
+        ? values.eligibleEmails.map(normalizeEmail).filter(Boolean)
+        : [],
     minOrderValue:
       values.minOrderValue.trim() === ""
         ? null
@@ -258,6 +360,7 @@ export function toDiscountInput(values: DiscountFormValues): DiscountInput {
   const input: DiscountInput = {
     type: all.type,
     value: all.value,
+    customerEligibility: all.customerEligibility,
     oncePerCustomer: all.oncePerCustomer,
     isActive: all.isActive,
   };
@@ -269,6 +372,9 @@ export function toDiscountInput(values: DiscountFormValues): DiscountInput {
   if (all.categoryIds.length + all.brands.length > 0) {
     input.categoryIds = all.categoryIds;
     input.brands = all.brands;
+  }
+  if (all.customerEligibility === "emails") {
+    input.eligibleEmails = all.eligibleEmails;
   }
   if (!values.generate && all.code) input.code = all.code;
   if (all.note) input.note = all.note;
@@ -305,6 +411,17 @@ export function toDiscountPatch(
     patch.categoryIds = next.categoryIds;
   }
   if (!sameEntries(next.brands, before.brands)) patch.brands = next.brands;
+  // Who the code is for. Another kind than `emails` is sent alone: the API
+  // removes the addresses with it. The addresses are sent whole, when they
+  // changed or when the code had none because it was of another kind.
+  const kindChanged = next.customerEligibility !== before.customerEligibility;
+  if (kindChanged) patch.customerEligibility = next.customerEligibility;
+  if (
+    next.customerEligibility === "emails" &&
+    (kindChanged || !sameList(next.eligibleEmails, before.eligibleEmails))
+  ) {
+    patch.eligibleEmails = next.eligibleEmails;
+  }
   if (next.minOrderValue !== before.minOrderValue) {
     patch.minOrderValue = next.minOrderValue;
   }
@@ -318,14 +435,30 @@ export function toDiscountPatch(
   return patch;
 }
 
+/**
+ * True when saving these values takes the email addresses off a code: it
+ * has some, and it is no longer for "Specific email addresses".
+ */
+export function losesEmails(patch: DiscountPatch, code: DiscountCode): boolean {
+  return (
+    code.customerEligibility === "emails" &&
+    code.eligibleEmails.length > 0 &&
+    patch.customerEligibility !== undefined &&
+    patch.customerEligibility !== "emails"
+  );
+}
+
 /** The field a documented refusal of the API belongs to. */
 export function discountErrorField(
   error: unknown,
-): "code" | "value" | "expiresAt" | "categoryIds" | null {
+): "code" | "value" | "expiresAt" | "categoryIds" | "eligibleEmails" | null {
   if (hasErrorCode(error, "DISCOUNT_CODE_TAKEN")) return "code";
   if (hasErrorCode(error, "DISCOUNT_IN_USE")) return "code";
   if (hasErrorCode(error, "DISCOUNT_VALUE_INVALID")) return "value";
   if (hasErrorCode(error, "DISCOUNT_SCHEDULE_INVALID")) return "expiresAt";
   if (hasErrorCode(error, "DISCOUNT_SCOPE_INVALID")) return "categoryIds";
+  if (hasErrorCode(error, "DISCOUNT_ELIGIBILITY_INVALID")) {
+    return "eligibleEmails";
+  }
   return null;
 }

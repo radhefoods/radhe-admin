@@ -51,6 +51,7 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 40. Billing and accounting
 41. Newsletter (subscribers without an account, the switch of the sign-up)
 42. Homepage management (sections of products, categories and brands, their order, the switch of the page, the preview)
+43. Withdrawal declarations (the declarations of an order, the ones without an order, linking by hand)
 
 Added on 2026-11-01 ([customer-accounts.md](../features/customer-accounts.md) has the long version): guest orders and deleted accounts (sections 4 and 9), referrals (27), reviews (28), problem reports (29), the attention overview with reports and reviews (15), `issueWindowDays` in the return policy (5), the permissions `reviews.read` and `reviews.manage`.
 
@@ -690,8 +691,8 @@ Added on 2026-12-20 ([footer.md](../features/footer.md) has the long version, wi
 
 | Field | Type | Validation |
 | ----- | ---- | ---------- |
-| `socialLinks` | array | The whole list in display order, 0–4 entries, no `network` twice. A link that is left out is removed. Adding, editing, removing, reordering, switching on and off are all this call |
-| `socialLinks[].network` | string | `instagram`, `facebook`, `x`, `reddit` |
+| `socialLinks` | array | The whole list in display order, 0–5 entries, no `network` twice. A link that is left out is removed. Adding, editing, removing, reordering, switching on and off are all this call |
+| `socialLinks[].network` | string | `instagram`, `facebook`, `x`, `reddit`, `youtube` (since 2026-12-24) |
 | `socialLinks[].url` | string | required; an `https://` address, ≤2000 |
 | `socialLinks[].isActive` | boolean | default `true`. The shop is answered only the links that are switched on |
 | `openingDays`, `openingHours` | object or `null` | `{ en, de? }`: `en` 1–120, `de` optional ≤120 (German falls back to English in the shop). `null`: none stated |
@@ -711,7 +712,7 @@ Added on 2026-12-20 ([footer.md](../features/footer.md) has the long version, wi
 
 ## 6. Legal texts
 
-The six legal pages of the shop, each in versions. Extended on 2026-11-11 from the two there were (`terms`, `privacy`): their versions and their history are untouched. [legal-pages.md](../features/legal-pages.md) has the long version, with the workflows and the public endpoints.
+The eight legal pages of the shop, each in versions. Extended on 2026-11-11 from the two there were (`terms`, `privacy`), and on 2026-12-24 by `guarantee` and `accessibility`: the versions and the history of the others are untouched. [legal-pages.md](../features/legal-pages.md) has the long version, with the workflows and the public endpoints.
 
 | `type` | Page |
 | ------ | ---- |
@@ -721,9 +722,11 @@ The six legal pages of the shop, each in versions. Extended on 2026-11-11 from t
 | `terms` | Terms and conditions (AGB) |
 | `privacy` | Privacy policy (Datenschutzerklärung) |
 | `withdrawal` | Right of withdrawal (Widerrufsbelehrung) |
+| `guarantee` | Guarantee (Garantie) |
+| `accessibility` | Accessibility statement (Erklärung zur Barrierefreiheit) |
 
 - A version is a **draft** until it is published. A **published** version can never change or be deleted: a correction is a new version. The published version with the highest number is the one that applies.
-- **Only `terms` and `privacy` are accepted at checkout** (`requiredTypes`): the order records their versions, and **orders are refused until both are published**. The other four inform. Nobody is asked to accept them, and they never hold an order up, published or not.
+- **Only `terms` and `privacy` are accepted at checkout** (`requiredTypes`): the order records their versions, and **orders are refused until both are published**. The other six inform. Nobody is asked to accept them, and they never hold an order up, published or not.
 - Each type has one **page** in the shop, with an address per language (`slug`) and texts for search engines (`seo`). These belong to the page, not to a version: a change applies at once and is no new version.
 - The API holds no legal text of its own. Every word is the admin's.
 
@@ -766,7 +769,7 @@ The six legal pages of the shop, each in versions. Extended on 2026-11-11 from t
 
 `slug` is the address that applies now (what the admin set, else `defaultSlug`). `current` is the published version that applies, `draft` the newest draft, both without `content`, `null` when there is none. `versions` counts all versions. `updatedAt` is `null` until the page was changed once.
 
-Default addresses (English / German): `imprint` / `impressum`, `shipping` / `versand`, `refund-policy` / `rueckerstattung`, `terms` / `agb`, `privacy` / `datenschutz`, `withdrawal` / `widerruf`.
+Default addresses (English / German): `imprint` / `impressum`, `shipping` / `versand`, `refund-policy` / `rueckerstattung`, `terms` / `agb`, `privacy` / `datenschutz`, `withdrawal` / `widerruf`, `guarantee` / `garantie`, `accessibility` / `barrierefreiheit`.
 
 ### `GET /v1/admin/legal-documents`
 
@@ -779,7 +782,7 @@ Default addresses (English / German): `imprint` / `impressum`, `shipping` / `ver
 ```json
 {
   "items": [ { "…document without content…": "", "isCurrent": true } ],
-  "types": ["imprint", "shipping", "refund", "terms", "privacy", "withdrawal"],
+  "types": ["imprint", "shipping", "refund", "terms", "privacy", "withdrawal", "guarantee", "accessibility"],
   "requiredTypes": ["terms", "privacy"]
 }
 ```
@@ -1945,6 +1948,7 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
 | `payment_failed` | Stripe reported a failed attempt on a pending order; the customer can pay again | – |
 | `refund_completed` | refund complete | – |
 | `announcement` | admin news (section 14) | yes (marketing consent) |
+| `withdrawal_received` / `withdrawal_received_admin` | withdrawal declarations (section 43): the confirmation of receipt to the address of the declaration, the heads-up to the company email. `orderId` is set when the declaration has an order; `customerId` is `null` | – |
 | `back_in_stock_confirm` / `back_in_stock` | back-in-stock emails (section 35): a visitor confirms the address; the pack size can be ordered again. `productId` is set; `customerId` is `null` for a visitor | – |
 | `quotation_received` / `quotation_request_admin` / `quotation_sent` | wholesale quotations (section 24): the confirmation to the requester, the heads-up to the company email, the quotation with the PDF. To addresses outside the customer base; `customerId` is `null`, `quotationId` is set | – |
 
@@ -2250,7 +2254,7 @@ Auth endpoints (`me`, `change-password`, `logout-all`) need any signed-in admin.
 | Return status | `requested`, `approved`, `rejected`, `completed`, `cancelled`; reasons `damaged`, `wrong_item`, `quality`, `not_as_described`, `changed_mind`, `other` |
 | Refund status | `pending`, `processing`, `completed`, `failed`, `cancelled`; reason `return`, `adjustment`, `goodwill`, `duplicate_payment`, `other`; method `stripe`, `manual`; manual way `bank_transfer`, `cash`, `other` |
 | Invoice type | `invoice`, `credit_note`; credit reason `return`, `adjustment` |
-| Legal type | `imprint`, `shipping`, `refund`, `terms`, `privacy`, `withdrawal` (accepted at checkout: `terms`, `privacy`); status `draft`, `published` |
+| Legal type | `imprint`, `shipping`, `refund`, `terms`, `privacy`, `withdrawal`, `guarantee`, `accessibility` (accepted at checkout: `terms`, `privacy`); status `draft`, `published` |
 | Notification type / channel / status | see 13.1 |
 | Locale | `en`, `de` |
 
@@ -2476,24 +2480,38 @@ The products the wholesale site (`radhefoods.de`) shows, apart from the retail c
 
 ## 26. Discount codes (retail shop)
 
-Promotional codes for the retail shop: percentage, fixed-amount or free delivery, with an optional minimum, period, usage limit and once-per-customer rule; the customer applies one on the checkout page, the order holds a use while its payment page is open, and only the payment counts it (since 2026-12-08 an unpaid, abandoned, cancelled or expired checkout leaves the code free for the same customer). [discount-codes.md](../features/discount-codes.md) has the rules, the arithmetic and the full objects. The wholesale site is not involved.
+Promotional codes for the retail shop: percentage, fixed-amount or free delivery, with an optional minimum, period, usage limit and once-per-customer rule, for all customers, for those with an account or for some email addresses (since 2026-12-24); the customer applies one on the checkout page, the order holds a use while its payment page is open, and only the payment counts it (since 2026-12-08 an unpaid, abandoned, cancelled or expired checkout leaves the code free for the same customer). [discount-codes.md](../features/discount-codes.md) has the rules, the arithmetic and the full objects. The wholesale site is not involved.
 
 | Endpoint | Body / query | Answer |
 |---|---|---|
 | `GET /v1/admin/discounts?q=&status=&page=&limit=` | `q` searches code and note; `status` one of `active` \| `inactive` \| `scheduled` \| `expired` \| `exhausted` | page of codes, newest first |
-| `POST /v1/admin/discounts` | `{ code?, note?, type: "percent" \| "fixed" \| "free_delivery", value, appliesToSaleItems?, categoryIds?, brands?, minOrderValue?, startsAt?, expiresAt?, maxUses?, oncePerCustomer?, isActive? }`; without `code` one of 8 characters is generated | `201 { discount }` |
+| `POST /v1/admin/discounts` | `{ code?, note?, type: "percent" \| "fixed" \| "free_delivery", value, appliesToSaleItems?, categoryIds?, brands?, customerEligibility?, eligibleEmails?, minOrderValue?, startsAt?, expiresAt?, maxUses?, oncePerCustomer?, isActive? }`; without `code` one of 8 characters is generated | `201 { discount }` |
 | `GET /v1/admin/discounts/{id}` | | `{ discount }` |
-| `PATCH /v1/admin/discounts/{id}` | any field; a field that is left out stays as it is; `null` removes `note`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (an empty `note` removes it too); `isActive` switches the code; `categoryIds` and `brands` replace the list that was there, `null` or `[]` opens the code to every category or brand | `{ discount }` |
+| `PATCH /v1/admin/discounts/{id}` | any field; a field that is left out stays as it is; `null` removes `note`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (an empty `note` removes it too); `isActive` switches the code; `categoryIds` and `brands` replace the list that was there, `null` or `[]` opens the code to every category or brand; `eligibleEmails` replaces the list of addresses | `{ discount }` |
 | `DELETE /v1/admin/discounts/{id}` | | `204`; `409 DISCOUNT_IN_USE` once an order used or reserved it |
 | `GET /v1/admin/discounts/{id}/uses?page=&limit=` | | page of `{ id, orderId, orderNumber, customer { id, email }, amount, state: "reserved" \| "used" \| "released", at, settledAt }` |
 
-The code: `id`, `code` (upper case), `note`, `type`, `value` (whole percent, or cents), `appliesToSaleItems`, `scope` (below), `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (`null` = unlimited), `oncePerCustomer`, `isActive`, `usedCount` (paid orders: the only thing that uses a code), `reservedCount` (uses held right now by orders at the payment page; a hold is released when the page closes unpaid, the order is cancelled or the customer checks out again, and is never a redemption), `remainingUses` (`null` when unlimited), `state`, `createdBy`, `createdAt`, `updatedAt`.
+The code: `id`, `code` (upper case), `note`, `type`, `value` (whole percent, or cents), `appliesToSaleItems`, `scope` (below), `customerEligibility` and `eligibleEmails` (below), `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (`null` = unlimited), `oncePerCustomer`, `isActive`, `usedCount` (paid orders: the only thing that uses a code), `reservedCount` (uses held right now by orders at the payment page; a hold is released when the page closes unpaid, the order is cancelled or the customer checks out again, and is never a redemption), `remainingUses` (`null` when unlimited), `state`, `createdBy`, `createdAt`, `updatedAt`.
 
 **Codes for categories and brands (since 2026-12-14).** `categoryIds` (ids of categories, up to 200) and `brands` (brand names as the products carry them, up to 200) limit a code to those products; left out or empty, the code is for all products, as every code made before. A category includes its sub-categories. With both lists, a product must be in one of the categories **and** of one of the brands. The discount is then taken off the lines of those products only: a percentage of them, or a fixed amount that is never more than they cost. `appliesToSaleItems: false` leaves out their reduced products; `minOrderValue` still counts the whole cart. Not for `free_delivery`. The code answers `scope { kind: "all" | "categories" | "brands" | "categories_and_brands", categories: [{ id, name { en, de } }], brands: [] }`; `name` is `null` for a category deleted since. The choices for a form: the category tree (section 7) and `GET /v1/admin/automatic-discounts/brands` (section 39). In full: [discount-codes.md](../features/discount-codes.md), section 2.1.
 
+**Customer eligibility (since 2026-12-24).** `customerEligibility` says who may use a code:
+
+| Value | Label | Who |
+|---|---|---|
+| `all` (default) | All customers | customers who are signed in, and guests |
+| `registered` | Registered customers only | customers who have an account and are signed in |
+| `emails` | Specific email addresses | the people behind `eligibleEmails`, with or without an account |
+
+- Every code answers `customerEligibility` and `eligibleEmails`, in the list and in the detail. A code made before answers `"all"` and `[]`; nothing was migrated.
+- `eligibleEmails` is a list of 1 to 500 email addresses, needed for `emails` and kept for `emails` only: sent with `all` or `registered` it is not stored, and a code that changes away from `emails` loses its list. The API stores each address trimmed and in lower case and answers it so; `Anna@Example.com` and `anna@example.com` are one address.
+- On `PATCH`, `eligibleEmails` **replaces** the list: to add, change or remove an address, send the whole new list. A `PATCH` that names neither field leaves both as they are.
+- `400 VALIDATION_FAILED`: a value that is no address, an address longer than 254 characters, the same address twice (in any capitals), more than 500, or an unknown `customerEligibility`. `400 DISCOUNT_ELIGIBILITY_INVALID`: `emails` without an address (on create; on a change that empties the list; or `customerEligibility: "emails"` on a code that has none).
+- At the checkout a customer with an account uses the address of the account, and a guest confirms the address with a code sent to it; the API checks who the customer is when the code is applied and again when the order is made. The addresses of a code are answered by these admin routes only. In full: [discount-codes.md](../features/discount-codes.md), section 2.2.
+
 Orders carry the code: `discountCode` in the summary (section 9.2), and in the detail `discount { code, type, value, amount, state }`, `items[].discountAmount`, `totals.discount` and `finalTotals.discount` (0 on orders from before discount codes). Invoices and credit notes list the discount as negative lines per VAT rate (`Discount DIWALI10`) and carry `totals.discount`. Guest orders take a code too (`discountCode` of the guest checkout).
 
-**Errors:** `400 DISCOUNT_VALUE_INVALID` (a percentage above 100), `400 DISCOUNT_SCHEDULE_INVALID`, `400 DISCOUNT_SCOPE_INVALID` (a category that does not exist, `details.categoryIds`; or a scope on a `free_delivery` code), `404 DISCOUNT_NOT_FOUND`, `409 DISCOUNT_CODE_TAKEN`, `409 DISCOUNT_IN_USE`. On the store side: `400`/`409 DISCOUNT_NOT_APPLICABLE` with `details { code, reason }`.
+**Errors:** `400 DISCOUNT_VALUE_INVALID` (a percentage above 100), `400 DISCOUNT_SCHEDULE_INVALID`, `400 DISCOUNT_SCOPE_INVALID` (a category that does not exist, `details.categoryIds`; or a scope on a `free_delivery` code), `400 DISCOUNT_ELIGIBILITY_INVALID` (a code for specific email addresses without an address), `404 DISCOUNT_NOT_FOUND`, `409 DISCOUNT_CODE_TAKEN`, `409 DISCOUNT_IN_USE`. On the store side: `400`/`409 DISCOUNT_NOT_APPLICABLE` with `details { code, reason, messages { en, de } }`.
 
 **Permissions:** `discounts.read` to see codes and uses, `discounts.manage` to create, change, switch and delete.
 
@@ -3084,3 +3102,43 @@ Added on 2026-12-19 ([homepage.md](../features/homepage.md) has the long version
 **Permissions:** `catalog.read` to look; `catalog.manage` for every change. No new permission.
 
 **In the panel:** a page "Homepage" under the catalogue ([prompt](../integration/prompts/admin-panel-homepage-management.md)). The shop follows a change with its next read; the answer the API keeps for the shop ends by itself with every change of a section or of the catalogue.
+
+---
+
+## 43. Withdrawal declarations
+
+Added on 2026-12-24 ([withdrawals.md](../features/withdrawals.md) has the long version, with the rules, the emails and the workflow of the panel). A customer declares in the shop, without signing in, to withdraw from a contract. The declaration is kept as written, with the time of the server, and linked to its order when the order number and the email address are those of one order. The customer gets a confirmation of receipt, the company email a heads-up. **Nothing about the order changes**: what follows is done with the order, as before.
+
+**A declaration**, as every call answers it:
+
+```json
+{
+  "id": "676ab0c1d2e3f4a5b6c7d8e9",
+  "name": "Anna Schmidt",
+  "orderNumber": "rf 1084",
+  "email": "anna@example.com",
+  "items": "1 x Basmati Rice 5 kg",
+  "locale": "de",
+  "receivedAt": "2026-12-24T13:05:09.412Z",
+  "order": {
+    "id": "6751c0ffee0123456789abcd",
+    "orderNumber": "RF-1084",
+    "how": "automatic",
+    "linkedByAdmin": null,
+    "linkedAt": "2026-12-24T13:05:09.412Z"
+  }
+}
+```
+
+`name`, `orderNumber`, `email` and `items` (`null`: not said) are as the customer wrote them. `order` is `null` when no order was found and none was linked; `order.how` ∈ `automatic` (by the number and the email address), `manual` (by an admin, named in `order.linkedByAdmin` as `{ id, name }`).
+
+| Call | Body / query | Answer |
+| --- | --- | --- |
+| `GET /v1/admin/withdrawals` | `orderId` (the declarations of one order), `linked` (`false`: without an order; `true`: the others; ignored with `orderId`), `email`, `limit` (1–100, default 25), `cursor` | `{ items, nextCursor }`, newest first |
+| `GET /v1/admin/withdrawals/count` | The same filters | `{ total }` |
+| `GET /v1/admin/withdrawals/{id}` | | `{ withdrawal }`; `404 WITHDRAWAL_NOT_FOUND` |
+| `PUT /v1/admin/withdrawals/{id}/order` | `{ orderId }`: the id of the order, or `null` to take a link made by hand away | `{ withdrawal }`; `400 VALIDATION_FAILED`, `404 WITHDRAWAL_NOT_FOUND`, `404 ORDER_NOT_FOUND`, `409 WITHDRAWAL_LINK_FIXED` (the declaration found its order by what the customer wrote) |
+
+**Permissions:** `orders.read` to look; `orders.manage` to link. No new permission.
+
+**In the panel:** a card "Withdrawal declared" in the order view (`GET …?orderId=`), and a list of the declarations with the filter "Without an order" and its count ([prompt](../integration/prompts/admin-panel-youtube-withdrawals-legal-pages.md)). Both new error codes need a text in the panel.

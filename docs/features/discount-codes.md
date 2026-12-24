@@ -3,7 +3,7 @@
 **Status:** Implemented
 **API reference:** section 26 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/discount-codes.md`](../reference/backend/discount-codes.md)
 
-Promotional codes of the retail shop. A customer enters a code on the checkout page; the order reserves a use and the payment counts it. A code takes a whole percentage or a fixed amount off the goods, or makes the delivery free. A code can be for all products or for the products of some categories and brands. An admin creates codes here, switches them, changes their limits and sees the orders made with each. The wholesale site is not involved.
+Promotional codes of the retail shop. A customer enters a code on the checkout page; the order reserves a use and the payment counts it. A code takes a whole percentage or a fixed amount off the goods, or makes the delivery free. A code can be for all products or for the products of some categories and brands, and for all customers, for registered customers only, or for the people behind some email addresses. An admin creates codes here, switches them, changes their limits and sees the orders made with each. The wholesale site is not involved.
 
 ## Pages
 
@@ -28,7 +28,7 @@ The list is only asked of the API with `discounts.read`. Without `discounts.mana
 
 ### Find a code
 
-The list state lives in the address: `q` (searches the code and the note), `status` (the API's state: active, inactive, scheduled, expired, exhausted) and `page`; 24 codes per page (`DISCOUNT_RULES.pageLimit`). Columns: Code (with a copy button) and note, Discount (`valueText`: "10 %", "€5.00" or "Free delivery") with its kind, Applies to (`scopeText`: "Rice · Daawat" or "All products"; from the `lg` width, on a phone as "For …"), State, Uses (`usesText`: "12 of 100 · 1 at checkout", "12 · unlimited": the orders paid with the code, and the uses held right now by orders at the payment page), Period (German time), Once per customer, and the switch.
+The list state lives in the address: `q` (searches the code and the note), `status` (the API's state: active, inactive, scheduled, expired, exhausted) and `page`; 24 codes per page (`DISCOUNT_RULES.pageLimit`). Columns: Code (with a copy button) and note, Discount (`valueText`: "10 %", "€5.00" or "Free delivery") with its kind, Applies to (`scopeText`: "Rice · Daawat" or "All products", and under it who the code is for, `eligibilityText`: "All customers", "Registered customers" or "3 email addresses"; from the `lg` width, on a phone as "For …" and a line of its own), State, Uses (`usesText`: "12 of 100 · 1 at checkout", "12 · unlimited": the orders paid with the code, and the uses held right now by orders at the payment page), Period (German time), Once per customer, and the switch.
 
 ### Switch a code
 
@@ -46,6 +46,7 @@ The switch of the list sends `PATCH /discounts/{id}` with `isActive` alone. The 
 | Percentage or Amount | A whole percent, or euros sent as whole cents. Not shown for free delivery. |
 | Applies to products on sale | Off: lines sold at a reduced price get no discount. Not shown and not sent for free delivery. |
 | Applies to | "All products" (default) or "Selected categories and brands"; see below. Not shown for free delivery. |
+| Customer eligibility | "All customers" (default), "Registered customers only" or "Specific email addresses" with a list of addresses; see below. |
 | Minimum goods value | Optional, euros; the goods before the discount, delivery not counted. |
 | Maximum uses | Optional, a whole number; empty means no limit. |
 | Start, End | Optional, typed as German time, sent as ISO instants. |
@@ -65,6 +66,38 @@ Added on 15 December 2026 (section 2.1 of the backend document). With "Selected 
 - The scope stands in the list, and as "Applies to" in "Uses and state" on the page of the code.
 - The list of categories needs `catalog.read`; without it the field says so and shows what the code already holds. The pickers are `CategoriesField` and `BrandsField` in `src/features/discounts/scope-fields.tsx`, shared with [automatic discounts](automatic-discounts.md).
 
+### Customer eligibility
+
+Added on 24 December 2026 (section 2.2 of the backend document; section 26 of the API reference, "Customer eligibility"). The form has three choices, each with what it means under its label (`ELIGIBILITY_LABEL`, `ELIGIBILITY_HELP` in `rules.ts`), sent as `customerEligibility`:
+
+| Choice | Value | Text under it |
+| ------ | ----- | ------------- |
+| All customers | `all` | Signed-in customers and guests. |
+| Registered customers only | `registered` | Only customers who have an account and are signed in. |
+| Specific email addresses | `emails` | Only customers using one of these email addresses. Customers with an account use the address of the account; guests confirm the address with a code sent to it. |
+
+A new code starts on "All customers". A code that exists shows what the API answers; a code made before 24 December 2026 answers `all` and `[]`.
+
+**The list of addresses** (`EligibleEmailsField` in `eligibility-fields.tsx`) stands under the third choice:
+
+- **Add.** One field "Email addresses" with the button "Add"; Enter adds too and does not save the code. An address is trimmed and put in lower case. Several can be pasted, separated by commas, spaces or line breaks (a semicolon separates as well): a paste of two or more entries is added at once. What is on the list already is left out and counted in a sentence; what is no address stays in the field to be corrected. One typed address that is on the list already stays in the field with "This address is on the list already."
+- **Edit.** Every address is a field of its own in a row. It is trimmed and put in lower case when the field is left.
+- **Remove.** The button at the end of the row ("Remove anna@example.com").
+- The count stands right of the label ("3 of 500"). With no address a line says that nobody can use the code yet.
+
+Checked before a save (`emailProblems` and `discountSchema`), only for "Specific email addresses": every row is a valid address of at most 254 characters ("This is not an email address."), none stands twice in any capitals ("This address is on the list already." at the later row), at least 1 ("Add at least one email address." at the list) and at most 500. Text that still stands in the add field is refused too ("Choose Add to put this on the list, or clear the field."), so that a save never drops a typed address without a word. A problem of the list takes the keyboard to the first row that is wrong, or to the add field.
+
+What is sent:
+
+- **Create** (`POST`): `customerEligibility` always; `eligibleEmails` with the whole list for `emails`, and not at all for the other two.
+- **Change** (`PATCH`): only what changed. A changed list goes whole as `eligibleEmails` and replaces the stored one (capitals and spaces around an address are no change). A code that becomes one for email addresses sends `customerEligibility` and `eligibleEmails` together. A code that leaves the email addresses sends `customerEligibility` alone; the API removes its list.
+- **Leaving the email addresses asks first.** When the saved code has addresses and another choice is made, a line under the choices says "Saving removes the 3 email addresses of this code", and "Save changes" opens a confirmation ("Remove the 3 email addresses of STAFF50?") before anything is sent. "Not now" sends nothing and keeps the form as it is. A new code, and a code without stored addresses, is saved without the question: nothing stored is lost.
+- A request that names neither field leaves both as they are: the switch of the list still sends `isActive` alone.
+
+Errors: `400 DISCOUNT_ELIGIBILITY_INVALID` reads "Add at least one email address." at the list. `400 VALIDATION_FAILED` for `eligibleEmails` shows the field message the API sends, at the list.
+
+Who a code is for stands in the list (second line of "Applies to") and as "Customers" in "Uses and state" on the page of the code; a code for email addresses lists them there under "Email addresses". The addresses are customer data: only `GET /discounts` and `GET /discounts/{id}` answer them, both behind `discounts.read`.
+
 ### Free delivery
 
 A code of the kind `free_delivery` takes nothing off the goods. The form shows no value field and sends `value: 0`; a note says that, while delivery is priced by the box, such a code makes every box of the order free, and suggests a minimum or a maximum number of uses. In lists its discount reads "Free delivery" with "Nothing off the goods" beneath. Its uses table has no "Taken off" column, since the amount of every use is 0. How the delivery is priced: [`shipping.md`](shipping.md).
@@ -75,7 +108,7 @@ The same form on the page of the code. "Save changes" sends `PATCH /discounts/{i
 
 Once orders were made with a code (`usedCount + reservedCount > 0`, `inUse`), its text is locked: the field is disabled and says how many orders.
 
-Beside the form: "Uses and state" (state, discount, period, "Paid orders", "At checkout now", remaining uses, who created it and when) and "Uses", every order made with the code, newest first, 25 per page: order number as a link, customer email, amount taken off, state of the use, when ordered, when settled.
+Beside the form: "Uses and state" (state, discount, period, "Applies to", "Customers", "Paid orders", "At checkout now", remaining uses, who created it and when, and the email addresses of a code that is for some) and "Uses", every order made with the code, newest first, 25 per page: order number as a link, customer email, amount taken off, state of the use, when ordered, when settled.
 
 **What the two counts mean** (reworded on 8 December 2026, with the backend):
 
@@ -112,6 +145,7 @@ Limits are `DISCOUNT_RULES` in `src/lib/api/types/discounts.ts`; the schema is `
 | Maximum uses | 1 to 1,000,000, or empty. |
 | Period | The end must come after the start. |
 | Categories, Brands | Up to 200 each (`DISCOUNT_RULES.scopeMax`). |
+| Email addresses | For "Specific email addresses" only: 1 to 500 (`DISCOUNT_RULES.eligibleEmailsMax`), each a valid address of at most 254 characters, none twice in any capitals; sent trimmed and in lower case. |
 
 The state of a code and the state of a use come from the API and are never worked out in the panel. What a code takes off an order, how it is split over lines and VAT rates, and what happens on returns is the API's arithmetic: `discount-codes.md`, section 3, and [`business-logic/discounts-and-rewards.md`](../business-logic/discounts-and-rewards.md). Money: [`business-logic/money-vat-and-units.md`](../business-logic/money-vat-and-units.md).
 
@@ -130,7 +164,7 @@ All in `discountsApi` (`src/lib/api/endpoints/discounts.ts`), reached as `api.di
 
 Query keys: `discounts.list(query)`, `discounts.detail(id)`, `discounts.uses(id, query)`. A write puts the answered code into the detail and into every cached list page (`keepDiscount`) and invalidates `invalidation.discount` (`discounts.all`). Orders are not invalidated: they keep what they were made with.
 
-Errors placed at a field (`discountErrorField`): `DISCOUNT_CODE_TAKEN` and `DISCOUNT_IN_USE` at Code, `DISCOUNT_VALUE_INVALID` at the value (the API's own message is shown, since two rules answer with this code), `DISCOUNT_SCHEDULE_INVALID` at End, `DISCOUNT_SCOPE_INVALID` at Categories. `DISCOUNT_NOT_FOUND` on the page shows "This code does not exist". See [`api/README.md`](../api/README.md).
+Errors placed at a field (`discountErrorField`): `DISCOUNT_CODE_TAKEN` and `DISCOUNT_IN_USE` at Code, `DISCOUNT_VALUE_INVALID` at the value (the API's own message is shown, since two rules answer with this code), `DISCOUNT_SCHEDULE_INVALID` at End, `DISCOUNT_SCOPE_INVALID` at Categories, `DISCOUNT_ELIGIBILITY_INVALID` at the list of email addresses. `DISCOUNT_NOT_FOUND` on the page shows "This code does not exist". See [`api/README.md`](../api/README.md).
 
 ## Source files
 
@@ -138,8 +172,9 @@ Errors placed at a field (`discountErrorField`): `DISCOUNT_CODE_TAKEN` and `DISC
 | ---- | ---- |
 | `src/features/discounts/discounts-view.tsx` | The list and its switch. |
 | `src/features/discounts/discount-view.tsx` | The form, the facts, the uses, the two pages, delete and switch off. |
-| `src/features/discounts/discount-schema.ts` | Schema, `toDiscountInput`, `toDiscountPatch`, error placement. |
-| `src/features/discounts/rules.ts` | Labels and texts: `valueText`, `usesText`, `periodText`, `inUse`. |
+| `src/features/discounts/discount-schema.ts` | Schema, `toDiscountInput`, `toDiscountPatch`, error placement; the checks of the email addresses (`emailProblems`, `splitEmails`, `losesEmails`). |
+| `src/features/discounts/rules.ts` | Labels and texts: `valueText`, `usesText`, `periodText`, `inUse`, `eligibilityText` and the labels of the three choices. |
+| `src/features/discounts/eligibility-fields.tsx` | "Customer eligibility": the three choices and the list of email addresses. |
 | `src/features/discounts/scope-fields.tsx` | The pickers for categories and brands, `scopeText`, `useBrands`. |
 | `src/features/discounts/queries.ts` | Queries and mutations. |
 | `src/features/orders/order-columns.tsx`, `src/features/orders/order-items.tsx` | The code on an order. |
@@ -149,7 +184,12 @@ Errors placed at a field (`discountErrorField`): `DISCOUNT_CODE_TAKEN` and `DISC
 
 ## Not built, limits and known gaps
 
-- A code cannot be limited to single products or to customers; the API has no such rule. Categories and brands: see above.
+- A code cannot be limited to single products; the API has no such rule. Categories and brands, and customers: see above.
+- Customer eligibility has only met the mock API and was never seen in a browser. `e2e/discounts.spec.ts` has no case for it.
+- The list cannot be filtered by who a code is for; the API has no such filter.
+- Email addresses are typed or pasted; a file cannot be uploaded. The list of the form draws every address as a row (up to 500) in a frame that scrolls.
+- The confirmation before the addresses are removed stands for a saved code only. On a new code, addresses that were added and then left for another choice are not sent and not asked about; they are back when the choice is made again before the save.
+- The panel checks an address with its own rule (`z.email()` of zod), the API with its own. An address only the API refuses comes back as its field message at the list.
 - No export of the uses and no totals over all codes.
 - An order cannot be given a code, or lose one, in the panel; only the customer applies a code at checkout.
 - The link from an order leads to the code list searched by the code, not straight to the page of the code: the order carries the text of the code, not its id.

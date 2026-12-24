@@ -41,6 +41,38 @@ function renderCode(id: string, permissions?: string[]) {
   });
 }
 
+/** The next `PATCH` or `POST` of `path` is answered with this, in the API's error format. */
+function refuseOnce(path: string, error: object) {
+  const real = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const method = init?.method ?? "GET";
+      if (method === "GET" || !url.endsWith(path)) return real(input, init);
+      vi.stubGlobal("fetch", real);
+      return new Response(JSON.stringify({ error, requestId: "test" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }),
+  );
+}
+
+/** The field that adds email addresses to the list of a code. */
+const entryField = () =>
+  screen.getByRole("textbox", { name: /^Email addresses/ });
+
+/** The address in a row of the list, counted from 1. */
+const addressRow = (position: number) =>
+  screen.getByRole("textbox", { name: `Email address ${position}` });
+
+const STAFF_EMAILS = [
+  "anna.schmidt@example.com",
+  "gita.rao@example.com",
+  "jonas.weber@example.com",
+];
+
 const table = async () =>
   within(await screen.findByRole("table", { name: "Discount codes" }));
 
@@ -375,6 +407,7 @@ describe("a new discount code", () => {
         type: "fixed",
         value: 500,
         appliesToSaleItems: true,
+        customerEligibility: "all",
         minOrderValue: 2500,
         maxUses: 50,
         oncePerCustomer: true,
@@ -409,6 +442,7 @@ describe("a new discount code", () => {
       type: "percent",
       value: 10,
       appliesToSaleItems: true,
+      customerEligibility: "all",
       oncePerCustomer: false,
       isActive: true,
     });
@@ -468,6 +502,7 @@ describe("a free-delivery code", () => {
         code: "FREESHIP",
         type: "free_delivery",
         value: 0,
+        customerEligibility: "all",
         minOrderValue: 2500,
         maxUses: 500,
         oncePerCustomer: false,
@@ -697,5 +732,506 @@ describe("a code for some categories and brands", () => {
     expect(
       screen.queryByRole("radio", { name: "Selected categories and brands" }),
     ).toBeNull();
+  });
+});
+
+describe("who a code is for", () => {
+  it("says it in the list and on the page, and a code made before is for all customers", async () => {
+    renderPanel(<DiscountsView />, { path: "/catalogue/discounts" });
+    // Made before 2026-12-24: the record has no word about it, the API answers `all`.
+    const diwali = code("DIWALI10");
+    expect(stored(diwali.id)).not.toHaveProperty("customerEligibility");
+    expect(diwali).toMatchObject({
+      customerEligibility: "all",
+      eligibleEmails: [],
+    });
+    expect(
+      (await rowOf("DIWALI10")).getByText("All customers"),
+    ).toBeInTheDocument();
+    expect(
+      (await rowOf("WELCOME5")).getByText("Registered customers"),
+    ).toBeInTheDocument();
+    expect(
+      (await rowOf("STAFF50")).getByText("3 email addresses"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an old code as All customers on its page, and a code for addresses with each of them", async () => {
+    const diwali = code("DIWALI10");
+    const first = renderCode(diwali.id);
+    await screen.findByRole("heading", { level: 1, name: /DIWALI10/ });
+    expect(screen.getByRole("radio", { name: "All customers" })).toBeChecked();
+    expect(
+      screen.getByText("Signed-in customers and guests."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: /^Email addresses/ }),
+    ).toBeNull();
+    expect(
+      within(screen.getByRole("region", { name: "Facts" })).getByText(
+        "Customers",
+      ).nextElementSibling,
+    ).toHaveTextContent("All customers");
+    expect(
+      screen.queryByRole("list", { name: /^Email addresses of/ }),
+    ).toBeNull();
+    first.unmount();
+
+    const staff = code("STAFF50");
+    renderCode(staff.id);
+    await screen.findByRole("heading", { level: 1, name: /STAFF50/ });
+    expect(
+      screen.getByRole("radio", { name: "Specific email addresses" }),
+    ).toBeChecked();
+    STAFF_EMAILS.forEach((email, index) =>
+      expect(addressRow(index + 1)).toHaveValue(email),
+    );
+    const facts = within(screen.getByRole("region", { name: "Facts" }));
+    expect(facts.getByText("Customers").nextElementSibling).toHaveTextContent(
+      "3 email addresses",
+    );
+    const listed = within(
+      facts.getByRole("list", { name: "Email addresses of STAFF50" }),
+    );
+    expect(
+      listed.getAllByRole("listitem").map((item) => item.textContent),
+    ).toEqual(STAFF_EMAILS);
+  });
+
+  it("creates a code for registered customers without a word about addresses", async () => {
+    const { user } = renderPanel(<DiscountNewView />, {
+      path: "/catalogue/discounts/new",
+    });
+    await user.type(field("code"), "members10");
+    await user.type(field("value"), "10");
+    // All customers is the choice of a new code.
+    expect(screen.getByRole("radio", { name: "All customers" })).toBeChecked();
+    await user.click(
+      screen.getByRole("radio", { name: "Registered customers only" }),
+    );
+    expect(
+      screen.getByText("Only customers who have an account and are signed in."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create the code" }));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({
+      code: "MEMBERS10",
+      type: "percent",
+      value: 10,
+      appliesToSaleItems: true,
+      customerEligibility: "registered",
+      oncePerCustomer: false,
+      isActive: true,
+    });
+    expect(
+      api.mock.db().discountCodes.find((entry) => entry.code === "MEMBERS10"),
+    ).toMatchObject({ customerEligibility: "registered", eligibleEmails: [] });
+  });
+
+  it("creates a code for email addresses: needs one, takes one typed and several pasted", async () => {
+    const { user } = renderPanel(<DiscountNewView />, {
+      path: "/catalogue/discounts/new",
+    });
+    await user.type(field("code"), "vip15");
+    await user.type(field("value"), "15");
+    await user.click(
+      screen.getByRole("radio", { name: "Specific email addresses" }),
+    );
+    expect(
+      screen.getByText(/guests confirm the address with a code sent to it/),
+    ).toBeInTheDocument();
+    const entry = entryField();
+    expect(screen.getByText("0 of 500")).toBeInTheDocument();
+
+    // No address: the form says so at the list and sends nothing.
+    await user.click(screen.getByRole("button", { name: "Create the code" }));
+    expect(
+      await screen.findByText("Add at least one email address."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(entry).toHaveFocus());
+    expect(writes()).toHaveLength(0);
+
+    // One typed, in any capitals.
+    await user.type(entry, "Anna@Example.com");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(addressRow(1)).toHaveValue("anna@example.com");
+    expect(entry).toHaveValue("");
+    expect(
+      screen.queryByText("Add at least one email address."),
+    ).not.toBeInTheDocument();
+
+    // Several pasted: commas, spaces and line breaks separate. What is on
+    // the list already is left out, what is no address stays to be corrected.
+    await user.click(entry);
+    await user.paste(
+      "gita@example.com, ANNA@example.com\njonas@example.com not-an-address",
+    );
+    expect(addressRow(2)).toHaveValue("gita@example.com");
+    expect(addressRow(3)).toHaveValue("jonas@example.com");
+    expect(
+      screen.queryByRole("textbox", { name: "Email address 4" }),
+    ).toBeNull();
+    expect(screen.getByText("3 of 500")).toBeInTheDocument();
+    expect(entry).toHaveValue("not-an-address");
+    expect(
+      screen.getByText(
+        "1 address was on the list already. 1 entry is not an email address and is left here to correct.",
+      ),
+    ).toBeInTheDocument();
+    expect(entry).toHaveAttribute("aria-invalid", "true");
+
+    await user.clear(entry);
+    await user.click(screen.getByRole("button", { name: "Create the code" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toEqual({
+      method: "POST",
+      path: "/v1/admin/discounts",
+      body: {
+        code: "VIP15",
+        type: "percent",
+        value: 15,
+        appliesToSaleItems: true,
+        customerEligibility: "emails",
+        eligibleEmails: [
+          "anna@example.com",
+          "gita@example.com",
+          "jonas@example.com",
+        ],
+        oncePerCustomer: false,
+        isActive: true,
+      },
+    });
+    expect(
+      api.mock.db().discountCodes.find((entry) => entry.code === "VIP15"),
+    ).toMatchObject({
+      customerEligibility: "emails",
+      eligibleEmails: [
+        "anna@example.com",
+        "gita@example.com",
+        "jonas@example.com",
+      ],
+    });
+  });
+
+  it("adds, changes and removes an address, and sends the whole new list and nothing else", async () => {
+    const staff = code("STAFF50");
+    const { user } = renderCode(staff.id);
+    await screen.findByRole("heading", { level: 1, name: /STAFF50/ });
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+
+    // Add one: Enter puts it on the list and does not save the code.
+    await user.type(entryField(), "Mira.Shah@Example.com{Enter}");
+    expect(addressRow(4)).toHaveValue("mira.shah@example.com");
+    expect(entryField()).toHaveValue("");
+    expect(writes()).toHaveLength(0);
+
+    // Change one: it is trimmed and put in lower case when the field is left.
+    await user.clear(addressRow(1));
+    await user.type(addressRow(1), " Anna.S@Example.org");
+    await user.tab();
+    expect(addressRow(1)).toHaveValue("anna.s@example.org");
+
+    // Remove one.
+    await user.click(
+      screen.getByRole("button", { name: "Remove gita.rao@example.com" }),
+    );
+    expect(addressRow(2)).toHaveValue("jonas.weber@example.com");
+    expect(
+      screen.queryByRole("textbox", { name: "Email address 4" }),
+    ).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    const emails = [
+      "anna.s@example.org",
+      "jonas.weber@example.com",
+      "mira.shah@example.com",
+    ];
+    expect(writes()[0]).toEqual({
+      method: "PATCH",
+      path: `/v1/admin/discounts/${staff.id}`,
+      body: { eligibleEmails: emails },
+    });
+    expect(stored(staff.id)).toMatchObject({
+      customerEligibility: "emails",
+      eligibleEmails: emails,
+    });
+    const listed = within(
+      await screen.findByRole("list", { name: "Email addresses of STAFF50" }),
+    );
+    await waitFor(() =>
+      expect(
+        listed.getAllByRole("listitem").map((item) => item.textContent),
+      ).toEqual(emails),
+    );
+  });
+
+  it("refuses the same address twice and what is no address at the field, before anything is sent", async () => {
+    const staff = code("STAFF50");
+    const { user } = renderCode(staff.id);
+    await screen.findByRole("heading", { level: 1, name: /STAFF50/ });
+    const entry = entryField();
+    const save = screen.getByRole("button", { name: "Save changes" });
+
+    // On the list already, in other capitals: not added, and the field says so.
+    await user.type(entry, "Gita.Rao@Example.com");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(
+      screen.getByText("This address is on the list already."),
+    ).toBeInTheDocument();
+    expect(entry).toHaveValue("gita.rao@example.com");
+    expect(entry).toHaveAttribute("aria-invalid", "true");
+    expect(
+      screen.queryByRole("textbox", { name: "Email address 4" }),
+    ).toBeNull();
+
+    // No address.
+    await user.clear(entry);
+    await user.type(entry, "mira.shah{Enter}");
+    expect(
+      screen.getByText("This is not an email address."),
+    ).toBeInTheDocument();
+    expect(entry).toHaveValue("mira.shah");
+
+    // Typed but not added: the save does not drop it without a word.
+    await user.type(entry, "@example.com");
+    await user.click(save);
+    expect(
+      await screen.findByText(
+        "Choose Add to put this on the list, or clear the field.",
+      ),
+    ).toBeInTheDocument();
+    expect(writes()).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(addressRow(4)).toHaveValue("mira.shah@example.com");
+
+    // An address changed into one of the list, then into no address.
+    await user.clear(addressRow(4));
+    await user.type(addressRow(4), "ANNA.SCHMIDT@example.com");
+    await user.click(save);
+    expect(
+      await screen.findByText("This address is on the list already."),
+    ).toBeInTheDocument();
+    expect(addressRow(4)).toHaveAttribute("aria-invalid", "true");
+    await waitFor(() => expect(addressRow(4)).toHaveFocus());
+    await user.clear(addressRow(4));
+    await user.type(addressRow(4), "anna.schmidt");
+    expect(
+      await screen.findByText("This is not an email address."),
+    ).toBeInTheDocument();
+    await user.click(save);
+    expect(writes()).toHaveLength(0);
+    expect(stored(staff.id)?.eligibleEmails).toEqual(STAFF_EMAILS);
+  });
+
+  it("asks before a save takes the addresses off a code, and sends the choice alone", async () => {
+    const staff = code("STAFF50");
+    const { user } = renderCode(staff.id);
+    await screen.findByRole("heading", { level: 1, name: /STAFF50/ });
+    await user.click(screen.getByRole("radio", { name: "All customers" }));
+    expect(
+      screen.getByText(/Saving removes the 3 email addresses of this code/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: /^Email addresses/ }),
+    ).toBeNull();
+
+    // The save asks first; "Not now" sends nothing and keeps the choice.
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    let dialog = within(await screen.findByRole("alertdialog"));
+    expect(
+      dialog.getByText("Remove the 3 email addresses of STAFF50?"),
+    ).toBeInTheDocument();
+    expect(dialog.getByText(/removed with this save/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Not now" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    expect(writes()).toHaveLength(0);
+    expect(stored(staff.id)?.eligibleEmails).toEqual(STAFF_EMAILS);
+    expect(screen.getByRole("radio", { name: "All customers" })).toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    dialog = within(await screen.findByRole("alertdialog"));
+    await user.click(
+      dialog.getByRole("button", { name: "Save and remove the addresses" }),
+    );
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toEqual({
+      method: "PATCH",
+      path: `/v1/admin/discounts/${staff.id}`,
+      body: { customerEligibility: "all" },
+    });
+    expect(stored(staff.id)).toMatchObject({
+      customerEligibility: "all",
+      eligibleEmails: [],
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    const facts = within(screen.getByRole("region", { name: "Facts" }));
+    await waitFor(() =>
+      expect(facts.getByText("Customers").nextElementSibling).toHaveTextContent(
+        "All customers",
+      ),
+    );
+    expect(facts.queryByRole("list")).toBeNull();
+    expect(screen.queryByText(/Saving removes the/)).not.toBeInTheDocument();
+  });
+
+  it("does not ask when a code without addresses changes its customers", async () => {
+    const welcome = code("WELCOME5");
+    const { user } = renderCode(welcome.id);
+    await screen.findByRole("heading", { level: 1, name: /WELCOME5/ });
+    expect(
+      screen.getByRole("radio", { name: "Registered customers only" }),
+    ).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "All customers" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({ customerEligibility: "all" });
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+    // To email addresses: the choice and the list go together.
+    await user.click(
+      screen.getByRole("radio", { name: "Specific email addresses" }),
+    );
+    await user.type(entryField(), "anna@example.com{Enter}");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()[1]?.body).toEqual({
+      customerEligibility: "emails",
+      eligibleEmails: ["anna@example.com"],
+    });
+  });
+
+  it("puts what the API refuses at the list of addresses", async () => {
+    const staff = code("STAFF50");
+    const { user } = renderCode(staff.id);
+    await screen.findByRole("heading", { level: 1, name: /STAFF50/ });
+    await user.type(entryField(), "mira.shah@example.com{Enter}");
+
+    refuseOnce(`/v1/admin/discounts/${staff.id}`, {
+      code: "DISCOUNT_ELIGIBILITY_INVALID",
+      message:
+        "A code for specific email addresses needs at least one address.",
+    });
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      await screen.findByText("Add at least one email address."),
+    ).toBeInTheDocument();
+    expect(entryField()).toHaveAttribute("aria-invalid", "true");
+
+    // A field message of the API is shown as it was sent.
+    refuseOnce(`/v1/admin/discounts/${staff.id}`, {
+      code: "VALIDATION_FAILED",
+      message: "The request contains invalid data.",
+      details: [
+        {
+          field: "eligibleEmails",
+          problems: ["each value in eligibleEmails must be an email"],
+        },
+      ],
+    });
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      await screen.findByText("Each value in eligibleEmails must be an email"),
+    ).toBeInTheDocument();
+    expect(stored(staff.id)?.eligibleEmails).toEqual(STAFF_EMAILS);
+  });
+
+  it("keeps both when the switch of the list sends isActive alone", async () => {
+    const staff = code("STAFF50");
+    const { user } = renderPanel(<DiscountsView />, {
+      path: "/catalogue/discounts",
+    });
+    const row = await rowOf("STAFF50");
+    await user.click(
+      row.getByRole("switch", { name: "STAFF50 is switched on" }),
+    );
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({ isActive: true });
+    expect(stored(staff.id)).toMatchObject({
+      isActive: true,
+      customerEligibility: "emails",
+      eligibleEmails: STAFF_EMAILS,
+    });
+    expect(
+      (await rowOf("STAFF50")).getByText("3 email addresses"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the addresses to a reader and lets them change nothing", async () => {
+    const staff = code("STAFF50");
+    renderCode(staff.id, READ_ONLY);
+    await screen.findByRole("heading", { level: 1, name: /STAFF50/ });
+    expect(
+      screen.getByRole("radio", { name: "Specific email addresses" }),
+    ).toBeDisabled();
+    expect(addressRow(1)).toBeDisabled();
+    expect(entryField()).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Remove gita.rao@example.com" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("list", { name: "Email addresses of STAFF50" }),
+    ).toBeInTheDocument();
+  });
+
+  it("is answered by the mock as by the API", async () => {
+    const diwali = code("DIWALI10");
+    const path = `/v1/admin/discounts/${diwali.id}`;
+    // Addresses are kept for `emails` only.
+    await api.request("PATCH", path, {
+      customerEligibility: "registered",
+      eligibleEmails: ["anna@example.com"],
+    });
+    expect(stored(diwali.id)).toMatchObject({
+      customerEligibility: "registered",
+      eligibleEmails: [],
+    });
+    // `emails` on a code that has no address.
+    await expect(
+      api.request("PATCH", path, { customerEligibility: "emails" }),
+    ).rejects.toThrow(/DISCOUNT_ELIGIBILITY_INVALID/);
+    await expect(
+      api.request("POST", "/v1/admin/discounts", {
+        type: "percent",
+        value: 10,
+        customerEligibility: "emails",
+        eligibleEmails: [],
+      }),
+    ).rejects.toThrow(/DISCOUNT_ELIGIBILITY_INVALID/);
+    // The same address twice in any capitals, and what is no address.
+    await expect(
+      api.request("PATCH", path, {
+        customerEligibility: "emails",
+        eligibleEmails: ["anna@example.com", "Anna@Example.com"],
+      }),
+    ).rejects.toThrow(
+      /VALIDATION_FAILED.*must not name the same address twice/,
+    );
+    await expect(
+      api.request("PATCH", path, {
+        customerEligibility: "emails",
+        eligibleEmails: ["anna"],
+      }),
+    ).rejects.toThrow(/VALIDATION_FAILED.*must be an email/);
+    // Stored trimmed and in lower case; the list of a request replaces the one before.
+    await api.request("PATCH", path, {
+      customerEligibility: "emails",
+      eligibleEmails: [" Anna@Example.com ", "gita@example.com"],
+    });
+    await api.request("PATCH", path, { eligibleEmails: ["gita@example.com"] });
+    expect(stored(diwali.id)).toMatchObject({
+      customerEligibility: "emails",
+      eligibleEmails: ["gita@example.com"],
+    });
+    // The list emptied: refused, and the code keeps what it had.
+    await expect(
+      api.request("PATCH", path, { eligibleEmails: [] }),
+    ).rejects.toThrow(/DISCOUNT_ELIGIBILITY_INVALID/);
+    expect(stored(diwali.id)?.eligibleEmails).toEqual(["gita@example.com"]);
   });
 });
