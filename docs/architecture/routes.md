@@ -20,6 +20,7 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/fulfilment`                         | `fulfilment/fulfilment-view`           | `orders.read`        | [fulfilment tracker](../features/fulfilment-tracker.md) |
 | `/returns`, `/returns/[id]`           | `returns/returns-view`, `returns/return-view` | `orders.read` | [returns](../features/returns.md) |
 | `/issues`, `/issues/[id]`             | `issues/issues-view`, `issues/issue-view` | `orders.read`     | [problem reports](../features/problem-reports.md) |
+| `/withdrawals`                        | `withdrawals/withdrawals-view`         | `orders.read`        | [withdrawals](../features/withdrawals.md) |
 | `/quotations`, `/quotations/[id]`     | `quotations/quotations-view`, `quotations/quotation-view` | `quotations.read` | [quotations](../features/quotations.md) |
 | `/wholesale/products`, `/new`, `/[id]` | `wholesale/products-view`, `product-new-view`, `product-view` | `wholesale.read` (`new`: `wholesale.manage`) | [wholesale catalogue](../features/wholesale-catalogue.md) |
 | `/wholesale/categories`, `/new`, `/[id]` | `wholesale/categories-view`, `category-view` | `wholesale.read` (`new`: `wholesale.manage`) | same |

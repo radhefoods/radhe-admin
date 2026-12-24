@@ -60,6 +60,7 @@ import {
   type CustomerNewsRecord,
   type NewsletterSubscriberRecord,
 } from "./modules/newsletter.ts";
+import type { WithdrawalRecord } from "./modules/withdrawals.ts";
 import {
   DEFAULT_HOMEPAGE_SETTINGS,
   type HomepageSectionRecord,
@@ -345,6 +346,8 @@ export interface Db {
   newsletterSettings: NewsletterSettings;
   newsletterSubscribers: NewsletterSubscriberRecord[];
   newsletterCustomerNews: Map<string, CustomerNewsRecord>;
+  /** Declarations of withdrawal from the shop (43), as the customers wrote them. */
+  withdrawals: WithdrawalRecord[];
   /** Trustpilot (36): the setting, the invitations, and the copy of the profile with the last test. */
   trustpilotSettings: TrustpilotSettings;
   trustpilotInvitations: TrustpilotInvitationRecord[];
@@ -516,6 +519,7 @@ export function emptyDb(config: MockConfig): Db {
     newsletterSettings: { ...DEFAULT_NEWSLETTER_SETTINGS },
     newsletterSubscribers: [],
     newsletterCustomerNews: new Map(),
+    withdrawals: [],
     trustpilotSettings: {
       ...DEFAULT_TRUSTPILOT_SETTINGS,
       invitations: {

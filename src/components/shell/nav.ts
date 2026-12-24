@@ -10,6 +10,7 @@ import {
   Coins,
   CreditCard,
   FileText,
+  FileX,
   FolderTree,
   Boxes,
   Warehouse,
@@ -42,6 +43,12 @@ import type { Permission } from "@/lib/auth/permissions";
 import { routes } from "@/lib/routes";
 import type { Tone } from "@/lib/status";
 
+/**
+ * A count the attention overview does not carry, read by a call of its
+ * own: the declarations of withdrawal without an order (43).
+ */
+export type OwnCount = "withdrawalsWithoutOrder";
+
 export interface NavItem {
   label: string;
   href: Route;
@@ -54,6 +61,8 @@ export interface NavItem {
   except?: readonly string[];
   /** What waits here, from the attention overview. */
   count?: (attention: Attention) => { count: number; tone: Tone };
+  /** What waits here by a count of the entry's own, outside the attention overview. */
+  ownCount?: OwnCount;
   /** Words the search finds this page by. */
   keywords?: string;
 }
@@ -114,6 +123,15 @@ export const NAVIGATION: NavGroup[] = [
         count: (a) => ({ count: a.issues.open, tone: "attention" }),
         keywords:
           "issues complaints damaged missing wrong not fresh late photos refund replacement",
+      },
+      {
+        label: "Withdrawals",
+        href: routes.withdrawals,
+        icon: FileX,
+        requires: "orders.read",
+        ownCount: "withdrawalsWithoutOrder",
+        keywords:
+          "withdrawal declaration widerruf vertrag widerrufen revoke cancel contract link order",
       },
     ],
   },

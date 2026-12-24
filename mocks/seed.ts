@@ -55,6 +55,7 @@ import {
 import { seedQuotations } from "./modules/quotations.ts";
 import { seedShipping } from "./modules/shipping.ts";
 import { seedNewsletter } from "./modules/newsletter.ts";
+import { seedWithdrawals } from "./modules/withdrawals.ts";
 import { seedHomepage } from "./modules/homepage.ts";
 import { seedStockAlerts } from "./modules/stock-alerts.ts";
 import { seedTrustpilot } from "./modules/trustpilot.ts";
@@ -725,7 +726,7 @@ export function seed(options: SeedOptions): Db {
     invoiceFooter: "Thank you for shopping with Radhe Foods.",
     missingForInvoices: [],
   };
-  // The six legal pages (6). Every text here is a placeholder of the demo:
+  // The legal pages (6). Every text here is a placeholder of the demo:
   // the real ones are the owner's.
   const ownerRef = { id: owner.id, name: owner.name };
   const legal = (
@@ -786,7 +787,8 @@ export function seed(options: SeedOptions): Db {
       de: "# Rückerstattungsrichtlinie\n\nErstattungen erfolgen auf das Zahlungsmittel der Bestellung.\n",
     },
   );
-  // The right of withdrawal has no version yet.
+  // The right of withdrawal, the guarantee and the accessibility statement
+  // have no version yet.
   legal(
     "terms",
     1,
@@ -2229,6 +2231,8 @@ export function seed(options: SeedOptions): Db {
   seedStockAlerts(db, now, owner.id);
   // --- The newsletter (41): addresses without an account, in both statuses -----
   seedNewsletter(db, now, owner.id);
+  // --- Declarations of withdrawal (43): with an order by itself, by hand, without --
+  seedWithdrawals(db, now, owner.id);
   // --- Trustpilot (36): only with the account on the server --------------------
   seedTrustpilot(db, now, owner.id);
   // --- What became of the emails the provider took (13.2) ----------------------

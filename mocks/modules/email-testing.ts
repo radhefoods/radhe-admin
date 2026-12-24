@@ -49,6 +49,17 @@ const TYPES: EmailTestType[] = [
   type("Problem reports", "issue_resolved", "Problem report resolved"),
   type("Problem reports", "issue_rejected", "Problem report rejected"),
   type(
+    "Withdrawals",
+    "withdrawal_received",
+    "Withdrawal: confirmation of receipt",
+  ),
+  type(
+    "Withdrawals",
+    "withdrawal_received_admin",
+    "Withdrawal, to the company",
+    ENGLISH,
+  ),
+  type(
     "Back in stock",
     "back_in_stock_confirm",
     "Notify me: confirm the address",

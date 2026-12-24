@@ -285,7 +285,7 @@ function TypeSection({
 }
 
 /**
- * The six legal pages of the shop: what is published and drafted of each,
+ * The legal pages of the shop: what is published and drafted of each,
  * its address, and its versions.
  */
 export function LegalView() {
@@ -315,7 +315,7 @@ export function LegalView() {
     <RequirePermission permission="legal.read">
       <PageHeader
         title="Legal texts"
-        description="The six legal pages of the shop, each in versions. Customers accept the terms and the privacy policy at checkout: both must be published before anyone can check out. The other pages inform. A published version never changes: a correction is a new version."
+        description="The legal pages of the shop, each in versions. Customers accept the terms and the privacy policy at checkout: both must be published before anyone can check out. The other pages inform. A published version never changes: a correction is a new version."
       />
       <PageBody className="gap-8">
         {blocking.length > 0 ? (
@@ -374,7 +374,7 @@ export function LegalView() {
             ) : null}
           </Alert>
         ) : pages && groups ? (
-          // Six pages, in the order the API answers them.
+          // Every page, in the order the API answers them.
           pages.map((page) => (
             <TypeSection
               key={page.type}

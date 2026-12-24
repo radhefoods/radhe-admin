@@ -9,7 +9,7 @@ import { useCan } from "@/lib/auth/auth-provider";
 import { cn } from "@/lib/cn";
 import { routes } from "@/lib/routes";
 import { visibleNavigation } from "./nav";
-import { useAttention, waitingOf } from "./sidebar";
+import { useWaiting, waitingOf } from "./sidebar";
 
 /** A quiet square button of the top bar. */
 export const barButtonClass =
@@ -23,7 +23,7 @@ export const barButtonClass =
  */
 export function WaitingMenu({ className }: { className?: string }) {
   const can = useCan();
-  const attention = useAttention().data;
+  const counts = useWaiting();
   const [open, setOpen] = useState(false);
 
   if (!can("orders.read")) return null;
@@ -31,7 +31,7 @@ export function WaitingMenu({ className }: { className?: string }) {
   const entries = visibleNavigation(can)
     .flatMap((group) => group.items)
     .flatMap((item) => {
-      const waiting = waitingOf(item, attention);
+      const waiting = waitingOf(item, counts);
       return waiting ? [{ item, ...waiting }] : [];
     });
   const urgent = entries.some((entry) => entry.tone === "danger");

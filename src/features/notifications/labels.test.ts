@@ -26,6 +26,13 @@ describe("the words of the log", () => {
   it("makes the API's type names readable", () => {
     expect(typeLabel("payment_failed")).toBe("Payment failed");
     expect(typeLabel("refund_completed")).toBe("Refund completed");
+    // The two emails about a declaration of withdrawal (43).
+    expect(typeLabel("withdrawal_received")).toBe(
+      "Withdrawal: confirmation of receipt",
+    );
+    expect(typeLabel("withdrawal_received_admin")).toBe(
+      "Withdrawal: heads-up to the company",
+    );
     expect(TYPE_OPTIONS.map((option) => option.value)).toEqual([
       ...NOTIFICATION_TYPES,
     ]);

@@ -26,6 +26,7 @@ import { financeApi } from "./endpoints/finance";
 import { fulfilmentApi } from "./endpoints/fulfilment";
 import { homepageApi } from "./endpoints/homepage";
 import { newsletterApi } from "./endpoints/newsletter";
+import { withdrawalsApi } from "./endpoints/withdrawals";
 import { rewardsApi } from "./endpoints/rewards";
 import { searchSynonymsApi } from "./endpoints/search";
 import { shippingApi } from "./endpoints/shipping";
@@ -87,6 +88,7 @@ export function createAdminApi(transport: SessionTransport) {
     stockAlerts: stockAlertsApi(transport),
     trustpilot: trustpilotApi(transport),
     newsletter: newsletterApi(transport),
+    withdrawals: withdrawalsApi(transport),
     searchSynonyms: searchSynonymsApi(transport),
     // Temporary (37): removed once the design of the emails is chosen.
     emailTesting: emailTestingApi(transport),

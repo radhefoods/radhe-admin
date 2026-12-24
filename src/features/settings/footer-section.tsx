@@ -68,6 +68,7 @@ import {
   contactDefaults,
   contactSchema,
   freeNetworks,
+  networkNames,
   inOrder,
   linkSchema,
   toContactInput,
@@ -499,7 +500,7 @@ function SocialLinksCard({ links }: { links: SocialLink[] }) {
         )}
         <p className="border-t border-line px-4 py-3 text-13 text-ink-subtle sm:px-5">
           {links.length === 0
-            ? "The sites are Instagram, Facebook, X (Twitter) and Reddit."
+            ? `The sites are ${networkNames()}.`
             : `${plural(links.length, "link")}, ${active === 0 ? "none" : active} active. ${
                 manage
                   ? "Drag a link by its handle to change the order, or focus the handle and use Space and the arrow keys. Every change is saved at once."

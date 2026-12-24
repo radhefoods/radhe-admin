@@ -87,6 +87,7 @@ import { PackingListButton } from "./packing-list";
 import { useOrderIssues } from "@/features/issues/queries";
 import { useOrderReview } from "@/features/reviews/queries";
 import { OrderTrustpilotLine } from "@/features/trustpilot/order-line";
+import { OrderWithdrawalsCard } from "@/features/withdrawals/order-withdrawals";
 import { OrderPaymentCard, refundOnItsWay } from "./order-payment";
 import { OrderProfitCard } from "./order-profit";
 import { OrderBoxes } from "./order-shipping";
@@ -617,6 +618,9 @@ export function OrderView() {
         }
       />
       <PageBody className="gap-4">
+        {/* What the customer declared in the shop about this order (43).
+            Nothing is shown, and nothing more is asked, without one. */}
+        <OrderWithdrawalsCard orderId={data.id} />
         {data.cancellation ? (
           <Alert
             tone="info"

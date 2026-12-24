@@ -25,6 +25,9 @@ const TYPE_LABELS: Partial<Record<NotificationType, string>> = {
   // Back-in-stock emails (35).
   back_in_stock: "Back in stock",
   back_in_stock_confirm: "Back in stock: confirm the address",
+  // Declarations of withdrawal (43).
+  withdrawal_received: "Withdrawal: confirmation of receipt",
+  withdrawal_received_admin: "Withdrawal: heads-up to the company",
 };
 
 /** `order_dispatched` reads as `Order dispatched`: the API's name, made readable. */

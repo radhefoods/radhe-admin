@@ -12,11 +12,13 @@ import { installTestApi, type TestApi } from "@/test/api";
 import { renderPanel } from "@/test/render";
 import { CompanySection } from "./company-section";
 import {
+  NETWORK_LABEL,
   contactDefaults,
   contactSchema,
   freeNetworks,
   inOrder,
   linkSchema,
+  networkNames,
   toContactInput,
   withLink,
   withoutLink,
@@ -98,14 +100,60 @@ describe("the social media links", () => {
     const card = screen.getByRole("region", { name: "Social media links" });
     expect(card).toHaveTextContent(ONLY_ACTIVE);
     expect(card).toHaveTextContent("4 links, 4 active.");
+    // YouTube has no link from the start: it is the one to add.
+    expect(screen.getByRole("button", { name: "Add link" })).toBeEnabled();
+    expect(writes()).toEqual([]);
+  });
+
+  it("adds YouTube as the fifth link, and then has no site left to add", async () => {
+    const { user } = renderFooter();
+    await rows();
+    await user.click(screen.getByRole("button", { name: "Add link" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      [...field<HTMLSelectElement>("network").options].map(
+        (option) => option.text,
+      ),
+    ).toEqual(["YouTube"]);
+    await user.type(field("url"), "https://www.youtube.com/@radhefoods");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Add the link" }),
+    );
+    const youtube = {
+      network: "youtube",
+      url: "https://www.youtube.com/@radhefoods",
+      isActive: true,
+    };
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "PUT",
+          path: FOOTER,
+          body: { socialLinks: [...links, youtube] },
+        },
+      ]),
+    );
+    expect(await screen.findByText("YouTube link added")).toBeInTheDocument();
+    const items = await rows();
+    expect(items).toHaveLength(5);
+    expect(items[4]).toHaveTextContent("YouTube");
+    expect(
+      within(items[4]!).getByRole("switch", { name: "YouTube is active" }),
+    ).toBeChecked();
+    expect(stored().footer.socialLinks).toEqual([...links, youtube]);
+    expect(
+      screen.getByRole("region", { name: "Social media links" }),
+    ).toHaveTextContent("5 links, 5 active.");
+
     // Every site has its link: there is none to add.
-    expect(screen.getByRole("button", { name: "Add link" })).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add link" })).toBeDisabled(),
+    );
     expect(
       screen.getByLabelText(
         "Every site has its link already. Edit one, or remove it first.",
       ),
     ).toBeInTheDocument();
-    expect(writes()).toEqual([]);
   });
 
   it("switches a link off and on with the whole list", async () => {
@@ -220,7 +268,7 @@ describe("the social media links", () => {
     );
     await waitFor(async () => expect(await rows()).toHaveLength(3));
 
-    // "Add link" offers the site that is not in the list, and no other.
+    // "Add link" offers the sites that are not in the list, and no other.
     api.calls.length = 0;
     const add = screen.getByRole("button", { name: "Add link" });
     await waitFor(() => expect(add).toBeEnabled());
@@ -230,7 +278,8 @@ describe("the social media links", () => {
       [...field<HTMLSelectElement>("network").options].map(
         (option) => option.text,
       ),
-    ).toEqual(["Reddit"]);
+    ).toEqual(["Reddit", "YouTube"]);
+    expect(field<HTMLSelectElement>("network")).toHaveValue("reddit");
     expect(
       within(dialog).getByRole("switch", { name: "Active" }),
     ).toBeChecked();
@@ -685,10 +734,20 @@ describe("the rules of the footer", () => {
       SocialLink,
       SocialLink,
     ];
-    expect(freeNetworks(links)).toEqual([]);
+    expect(freeNetworks(links)).toEqual(["youtube"]);
     const three = withoutLink(links, "facebook");
     expect(three).toEqual([instagram, x, reddit]);
-    expect(freeNetworks(three)).toEqual(["facebook"]);
+    expect(freeNetworks(three)).toEqual(["facebook", "youtube"]);
+    const youtube: SocialLink = {
+      network: "youtube",
+      url: "https://www.youtube.com/@radhefoods",
+      isActive: true,
+    };
+    expect(freeNetworks(withLink(links, youtube))).toEqual([]);
+    expect(NETWORK_LABEL.youtube).toBe("YouTube");
+    expect(networkNames()).toBe(
+      "Instagram, Facebook, X (Twitter), Reddit and YouTube",
+    );
     // A new link goes last; one of a site in the list keeps its place.
     expect(withLink(three, facebook)).toEqual([instagram, x, reddit, facebook]);
     const off = { ...x, isActive: false };
@@ -818,6 +877,21 @@ describe("the mock of the footer call", () => {
       { network: "reddit", url: "https://www.reddit.com/r/x/", isActive: true },
     ]);
     expect(next.footer.openingHours).toBeNull();
+
+    // YouTube is a fifth site, in the place the list gives it.
+    const five = await api.request<FooterResult>("PUT", FOOTER, {
+      socialLinks: [
+        { network: "youtube", url: "https://www.youtube.com/@radhefoods" },
+        ...links,
+      ],
+    });
+    expect(five.footer.socialLinks.map((entry) => entry.network)).toEqual([
+      "youtube",
+      "instagram",
+      "facebook",
+      "x",
+      "reddit",
+    ]);
 
     // The company part writes the company details and removes an absent phone.
     const company = await api.request<FooterResult>("PUT", FOOTER, {

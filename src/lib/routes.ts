@@ -21,6 +21,8 @@ export const routes = {
   /** Problem reports after a delivery (29). */
   issues: "/issues" as Route,
   issue: (id: Id) => `/issues/${id}` as Route,
+  /** Declarations of withdrawal from the shop (43). */
+  withdrawals: "/withdrawals" as Route,
 
   /** Wholesale quotations (24); the heads-up email links to the detail. */
   quotations: "/quotations" as Route,

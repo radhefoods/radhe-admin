@@ -27,6 +27,7 @@ import {
   visibleNavigation,
   type NavGroup,
   type NavItem,
+  type OwnCount,
 } from "./nav";
 import { useSidebarState } from "./sidebar-state";
 
@@ -42,16 +43,48 @@ export function useAttention() {
   });
 }
 
+/**
+ * How many declarations of withdrawal have no order (43,
+ * `GET /withdrawals/count?linked=false`): the ones somebody has to link.
+ * The attention overview does not carry them, so the menu asks by itself.
+ */
+export function useWithdrawalsWaiting() {
+  const can = useCan();
+  return useQuery({
+    queryKey: queryKeys.withdrawals.count({ linked: false }),
+    queryFn: ({ signal }) => api.withdrawals.count({ linked: false }, signal),
+    enabled: can("orders.read"),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+}
+
+/** Everything the menu counts: the attention overview, and the counts of an entry's own. */
+export interface Waiting {
+  attention: Attention | undefined;
+  own: Partial<Record<OwnCount, number>>;
+}
+
+export function useWaiting(): Waiting {
+  const attention = useAttention().data;
+  const withdrawalsWithoutOrder = useWithdrawalsWaiting().data?.total;
+  return { attention, own: { withdrawalsWithoutOrder } };
+}
+
 /** What waits behind an entry, when something does. */
-export function waitingOf(item: NavItem, attention: Attention | undefined) {
-  const waiting = attention ? item.count?.(attention) : undefined;
+export function waitingOf(item: NavItem, { attention, own }: Waiting) {
+  const waiting = item.ownCount
+    ? { count: own[item.ownCount] ?? 0, tone: "attention" as const }
+    : attention
+      ? item.count?.(attention)
+      : undefined;
   return waiting && waiting.count > 0 ? waiting : undefined;
 }
 
 /** How much waits behind the entries of a group, for a group that is folded. */
-function groupWaiting(group: NavGroup, attention: Attention | undefined) {
+function groupWaiting(group: NavGroup, waiting: Waiting) {
   return group.items.reduce(
-    (sum, item) => sum + (waitingOf(item, attention)?.count ?? 0),
+    (sum, item) => sum + (waitingOf(item, waiting)?.count ?? 0),
     0,
   );
 }
@@ -122,7 +155,7 @@ export function SidebarNav({
 }) {
   const can = useCan();
   const pathname = usePathname();
-  const attention = useAttention().data;
+  const counts = useWaiting();
   const { folded, toggleGroup } = useSidebarState();
   const [text, setText] = useState("");
   const listId = useId();
@@ -155,7 +188,7 @@ export function SidebarNav({
             filtering ||
             holdsCurrent ||
             !folded.includes(label);
-          const waiting = groupWaiting(group, attention);
+          const waiting = groupWaiting(group, counts);
           const id = `${listId}-${index}`;
           return (
             <div key={label ?? "start"}>
@@ -187,7 +220,7 @@ export function SidebarNav({
                 <ul id={id} className="flex flex-col gap-px">
                   {group.items.map((item) => {
                     const active = isActive(item, pathname);
-                    const itemWaiting = waitingOf(item, attention);
+                    const itemWaiting = waitingOf(item, counts);
                     const Icon = item.icon;
                     return (
                       <li key={item.href}>
@@ -237,7 +270,7 @@ export function SidebarNav({
 function SidebarRail() {
   const can = useCan();
   const pathname = usePathname();
-  const attention = useAttention().data;
+  const counts = useWaiting();
   const groups = visibleNavigation(can);
 
   return (
@@ -255,7 +288,7 @@ function SidebarRail() {
           ) : null}
           {group.items.map((item) => {
             const active = isActive(item, pathname);
-            const waiting = waitingOf(item, attention);
+            const waiting = waitingOf(item, counts);
             const Icon = item.icon;
             return (
               <Tooltip

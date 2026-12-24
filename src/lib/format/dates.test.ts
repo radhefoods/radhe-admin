@@ -6,6 +6,7 @@ import {
   berlinToIso,
   formatDate,
   formatDateTime,
+  formatDateTimeSeconds,
   formatDay,
   formatDeadline,
   formatDuration,
@@ -34,6 +35,17 @@ describe("printing moments in German time", () => {
       "3 Oct 2026, 23:59",
     );
     expect(formatDate("2026-10-03T22:30:00.000Z")).toBe("4 Oct 2026");
+  });
+
+  it("prints a moment to the second with the German zone", () => {
+    // The backend's example of a confirmation of receipt.
+    expect(formatDateTimeSeconds("2026-12-24T13:05:09.412Z")).toBe(
+      "24 Dec 2026, 14:05:09 CET",
+    );
+    expect(formatDateTimeSeconds("2026-06-19T22:00:01.000Z")).toBe(
+      "20 Jun 2026, 00:00:01 CEST",
+    );
+    expect(formatDateTimeSeconds(null)).toBe("—");
   });
 
   it("prints a deadline with its weekday", () => {

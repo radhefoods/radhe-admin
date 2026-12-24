@@ -105,6 +105,10 @@ The card reads the payment block of the order and, with `payments.read`, documen
 - The cards are 1rem apart. The facts of Customer, Delivery and consent stand two in a row (`facts` in `order-view.tsx`); the email address, the customer's note and "From" take the whole row, so nothing is cut off. The eight facts of the payment stand four in a row from `sm` on.
 - In the items table the product takes the room that is left and is at least 13rem wide, so its name does not break word by word and the figures stand together.
 
+### Withdrawal declared (`order-withdrawals.tsx`, 24 December 2026)
+
+With every order the page asks `GET /withdrawals?orderId=` for what the customer declared in the shop ("Vertrag widerrufen"). Without a declaration nothing is shown. With one, the card "Withdrawal declared" stands first on the page, in the warning tone: per declaration the moment of receipt to the second, the name, the order number as written, the email address, the goods, and how it was linked to the order. Under it: "The customer was sent a confirmation of receipt. Nothing about this order was changed." The card has no button that cancels or refunds; a link made by hand can be removed by an admin with `orders.manage`. See [`withdrawals.md`](withdrawals.md).
+
 ### Related records, history, consent
 
 - **Returns:** the returns of the order with number, status and date, linking to [`returns.md`](returns.md). Hidden when there are none.
@@ -144,6 +148,7 @@ The card reads the payment block of the order and, with `payments.read`, documen
 | `GET /v1/admin/returns?orderNumber=`        | Related returns                     | `api.returns.list`              |
 | `GET /v1/admin/issues?orderNumber=`         | Related problem reports             | `api.issues.list`               |
 | `GET /v1/admin/notifications?orderId=`      | Related messages                    | `api.notifications.list`        |
+| `GET /v1/admin/withdrawals?orderId=`        | The card "Withdrawal declared"      | `api.withdrawals.list`          |
 
 Query keys: `queryKeys.orders.list` (with `"pages"` appended for the cursor list), `.count`, `.detail`, `.payment`, `.profit`. Status, delivery and bulk writes invalidate `invalidation.order` (orders, products, attention, notifications, rewards, referrals); corrections, cancellations and refunds invalidate `invalidation.payment` (the same plus invoices and refunds).
 

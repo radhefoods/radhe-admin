@@ -25,8 +25,8 @@ export function useLegalDocuments() {
 }
 
 /**
- * The six pages: what is published and drafted of each type, its address
- * and its texts for search engines. Always six, also for a type nobody has
+ * The pages: what is published and drafted of each type, its address
+ * and its texts for search engines. One per type, also for a type nobody has
  * written yet.
  */
 export function useLegalPages() {

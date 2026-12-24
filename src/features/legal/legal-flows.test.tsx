@@ -7,7 +7,11 @@ import {
   configure,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LegalDocument } from "@/lib/api/types";
+import type {
+  LegalDocument,
+  LegalDocumentList,
+  LegalPageList,
+} from "@/lib/api/types";
 import { installTestApi, type TestApi } from "@/test/api";
 import { renderPanel, testNavigation } from "@/test/render";
 import { LegalDocumentView } from "./legal-document-view";
@@ -169,16 +173,16 @@ describe("the list of legal texts", () => {
     expect(
       within(terms).getByRole("button", { name: "Page settings" }),
     ).toBeDisabled();
-    // Two writes per page, six pages.
+    // Two writes per page, eight pages.
     expect(
       screen.getAllByLabelText(
         'Your role does not include "Legal texts: manage".',
       ),
-    ).toHaveLength(12);
+    ).toHaveLength(16);
   });
 });
 
-describe("the six legal pages", () => {
+describe("the eight legal pages", () => {
   const LABELS = [
     "Imprint",
     "Shipping information",
@@ -186,6 +190,8 @@ describe("the six legal pages", () => {
     "Terms and conditions",
     "Privacy policy",
     "Right of withdrawal",
+    "Guarantee",
+    "Accessibility statement",
   ];
   const region = (name: string) => screen.findByRole("region", { name });
 
@@ -260,14 +266,14 @@ describe("the six legal pages", () => {
   });
 
   it("warns about the checkout for the terms and the privacy policy only", async () => {
-    // None of the four pages that inform is published.
+    // None of the six pages that inform is published.
     const db = api.mock.db();
     db.legal = db.legal.filter(
       (entry) => entry.type === "terms" || entry.type === "privacy",
     );
     const { unmount } = renderPanel(<LegalView />);
     await region("Right of withdrawal");
-    expect(screen.getAllByText("Not shown in the shop yet")).toHaveLength(4);
+    expect(screen.getAllByText("Not shown in the shop yet")).toHaveLength(6);
     expect(screen.queryByText(/Checkout is refused/)).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     unmount();
@@ -423,6 +429,187 @@ describe("the six legal pages", () => {
         "There is no English text. Readers of English will see the German text.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the guarantee and the accessibility statement", () => {
+  const region = (name: string) => screen.findByRole("region", { name });
+  const PAGES = "/v1/admin/legal-documents/pages";
+
+  it("are two more pages that inform, empty until somebody writes them", async () => {
+    // What the API answers: eight pages in its order, the two new ones last.
+    const pages = await api.request<LegalPageList>("GET", PAGES);
+    expect(pages.items.map((page) => page.type)).toEqual([
+      "imprint",
+      "shipping",
+      "refund",
+      "terms",
+      "privacy",
+      "withdrawal",
+      "guarantee",
+      "accessibility",
+    ]);
+    expect(pages.requiredTypes).toEqual(["terms", "privacy"]);
+    for (const page of pages.items.slice(-2)) {
+      expect(page).toMatchObject({
+        requiresConsent: false,
+        current: null,
+        draft: null,
+        versions: 0,
+      });
+    }
+    expect(pages.items.at(-2)!.defaultSlug).toEqual({
+      en: "guarantee",
+      de: "garantie",
+    });
+    expect(pages.items.at(-1)!.defaultSlug).toEqual({
+      en: "accessibility",
+      de: "barrierefreiheit",
+    });
+    const list = await api.request<LegalDocumentList>(
+      "GET",
+      "/v1/admin/legal-documents",
+    );
+    expect(list.types).toHaveLength(8);
+    expect(list.types.slice(-2)).toEqual(["guarantee", "accessibility"]);
+    expect(list.requiredTypes).toEqual(["terms", "privacy"]);
+
+    // What the panel shows of them: a card each, with the default address.
+    renderPanel(<LegalView />);
+    const guarantee = await region("Guarantee");
+    expect(within(guarantee).getByText("No guarantee yet")).toBeInTheDocument();
+    expect(
+      within(guarantee).getByText("http://localhost:3001/en/legal/guarantee"),
+    ).toBeInTheDocument();
+    expect(
+      within(guarantee).getByText(
+        "http://localhost:3001/de/rechtliches/garantie",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(guarantee).queryByText("Accepted at checkout"),
+    ).not.toBeInTheDocument();
+    const accessibility = await region("Accessibility statement");
+    expect(
+      within(accessibility).getByText("No accessibility statement yet"),
+    ).toBeInTheDocument();
+    expect(
+      within(accessibility).getByText(
+        "http://localhost:3001/de/rechtliches/barrierefreiheit",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(accessibility).queryByText("Accepted at checkout"),
+    ).not.toBeInTheDocument();
+    // Neither stands between a customer and an order.
+    expect(screen.queryByText(/Checkout is refused/)).not.toBeInTheDocument();
+  });
+
+  it("takes the guarantee from its first draft to published, and changes its address", async () => {
+    // The first draft, from the card of the page.
+    const list = renderPanel(<LegalView />);
+    await list.user.click(
+      within(await region("Guarantee")).getByRole("button", {
+        name: "New version",
+      }),
+    );
+    const start = await screen.findByRole("dialog");
+    expect(
+      within(start).getByRole("heading", {
+        name: "New version of the guarantee",
+      }),
+    ).toBeInTheDocument();
+    await list.user.click(
+      within(start).getByRole("button", {
+        name: "Create the draft of version 1",
+      }),
+    );
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toEqual({
+      method: "POST",
+      path: "/v1/admin/legal-documents",
+      body: { type: "guarantee", title: { en: "Guarantee" }, content: {} },
+    });
+    const draft = record("guarantee", 1);
+    expect(draft.status).toBe("draft");
+    list.unmount();
+
+    // Its text, and the publication.
+    api.calls.length = 0;
+    const page = openDocument(draft);
+    const english = (await screen.findAllByRole("textbox", { name: EN }))[1]!;
+    await page.user.type(english, "# Guarantee");
+    await page.user.click(
+      screen.getByRole("button", { name: "Save the draft" }),
+    );
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toEqual({
+      method: "PATCH",
+      path: `/v1/admin/legal-documents/${draft.id}`,
+      body: { content: { en: "# Guarantee" } },
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled(),
+    );
+    await page.user.click(screen.getByRole("button", { name: "Publish" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(
+      within(confirm).getByRole("heading", {
+        name: "Publish version 1 of the guarantee?",
+      }),
+    ).toBeInTheDocument();
+    // Nobody accepts this page at checkout.
+    expect(confirm).not.toHaveTextContent("Customers accept");
+    await page.user.click(
+      within(confirm).getByRole("button", { name: "Publish version 1" }),
+    );
+    await waitFor(() =>
+      expect(record("guarantee", 1).status).toBe("published"),
+    );
+    expect(writes()[1]).toEqual({
+      method: "POST",
+      path: `/v1/admin/legal-documents/${draft.id}/publish`,
+      body: undefined,
+    });
+    page.unmount();
+
+    // Its address, which is no version of the text.
+    api.calls.length = 0;
+    const versions = api.mock.db().legal.length;
+    const settings = renderPanel(<LegalView />);
+    const card = await region("Guarantee");
+    expect(
+      within(card).getByRole("link", { name: /\/en\/legal\/guarantee/ }),
+    ).toHaveAttribute("href", "http://localhost:3001/en/legal/guarantee");
+    await settings.user.click(
+      within(card).getByRole("button", { name: "Page settings" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("heading", {
+        name: "Page settings: Guarantee",
+      }),
+    ).toBeInTheDocument();
+    const [addressEn] = within(dialog).getAllByRole("textbox", { name: EN });
+    const [addressDe] = within(dialog).getAllByRole("textbox", { name: DE });
+    expect(addressEn).toHaveAttribute("placeholder", "guarantee");
+    expect(addressDe).toHaveAttribute("placeholder", "garantie");
+    await settings.user.type(addressEn!, "our-guarantee");
+    await settings.user.click(
+      within(dialog).getByRole("button", { name: "Save the page" }),
+    );
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toEqual({
+      method: "PUT",
+      path: `${PAGES}/guarantee`,
+      body: { slug: { en: "our-guarantee" } },
+    });
+    expect(
+      await within(await region("Guarantee")).findByRole("link", {
+        name: /\/en\/legal\/our-guarantee/,
+      }),
+    ).toHaveAttribute("href", "http://localhost:3001/en/legal/our-guarantee");
+    expect(api.mock.db().legal).toHaveLength(versions);
   });
 });
 

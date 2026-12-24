@@ -117,7 +117,7 @@ export function legalApi({ request }: SessionTransport) {
         query: { type: query?.type, status: query?.status },
         signal,
       }),
-    /** The six pages, also for a type nobody has written yet. */
+    /** One page per type, also for a type nobody has written yet. */
     pages: (signal?: AbortSignal) =>
       request<LegalPageList>(`${base}/pages`, { signal }),
     /** Address and search-engine texts of one page, as a whole; no version is created. */

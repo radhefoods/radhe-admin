@@ -11,6 +11,7 @@ const PAGES = [
   "/orders",
   "/orders?needsRefund=true",
   "/returns",
+  "/withdrawals",
   "/payments",
   "/payments/refunds",
   "/payments/invoices",

@@ -30,6 +30,7 @@ import { registerSearch } from "./modules/search.ts";
 import { registerFinance } from "./modules/finance.ts";
 import { registerFulfilment } from "./modules/fulfilment.ts";
 import { registerNewsletter } from "./modules/newsletter.ts";
+import { registerWithdrawals } from "./modules/withdrawals.ts";
 import { registerOrders } from "./modules/orders.ts";
 import { registerPayments } from "./modules/payments.ts";
 import { registerQuotations } from "./modules/quotations.ts";
@@ -154,6 +155,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   registerSupply(router);
   registerStockAlerts(router);
   registerNewsletter(router);
+  registerWithdrawals(router);
   registerTrustpilot(router);
   // Temporary (37): removed once the design of the emails is chosen.
   registerEmailTesting(router);

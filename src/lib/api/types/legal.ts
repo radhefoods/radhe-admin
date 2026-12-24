@@ -8,9 +8,19 @@ import type {
   TranslatedOptional,
 } from "./common";
 
-/** The six legal pages, in the order the API answers them (`types`). */
+/**
+ * The legal pages, in the order the API answers them (`types`). The
+ * guarantee and the accessibility statement were added on 2026-12-24.
+ */
 export type LegalType =
-  "imprint" | "shipping" | "refund" | "terms" | "privacy" | "withdrawal";
+  | "imprint"
+  | "shipping"
+  | "refund"
+  | "terms"
+  | "privacy"
+  | "withdrawal"
+  | "guarantee"
+  | "accessibility";
 export type LegalStatus = "draft" | "published";
 
 export interface LegalDocumentSummary {
@@ -101,7 +111,7 @@ export interface LegalPage {
 }
 
 export interface LegalPageList {
-  /** Always six, also for a type nobody has written yet. */
+  /** One per type, also for a type nobody has written yet. */
   items: LegalPage[];
   requiredTypes: LegalType[];
 }

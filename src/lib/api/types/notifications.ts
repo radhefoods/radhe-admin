@@ -32,6 +32,10 @@ export const NOTIFICATION_TYPES = [
   // visitor to confirm the address.
   "back_in_stock",
   "back_in_stock_confirm",
+  // A declaration of withdrawal (43): the confirmation of receipt to the
+  // address of the declaration, and the heads-up to the company email.
+  "withdrawal_received",
+  "withdrawal_received_admin",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

@@ -68,7 +68,13 @@ const companyBody = z.strictObject({
   invoiceFooter: z.string().max(1000).optional(),
 });
 // The footer of the shop (docs/reference/backend/footer.md, section 3).
-const SOCIAL_NETWORKS = ["instagram", "facebook", "x", "reddit"] as const;
+const SOCIAL_NETWORKS = [
+  "instagram",
+  "facebook",
+  "x",
+  "reddit",
+  "youtube",
+] as const;
 const footerText = z.strictObject({
   en: z.string().min(1).max(120),
   de: z.string().max(120).optional(),
@@ -120,7 +126,7 @@ const deliveryBody = z.strictObject({
   }),
 });
 
-/** The six legal pages, in the order the API answers them. */
+/** The eight legal pages, in the order the API answers them. */
 const LEGAL_TYPES = [
   "imprint",
   "shipping",
@@ -128,8 +134,11 @@ const LEGAL_TYPES = [
   "terms",
   "privacy",
   "withdrawal",
+  // Since 2026-12-24. Both start without a version: the admin writes them.
+  "guarantee",
+  "accessibility",
 ] as const;
-/** Accepted at checkout; the other four inform and never hold an order up. */
+/** Accepted at checkout; the others inform and never hold an order up. */
 const REQUIRED_LEGAL_TYPES: readonly LegalType[] = ["terms", "privacy"];
 const LEGAL_STATUSES = ["draft", "published"] as const;
 /** The address of each page until the admin sets another one. */
@@ -140,6 +149,8 @@ const DEFAULT_LEGAL_SLUGS: Record<LegalType, LegalSlugs> = {
   terms: { en: "terms", de: "agb" },
   privacy: { en: "privacy", de: "datenschutz" },
   withdrawal: { en: "withdrawal", de: "widerruf" },
+  guarantee: { en: "guarantee", de: "garantie" },
+  accessibility: { en: "accessibility", de: "barrierefreiheit" },
 };
 const zLegalSlug = z
   .string()
@@ -508,7 +519,7 @@ export function registerShop(router: Router): void {
     });
   });
 
-  // The six pages, also for a type nobody has written yet.
+  // One page per type, also for a type nobody has written yet.
   router.get(`${legal}/pages`, { permission: "legal.read" }, (ctx) =>
     json({
       items: LEGAL_TYPES.map((type) => legalPage(ctx.db, type)),

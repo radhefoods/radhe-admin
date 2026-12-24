@@ -431,6 +431,15 @@ Temporary (section 37): removed once the design of the emails is chosen. See [sh
 | `retryInvitation` | POST | `/v1/admin/trustpilot/invitations/:id/retry` |
 | `cancelInvitation` | POST | `/v1/admin/trustpilot/invitations/:id/cancel` |
 
+### `api.withdrawals` (`src/lib/api/endpoints/withdrawals.ts`)
+
+| Function | Method | Path |
+| --- | --- | --- |
+| `list` | GET | `/v1/admin/withdrawals` |
+| `count` | GET | `/v1/admin/withdrawals/count` |
+| `get` | GET | `/v1/admin/withdrawals/{id}` |
+| `setOrder` | PUT | `/v1/admin/withdrawals/{id}/order` |
+
 ### `api.wholesaleCategories` (`src/lib/api/endpoints/wholesale.ts`)
 
 | Function | Method | Path |

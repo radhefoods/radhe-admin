@@ -3,13 +3,26 @@
 **Status:** Implemented
 **API reference:** section 6 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/legal-pages.md`](../reference/backend/legal-pages.md)
 
-The six legal pages of the shop, each written in versions: imprint, shipping information, refund policy, terms and conditions, privacy policy, right of withdrawal. A version is a draft until it is published and can never change afterwards; a correction is a new version. Customers accept the terms and the privacy policy at checkout, so both must be published before anyone can order. The other four inform.
+The eight legal pages of the shop, each written in versions: imprint, shipping information, refund policy, terms and conditions, privacy policy, right of withdrawal, and since 2026-12-24 the guarantee and the accessibility statement. A version is a draft until it is published and can never change afterwards; a correction is a new version. Customers accept the terms and the privacy policy at checkout, so both must be published before anyone can order. The other six inform.
+
+| `type` | Name in the panel (`LEGAL_TYPE`) | Accepted at checkout | Default address (en / de) |
+| ------ | -------------------------------- | -------------------- | ------------------------- |
+| `imprint` | Imprint | no | `imprint` / `impressum` |
+| `shipping` | Shipping information | no | `shipping` / `versand` |
+| `refund` | Refund policy | no | `refund-policy` / `rueckerstattung` |
+| `terms` | Terms and conditions | yes | `terms` / `agb` |
+| `privacy` | Privacy policy | yes | `privacy` / `datenschutz` |
+| `withdrawal` | Right of withdrawal | no | `withdrawal` / `widerruf` |
+| `guarantee` | Guarantee | no | `guarantee` / `garantie` |
+| `accessibility` | Accessibility statement | no | `accessibility` / `barrierefreiheit` |
+
+The guarantee and the accessibility statement (brief: `docs/integration/prompts/admin-panel-youtube-withdrawals-legal-pages.md` in `radhe-api`) behave as every page that informs: versions, drafts, publishing, the address and the search-engine fields. Both start without a version (`current: null`, `draft: null`, `versions: 0`); the API holds no text for them, the admin writes it. The panel draws its cards from what `GET /legal-documents/pages` answers, so the two needed only their names: the type (`LegalType`), `LEGAL_TYPES` and `LEGAL_TYPE` in `legal.ts`. The copy of the backend document in this repository is older and names six.
 
 ## Pages
 
 | Address | Page file | View | What it shows |
 | ------- | --------- | ---- | ------------- |
-| `/settings/legal` | `src/app/(panel)/settings/legal/page.tsx` | `LegalView` | The six pages, each with what is published and drafted, its links and its versions |
+| `/settings/legal` | `src/app/(panel)/settings/legal/page.tsx` | `LegalView` | The eight pages, each with what is published and drafted, its links and its versions |
 | `/settings/legal/[id]` | `src/app/(panel)/settings/legal/[id]/page.tsx` | `LegalDocumentView` | One version: the editor of a draft, or the published text |
 
 Navigation: "Legal texts" in the Settings group. It is not a tab of the [shop settings](shop-settings.md).
@@ -84,7 +97,7 @@ The API numbers the versions, decides which is current and which types are requi
 
 | Call | Used for | Endpoint function |
 | ---- | -------- | ----------------- |
-| `GET /v1/admin/legal-documents/pages` | The six pages, `requiredTypes` | `api.legal.pages` |
+| `GET /v1/admin/legal-documents/pages` | The eight pages, `requiredTypes` | `api.legal.pages` |
 | `GET /v1/admin/legal-documents` | Every version without its text | `api.legal.list` |
 | `GET /v1/admin/legal-documents/{id}` | One version with its text; the other side of a comparison; the source of a new version | `api.legal.get` |
 | `POST /v1/admin/legal-documents` | A new draft | `api.legal.create` |
@@ -120,5 +133,6 @@ The decision record is "Six legal pages (11 November 2026)" in [`DECISIONS.md`](
 - A version cannot be scheduled or withdrawn; the API offers neither.
 - The panel shows no list of which orders accepted which version.
 - The preview is the panel's renderer, not the shop's page. The links assume the website's paths `/en/legal/` and `/de/rechtliches/`; if the website changes them, `LEGAL_SECTION` must follow.
-- The cookie page of the website is not one of the six and is not managed here.
+- The cookie page of the website is not one of the eight and is not managed here.
+- The guarantee and the accessibility statement met only the mock API. The website kept both as files until 2026-12-24; whether it reads them from the API is the website's to follow, so a text published here may not show there yet.
 - No browser test of its own; the overview is part of `e2e/accessibility.spec.ts` and `e2e/phone.spec.ts`.

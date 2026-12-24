@@ -56,11 +56,12 @@ Severity is a judgement: **A** can lose money or mislead an admin, **B** is a re
 | 2.24 | B | The accessibility spec and the sideways-scroll check of the phone spec do not list the newer pages (`/fulfilment`, `/issues`, `/quotations`, wholesale, `/referrals`, `/reviews`, `/rewards`, banners, discounts, blog, FAQ, six settings sections), although `CONTRIBUTING.md` asks for every page. Dialogs are never analysed. | `e2e/accessibility.spec.ts`, `e2e/phone.spec.ts` |
 | 2.25 | B | The forms for an admin and a role are keyed by id and `updatedAt`: when the record changes elsewhere while the dialog is open, what was typed is lost without notice. | `src/features/team/edit-admin-dialog.tsx`, `src/features/roles/role-dialog.tsx` |
 | 2.26 | B | The attention counts in the sidebar are asked only with `orders.read`; a role without it sees no counts for quotations, reviews, refunds or messages. Whether this is the rule of the API for `/attention` was not checked. **Backend, 29 November 2026:** `GET /attention` needs `orders.read` for the whole answer and answers 403 otherwise, so the panel is right not to ask. | `src/components/shell/sidebar.tsx` |
-| 2.27 | C | The role matrix and the profile describe the legal resource as "Terms and the privacy policy"; the panel has six legal pages. | `src/lib/auth/permissions.ts` (`RESOURCE_LABELS.legal`) |
+| 2.27 | C | The role matrix and the profile describe the legal resource as "Terms and the privacy policy"; the panel has eight legal pages. | `src/lib/auth/permissions.ts` (`RESOURCE_LABELS.legal`) |
 | 2.28 | C | The tooltip of a date (full date, how long ago) cannot be reached with the keyboard. | `src/components/domain/values.tsx` (`DateTime`) |
 | 2.29 | C | The colour of the browser bar follows the device, not the theme chosen in the account menu. | `src/app/layout.tsx` (`viewport.themeColor`) |
 | 2.30 | C | The style guide still shows a confirmation in the wording of the old pre-order shop, and has no sections for tables, filters, pagination, charts, tabs, menus or plain dialogs. Nothing links to it. | `src/features/styleguide/styleguide-view.tsx`, `src/lib/routes.ts` |
 | 2.31 | C | The tab title of `/change-password` says "Set your password" also for the unforced change. | `src/app/(auth)/change-password/page.tsx` |
+| 2.32 | C | The type filter of the notifications log lacks three types the backend sends: `issue_received`, `issue_resolved`, `issue_rejected` (`NOTIFICATION_TYPES` of `radhe-api`, seen on 24 December 2026). A message of such a type is listed and named by its API name made readable; it cannot be filtered for. | `src/lib/api/types/notifications.ts`, `src/features/notifications/labels.ts` |
 
 ## 3. Unused code
 
@@ -110,10 +111,11 @@ These are the backend's documents and are not edited here ([about the copies](..
 
 | What | State on 25 November 2026 |
 | ---- | ------------------------- |
-| The complete Vitest suite | All 81 files passed on 30 November 2026 (1,086 tests), run in parts with one worker because of the memory of the machine. |
+| The complete Vitest suite | All 105 files passed on 24 December 2026 (1,499 tests), run in parts with one worker because of the memory of the machine. |
 | The Leaf Glass look (30 November 2026) | Never seen in a browser, in either theme or at any width. Checked by the type check, the linter, the unit tests, a compile of the stylesheet (every class name the work relies on exists) and contrast arithmetic for 93 pairs of text and ground. The browser specs find the navigation, the account button and the pager by the same names as before, but none was run. The collapsed sidebar, the folding groups, the menu filter and the numbered pager have unit tests for their logic only. |
 | Browser tests | The whole Playwright suite ran once, on 5 and 6 November 2026 (52 tests passed). The specs written since, `fulfilment`, `shipping`, `back-in-stock` and `trustpilot`, have never been run, and nothing has been rerun after the features added since then. |
 | Areas without a test of their own | Return decisions (`src/features/returns`), the refund and invoice pages (`src/features/payments`), the Decisions tab (`src/features/today`), the sign-in screens as components (`src/features/auth`, covered by `e2e/auth.spec.ts` only); notifications, announcements, legal texts and most settings tabs have no browser test beyond the accessibility and phone specs. |
+| The work of 24 December 2026 | YouTube in the footer settings, the withdrawal declarations (card on the order page, the list, linking, the count of the menu) and the two new legal pages have only met the mock API and were never seen in a browser. The copies of the backend documents in this repository are older than the three additions. |
 | The real backend | Box-based shipping, the back-in-stock emails, Trustpilot and several newer calls have only met the mock API. The backend says of its Trustpilot code that it was never run against Trustpilot itself. |
 | A production build and a look in a browser | Not done for the box-based shipping screens. |
 | The documentation itself | Written from reading the code; no test was run to confirm a described behaviour. |

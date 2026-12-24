@@ -11,11 +11,11 @@ import type {
   TranslatedOptional,
 } from "@/lib/api/types";
 
-// The legal pages of the shop (documentation, 6; doc/LEGAL_PAGES.md): six
+// The legal pages of the shop (documentation, 6; doc/LEGAL_PAGES.md): eight
 // types, each in versions. A version is a draft until it is published, and
 // never changes afterwards. Only the terms and the privacy policy are
 // accepted at checkout: both must be published before anyone can check out.
-// The other four inform, and never stand between a customer and an order.
+// The others inform, and never stand between a customer and an order.
 
 /** The order the API answers the types in (`types`). */
 export const LEGAL_TYPES: readonly LegalType[] = [
@@ -25,6 +25,8 @@ export const LEGAL_TYPES: readonly LegalType[] = [
   "terms",
   "privacy",
   "withdrawal",
+  "guarantee",
+  "accessibility",
 ];
 
 export const LEGAL_TYPE: Record<
@@ -67,6 +69,18 @@ export const LEGAL_TYPE: Record<
     description: "How a customer withdraws from a contract.",
     defaultTitle: "Right of Withdrawal",
   },
+  guarantee: {
+    label: "Guarantee",
+    short: "guarantee",
+    description: "What the shop guarantees (Garantie).",
+    defaultTitle: "Guarantee",
+  },
+  accessibility: {
+    label: "Accessibility statement",
+    short: "accessibility statement",
+    description: "How accessible the shop is (Erklärung zur Barrierefreiheit).",
+    defaultTitle: "Accessibility Statement",
+  },
 };
 
 export const TITLE_MAX = 160;
@@ -88,8 +102,7 @@ export function groupByType(
 
 /**
  * The types accepted at checkout that have no published version: checkout
- * is refused meanwhile. The four pages that only inform are never among
- * them.
+ * is refused meanwhile. The pages that only inform are never among them.
  */
 export function unpublishedRequiredTypes(
   pages: readonly Pick<LegalPage, "type" | "current">[],

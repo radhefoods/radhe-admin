@@ -16,7 +16,7 @@ The permission model is the API's (sections 0.5 and 3 of the [API reference](../
 
 | Resource        | Label in the panel     | Covers                                                                                              | Pages gated by `read` |
 | --------------- | ---------------------- | --------------------------------------------------------------------------------------------------- | --------------------- |
-| `orders`        | Orders                 | Orders and their status, actions on chosen orders, returns, problem reports, the Today overview      | `/`, `/orders`, `/fulfilment`, `/returns`, `/issues` |
+| `orders`        | Orders                 | Orders and their status, actions on chosen orders, returns, problem reports, the Today overview, the declarations of withdrawal (`manage`: linking one to its order by hand) | `/`, `/orders`, `/fulfilment`, `/returns`, `/issues`, `/withdrawals` |
 | `quotations`    | Wholesale quotations   | Requests from the wholesale site, prices per carton, the quotation email with its PDF, the outcome   | `/quotations` |
 | `wholesale`     | Wholesale catalogue    | Wholesale categories and products, SKUs with cartons and stock, pictures, import and export          | `/wholesale/*` |
 | `payments`      | Payments               | The payment of an order, refunds, invoices and credit notes                                          | `/payments/*` |

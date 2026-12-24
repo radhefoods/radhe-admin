@@ -66,6 +66,8 @@ The panel sends no message itself. It knows these types (`NOTIFICATION_TYPES` in
 | `quotation_received`, `quotation_request_admin`, `quotation_sent` | A wholesale quotation | No |
 | `back_in_stock`, `back_in_stock_confirm` | A pack size a customer waits for: the email itself, and the one that asks a visitor to confirm the address ([back in stock](back-in-stock.md)) | No |
 
+| `withdrawal_received`, `withdrawal_received_admin` | A declaration of withdrawal from the shop: "Withdrawal: confirmation of receipt" to the address of the declaration, "Withdrawal: heads-up to the company" to the company email ([withdrawals](withdrawals.md)) | No |
+
 The list also accepts `?productId=` (the back-in-stock emails of a product), shown as a chip with the product's name; nothing in the panel links with it yet.
 
 Actions elsewhere in the panel cause messages through the API: a status change of an order, a decided return, a completed refund, a sent quotation, an announcement. Their mutations invalidate `queryKeys.notifications.all`, so the log follows.

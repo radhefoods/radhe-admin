@@ -51,6 +51,7 @@ docs/
 | Orders: list, bulk actions, status steps, dispatch and tracking, corrections, cancellation | Implemented | [orders](features/orders.md) |
 | Returns: approve, decline, complete with restock | Implemented (no test of the decisions) | [returns](features/returns.md) |
 | Problem reports after a delivery | Implemented | [problem reports](features/problem-reports.md) |
+| Withdrawal declarations from the shop: the card on the order page, the list, linking a declaration to its order by hand | Implemented (mock only) | [withdrawals](features/withdrawals.md) |
 | Fulfilment & Returns tracker, adjustments and their history, CSV export | Implemented | [fulfilment tracker](features/fulfilment-tracker.md) |
 | Payments, Stripe and manual refunds, invoices and credit notes | Implemented | [payments, refunds, invoices](features/payments-refunds-invoices.md) |
 | Billing & Accounting: invoices, quotations and delivery notes written by hand, contacts, expenses and income, the VAT return, the invoice register, reports and exports, in German and English | Implemented (met only the mock API so far; not seen in a browser) | [billing and accounting](features/billing.md) |
@@ -110,7 +111,7 @@ docs/
 | Feature | Status | Document |
 | ------- | ------ | -------- |
 | Shop settings: company, orders and returns, payments, the footer of the shop (social media links, contact, opening times) | Implemented | [shop settings](features/shop-settings.md) |
-| Legal texts: six pages, versions, publishing | Implemented | [legal texts](features/legal-texts.md) |
+| Legal texts: eight pages (with the guarantee and the accessibility statement), versions, publishing | Implemented | [legal texts](features/legal-texts.md) |
 | Team, roles and the permission matrix | Implemented | [team and roles](features/team-and-roles.md) |
 | Sign-in with authenticator, first-time setup, profile | Implemented | [sign-in and profile](features/sign-in-and-profile.md) |
 | A general audit log of admin actions | Not built; histories of single records only | [audit and history](security/audit-and-history.md) |

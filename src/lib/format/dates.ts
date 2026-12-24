@@ -107,6 +107,21 @@ export function formatDateTime(
   return `${p.day} ${MONTHS[p.month - 1]} ${p.year}, ${pad(p.hour)}:${pad(p.minute)}`;
 }
 
+/**
+ * `24 Dec 2026, 14:05:09 CET`: a moment to the second, with the name of the
+ * German time it is printed in (CET in winter, CEST in summer). For a
+ * record whose time of receipt counts, as a confirmation of receipt names it.
+ */
+export function formatDateTimeSeconds(
+  value: IsoDateTime | Date | null | undefined,
+): string {
+  if (!isValid(value)) return "—";
+  const p = berlinParts(value as IsoDateTime);
+  const zone =
+    berlinOffsetMinutes(value as IsoDateTime) === 120 ? "CEST" : "CET";
+  return `${p.day} ${MONTHS[p.month - 1]} ${p.year}, ${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)} ${zone}`;
+}
+
 /** `Fri 9 Oct, 23:59`: for deadlines, with the weekday and without the year. */
 export function formatDeadline(
   value: IsoDateTime | Date | null | undefined,

@@ -44,6 +44,8 @@ import type {
   StockAlertQuery,
   TrustpilotInvitationQuery,
   WholesaleProductQuery,
+  WithdrawalFilters,
+  WithdrawalQuery,
   WholesaleStockMovementQuery,
 } from "./types";
 
@@ -318,6 +320,20 @@ export const queryKeys = {
     list: (query: IssueQuery = {}) => ["issues", "list", query] as const,
     count: (query: IssueQuery = {}) => ["issues", "count", query] as const,
     detail: (id: Id) => ["issues", "detail", id] as const,
+  },
+  /**
+   * Declarations of withdrawal (43): the list, its counts (the one without
+   * an order is the badge of the menu), one declaration, and the ones of
+   * an order for its page.
+   */
+  withdrawals: {
+    all: ["withdrawals"] as const,
+    list: (query: WithdrawalQuery = {}) =>
+      ["withdrawals", "list", query] as const,
+    count: (query: WithdrawalFilters = {}) =>
+      ["withdrawals", "count", query] as const,
+    detail: (id: Id) => ["withdrawals", "detail", id] as const,
+    ofOrder: (orderId: Id) => ["withdrawals", "order", orderId] as const,
   },
   /** Discount codes of the retail shop (26). */
   discounts: {

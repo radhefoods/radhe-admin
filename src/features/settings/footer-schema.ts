@@ -25,7 +25,14 @@ export const NETWORK_LABEL: Record<SocialNetwork, string> = {
   facebook: "Facebook",
   x: "X (Twitter)",
   reddit: "Reddit",
+  youtube: "YouTube",
 };
+
+/** "Instagram, Facebook, X (Twitter), Reddit and YouTube". */
+export function networkNames(): string {
+  const names = SOCIAL_NETWORKS.map((network) => NETWORK_LABEL[network]);
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
 
 // --- Social media links -----------------------------------------------------------
 

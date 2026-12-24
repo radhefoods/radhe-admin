@@ -65,6 +65,9 @@ const TYPES = [
   // Back-in-stock emails (35).
   "back_in_stock",
   "back_in_stock_confirm",
+  // A declaration of withdrawal (43): to the customer, and to the company.
+  "withdrawal_received",
+  "withdrawal_received_admin",
 ] as const;
 const WHATSAPP_TYPES = ["order_dispatched", "announcement"];
 

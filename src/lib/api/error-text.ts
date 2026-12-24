@@ -264,6 +264,10 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
     "This address is no longer in the list. The list was loaded again.",
   NEWSLETTER_SUBSCRIBER_IS_CUSTOMER:
     "This subscriber is a customer account. Unsubscribe it instead.",
+  // declarations of withdrawal (43)
+  WITHDRAWAL_NOT_FOUND: "This withdrawal declaration does not exist any more.",
+  WITHDRAWAL_LINK_FIXED:
+    "This declaration was linked by the order number and email address the customer gave. That link cannot be changed.",
   // Trustpilot
   TRUSTPILOT_NOT_CONFIGURED: "Trustpilot is not set up on the server.",
   TRUSTPILOT_ERROR: "Trustpilot refused the request or did not answer.",

@@ -33,5 +33,6 @@ export * from "./shipping";
 export * from "./stock-alerts";
 export * from "./trustpilot";
 export * from "./newsletter";
+export * from "./withdrawals";
 export * from "./search";
 export * from "./billing";

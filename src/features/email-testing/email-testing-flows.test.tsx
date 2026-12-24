@@ -92,7 +92,7 @@ describe("the section", () => {
   it("offers the emails by group and the designs with what differs", async () => {
     const { user } = show();
     const type = await select(/^Email type/);
-    expect(within(type).getAllByRole("option")).toHaveLength(26);
+    expect(within(type).getAllByRole("option")).toHaveLength(28);
     expect(
       within(type)
         .getAllByRole("group")
@@ -103,6 +103,8 @@ describe("the section", () => {
       "Payments",
       "Returns",
       "Problem reports",
+      // The API lists the group; the page shows it by itself (43).
+      "Withdrawals",
       "Back in stock",
       "News",
       "Wholesale",

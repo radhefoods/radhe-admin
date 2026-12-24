@@ -79,12 +79,12 @@ What the footer of the shop shows about the company, built on 2026-12-20 (brief:
 
 | Part of a row | What it is |
 | ------------- | ---------- |
-| Site | Instagram, Facebook, X (Twitter) or Reddit (`NETWORK_LABEL`); each site once at most. |
+| Site | Instagram, Facebook, X (Twitter), Reddit or YouTube (`NETWORK_LABEL`); each site once at most. YouTube is the fifth site since 2026-12-24. The API has no default link for it: it is in the list only after an admin adds it. |
 | Address | The `https://` address, as a link that opens in a new tab. |
 | Switch "Active" | `isActive`. "Only active links are shown on the website." |
 | Menu | "Edit", "Move up", "Move down", "Remove". |
 
-- **Add link** opens a dialog with the site, the address and the switch "Active" (on). It offers only the sites that are not in the list; with all four in the list the button is disabled with a hint. A new link goes last.
+- **Add link** opens a dialog with the site, the address and the switch "Active" (on). It offers only the sites that are not in the list; with all five in the list the button is disabled with a hint. A new link goes last.
 - **Edit** opens the same dialog with the site fixed.
 - **Remove** asks first (`ConfirmDialog`), naming the address.
 - **Order:** drag a row by its handle (pointer, touch, or Space and the arrow keys), or "Move up"/"Move down".
@@ -118,7 +118,7 @@ The Company tab is unchanged.
 
 The tab is listed last and only with `settings.manage`, because it sends emails; without it the address shows the permission notice and nothing is asked of the API. The section loads `GET /email-testing/options` by itself and is one page with two cards:
 
-- **The form.** *Email type*: the 26 emails of the shop under the headings of their groups (Account, Orders, Payments, Returns, Problem reports, Back in stock, News, Wholesale), as the API lists them; the order confirmation is chosen first. *Design*: "Current design" first, then `01` to `20` as "07 · Soft Pill", with the design's one sentence under the field. *Language*: only the languages the chosen email exists in; four emails exist in English only, and choosing one takes the language back to English. *Recipient*: needed for sending only.
+- **The form.** *Email type*: the emails of the shop under the headings of their groups (Account, Orders, Payments, Returns, Problem reports, Withdrawals, Back in stock, News, Wholesale), as the API lists them (28 in the mock, with the two emails about a declaration of withdrawal since 2026-12-24); the order confirmation is chosen first. *Design*: "Current design" first, then `01` to `20` as "07 · Soft Pill", with the design's one sentence under the field. *Language*: only the languages the chosen email exists in; four emails exist in English only, and choosing one takes the language back to English. *Recipient*: needed for sending only.
 - **"Preview"** asks `POST /email-testing/preview` and shows the subject above the email. The email is put into an `iframe` by `srcdoc` with `sandbox=""`: no script runs in it, no form is sent, and it cannot reach the panel. **The panel styles nothing of the email**; it only takes the targets off the links (`withoutLinkTargets`, as the preview of an announcement does), so that a click does not try to load the shop into the frame. Two widths: "Wide, 640 px" and "Narrow, 390 px". When the choices change after a preview, a line says that the preview is no longer the one chosen; a preview is asked for only by the button (60 a minute).
 - **"Send test email"** checks the address and asks `POST /email-testing/send`. The API answers `200` in both cases and `status` says which:
 
@@ -188,7 +188,7 @@ Checked before sending:
 | Return window, problem report window | Whole days, 0 to 365 |
 | Payment page | Whole minutes, 30 to 1440 |
 | Address of a social media link | Required; begins with `https://`, no spaces, at most 2,000 characters (`linkSchema`) |
-| Site of a social media link | `instagram`, `facebook`, `x` or `reddit`, each once: the dialog offers only the free ones |
+| Site of a social media link | `instagram`, `facebook`, `x`, `reddit` or `youtube` (`SOCIAL_NETWORKS`), each once, so five links at most: the dialog offers only the free ones |
 | Footer: company name, email, address | The rules of the Company tab (`companySchema`): name required and at most 120 characters, an email address, 1 to 5 lines of at most 120 characters |
 | Footer: phone number | Optional, 40 characters; empty is sent as `null` |
 | Opening days, opening hours | Each language at most 120 characters. Both empty: none stated. German without English is refused |
@@ -241,7 +241,7 @@ Query key: `queryKeys.settings`. Every save puts the answered group into the cac
 - The delivery methods are the fixed list of the API; none can be added.
 - No currency, language, VAT rate or tax setting exists in the panel or in section 5 of the API. The opening times of the footer are two texts, not a timetable.
 - Footer Settings met only the mock API, and was not seen in a browser. The tab is in the list of `e2e/accessibility.spec.ts`; that spec was not run since, and no other browser test opens the tab.
-- The social media sites are the fixed four of the API; a site cannot be added and has no icon in the panel. There is no preview of the footer.
+- The social media sites are the fixed five of the API; a site cannot be added and has no icon in the panel. There is no preview of the footer.
 - The retail website did not read the footer from the API when this was built (`reference/backend/footer.md`, "Retail website: Not started"): until it does, a change here does not show on the website. The four company fields apply to new invoices and emails at once.
 - The address rows of the footer card repeat the markup of the Company tab's; the Company tab was left untouched.
 - The save button of the third card of Orders and returns reads "Save the return window" although it saves both windows.

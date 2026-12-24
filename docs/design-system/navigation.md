@@ -53,7 +53,7 @@ The work area wraps the page in `<Suspense>` with a `LoadingBlock`, because list
 | Who sees an entry | `visibleNavigation(can)` keeps an entry when `requires` is `null`, the role has `requires`, or it has one of `orWith`. A group without visible entries is dropped. The API enforces access anyway. |
 | Active entry | `isActive(item, pathname)`: `/` only for exactly `/`; otherwise the address equals `href` or starts with `href/`, unless it falls under one of the entry's `except` addresses. So `/payments/refunds/…` marks Refunds, not Payments. |
 | Look of an entry | A row 32 px high (40 px under a finger) with 8 px corners (`rounded-md`), icon 16 px, 13 px text. The page in use: `aria-current="page"`, `bg-nav-active`, `text-nav-active-fg`, semibold, and a 3 px bar of the leaf at the edge of the window. Any other: `text-ink-muted`, `bg-nav-hover` under the pointer. |
-| Counts | `useAttention()` asks `api.attention.get` (query key `queryKeys.attention`), again every 60 s; it runs only with `orders.read`. An entry with a `count` function shows a `CountBadge` in the returned tone when the count is above 0, followed by a hidden "waiting" for screen readers. |
+| Counts | `useAttention()` asks `api.attention.get` (query key `queryKeys.attention`), again every 60 s; it runs only with `orders.read`. An entry with a `count` function shows a `CountBadge` in the returned tone when the count is above 0, followed by a hidden "waiting" for screen readers. One entry has a count of its own, outside the attention overview: `ownCount: "withdrawalsWithoutOrder"` is read by `useWithdrawalsWaiting()` (`api.withdrawals.count({ linked: false })`, query key `queryKeys.withdrawals.count`, every 60 s, only with `orders.read`). `useWaiting()` hands both to `waitingOf`, which the menu, the rail and "Waiting for you" share. |
 | Logo | Links to the start page ("Radhe Foods Admin, start page"). |
 | Collapsing | "Collapse the menu to icons" in the head turns the sidebar into a rail 56 px wide: the feather (a link to the start page), "Expand the menu", "Filter the menu" (expands and puts the caret in the filter), every entry as an icon with its name as tooltip and `aria-label`, a dot where something waits (the count is in the tooltip and in the label), and the account avatar at the foot. The choice is kept in the browser with the folded groups. The server draws the full menu, so a reload of a collapsed sidebar shows the full one for a moment. |
 | Account | The foot of the sidebar holds `AccountMenu`: as a card with the initials, the name and the role, or as the avatar alone on the rail. Below `lg` it is the avatar in the top bar. One of them is visible at any width, each labelled "Account of <name>". |
@@ -61,7 +61,7 @@ The work area wraps the page in `<Suspense>` with a `LoadingBlock`, because list
 
 ### Navigation entries
 
-From `NAVIGATION` in `src/components/shell/nav.ts`. "Count" is what the attention overview puts next to the entry.
+From `NAVIGATION` in `src/components/shell/nav.ts`. "Count" is what the attention overview puts next to the entry, or the entry's own count.
 
 | Group | Entry | Address | Needs | Count (tone) |
 | ----- | ----- | ------- | ----- | ------------ |
@@ -70,6 +70,7 @@ From `NAVIGATION` in `src/components/shell/nav.ts`. "Count" is what the attentio
 | Orders | Fulfilment & Returns | `/fulfilment` | `orders.read` | |
 | Orders | Returns | `/returns` | `orders.read` | `returns.requested` (attention) |
 | Orders | Problem reports | `/issues` | `orders.read` | `issues.open` (attention) |
+| Orders | Withdrawals | `/withdrawals` | `orders.read` | the declarations without an order, `GET /withdrawals/count?linked=false` (attention) |
 | Wholesale | Products | `/wholesale/products` | `wholesale.read` | |
 | Wholesale | Categories | `/wholesale/categories` | `wholesale.read` | |
 | Wholesale | Quotations | `/quotations` | `quotations.read` | `quotations.new` (attention) |
