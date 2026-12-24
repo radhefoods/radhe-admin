@@ -35,6 +35,7 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/catalogue/products`, `/new`, `/[id]` | `catalogue/products-view`, `product-new-view`, `product-view` | `catalog.read` (`new`: `catalog.manage`) | [products](../features/products.md) |
 | `/catalogue/categories`               | `catalogue/categories-view`            | `catalog.read`       | [categories](../features/categories.md) |
 | `/catalogue/categories/[id]/products` | `catalogue/category-products-view`     | `catalog.read`       | same |
+| `/catalogue/categories/[id]/description` | `catalogue/category-description-view` | `catalog.read` (changing: `catalog.manage`) | same |
 | `/catalogue/search-synonyms`          | `search-synonyms/synonyms-view`        | `catalog.read`       | [search synonyms](../features/search-synonyms.md) |
 | `/catalogue/banners`                  | `banners/banners-view`                 | `catalog.read`       | [banners](../features/banners.md) |
 | `/catalogue/homepage`                 | `homepage/homepage-view`               | `catalog.read`       | [homepage](../features/homepage.md) |

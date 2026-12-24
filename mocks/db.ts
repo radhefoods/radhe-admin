@@ -190,8 +190,14 @@ export type StockMovementRecord = StockMovement & { productId: string };
 
 export type CategoryRecord = Omit<
   Category,
-  "productCount" | "ancestorIds" | "level"
->;
+  "productCount" | "ancestorIds" | "level" | "hasRichDescription"
+> & {
+  /**
+   * The long description (7.1): the cleaned HTML of each language that has
+   * one. Absent on a category without one, as on one made before 2026-12-24.
+   */
+  richDescription?: { en?: string; de?: string };
+};
 
 /** A homepage banner as stored (20): its status is worked out on reading. */
 export type BannerRecord = Omit<Banner, "status">;

@@ -40,6 +40,7 @@ import {
 import { seedBilling } from "./billing/seed.ts";
 import { newId } from "./http.ts";
 import { priceFromCost } from "./pricing.ts";
+import { cleanRichDescription } from "./rich-description.ts";
 import { seedAccounts } from "./modules/accounts.ts";
 import { seedBlog } from "./modules/blog.ts";
 import { seedFaq } from "./modules/faq.ts";
@@ -171,6 +172,26 @@ export function placeholderImage(
     uploadedAt,
   };
 }
+
+/**
+ * The long descriptions of the demo data (7.1), by the English name of the
+ * category: a main category with both languages, a sub-category with both,
+ * and a main category whose German text is still missing. Stored as the
+ * API stores them: cleaned.
+ */
+const RICH_DESCRIPTIONS: Record<string, { en?: string; de?: string }> = {
+  "Rice & Grains": {
+    en: '<h2>Rice and grains for every day</h2><p>From <strong>aged basmati</strong> to short-grain rice for idli: long grain, medium grain and broken rice, in packs from 1 kg to 20 kg.</p><h3>How to choose</h3><ul><li><p>Basmati for biryani and pulao</p></li><li><p>Sona masoori for everyday meals</p></li></ul><table><thead><tr><th><p>Rice</p></th><th><p>Cooking time</p></th></tr></thead><tbody><tr><td><p>Basmati</p></td><td><p>12 minutes</p></td></tr><tr><td><p>Sona masoori</p></td><td><p>15 minutes</p></td></tr></tbody></table><p style="text-align:center">Questions? <a href="/en/contact">Write to us</a>.</p>',
+    de: '<h2>Reis und Getreide für jeden Tag</h2><p>Von <strong>gereiftem Basmati</strong> bis zu Rundkornreis für Idli: Langkorn, Mittelkorn und Bruchreis, in Packungen von 1 kg bis 20 kg.</p><h3>So wählen Sie</h3><ul><li><p>Basmati für Biryani und Pulao</p></li><li><p>Sona Masoori für jeden Tag</p></li></ul><p style="text-align:center">Fragen? <a href="/de/kontakt">Schreiben Sie uns</a>.</p>',
+  },
+  "Basmati Rice": {
+    en: "<h2>Basmati rice</h2><p>Long grain, <em>aged</em> for two years.</p>",
+    de: "<h2>Basmati Reis</h2><p>Langkorn, zwei Jahre <em>gereift</em>.</p>",
+  },
+  Pulses: {
+    en: '<h2>Pulses</h2><p>Dal, beans and lentils, whole and split. <a href="https://example.com/dal" target="_blank">How to cook dal</a>.</p>',
+  },
+};
 
 // name en, name de, [children: en, de]
 const CATEGORY_TREE: [string, string, [string, string][]][] = [
@@ -869,6 +890,15 @@ export function seed(options: SeedOptions): Db {
       createdAt: iso(at),
       updatedAt: iso(at),
     };
+    const text = RICH_DESCRIPTIONS[en];
+    if (text) {
+      const stored: { en?: string; de?: string } = {};
+      for (const locale of ["en", "de"] as const) {
+        const clean = cleanRichDescription(text[locale]);
+        if (clean) stored[locale] = clean;
+      }
+      record.richDescription = stored;
+    }
     db.categories.push(record);
     categoryByName.set(en, record);
     return record;

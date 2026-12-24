@@ -4,6 +4,7 @@ import type { Query } from "../http";
 import type { SessionTransport } from "../session";
 import type {
   Category,
+  CategoryDetail,
   CategoryInput,
   CategoryOrderInput,
   CategoryProductOrderInput,
@@ -58,15 +59,28 @@ function oneFile(file: File): FormData {
 export function categoriesApi({ request, upload }: SessionTransport) {
   const base = "/v1/admin/categories";
   return {
-    /** A flat list in display order: each parent followed by its children. */
+    /**
+     * A flat list in display order: each parent followed by its children.
+     * Without the long description: `hasRichDescription` says per language
+     * whether there is one.
+     */
     list: (signal?: AbortSignal) =>
       request<ListResult<Category>>(base, { signal }),
+    /** One category, with its long description (`richDescription`). */
     get: (id: Id, signal?: AbortSignal) =>
-      request<{ category: Category }>(`${base}/${id}`, { signal }),
+      request<{ category: CategoryDetail }>(`${base}/${id}`, { signal }),
     create: (input: CategoryInput) =>
-      request<{ category: Category }>(base, { method: "POST", body: input }),
+      request<{ category: CategoryDetail }>(base, {
+        method: "POST",
+        body: input,
+      }),
+    /**
+     * Translated objects are replaced as a whole, except `richDescription`:
+     * it changes the languages it names and `null` removes it. The answer
+     * carries the long description as it was stored.
+     */
     update: (id: Id, input: Partial<CategoryInput>) =>
-      request<{ category: Category }>(`${base}/${id}`, {
+      request<{ category: CategoryDetail }>(`${base}/${id}`, {
         method: "PATCH",
         body: input,
       }),
@@ -90,19 +104,19 @@ export function categoriesApi({ request, upload }: SessionTransport) {
       onProgress?: Progress,
       signal?: AbortSignal,
     ) =>
-      upload<{ category: Category }>(`${base}/${id}/image`, {
+      upload<{ category: CategoryDetail }>(`${base}/${id}/image`, {
         method: "PUT",
         formData: oneFile(file),
         onProgress,
         signal,
       }),
     patchImage: (id: Id, alt: TranslatedOptional) =>
-      request<{ category: Category }>(`${base}/${id}/image`, {
+      request<{ category: CategoryDetail }>(`${base}/${id}/image`, {
         method: "PATCH",
         body: { alt },
       }),
     removeImage: (id: Id) =>
-      request<{ category: Category }>(`${base}/${id}/image`, {
+      request<{ category: CategoryDetail }>(`${base}/${id}/image`, {
         method: "DELETE",
       }),
   };

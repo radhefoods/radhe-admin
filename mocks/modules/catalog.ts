@@ -13,6 +13,7 @@ import {
   UNIT_FAMILY,
   ancestorsOf,
   baseQuantity,
+  categoryDetail,
   categoryView,
   defaultVariantOf,
   descendantIds,
@@ -51,6 +52,10 @@ import {
   ruleOf,
   sameOverride,
 } from "../pricing.ts";
+import {
+  RICH_DESCRIPTION_MAX_LENGTH,
+  cleanRichDescription,
+} from "../rich-description.ts";
 import type { Router } from "../router.ts";
 import { iso } from "../time.ts";
 import { syncAutomaticPrices } from "./automatic-discounts.ts";
@@ -105,10 +110,26 @@ const zPricing = z
 
 // --- Categories -------------------------------------------------------------
 
+/** The HTML of one language of the long description (7): a string or `null`. */
+const zRichText = (locale: "en" | "de") =>
+  z
+    .string(`${locale} must be a string`)
+    .max(
+      RICH_DESCRIPTION_MAX_LENGTH,
+      `${locale} must be shorter than or equal to ${RICH_DESCRIPTION_MAX_LENGTH} characters`,
+    )
+    .nullish();
+
 const categoryFields = {
   slug: zSlug.optional(),
   tagline: zTranslatedOptional(300).optional(),
   description: zTranslatedOptional(20000).optional(),
+  richDescription: z
+    .strictObject(
+      { en: zRichText("en"), de: zRichText("de") },
+      "richDescription must be an object",
+    )
+    .nullish(),
   parentId: zId.nullish(),
   sortOrder: z.number().int().min(0).max(100000).optional(),
   isVisible: z.boolean().optional(),
@@ -132,6 +153,31 @@ const updateCategory = z.strictObject({
   name: zTranslated(160).optional(),
   ...categoryFields,
 });
+
+/**
+ * What a request changes of the long description (7): the cleaned text of
+ * each language it names. A language that is left out stays; `null` or
+ * HTML without visible text removes it; `null` as a whole removes both.
+ * (The API removes with `""` too. The mock reads every empty string of a
+ * request as "not provided" (0.2) before a route sees it; the panel sends
+ * `null`.)
+ */
+function writeRichDescription(
+  category: CategoryRecord,
+  input: { en?: string | null; de?: string | null } | null | undefined,
+): void {
+  if (input === undefined) return;
+  const text = { ...category.richDescription };
+  for (const locale of ["en", "de"] as const) {
+    const sent = input === null ? null : input[locale];
+    if (sent === undefined) continue;
+    const clean = cleanRichDescription(sent);
+    if (clean) text[locale] = clean;
+    else delete text[locale];
+  }
+  if (text.en || text.de) category.richDescription = text;
+  else delete category.richDescription;
+}
 
 function categoryById(db: Db, id: string): CategoryRecord {
   const category = db.categories.find((entry) => entry.id === id);
@@ -861,8 +907,9 @@ export function registerCatalog(router: Router): void {
       createdAt: iso(ctx.now),
       updatedAt: iso(ctx.now),
     };
+    writeRichDescription(category, input.richDescription);
     ctx.db.categories.push(category);
-    return json({ category: categoryView(ctx.db, category) }, 201);
+    return json({ category: categoryDetail(ctx.db, category) }, 201);
   });
 
   router.put(
@@ -899,7 +946,10 @@ export function registerCatalog(router: Router): void {
 
   router.get(`${categories}/:id`, { permission: "catalog.read" }, (ctx) =>
     json({
-      category: categoryView(ctx.db, categoryById(ctx.db, ctx.params.id ?? "")),
+      category: categoryDetail(
+        ctx.db,
+        categoryById(ctx.db, ctx.params.id ?? ""),
+      ),
     }),
   );
 
@@ -940,6 +990,8 @@ export function registerCatalog(router: Router): void {
       if (input.tagline !== undefined) category.tagline = input.tagline;
       if (input.description !== undefined)
         category.description = input.description;
+      // The exception to "replaced as a whole": language by language.
+      writeRichDescription(category, input.richDescription);
       if (input.sortOrder !== undefined) category.sortOrder = input.sortOrder;
       if (input.isVisible !== undefined) category.isVisible = input.isVisible;
       if (input.listingView !== undefined)
@@ -959,7 +1011,7 @@ export function registerCatalog(router: Router): void {
           ctx.now,
         );
       }
-      return json({ category: categoryView(ctx.db, category) });
+      return json({ category: categoryDetail(ctx.db, category) });
     },
   );
 
@@ -1000,7 +1052,7 @@ export function registerCatalog(router: Router): void {
         isPrimary: true,
       };
       category.updatedAt = iso(ctx.now);
-      return json({ category: categoryView(ctx.db, category) });
+      return json({ category: categoryDetail(ctx.db, category) });
     },
   );
 
@@ -1015,7 +1067,7 @@ export function registerCatalog(router: Router): void {
       if (!category.image)
         throw fail(404, "IMAGE_NOT_FOUND", "The category has no image.");
       category.image.alt = { ...category.image.alt, ...input.alt };
-      return json({ category: categoryView(ctx.db, category) });
+      return json({ category: categoryDetail(ctx.db, category) });
     },
   );
 
@@ -1027,7 +1079,7 @@ export function registerCatalog(router: Router): void {
       if (!category.image)
         throw fail(404, "IMAGE_NOT_FOUND", "The category has no image.");
       category.image = null;
-      return json({ category: categoryView(ctx.db, category) });
+      return json({ category: categoryDetail(ctx.db, category) });
     },
   );
 

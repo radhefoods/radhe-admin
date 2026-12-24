@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   Ellipsis,
+  FileText,
   FolderPlus,
   FolderTree,
   ImagePlus,
@@ -72,6 +73,8 @@ interface Actions {
   edit: (category: Category) => void;
   /** The display order of the products directly in the category. */
   order: (category: Category) => void;
+  /** The long description of the category, in English and German. */
+  describe: (category: Category) => void;
   addBelow: (category: Category) => void;
   setVisible: (category: Category, visible: boolean) => void;
   remove: (category: Category) => void;
@@ -80,6 +83,40 @@ interface Actions {
 
 const COLUMNS =
   "grid grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_7.5rem_7rem_2rem]";
+
+const LANGUAGE_MARKS = [
+  { locale: "en", tag: "EN", name: "English" },
+  { locale: "de", tag: "DE", name: "German" },
+] as const;
+
+/**
+ * The languages a category has a long description in (`hasRichDescription`
+ * of the list, which carries no text): a small mark each, and the way to
+ * the text for an admin who may only read.
+ */
+function DescriptionMarks({ category }: { category: Category }) {
+  const written = LANGUAGE_MARKS.filter(
+    (mark) => category.hasRichDescription?.[mark.locale] === true,
+  );
+  if (written.length === 0) return null;
+  return (
+    <Link
+      href={routes.categoryDescription(category.id)}
+      aria-label={`Description of ${category.name.en} in ${written.map((mark) => mark.name).join(" and ")}: open it`}
+      className="inline-flex items-center gap-1 rounded-xs text-ink-subtle hover:text-link"
+    >
+      <FileText aria-hidden="true" className="size-3.5" />
+      {written.map((mark) => (
+        <span
+          key={mark.locale}
+          className="rounded-xs border border-line-strong px-1 text-2xs leading-4 font-semibold"
+        >
+          {mark.tag}
+        </span>
+      ))}
+    </Link>
+  );
+}
 
 function Row({
   node,
@@ -165,6 +202,7 @@ function Row({
               {german ? null : (
                 <Badge tone="attention">German is missing</Badge>
               )}
+              <DescriptionMarks category={category} />
             </span>
             <span className="truncate text-13 text-ink-subtle">
               {german ? <span lang="de">{german}</span> : null}
@@ -237,6 +275,10 @@ function Row({
               >
                 <ListOrdered />
                 Product order
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => actions.describe(category)}>
+                <FileText />
+                Description
               </DropdownMenuItem>
               {category.level < MAX_CATEGORY_LEVEL ? (
                 <DropdownMenuItem onSelect={() => actions.addBelow(category)}>
@@ -469,6 +511,8 @@ export function CategoriesView({
     manage,
     edit: (category) => setEdit({ mode: "edit", category }),
     order: (category) => router.push(routes.categoryProducts(category.id)),
+    describe: (category) =>
+      router.push(routes.categoryDescription(category.id)),
     addBelow: (category) => setEdit({ mode: "create", parentId: category.id }),
     setVisible: (category, visible) => void setVisible(category, visible),
     remove: (category) => {

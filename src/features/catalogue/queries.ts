@@ -19,6 +19,7 @@ import {
   IMAGE_LIMITS,
   type AdminImage,
   type Category,
+  type CategoryDetail,
   type CategoryInput,
   type Id,
   type ImageCopyInput,
@@ -32,6 +33,7 @@ import {
   type ProductQuery,
   type ProductSummary,
   type ProductVariant,
+  type RichDescriptionInput,
   type StockChangeInput,
   type Translated,
   type TranslatedOptional,
@@ -719,8 +721,12 @@ export function useReorderImages<P extends ImageOwner>(target: ImageTarget<P>) {
 
 type CategoryList = ListResult<Category>;
 
-/** The answer of a change is the category as it is now: the tree shows it at once. */
-function keepCategory(client: QueryClient, category: Category): void {
+/**
+ * The answer of a change is the category as it is now: the tree shows it at
+ * once. The answer carries the long description; the list never does (7.1).
+ */
+function keepCategory(client: QueryClient, answer: CategoryDetail): void {
+  const { richDescription: _text, ...category } = answer;
   client.setQueryData<CategoryList>(queryKeys.categories.list(), (list) =>
     list
       ? {
@@ -734,6 +740,34 @@ function keepCategory(client: QueryClient, category: Category): void {
         }
       : list,
   );
+}
+
+/** One category with its long description, which the list leaves out (7.1). */
+export function useCategory(id: Id) {
+  return useQuery({
+    queryKey: queryKeys.categories.detail(id),
+    queryFn: async ({ signal }) =>
+      (await api.categories.get(id, signal)).category,
+  });
+}
+
+/**
+ * Writes the long description of a category (7): the languages named, or
+ * `null` to remove it in both. The answer is the text as it was stored; it
+ * replaces what the page of the description holds, and the marks of the
+ * tree follow.
+ */
+export function useSaveCategoryDescription(id: Id) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (richDescription: RichDescriptionInput | null) =>
+      (await api.categories.update(id, { richDescription })).category,
+    onSuccess: (category) => {
+      client.setQueryData(queryKeys.categories.detail(id), category);
+      keepCategory(client, category);
+    },
+    meta: { silent: true },
+  });
 }
 
 /** The products directly in a category, in display order (7). */

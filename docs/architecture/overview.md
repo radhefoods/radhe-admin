@@ -19,6 +19,7 @@ Browser ── pages (src/app) ── views (src/features) ── api (src/lib/a
 | Server state   | TanStack Query 5                                               | `src/lib/query/client.ts`               |
 | Tables         | TanStack Table 9                                               | `src/components/data/data-table.tsx`    |
 | Forms          | react-hook-form with zod 4 schemas                             | `src/components/form`, `src/lib/validation.ts` |
+| Rich text      | Tiptap 3 (ProseMirror), writing HTML                           | `src/components/rich-text`              |
 | Unit and component tests | Vitest 5, Testing Library, the mock API in-process   | `vitest.config.mts`, `src/test`         |
 | Browser tests  | Playwright with axe                                            | `playwright.config.ts`, `e2e/`          |
 | Mock backend   | A Node server that speaks the admin API with demo data in memory | `mocks/`                              |

@@ -36,6 +36,7 @@ function category(
     slug: { en: name.toLowerCase().replace(/\s+/g, "-") },
     tagline: null,
     description: null,
+    hasRichDescription: { en: false, de: false },
     parentId: parent === null ? null : id(parent),
     ancestorIds: [],
     listingView: "variants_by_size",

@@ -5,6 +5,7 @@
 import type {
   AdminImage,
   Category,
+  CategoryDetail,
   Customer,
   InvoiceDetail,
   InvoiceSummary,
@@ -427,16 +428,43 @@ export function descendantIds(db: Db, id: string): string[] {
   return [id, ...children.flatMap((child) => descendantIds(db, child.id))];
 }
 
+/**
+ * A category as a list or another answer carries it (7.1): without the
+ * long description, with `hasRichDescription` per language.
+ */
 export function categoryView(db: Db, category: CategoryRecord): Category {
   const ancestorIds = ancestorsOf(db, category);
   const inside = new Set(descendantIds(db, category.id));
+  const { richDescription, ...record } = category;
   return {
-    ...category,
+    ...record,
+    hasRichDescription: {
+      en: Boolean(richDescription?.en),
+      de: Boolean(richDescription?.de),
+    },
     ancestorIds,
     level: (ancestorIds.length + 1) as 1 | 2 | 3,
     productCount: db.products.filter((product) =>
       inside.has(product.categoryId),
     ).length,
+  };
+}
+
+/**
+ * One category (7.1): with the stored HTML of each language, `null` for a
+ * language without one and `null` as a whole when it has none.
+ */
+export function categoryDetail(
+  db: Db,
+  category: CategoryRecord,
+): CategoryDetail {
+  const text = category.richDescription;
+  return {
+    ...categoryView(db, category),
+    richDescription:
+      text?.en || text?.de
+        ? { en: text.en ?? null, de: text.de ?? null }
+        : null,
   };
 }
 

@@ -103,13 +103,38 @@ export const LISTING_VIEWS: readonly ListingView[] = [
 ];
 export const DEFAULT_LISTING_VIEW: ListingView = "variants_by_size";
 
+/** The languages a long description is written in (7.1). */
+export const RICH_DESCRIPTION_LOCALES = ["en", "de"] as const;
+export type RichDescriptionLocale = (typeof RICH_DESCRIPTION_LOCALES)[number];
+
+/**
+ * The long description of a category (7.1, since 2026-12-24): the stored
+ * HTML of each language, `null` for a language without one. Apart from
+ * `description`, the short plain text.
+ */
+export type RichDescription = Record<RichDescriptionLocale, string | null>;
+
+/**
+ * `richDescription` of a request (7): a language that is left out stays as
+ * it is; `null`, `""` or HTML without visible text removes it. Each text
+ * is HTML of at most 50,000 characters.
+ */
+export type RichDescriptionInput = Partial<RichDescription>;
+
 /** 7.1. A tree of at most three levels, returned as a flat list in order. */
 export interface Category {
   id: Id;
   name: Translated;
   slug: Translated;
   tagline: TranslatedOptional | null;
+  /** The short description: plain text. */
   description: TranslatedOptional | null;
+  /**
+   * Per language whether a long description is written. In every answer
+   * with a category; the text itself is answered for one category only
+   * (`CategoryDetail`).
+   */
+  hasRichDescription: Record<RichDescriptionLocale, boolean>;
   parentId: Id | null;
   ancestorIds: Id[];
   level: 1 | 2 | 3;
@@ -134,11 +159,26 @@ export interface Category {
   updatedAt: IsoDateTime;
 }
 
+/**
+ * One category as `GET /categories/{id}` and the answers of create, change
+ * and the three picture calls carry it: with the long description, which
+ * the list and a category inside another answer leave out.
+ */
+export interface CategoryDetail extends Category {
+  /** `null` as a whole when the category has none in any language. */
+  richDescription: RichDescription | null;
+}
+
 export interface CategoryInput {
   name: Translated;
   slug?: TranslatedOptional;
   tagline?: TranslatedOptional;
   description?: TranslatedOptional;
+  /**
+   * The long description. Changes only the languages it names, also in a
+   * `PATCH`; `null` removes it in both languages. Left out, it stays.
+   */
+  richDescription?: RichDescriptionInput | null;
   parentId?: Id | null;
   sortOrder?: number;
   isVisible?: boolean;

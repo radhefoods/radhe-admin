@@ -24,7 +24,7 @@ Built per request with a fresh nonce; the root layout passes the nonce to the on
 | ------------------ | -------------------------------------------------- | ------------------------------------------------------------------- |
 | `default-src`      | `'self'`                                           |                                                                     |
 | `script-src`       | `'self' 'nonce-…' 'strict-dynamic'` (plus `'unsafe-eval'` in development only) | Only the panel's own scripts run.             |
-| `style-src`        | `'self' 'unsafe-inline'`                           | Menus and dialogs (Radix) position themselves with style attributes. |
+| `style-src`        | `'self' 'unsafe-inline'`                           | Menus and dialogs (Radix) position themselves with style attributes. The rich text editor (Tiptap) adds its own small stylesheet and aligns a paragraph with a style attribute. |
 | `img-src`          | `'self' data: blob: https:` and the API's origin   | Pictures come from the API's CDN; `blob:` is the preview before an upload. |
 | `font-src`         | `'self'`                                           | The font is bundled.                                                |
 | `connect-src`      | `'self'` and the API's origin (plus `ws:` in development) | The browser talks to the panel and the API, nothing else.    |

@@ -67,7 +67,7 @@ Added on 2026-11-01 ([customer-accounts.md](../features/customer-accounts.md) ha
 ### 0.2 Requests and responses
 
 - JSON bodies (`Content-Type: application/json`), except image uploads (`multipart/form-data`).
-- Validation is strict: **unknown fields are rejected** (`400 VALIDATION_FAILED`, "property X should not exist"). Strings are trimmed; an empty optional string counts as not provided. `null` is only accepted where documented (it clears the field: `description` of a role, `note` of a legal text, `parentId` of a category, `salePrice`, `discountPercent`, `lowStockThreshold`, `shippingWeight` and `gtin` of a pack size, `brand` and `maxOrderQuantity` of a product, `trackingNumber` of an order).
+- Validation is strict: **unknown fields are rejected** (`400 VALIDATION_FAILED`, "property X should not exist"). Strings are trimmed; an empty optional string counts as not provided. `null` is only accepted where documented (it clears the field: `description` of a role, `note` of a legal text, `parentId` and `richDescription` (and its `en` and `de`) of a category, `salePrice`, `discountPercent`, `lowStockThreshold`, `shippingWeight` and `gtin` of a pack size, `brand` and `maxOrderQuantity` of a product, `trackingNumber` of an order).
 - No response envelope: each endpoint returns the documented object (`{ product }`, `{ items, page, … }`, …). `204` = empty body.
 - Optional header `X-Request-Id` (8–64 chars `[A-Za-z0-9_-]`); every response carries `x-request-id`. Show it on unexpected errors.
 - `POST` answers `201` when something was created, `200` otherwise (documented per endpoint).
@@ -879,6 +879,8 @@ A tree of at most three levels. Products belong to one category; store listings 
   "slug": { "en": "rice", "de": "reis" },
   "tagline": { "en": "Long grain and more" },
   "description": null,
+  "hasRichDescription": { "en": true, "de": false },
+  "richDescription": { "en": "<h2>Rice</h2><p>Long grain, <strong>aged</strong>.</p>", "de": null },
   "parentId": null,
   "ancestorIds": [],
   "level": 1,
@@ -898,6 +900,10 @@ A tree of at most three levels. Products belong to one category; store listings 
 ```
 
 `productCount` counts every product (all statuses; a product with several pack sizes counts once) in the category and below. `tagline`, `description`, `seo`, `image` are `null` when unset.
+
+**The long description (since 2026-12-24).** `richDescription` is the long, formatted text the shop shows on the page of the category below the product list: HTML, one text per language, `null` for a language without one and `null` as a whole when the category has none. It is apart from `description`, which stays the short plain text. **It is answered for one category only**: by `GET /v1/admin/categories/{id}` and by the answers of create, change and the picture calls. The items of `GET /v1/admin/categories` (and a category inside another answer, such as a homepage section) carry no `richDescription` field; `hasRichDescription` is in every answer and says per language whether a text is there.
+
+The API stores the HTML cleaned. What stays: `h2`, `h3`, `h4`, `p`, `br`, `hr`, `blockquote`, `strong`, `em`, `u`, `s`, `sub`, `sup`, `ul`, `ol` (`start`), `li`, `a` (`href`, `target="_blank"`), `table`, `caption`, `thead`, `tbody`, `tfoot`, `tr`, `th` (`colspan`, `rowspan`, `scope`), `td` (`colspan`, `rowspan`), and `style="text-align:left|center|right|justify"` on `p`, `h2` to `h4`, `th`, `td`. `h1` becomes `h2`, `h5` and `h6` become `h4`, `b`, `i`, `strike` and `del` become `strong`, `em` and `s`. A link may go to `http`, `https`, `mailto`, `tel`, a path (`/en/category/rice`) or `#…`; `rel` is written by the API (`noopener noreferrer` with `target="_blank"`). Everything else is removed without an error: other elements (their text stays, except that of `script`, `style`, `iframe`), classes, ids, event handlers, other styles, pictures. **Show the answer of the request in the editor after saving**: it is what was stored. [category-descriptions.md](../features/category-descriptions.md) has the rules and the table.
 
 `listingView` is how the shop lists the products of the category (and of its sub-categories) on its page: `product` (one card per product, with a size chooser), `variants_by_product` (one card per pack size, the sizes of a product together, smallest first) or `variants_by_size` (one card per pack size in rounds: the smallest size of every product first, then the second size of every product that has one). Default `variants_by_size`. The home page always shows rounds and the search always groups by product, whatever this setting. [product-display-order.md](../features/product-display-order.md) has examples.
 
@@ -919,6 +925,7 @@ A tree of at most three levels. Products belong to one category; store listings 
   "slug": { "en": "basmati-rice", "de": "basmati-reis" },
   "tagline": { "en": "…", "de": "…" },
   "description": { "en": "…", "de": "…" },
+  "richDescription": { "en": "<h2>Basmati rice</h2><p>…</p>", "de": "<h2>Basmati Reis</h2><p>…</p>" },
   "parentId": "66f0…",
   "sortOrder": 3,
   "isVisible": true,
@@ -932,7 +939,8 @@ A tree of at most three levels. Products belong to one category; store listings 
 | `name` | `{ en (1–160), de? }` | yes | |
 | `slug` | `{ en?, de? }` | no | lower-case letters, digits, single hyphens, ≤120; generated from the name when left out |
 | `tagline` | `{ en?, de? }` (≤300) | no | |
-| `description` | `{ en?, de? }` (≤20000) | no | |
+| `description` | `{ en?, de? }` (≤20000) | no | the short plain text |
+| `richDescription` | `{ en?, de? }` or `null`, each HTML ≤50000 characters or `null` | no | since 2026-12-24; the long description, see 7.1. Stored cleaned. A language that is left out stays as it is; `null`, `""` or HTML without visible text (`<p></p>`) removes that language; `richDescription: null` removes both |
 | `parentId` | ObjectId or `null` | no | `null`/absent = main category |
 | `sortOrder` | int 0–100000 | no | defaults to the last position |
 | `isVisible` | boolean | no | hidden categories (and their products) disappear from the shop |
@@ -950,6 +958,8 @@ A tree of at most three levels. Products belong to one category; store listings 
 ### `PATCH /v1/admin/categories/{id}`
 
 **Purpose:** Change a category; send only what changes. Translated objects are replaced as a whole. `parentId` moves the category with everything below it (it goes to the last position there).
+
+**The long description is the exception to "replaced as a whole"** (since 2026-12-24): `richDescription` changes only the languages it names. `{ "richDescription": { "de": "<p>…</p>" } }` writes German and leaves English; `{ "richDescription": { "en": null } }` removes English and leaves German; `{ "richDescription": null }` removes the description. A request without `richDescription` leaves it untouched, whatever else it changes. The answer carries the text as stored (`400 VALIDATION_FAILED` for a text over 50,000 characters or a value that is no string).
 
 **Permission:** `catalog.manage`. **Request Body:** same fields as create, all optional. **Success Response (200):** `{ "category": { … } }`.
 

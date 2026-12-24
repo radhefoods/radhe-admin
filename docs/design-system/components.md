@@ -279,6 +279,24 @@ Bound fields take `form`, `name`, `label`, `hint?`, `required?`, `optional?`, `a
 
 `src/components/form/reason-field.tsx`. A labelled textarea with its limit in view ("12 / 500"), for the extra inputs of a `ConfirmDialog`, which holds them as plain state. Props: `label`, `value`, `onChange`, `maxLength`, `required?`, `hint?`, `error?`, `rows?` (3), `placeholder?`.
 
+### RichTextEditor
+
+`src/components/rich-text/rich-text-editor.tsx`. A formatted text that is stored as HTML, built on Tiptap 3 (`@tiptap/react`, `@tiptap/starter-kit`, `@tiptap/extension-table`, `@tiptap/extension-text-align`, `@tiptap/pm`). It is not bound to a form: the page holds the text. Used by the long description of a category.
+
+| Prop | Meaning |
+| ---- | ------- |
+| `label` | The accessible name of the text field and of its toolbar ("Formatting of the English text"). The visible heading is the page's. |
+| `lang?` | The language of the text, for spell checking and screen readers. |
+| `initialHtml` | The text at the start. Later changes of the prop are ignored; use the handle. |
+| `editable?` | `false` shows the text without a toolbar, `aria-readonly`. |
+| `onReady(text)`, `onChange(text)` | `text` is `{ html, blank }`: the HTML that would be sent (`""` for an empty editor) and whether it has no visible character. `onReady` once after the first rendering, `onChange` after every change by the admin. |
+| `describedBy?`, `invalid?` | The ids of the lines that describe the field, and `aria-invalid`. |
+| `ref` | `RichTextHandle`: `load(html)` replaces the text without calling `onChange` and returns `{ html, blank }`; `focus()`. |
+
+The toolbar: paragraph, heading 2, 3 and 4; bold, italic, underline, strikethrough; bullet list, numbered list; align left, centre, right, justify; link (a dialog with the address and "Open in a new tab"; "Change the link" and "Remove the link" on a link); a "Table" menu (insert, rows and columns, header row, merge and split cells, remove); quote; horizontal line; undo, redo; clear formatting. It is one tab stop: the arrow keys, Home and End move inside it. A button that does nothing at the cursor is `aria-disabled`, not `disabled`, so it keeps its place in that order. The keyboard shortcuts of the library work in the text (Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Z; Tab moves between the cells of a table).
+
+`extensions.ts` says what the editor allows: no heading 1, no code, no colours, sizes or pictures (a pasted text loses them). `html.ts` has `storedHtml(html)`, which turns the editor's HTML into what is sent (only the attributes the API keeps, `text-align` as `style="text-align:center"`, no column widths, the header row in a `thead`, no empty paragraphs at the end), `isBlankHtml`, `htmlLength` (characters as the API counts them), `linkProblem` and the limits `RICH_TEXT_MAX_LENGTH` (50,000) and `RICH_TEXT_COUNT_FROM` (45,000). The look of the text is the class `.rich-text` in `src/app/globals.css`.
+
 ### Rows of a table inside a form
 
 `src/components/form/rows.ts`. `followRows({ typed, previous, next, idOf })` returns the rows a form shows after its record changed underneath, matching rows by id. Used by the product forms.

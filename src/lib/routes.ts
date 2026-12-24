@@ -85,6 +85,9 @@ export const routes = {
   categories: "/catalogue/categories" as Route,
   /** The display order of the products of a category. */
   categoryProducts: (id: Id) => `/catalogue/categories/${id}/products` as Route,
+  /** The long description of a category, in English and German. */
+  categoryDescription: (id: Id) =>
+    `/catalogue/categories/${id}/description` as Route,
   banners: "/catalogue/banners" as Route,
   /** The homepage of the shop as sections (42). */
   homepage: "/catalogue/homepage" as Route,

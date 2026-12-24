@@ -55,4 +55,11 @@ if (typeof window !== "undefined") {
   Element.prototype.hasPointerCapture ??= () => false;
   Element.prototype.releasePointerCapture ??= () => undefined;
   Element.prototype.setPointerCapture ??= () => undefined;
+  // The rich text editor asks where the cursor is to scroll to it.
+  const noRects = () => [] as unknown as DOMRectList;
+  const noRect = () => new DOMRect();
+  Element.prototype.getClientRects ??= noRects;
+  Range.prototype.getClientRects ??= noRects;
+  Range.prototype.getBoundingClientRect ??= noRect;
+  document.elementFromPoint ??= () => null;
 }

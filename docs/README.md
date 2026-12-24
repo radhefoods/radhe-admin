@@ -63,7 +63,7 @@ docs/
 | Feature | Status | Document |
 | ------- | ------ | -------- |
 | Products, pack sizes (variants, SKUs), stock and its ledger, price history, pictures per pack size | Partial (the check before activation is not handled) | [products](features/products.md) |
-| Categories, their order, the product order per category, listing views | Implemented | [categories](features/categories.md) |
+| Categories, their order, the product order per category, listing views, the long description in English and German | Implemented (the long description met only the mock API so far) | [categories](features/categories.md) |
 | Import and export of categories and products (CSV, Excel) | Implemented | [catalogue import and export](features/catalogue-import-export.md) |
 | Buying prices, price rules per shop, category, product and pack size (Model A), pricing settings | Partial | [pricing and supplier](features/pricing-and-supplier.md) |
 | Supplier file upload, daily stock update, review list, merge | **Planned** (steps 5 to 7 of the brief; the backend has the endpoints) | [pricing and supplier](features/pricing-and-supplier.md) |
