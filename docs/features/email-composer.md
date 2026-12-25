@@ -25,12 +25,12 @@ An email (`ComposedEmail` in `src/lib/api/types/emails.ts`) is a **draft** until
 
 | Address | Page file | View | What it shows |
 | ------- | --------- | ---- | ------------- |
-| `/communication/emails` | `src/app/(panel)/communication/emails/page.tsx` | `EmailsView` | The tabs "Drafts" and "Sent", the filter Category, the search, "New email" |
+| `/communication/emails` | `src/app/(panel)/communication/emails/page.tsx` | `EmailsView` | The tabs "Drafts" and "Sent" with the filter Category and the search, the tab "Email Settings" (`?tab=settings`) with the senders and the signature, "New email" |
 | `/communication/emails/[id]` | `src/app/(panel)/communication/emails/[id]/page.tsx` | `EmailView` | A draft: the composer. A sent email: its text, files and messages. |
-| `/settings/email-senders` | `src/app/(panel)/settings/(shop)/email-senders/page.tsx` | `EmailSendersSection` | The tab "Email senders and signature" of the shop settings |
+| `/settings/email-senders` | `src/app/(panel)/settings/email-senders/page.tsx` | (none) | Nothing: the old address of the senders and the signature, which stood under the shop settings until 25 December 2026. It redirects to `/communication/emails?tab=settings`. |
 | `/customers/[id]` | (the customer page, see [customers](customers.md)) | `CustomerEmails` | The card "Emails" with "Write email" |
 
-The addresses are `routes.emails`, `routes.email(id)` and `routes.settingsEmailSenders`. "Emails" follows "Notifications" in the Communication group of `src/components/shell/nav.ts`. The tab, the category and the search of the list are kept in the address (`tab`, `category`, `q`).
+The addresses are `routes.emails`, `routes.email(id)` and `routes.emailSettings` (the Emails page with `tab=settings`). "Emails" follows "Notifications" in the Communication group of `src/components/shell/nav.ts`. The tab, the category and the search of the list are kept in the address (`tab`, `category`, `q`).
 
 ## Permissions
 
@@ -38,10 +38,10 @@ The addresses are `routes.emails`, `routes.email(id)` and `routes.settingsEmailS
 | ---------- | ------ |
 | `notifications.read` | The menu entry, the list, a draft and a sent email to read, the preview, the download of a file, the card on the customer page |
 | `notifications.manage` | "New email", "Write email", everything of the composer (save, files, pictures, test email, send, discard), "Send again" |
-| `settings.manage` | The tab "Email senders and signature" |
+| `settings.manage` | Saving the senders and the signature on the tab "Email Settings". Without it the tab is read-only. |
 | `customers.read` | The search for customers in To, CC and BCC. Without it an address can still be typed. |
 
-The API reads the senders with `notifications.read` (`GET /emails/settings`) and saves them with `settings.manage`, so the settings tab asks for **both** (`RequirePermission` twice) and asks nothing of the API without them. Without `notifications.manage` a draft is shown read-only: every field disabled, the editor not editable, the buttons disabled with a hint (`ActionButton`), "Preview" still works. No new permission was added.
+The API reads the senders with `notifications.read` (`GET /emails/settings`) and saves them with `settings.manage`. The tab "Email Settings" is therefore seen with `notifications.read`, the permission of the whole page, and saved with `settings.manage`; without `settings.manage` every field of it is locked (`LockableFields`), the button is disabled with a hint, and a line says "Your role can read the email settings, not change them." Without `notifications.manage` a draft is shown read-only: every field disabled, the editor not editable, the buttons disabled with a hint (`ActionButton`), "Preview" still works. No new permission was added.
 
 ## What an admin can do
 
@@ -49,7 +49,7 @@ The API reads the senders with `notifications.read` (`GET /emails/settings`) and
 
 From `GET /emails`, 25 per request, with "Load more" by `nextCursor`.
 
-- **Tabs:** "Drafts" (`status=draft`, last saved first) and "Sent" (`status=sent`, newest first). Drafts is the tab the page opens with.
+- **Tabs:** "Drafts" (`status=draft`, last saved first) and "Sent" (`status=sent`, newest first). Drafts is the tab the page opens with. The third tab, "Email Settings", is described below; while it is open no list is asked for.
 - **Columns:** Subject (the link to the email; "No subject yet" for a draft without one), To (the first recipient and "and n more"), From, Category, "Written by" / "Sent by", "Last saved" / "Sent", and on the Sent tab the badge from `delivery.status`.
 - **Filter "Category"** (`category`) and **search** (`q`: subject and addresses, as the API searches).
 - **"New email"** creates an empty draft (`POST /emails` with `{}`) and opens it.
@@ -113,14 +113,19 @@ The composer uses `RichTextEditor` of `src/components/rich-text/` with `format="
 
 `CustomerEmails` on the customer page, in the right column after "Communication": the five newest sent emails to the customer (`GET /emails?customerId={id}&status=sent`) with subject, date and the delivery badge, and "All emails to this address" (the Sent tab with the address as the search) when there are more. **"Write email"** creates a draft with `to: [{ customerId }]` and opens it; the draft takes the language of the customer. The button is not shown for a closed account (the API refuses a closed account as a recipient). Without `notifications.read` the card is not drawn.
 
-### Senders and signature (settings)
+### The tab "Email Settings": senders and signature
 
-`EmailSendersSection` (`senders-section.tsx`), from `GET /emails/settings`, saved with **one** `PUT /emails/settings`:
+`EmailSettings` (`email-settings.tsx`), the third tab of the Emails page, from `GET /emails/settings`, saved with **one** `PUT /emails/settings` that carries the whole setting (`senders`, `defaultSender`, `signature: { enabled, logo, text: { en, de } }`).
+
+**Moved on 25 December 2026.** Until then this form was the tab "Email senders and signature" of the shop settings (`/settings/email-senders`). The owner chose the third tab of the Emails page as its place. Only the place changed: the form, its checks, its words, the two calls and the stored setting are the same, and nothing is kept a second time. The old address redirects to the tab. Brief: `docs/integration/prompts/admin-panel-email-settings.md` in `radhe-api`.
 
 - **The sender of the server** (`builtIn: true`) stands first and is read-only.
 - **Senders:** name, address, reply address, the switch "Can be chosen in an email", "Default sender", the badge of what the mail provider knows of the address (`verification`: Verified, Not verified, Not known; "Checked after the save" for a new or changed address), "Remove". "Add a sender" adds a row (20 at most). The default goes back to the sender of the server when its sender is switched off or removed.
 - Next to the list: an address must be of `senderDomain` and must be verified with the mail provider. The form checks the domain, an address named twice and the address of the server before the request; a sender that is `not_verified` gets a warning, because the provider refuses to send from it.
-- **Signature:** the switch "A new email starts with the signature switched on" and the text in English and German (1000 characters each).
+- **Signature:** the switch "A new email starts with the signature switched on", the switch **"Show the logo above the signature"** (`signature.logo`, since 25 December 2026) and the text in English and German (1000 characters each). The logo is drawn by the API above the lines, as a link to the shop; it is no part of the text, and the panel draws it nowhere: the preview of an email shows it. The form has no placeholder and no "reset to default": it shows what the API answers, so the default signature of the API (two lines since that day: "Warm regards, Team Radhe" and `www.radhefoods.de`) is spelled only in the mock.
+- **An API that answers no `signature.logo`** (one from before that day) gets no switch, and the save sends no `logo`: the API refuses a field it does not know, and `PUT` without `logo` leaves the switch as it is.
+- **The button "Save senders and signature"** is disabled until something was changed, so saving without a change sends nothing.
+- **Unsaved changes:** leaving the page asks first (`UnsavedGuard`), as under the shop settings. Because the other tabs are on the same page, `EmailsView` also asks "Leave without saving?" before "Drafts", "Sent" or "New email" takes the place of a changed form.
 - `400 EMAIL_SENDER_INVALID` with `details.address` is shown at the row of that address.
 
 ### The notifications log
@@ -170,7 +175,7 @@ Query keys: `queryKeys.emails.settings`, `.list`, `.count`, `.detail`, `.preview
 
 | File | Role |
 | ---- | ---- |
-| `src/features/emails/emails-view.tsx` | The list: tabs, filters, "New email" |
+| `src/features/emails/emails-view.tsx` | The Emails page: the three tabs, the two lists with their filters, "New email", the question before unsaved email settings are left |
 | `src/features/emails/email-view.tsx` | The page of one email: the composer for a draft, `SentEmail` otherwise |
 | `src/features/emails/composer.tsx` | The composer: the form, the saves, the dialogs (preview, test, send, discard, consent), the attachments |
 | `src/features/emails/draft.ts` | The form as a value: `draftOf`, `inputOf` (what a save sends), `changedFields`, `mergedDraft`, `openProblems`, `withoutAddresses` |
@@ -179,23 +184,26 @@ Query keys: `queryKeys.emails.settings`, `.list`, `.count`, `.detail`, `.preview
 | `src/features/emails/attachments.tsx` | The list of files with download and remove |
 | `src/features/emails/sent-email.tsx` | The page of a sent email with the table of its messages |
 | `src/features/emails/customer-emails.tsx` | The card of the customer page |
-| `src/features/emails/senders-section.tsx` | The settings tab |
+| `src/features/emails/email-settings.tsx` | The tab "Email Settings": senders and signature (`senders-section.tsx` until 25 December 2026) |
+| `src/app/(panel)/settings/email-senders/page.tsx` | The redirect from the old address |
 | `src/features/emails/labels.ts`, `queries.ts` | The words and small rules; reads and writes |
 | `src/lib/api/endpoints/emails.ts`, `src/lib/api/types/emails.ts` | Endpoint functions, types and `EMAIL_RULES` |
 | `src/lib/status/index.ts` | The badges `emailMessage` and `emailSender` |
 | `src/components/rich-text/` | The editor with `format="email"` and `pictures` |
 | `src/features/emails/email-api.test.ts` | The mock API call by call: the rules the panel is built against |
 | `src/features/emails/draft.test.ts` | The rules of the form |
-| `src/features/emails/email-flows.test.tsx` | Component tests against the mock: every workflow above |
+| `src/features/emails/email-flows.test.tsx` | Component tests against the mock: every workflow above, the tab "Email Settings" with the switch of the logo, read-only without `settings.manage`, and the question before a changed form is left |
+| `src/features/emails/old-address.test.ts` | The old address `/settings/email-senders` leads to the tab |
 | `mocks/modules/emails.ts` | The mock API: all routes with the backend's rules, two senders (one not verified), four sent emails and three drafts |
 
 ## Not built, limits and known gaps
 
 - **Never run against the real API or in a browser.** The pages have only met the mock; there is no browser spec.
-- **The mock's preview is a stand-in**, a plain page with the text, the signature and a foot. The real look is the API's and was not seen.
+- **The mock's preview is a stand-in**, a plain page with the text, the signature and a foot. The real look is the API's and was not seen. The logo above the signature is a stand-in too: a small plate with the name of the shop.
+- **The tab "Email Settings" was not opened against real data.** The brief asks for it after the move (the saved senders, the default sender and the saved signature must show as they did under the shop settings). The form reads and sends the same fields as before, plus `logo`; a look at the live panel is still owed.
 - **Pasted and dropped pictures are not uploaded.** A picture enters the text only through the "Picture" button. Whether pasting should upload is open.
 - **"Send again" is offered for `failed` only.** The API also retries a `skipped` or `cancelled` notification; the message statuses of an email that map to them (Cancelled) get no button.
-- **The settings tab needs `notifications.read` besides `settings.manage`**, because the API reads the setting with it. A role with `settings.manage` alone sees the closed page.
+- **A role with `settings.manage` and without `notifications.read`** does not see the Emails page and so cannot reach the email settings: the API reads the setting with `notifications.read`.
 - **A draft whose signature is switched off but has lines of its own:** the API answers `text: null`, so the form cannot show the lines until the signature is switched on and saved. The form says so and leaves the stored lines alone.
 - **Attachments and pictures are stored at once**, not with "Save as draft"; a picture that was uploaded and then taken out of the text stays in `images` of the draft until the API drops it.
 - **Two admins on one draft:** the last save wins; the API has no version of a draft. The page takes the answer of every save and reads the draft again when the window gets the focus, without overwriting what was typed since.

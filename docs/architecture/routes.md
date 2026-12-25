@@ -44,7 +44,7 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/content/blog`, `/new`, `/[id]`, `/categories` | `blog/posts-view`, `post-new-view`, `post-view`, `categories-view` | `content.read` (`new`: `content.manage`) | [blog](../features/blog.md) |
 | `/content/faq`                        | `faq/faq-view`                         | `content.read`       | [FAQ](../features/faq.md) |
 | `/communication/notifications`, `/[id]` | `notifications/notifications-view`, `notification-view` | `notifications.read` | [notifications](../features/notifications.md) |
-| `/communication/emails`, `/[id]`      | `emails/emails-view`, `email-view`     | `notifications.read` (writing: `notifications.manage`) | [email composer](../features/email-composer.md) |
+| `/communication/emails`, `/[id]`      | `emails/emails-view` (with `emails/email-settings` on its tab "Email Settings"), `email-view` | `notifications.read` (writing: `notifications.manage`; saving the email settings: `settings.manage`) | [email composer](../features/email-composer.md) |
 | `/communication/announcements`, `/new`, `/[id]` | `announcements/announcements-view`, `announcement-compose-view`, `announcement-view` | `notifications.read` (`new`: `notifications.manage`) | [announcements](../features/announcements.md) |
 | `/communication/back-in-stock`        | `stock-alerts/back-in-stock-view`      | `notifications.read` | [back in stock](../features/back-in-stock.md) |
 | `/communication/newsletter`           | `newsletter/newsletter-view`           | `notifications.read` | [newsletter](../features/newsletter.md) |
@@ -53,7 +53,7 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/settings/company`, `/shipping`, `/delivery-fee`, `/orders`, `/payments`, `/footer` | `settings/company-section`, `shipping-section`, `delivery-fee-section`, `orders-section`, `payments-section`, `footer-section` | gated by the settings frame (`settings.read`) | same, and [shipping](../features/shipping.md) |
 | `/settings/pricing`                   | `settings/pricing-section`             | `catalog.read`       | [pricing and supplier](../features/pricing-and-supplier.md) |
 | `/settings/order-costs`               | `settings/order-costs-section`         | `finance.read`       | [order costs and profit](../features/order-costs-and-profit.md) |
-| `/settings/email-senders`             | `emails/senders-section`               | `settings.manage` and `notifications.read` | [email composer](../features/email-composer.md) |
+| `/settings/email-senders`             | (a redirect to `/communication/emails?tab=settings`, where the senders and the signature are since 25 December 2026) | none | [email composer](../features/email-composer.md) |
 | `/settings/legal`, `/settings/legal/[id]` | `legal/legal-view`, `legal-document-view` | `legal.read`    | [legal texts](../features/legal-texts.md) |
 | `/settings/team`                      | `team/team-view`                       | `admin_users.read`   | [team and roles](../features/team-and-roles.md) |
 | `/settings/roles`                     | `roles/roles-view`                     | `roles.read`         | same |

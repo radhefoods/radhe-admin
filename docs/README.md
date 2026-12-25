@@ -102,7 +102,7 @@ docs/
 | Blog: posts, categories, tags, publishing and scheduling | Implemented | [blog](features/blog.md) |
 | FAQ | Implemented | [FAQ](features/faq.md) |
 | Message log (email, WhatsApp), retry and cancel | Implemented | [notifications](features/notifications.md) |
-| Email composer: an email to customers with drafts, preview, test email, attachments and pictures, the history with the status of every message, senders and signature in the settings, the card on the customer page | Implemented (mock only) | [email composer](features/email-composer.md) |
+| Email composer: an email to customers with drafts, preview, test email, attachments and pictures, the history with the status of every message, senders and signature on the tab "Email Settings" of the Emails page, the card on the customer page | Implemented (mock only) | [email composer](features/email-composer.md) |
 | Announcements with preview and recipient counts | Implemented | [announcements](features/announcements.md) |
 | Back-in-stock emails ("Notify me"): demand per pack size, requests, rules, "Notify now" | Implemented (met only the mock API so far) | [back in stock](features/back-in-stock.md) |
 | Newsletter: everybody who said yes (addresses without an account and customers) with the subscription source, the switch of the sign-up, "Unsubscribe", "Delete" | Implemented (met only the mock API so far) | [newsletter](features/newsletter.md) |

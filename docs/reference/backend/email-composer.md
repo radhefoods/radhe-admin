@@ -10,7 +10,7 @@ An admin writes an email in the panel and sends it to customers or to any addres
 | **Collection** | `composedEmails`; every message that leaves is a record of `notifications` (type `composed_email`) |
 | **Setting** | `email_composer`: the senders and the signature |
 | **Permissions** | `notifications.read` to look; `notifications.manage` to write, attach, test and send; `settings.manage` to change the senders and the signature. No new permission |
-| **Admin panel** | Not started ([prompt](../integration/prompts/admin-panel-email-composer.md)) |
+| **Admin panel** | The senders and the signature stand under Shop Settings (the owner, 2026-12-25); to do: move them into a box "Email Settings" in the Email section, with the switch of the logo ([prompt](../integration/prompts/admin-panel-email-settings.md)). The composer: [prompt](../integration/prompts/admin-panel-email-composer.md) |
 | **Retail website** | Nothing to build: the links of these emails lead to pages the shop has ([prompt](../integration/prompts/retail-website-email-composer.md)) |
 | **Tests** | `test/email-composer.e2e-spec.ts`, `src/mail/templates/rich-text.spec.ts` |
 
@@ -64,14 +64,16 @@ The category is stored with the email and can be filtered by. Which category an 
 
 **The signature**
 
-- The setting holds one signature per language and a switch. The defaults:
+- The setting holds one signature per language, a switch for the signature and a switch for its logo. The defaults (the owner's signature since 2026-12-25: one picture and two lines):
 
   | English | German |
   | --- | --- |
-  | Warm regards,<br>Team Radhe Foods<br>Bringing Home Closer.<br>www.radhefoods.de | Herzliche Grüße<br>Ihr Team von Radhe Foods<br>Bringing Home Closer.<br>www.radhefoods.de |
+  | [small logo]<br>Warm regards, Team Radhe<br>www.radhefoods.de | [small logo]<br>Herzliche Grüße, Ihr Team Radhe<br>www.radhefoods.de |
 
+- **The logo** (`signature.logo`, on by default) is the logo of the shop, 40 pixels high, above the lines, as a link to the shop. It is the logo of the company settings, else the one built into the API, and travels inside the email like the logo of the banner. It stands on a small white plate that is part of the picture: on the light sheet the plate is not seen, and where a mail client darkens the email the logo stays readable. The logo is drawn by the API; it is no part of the text, and the plain-text twin of an email has the lines only. `PUT /v1/admin/emails/settings` without `signature.logo` leaves the switch as it is.
+- The defaults apply while nobody saved the setting. A signature that was saved in the panel stays as it was saved: only the logo joins it.
 - A new draft takes the switch of the setting. Per email the admin can switch the signature off (`signature.enabled: false`) or write other lines for this email only (`signature.text`); `text: null` goes back to the signature of the setting.
-- A draft without lines of its own always shows the signature of the setting **in the language of the email**, as it is now. Sending fixes the lines the email left with.
+- A draft without lines of its own always shows the signature of the setting **in the language of the email**, as it is now, with the logo when the setting has it on. Sending fixes the lines the email left with, and whether it left with the logo (`signatureLogo` on the record). An email with lines of its own shows the logo too; an email without a signature shows none.
 - The signature is plain text, at most 1000 characters; web and email addresses in it become links.
 
 **Language**
@@ -184,7 +186,7 @@ Every field with examples is in the [admin API reference](../api/admin-api.md), 
 
 ## 4. Admin panel
 
-**Settings** (`settings.manage`): a page or tab "Email senders and signature". The list of senders from `GET /v1/admin/emails/settings` with name, address, reply address, switch, the default mark and the `verification` badge; the sender of the server is shown and cannot be changed. Add, edit, remove; choose the default. The signature in English and German with its switch. `PUT /v1/admin/emails/settings` saves the whole setting. Say next to the list that an address must be of `senderDomain` and must be verified with the mail provider.
+**Settings** (`settings.manage`): a box "Email Settings" inside the Email section of the panel (the owner, 2026-12-25), not under Shop Settings. It is the same setting behind the same two calls: only the place in the panel changes, and nothing is stored twice. The list of senders from `GET /v1/admin/emails/settings` with name, address, reply address, switch, the default mark and the `verification` badge; the sender of the server is shown and cannot be changed. Add, edit, remove; choose the default. The signature in English and German with its switch, and the switch "Show the logo above the signature" (`signature.logo`). `PUT /v1/admin/emails/settings` saves the whole setting. Say next to the list that an address must be of `senderDomain` and must be verified with the mail provider.
 
 **Composer** (`notifications.manage`):
 

@@ -63,7 +63,7 @@ export interface EmailSenderRecord {
 export interface EmailComposerRecord {
   senders: EmailSenderRecord[];
   defaultSenderId: string | null;
-  signature: { enabled: boolean; text: Record<Locale, string> };
+  signature: { enabled: boolean; logo: boolean; text: Record<Locale, string> };
   /** The addresses the mail provider may send as (verified identities). */
   verified: string[];
 }
@@ -108,6 +108,8 @@ export interface ComposedEmailRecord {
   signatureEnabled: boolean;
   /** Written for this email only; when sent, the lines it left with. */
   signatureText?: string;
+  /** Set when the email is sent: it left with the logo above its signature. */
+  signatureLogo?: boolean;
   attachments: AttachmentRecord[];
   images: ImageRecord[];
   createdBy: string;
@@ -154,15 +156,19 @@ const MESSAGE_STATUSES = [
 ] as const;
 
 export const DEFAULT_EMAIL_SIGNATURE: Record<Locale, string> = {
-  en: "Warm regards,\nTeam Radhe Foods\nBringing Home Closer.\nwww.radhefoods.de",
-  de: "Herzliche Grüße\nIhr Team von Radhe Foods\nBringing Home Closer.\nwww.radhefoods.de",
+  en: "Warm regards, Team Radhe\nwww.radhefoods.de",
+  de: "Herzliche Grüße, Ihr Team Radhe\nwww.radhefoods.de",
 };
 
 export function emptyEmailComposer(): EmailComposerRecord {
   return {
     senders: [],
     defaultSenderId: null,
-    signature: { enabled: true, text: { ...DEFAULT_EMAIL_SIGNATURE } },
+    signature: {
+      enabled: true,
+      logo: true,
+      text: { ...DEFAULT_EMAIL_SIGNATURE },
+    },
     verified: [BUILT_IN.address],
   };
 }
@@ -318,6 +324,8 @@ const settingsBody = z.strictObject({
   defaultSender: z.string().max(254).nullable().optional(),
   signature: z.strictObject({
     enabled: z.boolean(),
+    // Left out, the switch of the logo stays as it is.
+    logo: z.boolean().optional(),
     // The mock's parser leaves an empty text out: a language may have none.
     text: z.strictObject({
       en: z.string().max(1000).optional(),
@@ -371,6 +379,7 @@ function settingsView(db: Db): EmailComposerSettings {
     senderDomain: SENDER_DOMAIN,
     signature: {
       enabled: db.emailComposer.signature.enabled,
+      logo: db.emailComposer.signature.logo,
       text: { ...db.emailComposer.signature.text },
     },
     deliveryReports: db.config.deliveryReports,
@@ -438,6 +447,7 @@ function saveSettings(db: Db, input: z.output<typeof settingsBody>): void {
   current.defaultSenderId = chosenId;
   current.signature = {
     enabled: input.signature.enabled,
+    logo: input.signature.logo ?? current.signature.logo,
     text: {
       en: (input.signature.text.en ?? "").trim(),
       de: (input.signature.text.de ?? "").trim(),
@@ -853,6 +863,21 @@ const LEGAL: {
 ];
 
 /**
+ * A stand-in for the logo the API draws above the lines of a signature:
+ * the logo of the shop on a small white plate, as a link to the shop.
+ */
+const SIGNATURE_LOGO = `<p style="margin:24px 0 0"><a href="${SHOP_URL}" data-signature-logo style="display:inline-block;padding:6px 10px;border-radius:8px;background:#ffffff;border:1px solid #e3e9e0;color:#1d2a20;font-weight:700;line-height:28px;text-decoration:none">Radhe Foods</a></p>`;
+
+/** The lines of a signature with their web and email addresses as links. */
+function linked(signature: string): string {
+  return escapeHtml(signature).replace(
+    /\b(?:www\.[\w-]+(?:\.[\w-]+)+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g,
+    (found) =>
+      `<a href="${found.includes("@") ? `mailto:${found}` : `https://${found}`}" style="color:inherit">${found}</a>`,
+  );
+}
+
+/**
  * A stand-in for the finished email: the banner, the text as stored, the
  * signature and the foot. The real one is drawn by the API in the look of
  * the shop's emails; the panel shows either without styling it.
@@ -874,8 +899,13 @@ function previewOf(db: Db, record: ComposedEmailRecord) {
       `<a href="${SHOP_URL}" style="color:#5b6b5e">${german ? "Abbestellen" : "Unsubscribe"}</a>`,
     );
   }
+  // A sent email keeps what it left with; a draft follows the setting.
+  const logo =
+    record.status === "sent"
+      ? record.signatureLogo === true
+      : db.emailComposer.signature.logo;
   const signed = signature
-    ? `<p style="margin:24px 0 0;white-space:pre-line">${escapeHtml(signature)}</p>`
+    ? `${logo ? SIGNATURE_LOGO : ""}<p style="margin:${logo ? 8 : 24}px 0 0;white-space:pre-line">${linked(signature)}</p>`
     : "";
   const html = `<!doctype html><html lang="${record.locale}"><head><meta charset="utf-8"><title>${escapeHtml(record.subject)}</title></head>
 <body style="margin:0;background:#f3f6f1;font-family:Segoe UI,Arial,sans-serif;color:#1d2a20">
@@ -1005,6 +1035,7 @@ function send(
   email.signatureEnabled = Boolean(signature);
   if (signature) email.signatureText = signature;
   else delete email.signatureText;
+  if (signature && db.emailComposer.signature.logo) email.signatureLogo = true;
 
   const groups =
     email.category === "marketing" || email.individual
@@ -1422,6 +1453,7 @@ export function seedEmails(db: Db, now: number, adminId: string): void {
     record.from = fromOfSender(sender);
     record.signatureText = signatureOf(db, record) ?? undefined;
     if (!record.signatureText) delete record.signatureText;
+    else if (db.emailComposer.signature.logo) record.signatureLogo = true;
     const groups =
       record.category === "marketing" || record.individual
         ? record.to.map((entry) => [entry])

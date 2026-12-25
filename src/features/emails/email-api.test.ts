@@ -146,7 +146,15 @@ describe("the senders and the signature", () => {
       imageBytes: 2 * 1024 * 1024,
     });
     expect(answer.limits.attachmentEndings).toContain("pdf");
-    expect(answer.signature.text.en).toContain("Team Radhe Foods");
+    // The signature the API starts with since 2026-12-25: the logo and two lines.
+    expect(answer.signature).toEqual({
+      enabled: true,
+      logo: true,
+      text: {
+        en: "Warm regards, Team Radhe\nwww.radhefoods.de",
+        de: "Herzliche Grüße, Ihr Team Radhe\nwww.radhefoods.de",
+      },
+    });
   });
 
   it("saves the whole setting, with a new sender as the default by its address", async () => {
@@ -178,8 +186,10 @@ describe("the senders and the signature", () => {
       replyTo: null,
     });
     expect(saved.senders[2]!.id).toMatch(/^[a-f0-9]{12}$/);
+    // Without `logo` in the request the switch of the logo stays as it was.
     expect(saved.signature).toEqual({
       enabled: false,
+      logo: true,
       text: { en: "Bye", de: "" },
     });
     // A new draft starts with the default sender and the switch of the setting.
@@ -646,6 +656,65 @@ describe("the preview", () => {
       `${BASE}/${email.id}/preview`,
     );
     expect(marketing.preview.html).toContain("Abbestellen");
+  });
+
+  it("has the logo above the signature while the setting has it on, and a sent email keeps what it left with", async () => {
+    const htmlOf = async (id: string) =>
+      (
+        await api.request<{ preview: { html: string } }>(
+          "GET",
+          `${BASE}/${id}/preview`,
+        )
+      ).preview.html;
+    const LOGO = "data-signature-logo";
+    const email = await draft({ ...ready, to: [{ email: "a@example.com" }] });
+    const first = await htmlOf(email.id);
+    expect(first).toContain(LOGO);
+    // The web address of the signature is a link by itself.
+    expect(first).toContain(
+      '<a href="https://www.radhefoods.de" style="color:inherit">www.radhefoods.de</a>',
+    );
+    // No signature, no logo.
+    await patch(email.id, { signature: { enabled: false } });
+    expect(await htmlOf(email.id)).not.toContain(LOGO);
+    await patch(email.id, { signature: { enabled: true } });
+    await api.request("POST", `${BASE}/${email.id}/send`);
+
+    const before = await settings();
+    const put = (signature: object) =>
+      api.request<{ settings: EmailComposerSettings }>(
+        "PUT",
+        `${BASE}/settings`,
+        {
+          senders: before.senders
+            .filter((sender) => !sender.builtIn)
+            .map(({ id, name, address, replyTo, isActive }) => ({
+              id,
+              name,
+              address,
+              replyTo,
+              isActive,
+            })),
+          signature,
+        },
+      );
+    const off = await put({ ...before.signature, logo: false });
+    expect(off.settings.signature).toEqual({
+      ...before.signature,
+      logo: false,
+    });
+    // Nothing but the switch changed.
+    expect(off.settings.senders).toEqual(before.senders);
+    // The email that left keeps its logo; a draft follows the setting.
+    expect(await htmlOf(email.id)).toContain(LOGO);
+    const later = await draft(ready);
+    expect(await htmlOf(later.id)).not.toContain(LOGO);
+    // Left out, the switch stays off.
+    const kept = await put({
+      enabled: before.signature.enabled,
+      text: before.signature.text,
+    });
+    expect(kept.settings.signature.logo).toBe(false);
   });
 });
 

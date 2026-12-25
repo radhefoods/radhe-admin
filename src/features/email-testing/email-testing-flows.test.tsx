@@ -170,13 +170,13 @@ describe("the preview", () => {
       ]),
     );
     expect(
-      await screen.findByText("Ihre Bestellung RF-TEST-1084 ist bestätigt"),
+      await screen.findByText("Radhe Bestellung RF-TEST-1084 ist bestätigt"),
     ).toBeInTheDocument();
     const frame = screen.getByTitle("The test email") as HTMLIFrameElement;
     // No script, no same origin: nothing in the email reaches the panel.
     expect(frame.getAttribute("sandbox")).toBe("");
     const html = frame.getAttribute("srcdoc") ?? "";
-    expect(html).toContain("Ihre Bestellung RF-TEST-1084 ist bestätigt");
+    expect(html).toContain("Radhe Bestellung RF-TEST-1084 ist bestätigt");
     expect(html).toContain("07 · Soft Pill");
     // The pictures are inside the page; the links lead nowhere here.
     expect(html).toContain('src="data:image/');
@@ -251,7 +251,7 @@ describe("a test email", () => {
       await screen.findByText("Sent to owner@example.com.")
     ).closest('[role="status"]') as HTMLElement;
     expect(notice).toHaveTextContent(
-      "[Test current] Your order RF-TEST-1084 is confirmed",
+      "[Test current] Radhe Order RF-TEST-1084 is confirmed",
     );
     expect(notice).toHaveTextContent("ses");
     expect(notice).toHaveTextContent("test-1");

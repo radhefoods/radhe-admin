@@ -423,7 +423,6 @@ describe("permissions", () => {
       "/settings/orders",
       "/settings/payments",
       "/settings/footer",
-      "/settings/email-senders",
       // Temporary (37): goes when the design of the emails is chosen.
       "/settings/email-testing",
     ]);

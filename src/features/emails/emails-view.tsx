@@ -3,6 +3,7 @@
 import { Mail, MailPlus, Paperclip } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
 import { DataTable, type Column } from "@/components/data/data-table";
 import {
   FilterBar,
@@ -19,6 +20,7 @@ import { DateTime } from "@/components/domain/values";
 import { PageBody, PageHeader } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Tabs,
   TabsContent,
@@ -37,6 +39,7 @@ import {
 } from "@/lib/api/types";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
+import { EmailSettings } from "./email-settings";
 import {
   CATEGORY_LABEL,
   CATEGORY_OPTIONS,
@@ -51,10 +54,19 @@ import {
   useEmails,
 } from "./queries";
 
-const TABS = ["drafts", "sent"] as const;
+/** The two lists of emails, and the senders and the signature beside them. */
+const LISTS = ["drafts", "sent"] as const;
+type ListTab = (typeof LISTS)[number];
+const TABS = [...LISTS, "settings"] as const;
 type Tab = (typeof TABS)[number];
 
-const STATUS: Record<Tab, EmailStatus> = { drafts: "draft", sent: "sent" };
+const STATUS: Record<ListTab, EmailStatus> = { drafts: "draft", sent: "sent" };
+
+const urlState = {
+  tab: param.oneOfOr(TABS, "drafts"),
+  category: param.oneOf(EMAIL_CATEGORIES),
+  q: param.text(EMAIL_RULES.search),
+};
 
 function SubjectLink({ email }: { email: ComposedEmailSummary }) {
   const empty = email.subject.trim() === "";
@@ -131,7 +143,7 @@ const category: Column<ComposedEmailSummary> = {
   meta: { from: "md", skeleton: "w-24" },
 };
 
-const COLUMNS: Record<Tab, Column<ComposedEmailSummary>[]> = {
+const COLUMNS: Record<ListTab, Column<ComposedEmailSummary>[]> = {
   drafts: [
     subject,
     to,
@@ -183,7 +195,13 @@ const COLUMNS: Record<Tab, Column<ComposedEmailSummary>[]> = {
   ],
 };
 
-function EmailCard({ email, tab }: { email: ComposedEmailSummary; tab: Tab }) {
+function EmailCard({
+  email,
+  tab,
+}: {
+  email: ComposedEmailSummary;
+  tab: ListTab;
+}) {
   return (
     <div className="glass-card flex flex-col gap-2 rounded-xl p-3.5">
       <span className="flex items-start justify-between gap-3">
@@ -214,7 +232,8 @@ function EmailCard({ email, tab }: { email: ComposedEmailSummary; tab: Tab }) {
 /**
  * The emails written in the panel (44): the drafts that are being written
  * and the history of what was sent, with what became of it. A row opens
- * the email: a draft in the composer, a sent one with its messages.
+ * the email: a draft in the composer, a sent one with its messages. The
+ * third tab, "Email Settings", holds the senders and the signature.
  */
 export function EmailsView() {
   return (
@@ -226,29 +245,19 @@ export function EmailsView() {
 
 function EmailsList() {
   const router = useRouter();
-  const [state, setState] = useUrlState({
-    tab: param.oneOfOr(TABS, "drafts"),
-    category: param.oneOf(EMAIL_CATEGORIES),
-    q: param.text(EMAIL_RULES.search),
-  });
+  const [state, setState] = useUrlState(urlState);
   const tab = state.tab;
-  const filters = {
-    status: STATUS[tab],
-    category: state.category,
-    q: state.q.trim() || undefined,
-  };
-  const emails = useEmails(
-    filters,
-    tab === "sent" ? "sentAt:desc" : "updatedAt:desc",
-  );
-  const total = useEmailCount(filters);
-  const settings = useEmailSettings();
   const create = useCreateEmail();
+  /** The email settings were changed and are not saved yet. */
+  const [unsaved, setUnsaved] = useState(false);
+  /** What waits for the answer to "Leave without saving?". */
+  const [held, setHeld] = useState<{ go: () => void } | null>(null);
 
-  const rows = emails.data?.pages.flatMap((page) => page.items);
-  const filtered = Boolean(state.category || state.q);
-  const clear = () => setState({ category: undefined, q: "" });
-  const noun = tab === "sent" ? "sent email" : "draft";
+  /** Leaving the tab of the settings loses what was typed there: ask first. */
+  function leave(go: () => void): void {
+    if (tab === "settings" && unsaved) setHeld({ go });
+    else go();
+  }
 
   async function start(): Promise<void> {
     try {
@@ -267,7 +276,7 @@ function EmailsList() {
       variant="primary"
       icon={<MailPlus />}
       loading={create.isPending}
-      onClick={() => void start()}
+      onClick={() => leave(() => void start())}
     >
       New email
     </ActionButton>
@@ -283,110 +292,157 @@ function EmailsList() {
       <PageBody className="gap-3">
         <Tabs
           value={tab}
-          onValueChange={(value) => setState({ tab: value as Tab })}
+          onValueChange={(value) =>
+            leave(() => setState({ tab: value as Tab }))
+          }
         >
-          <TabsList aria-label="Emails by status">
+          <TabsList aria-label="Emails and their settings">
             <TabsTrigger value="drafts">Drafts</TabsTrigger>
             <TabsTrigger value="sent">Sent</TabsTrigger>
+            <TabsTrigger value="settings">Email Settings</TabsTrigger>
           </TabsList>
-          {TABS.map((value) => (
+          {LISTS.map((value) => (
             <TabsContent
               key={value}
               value={value}
               className="mt-3 flex flex-col gap-3"
             >
-              {value === "sent" && settings.data?.deliveryReports === false ? (
-                <Alert tone="info">{NO_DELIVERY_REPORTS}</Alert>
-              ) : null}
-              <FilterBar
-                active={filtered}
-                onClear={clear}
-                clearLabel="Clear the filters"
-              >
-                <SearchField
-                  label="Search the emails"
-                  placeholder="Subject or email address"
-                  value={state.q}
-                  onChange={(q) => setState({ q })}
-                />
-                <FilterSelect
-                  label="Category"
-                  value={state.category}
-                  options={CATEGORY_OPTIONS}
-                  onChange={(next) => setState({ category: next })}
-                />
-              </FilterBar>
               {value === tab ? (
-                <DataTable
-                  caption={
-                    tab === "sent"
-                      ? "Sent emails, newest first"
-                      : "Drafts, last saved first"
-                  }
-                  columns={COLUMNS[tab]}
-                  data={rows}
-                  getRowId={(email) => email.id}
-                  refreshing={emails.isPlaceholderData}
-                  error={emails.error}
-                  onRetry={() => void emails.refetch()}
-                  rowHref={(email) => routes.email(email.id)}
-                  card={(email) => <EmailCard email={email} tab={tab} />}
-                  empty={
-                    <EmptyState
-                      icon={<Mail />}
-                      title={
-                        filtered
-                          ? `No ${noun} matches`
-                          : tab === "sent"
-                            ? "No email was sent yet"
-                            : "No draft"
-                      }
-                      action={
-                        filtered ? (
-                          <Button onClick={clear}>Clear the filters</Button>
-                        ) : tab === "drafts" ? (
-                          newEmail
-                        ) : null
-                      }
-                    >
-                      {filtered
-                        ? "Change the search or the category, or clear them."
-                        : tab === "sent"
-                          ? "An email appears here as soon as it is sent, with the status of every message."
-                          : "An email that is being written waits here until it is sent or discarded."}
-                    </EmptyState>
-                  }
-                  footer={
-                    <>
-                      {emails.isFetchNextPageError ? (
-                        <Alert
-                          tone="danger"
-                          title="More emails could not be loaded"
-                          actions={
-                            <Button onClick={() => void emails.fetchNextPage()}>
-                              Try again
-                            </Button>
-                          }
-                        >
-                          {errorMessage(emails.error)}
-                        </Alert>
-                      ) : null}
-                      <LoadMore
-                        shown={rows?.length ?? 0}
-                        total={total.data?.total}
-                        noun={noun}
-                        hasMore={emails.hasNextPage}
-                        loading={emails.isFetchingNextPage}
-                        onLoadMore={() => void emails.fetchNextPage()}
-                      />
-                    </>
-                  }
-                />
+                <EmailRows tab={value} newEmail={newEmail} />
               ) : null}
             </TabsContent>
           ))}
+          <TabsContent value="settings" className="mt-4">
+            {tab === "settings" ? (
+              <EmailSettings onDirtyChange={setUnsaved} />
+            ) : null}
+          </TabsContent>
         </Tabs>
+        <ConfirmDialog
+          open={held !== null}
+          onOpenChange={(open) => {
+            if (!open) setHeld(null);
+          }}
+          title="Leave without saving?"
+          description="The changes of the email settings are not saved yet. They are lost when you leave the tab."
+          confirmLabel="Leave without saving"
+          cancelLabel="Stay"
+          tone="danger"
+          onConfirm={() => held?.go()}
+        />
       </PageBody>
+    </>
+  );
+}
+
+/** One of the two lists: its filters, its rows and "load more". */
+function EmailRows({ tab, newEmail }: { tab: ListTab; newEmail: ReactNode }) {
+  const [state, setState] = useUrlState(urlState);
+  const filters = {
+    status: STATUS[tab],
+    category: state.category,
+    q: state.q.trim() || undefined,
+  };
+  const emails = useEmails(
+    filters,
+    tab === "sent" ? "sentAt:desc" : "updatedAt:desc",
+  );
+  const total = useEmailCount(filters);
+  const settings = useEmailSettings();
+
+  const rows = emails.data?.pages.flatMap((page) => page.items);
+  const filtered = Boolean(state.category || state.q);
+  const clear = () => setState({ category: undefined, q: "" });
+  const noun = tab === "sent" ? "sent email" : "draft";
+
+  return (
+    <>
+      {tab === "sent" && settings.data?.deliveryReports === false ? (
+        <Alert tone="info">{NO_DELIVERY_REPORTS}</Alert>
+      ) : null}
+      <FilterBar
+        active={filtered}
+        onClear={clear}
+        clearLabel="Clear the filters"
+      >
+        <SearchField
+          label="Search the emails"
+          placeholder="Subject or email address"
+          value={state.q}
+          onChange={(q) => setState({ q })}
+        />
+        <FilterSelect
+          label="Category"
+          value={state.category}
+          options={CATEGORY_OPTIONS}
+          onChange={(next) => setState({ category: next })}
+        />
+      </FilterBar>
+      <DataTable
+        caption={
+          tab === "sent"
+            ? "Sent emails, newest first"
+            : "Drafts, last saved first"
+        }
+        columns={COLUMNS[tab]}
+        data={rows}
+        getRowId={(email) => email.id}
+        refreshing={emails.isPlaceholderData}
+        error={emails.error}
+        onRetry={() => void emails.refetch()}
+        rowHref={(email) => routes.email(email.id)}
+        card={(email) => <EmailCard email={email} tab={tab} />}
+        empty={
+          <EmptyState
+            icon={<Mail />}
+            title={
+              filtered
+                ? `No ${noun} matches`
+                : tab === "sent"
+                  ? "No email was sent yet"
+                  : "No draft"
+            }
+            action={
+              filtered ? (
+                <Button onClick={clear}>Clear the filters</Button>
+              ) : tab === "drafts" ? (
+                newEmail
+              ) : null
+            }
+          >
+            {filtered
+              ? "Change the search or the category, or clear them."
+              : tab === "sent"
+                ? "An email appears here as soon as it is sent, with the status of every message."
+                : "An email that is being written waits here until it is sent or discarded."}
+          </EmptyState>
+        }
+        footer={
+          <>
+            {emails.isFetchNextPageError ? (
+              <Alert
+                tone="danger"
+                title="More emails could not be loaded"
+                actions={
+                  <Button onClick={() => void emails.fetchNextPage()}>
+                    Try again
+                  </Button>
+                }
+              >
+                {errorMessage(emails.error)}
+              </Alert>
+            ) : null}
+            <LoadMore
+              shown={rows?.length ?? 0}
+              total={total.data?.total}
+              noun={noun}
+              hasMore={emails.hasNextPage}
+              loading={emails.isFetchingNextPage}
+              onLoadMore={() => void emails.fetchNextPage()}
+            />
+          </>
+        }
+      />
     </>
   );
 }

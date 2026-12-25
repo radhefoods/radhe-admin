@@ -203,8 +203,8 @@ const DESIGNS: EmailTestDesign[] = [
 /** The subjects the documentation names; every other type reads as its label. */
 const SUBJECTS: Record<string, Record<Locale, string>> = {
   order_confirmed: {
-    en: "Your order RF-TEST-1084 is confirmed",
-    de: "Ihre Bestellung RF-TEST-1084 ist bestätigt",
+    en: "Radhe Order RF-TEST-1084 is confirmed",
+    de: "Radhe Bestellung RF-TEST-1084 ist bestätigt",
   },
   welcome: {
     en: "Welcome to Radhe Foods",

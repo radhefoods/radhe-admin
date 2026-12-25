@@ -1,8 +1,17 @@
 # FAQ (questions and answers)
 
-For the Admin Panel agent and the Customer Web agent. The questions and answers the admin keeps, as the Radhe Foods API serves them as of 2026-10-24: in English and German, under optional headings (groups), in the admin's order, published or not. Section 22 of `doc/ADMIN_API_DOCUMENTATION.md` and section 18 of `doc/CUSTOMER_WEB_API_DOCUMENTATION.md` are the short forms.
+Questions and answers the admin keeps: in English and German, under optional headings (groups), in the admin's order, published or not. The shop shows the published ones.
 
-**Strict rule for both frontends:** do not change the visual design. Build the FAQ pages inside the panel's existing layouts and components, and the FAQ page of the shop with the shop's existing typography and accordion or list components.
+| | |
+| --- | --- |
+| **Status** | Implemented |
+| **Since** | 2026-10-24 |
+| **Code** | `src/modules/faq` |
+| **Collections** | `faqGroups`, `faqs` |
+| **Permissions** | `content.read`, `content.manage` |
+| **Admin panel** | Built |
+| **Retail website** | Built |
+| **Tests** | `test/faq.e2e-spec.ts` |
 
 ## 1. The model
 
@@ -20,6 +29,25 @@ Rules:
 - The shop sees only published questions of visible groups. Questions without a group come after the groups.
 
 ## 2. Admin API
+
+<!-- docs:routes /v1/admin/faq-groups /v1/admin/faqs -->
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/v1/admin/faq-groups` | Admin: `content.read` | All groups in display order, with their question counts |
+| POST | `/v1/admin/faq-groups` | Admin: `content.manage` | Create a group; it goes last in the order |
+| PUT | `/v1/admin/faq-groups/order` | Admin: `content.manage` | Set the order of all groups |
+| GET | `/v1/admin/faq-groups/{id}` | Admin: `content.read` | One group |
+| PATCH | `/v1/admin/faq-groups/{id}` | Admin: `content.manage` | Rename a group or switch its visibility |
+| DELETE | `/v1/admin/faq-groups/{id}` | Admin: `content.manage` | Delete an empty group |
+| GET | `/v1/admin/faqs` | Admin: `content.read` | The questions, in display order within their groups |
+| POST | `/v1/admin/faqs` | Admin: `content.manage` | Create a question; it goes last in its group |
+| PUT | `/v1/admin/faqs/order` | Admin: `content.manage` | Set the order of the questions of a group |
+| GET | `/v1/admin/faqs/{id}` | Admin: `content.read` | One question |
+| PATCH | `/v1/admin/faqs/{id}` | Admin: `content.manage` | Change a question, its answer, group or published switch |
+| DELETE | `/v1/admin/faqs/{id}` | Admin: `content.manage` | Delete a question |
+
+<!-- docs:end -->
 
 **Permissions:** `content.read` to see, `content.manage` to change (shared with the blog). All routes need a signed-in admin.
 
@@ -89,6 +117,14 @@ Example of a partial reorder: the group has A 0, B 1, C 2, D 3. `{ "groupId": "â
 
 ## 3. Public API
 
+<!-- docs:routes /v1/store/faqs -->
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/v1/store/faqs` | Public | The published questions, under their headings |
+
+<!-- docs:end -->
+
 ### `GET /v1/store/faqs`
 
 **Authentication:** none. `?locale=en|de` (else `Accept-Language`). `Cache-Control: public, max-age=300`.
@@ -123,7 +159,7 @@ Example of a partial reorder: the group has A 0, B 1, C 2, D 3. `{ "groupId": "â
 - `answer` is plain text or Markdown: render it with the renderer the shop uses for the legal texts.
 - `groups: []` means nothing is published: the FAQ page shows nothing, or is left out of the navigation.
 
-## 4. Panel workflow
+## 4. Admin panel
 
 - A page **FAQ** under the content or settings area (where the legal texts live), permission `content.read`; every write disabled without `content.manage`.
 - The page lists the groups as sections in order, each with its questions in order, then "Without group". Each question shows its English question, a published badge, and the German question under it when present.
@@ -132,7 +168,7 @@ Example of a partial reorder: the group has A 0, B 1, C 2, D 3. `{ "groupId": "â
 - Groups: add, rename, hide or show, delete (disabled while `faqCount` > 0, with a hint).
 - On `FAQ_ORDER_INVALID`, reload the list: the group changed in the meantime.
 
-## 5. Shop workflow
+## 5. Retail website
 
 - A page `/faq` (and `/de/faq` or however the shop routes languages) that reads `GET /v1/store/faqs?locale=â€¦` and renders each group as a heading with its questions as an accordion or a list, in the order given. Ungrouped questions without a heading, or under a generic one.
 - Anchors: `#faq-<id>` on every question, so a link can open one.
@@ -140,8 +176,47 @@ Example of a partial reorder: the group has A 0, B 1, C 2, D 3. `{ "groupId": "â
 - Cache the answer as the shop caches the settings (the API allows five minutes); a change in the panel shows within that time.
 - Render `answer` as Markdown with the existing renderer; no raw HTML.
 
-## 6. Checklist
+## 6. The questions the shop started with
 
-1. Admin: list with groups and questions in order; forms with English required; drag and drop for groups and for questions within a group; published switch; group delete disabled while in use; permissions `content.read` / `content.manage`.
-2. Shop: `/faq` page from `GET /v1/store/faqs`, localized, Markdown answers, `FAQPage` structured data, nothing rendered when `groups` is empty.
-3. Both: no change to theme, colours, fonts or typography.
+On 2026-12-25 the FAQ of the shop was filled for the first time: 7 groups with 35 questions, each in English and German, all published. They were written into `faqGroups` and `faqs` directly, in the shape `POST /v1/admin/faqs` stores; from then on they are ordinary records the admin changes, hides or deletes in the panel.
+
+| Group | Questions | What they cover |
+| --- | ---: | --- |
+| Orders | 7 | How to order, guest or account, no minimum order value, the cart reserves nothing, cancelling and changing an order, a missing confirmation |
+| Payment | 7 | Card and PayPal through Stripe, security, a failed payment and the 72 hours, VAT, the invoice, discount codes, refunds |
+| Delivery | 4 | Germany only, the delivery fee, the delivery time, tracking |
+| Returns and complaints | 5 | The right of withdrawal and its exceptions, asking for a return, who pays the way back, a damaged or wrong product, when the money comes back |
+| Products and availability | 4 | What the shop sells, where ingredients and allergens stand, pack sizes, the back-in-stock email |
+| Customer account | 7 | Sign-up, a forgotten password, the profile, the wishlist, reviews, the newsletter, deleting the account |
+| Contact | 1 | Email address, phone number, hours |
+
+Every answer says what the shop does at that date: the rules are those of the feature documents, the legal statements follow the published Terms and Conditions, and nothing was written that the shop does not do (no coins while the rewards are off, no carrier by name, no pick-up, nothing about shelf life or the origin of products).
+
+**Six answers repeat a figure of the settings or of the code. The API does not keep them in step: when the figure changes, the answer must be changed in the panel.**
+
+| Answer | Figure | Where it comes from |
+| --- | --- | --- |
+| "Is there a minimum order value?", "How much does delivery cost?" | Free from 39.99 â‚¬; 6.99 â‚¬ up to 20.00 â‚¬ of goods, 4.99 â‚¬ above; 30 kg per parcel | The setting `shipping` ([shipping](shipping/README.md)) |
+| "How long does delivery take?" | 2 to 4 working days | The setting `delivery.estimate` |
+| "How do I request a return?", "A product arrived damaged, is wrong or is missing" | 14 days after the delivery; five photos | The return policy (`windowDays`, `issueWindowDays`); `MAX_ISSUE_IMAGES` of the problem reports |
+| "Can I cancel my order?" | Until the order is dispatched | The setting `order_policy.customerCancellation` |
+| "Which payment methods can I use?" | Card and PayPal | `PAYMENT_METHOD_TYPES` in `src/modules/payments/stripe-live.gateway.ts` |
+| "How can I reach Radhe Foods?" | Email address, phone number, Monday to Friday 9:00 to 17:00 | The company details and the setting `footer` |
+
+Also fixed in the code and named in an answer: the 72 hours an unpaid order waits, the six-digit sign-up code and its 15 minutes, the 60 minutes of a password link, the 8 characters of a password.
+
+## 7. Code map
+
+<!-- docs:files src/modules/faq -->
+
+| File | Kind | What it holds |
+| --- | --- | --- |
+| `src/modules/faq/admin-faq.controller.ts` | Controller | 12 routes under `/v1/admin/faq-groups`, `/v1/admin/faqs`. |
+| `src/modules/faq/faq-group.schema.ts` | Schema | A heading under which questions are gathered on the FAQ page. |
+| `src/modules/faq/faq.module.ts` | Module | Questions and answers the admin keeps, shown on the FAQ page of the shop. |
+| `src/modules/faq/faq.schema.ts` | Schema | One question with its answer, in both languages. |
+| `src/modules/faq/faq.service.ts` | Service |  |
+| `src/modules/faq/store-faq.controller.ts` | Controller | The FAQ page of the shop. |
+| `src/modules/faq/dto/faq.dto.ts` | Requests | The question. |
+
+<!-- docs:end -->

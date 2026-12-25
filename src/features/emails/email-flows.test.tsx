@@ -18,11 +18,10 @@ import { installUpload } from "@/test/upload";
 import { CustomerEmails } from "./customer-emails";
 import { EmailView } from "./email-view";
 import { EmailsView } from "./emails-view";
-import { EmailSendersSection } from "./senders-section";
 
 // The email composer (44), against the mock API: the list with its tabs,
 // the composer with everything it asks of the API, the page of a sent
-// email, the card of a customer and the settings.
+// email, the card of a customer and the tab "Email Settings".
 
 const PAGE = "/communication/emails";
 const BASE = "/v1/admin/emails";
@@ -482,7 +481,9 @@ describe("the composer", () => {
     const frame = within(dialog).getByTitle("Preview of the email");
     expect(frame).toHaveAttribute("sandbox", "");
     expect(frame.getAttribute("srcdoc")).toContain("Dear customer");
-    expect(frame.getAttribute("srcdoc")).toContain("Warm regards");
+    expect(frame.getAttribute("srcdoc")).toContain("Warm regards, Team Radhe");
+    // The logo above the signature is drawn by the API, not by the panel.
+    expect(frame.getAttribute("srcdoc")).toContain("data-signature-logo");
     expect(within(dialog).getByText("About your order")).toBeInTheDocument();
   });
 
@@ -552,7 +553,7 @@ describe("the composer", () => {
     const lines = screen.getByRole("textbox", {
       name: /Standard signature, English/,
     });
-    expect((lines as HTMLTextAreaElement).value).toContain("Team Radhe Foods");
+    expect((lines as HTMLTextAreaElement).value).toContain("Team Radhe");
     // The standard signature follows the language of the email.
     await user.selectOptions(field("Language"), "de");
     expect(
@@ -778,14 +779,36 @@ describe("the card of a customer", () => {
   });
 });
 
-describe("the senders and the signature in the settings", () => {
+describe("the tab “Email Settings”", () => {
+  const SETTINGS = `${PAGE}?tab=settings`;
+
   async function openSettings(permissions?: string[]) {
-    const view = renderPanel(<EmailSendersSection />, {
-      path: "/settings/email-senders",
+    const view = renderPanel(<EmailsView />, {
+      path: SETTINGS,
       permissions,
     });
     return view;
   }
+
+  it("is the third tab of the emails, and asks for the setting only", async () => {
+    const { user } = renderPanel(<EmailsView />, { path: PAGE });
+    await screen.findByRole("table", { name: "Drafts, last saved first" });
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Drafts",
+      "Sent",
+      "Email Settings",
+    ]);
+    api.calls.length = 0;
+    await user.click(screen.getByRole("tab", { name: "Email Settings" }));
+    await screen.findByRole("group", { name: "Radhe Foods Support" });
+    expect(testNavigation.location).toBe(SETTINGS);
+    expect(screen.getByText("Senders")).toBeInTheDocument();
+    expect(screen.getByText("Signature")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+    // The lists are not asked for behind the settings.
+    expect(paths().filter((path) => path.startsWith(`${BASE}?`))).toEqual([]);
+    expect(writes()).toEqual([]);
+  });
 
   it("shows the sender of the server as fixed and what the provider knows of each address", async () => {
     await openSettings();
@@ -894,15 +917,178 @@ describe("the senders and the signature in the settings", () => {
     expect(db().emailComposer.defaultSenderId).toBeNull();
   });
 
-  it("is closed without settings.manage", async () => {
-    await openSettings(["notifications.read", "settings.read"]);
+  it("shows what is saved, and saves the switch of the logo beside everything else", async () => {
+    const { user } = await openSettings();
+    await screen.findByRole("group", { name: "Radhe Foods Support" });
+    const saved = db().emailComposer;
+    expect(screen.getByRole("textbox", { name: "English" })).toHaveValue(
+      saved.signature.text.en,
+    );
+    expect(screen.getByRole("textbox", { name: "German" })).toHaveValue(
+      saved.signature.text.de,
+    );
     expect(
-      screen.queryByRole("group", { name: "Radhe Foods Support" }),
+      screen.getByRole("switch", {
+        name: "A new email starts with the signature switched on",
+      }),
+    ).toBeChecked();
+    const logo = screen.getByRole("switch", {
+      name: "Show the logo above the signature",
+    });
+    expect(logo).toBeChecked();
+    // Nothing was changed: nothing can be saved.
+    expect(button("Save senders and signature")).toBeDisabled();
+
+    const [support, orders] = saved.senders;
+    const text = { ...saved.signature.text };
+    await user.click(logo);
+    await user.click(button("Save senders and signature"));
+    await screen.findAllByText("Senders and signature saved");
+    // One call with the whole setting, as it was, and the switch.
+    expect(writes()).toHaveLength(1);
+    expect(lastWrite()).toEqual({
+      method: "PUT",
+      path: `${BASE}/settings`,
+      body: {
+        senders: [
+          {
+            id: support!.id,
+            name: support!.name,
+            address: support!.address,
+            replyTo: null,
+            isActive: true,
+          },
+          {
+            id: orders!.id,
+            name: orders!.name,
+            address: orders!.address,
+            replyTo: "support@radhefoods.de",
+            isActive: true,
+          },
+        ],
+        defaultSender: support!.id,
+        signature: { enabled: true, logo: false, text },
+      },
+    });
+    expect(db().emailComposer.signature).toEqual({
+      enabled: true,
+      logo: false,
+      text,
+    });
+    expect(logo).not.toBeChecked();
+    expect(button("Save senders and signature")).toBeDisabled();
+  });
+
+  it("leaves the switch of the logo out for an API that does not answer it", async () => {
+    const real = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      async (...args: Parameters<typeof fetch>): Promise<Response> => {
+        const response = await real(...args);
+        const request = args[0];
+        const address =
+          typeof request === "string"
+            ? request
+            : request instanceof URL
+              ? request.href
+              : request.url;
+        const method =
+          args[1]?.method ??
+          (request instanceof Request ? request.method : "GET");
+        if (!address.endsWith(`${BASE}/settings`) || method !== "GET") {
+          return response;
+        }
+        const answer = (await response.json()) as {
+          settings: { signature: { logo?: boolean } };
+        };
+        delete answer.settings.signature.logo;
+        return new Response(JSON.stringify(answer), {
+          status: response.status,
+          headers: response.headers,
+        });
+      },
+    );
+    const { user } = await openSettings();
+    await screen.findByRole("group", { name: "Radhe Foods Support" });
+    expect(
+      screen.queryByRole("switch", {
+        name: "Show the logo above the signature",
+      }),
     ).toBeNull();
+    const english = screen.getByRole("textbox", { name: "English" });
+    await user.type(english, "!");
+    await user.click(button("Save senders and signature"));
+    await screen.findAllByText("Senders and signature saved");
+    const body = lastWrite()?.body as { signature: Record<string, unknown> };
+    expect(Object.keys(body.signature).sort()).toEqual(["enabled", "text"]);
+  });
+
+  it("asks before another tab takes the place of unsaved changes", async () => {
+    const { user } = await openSettings();
+    await screen.findByRole("group", { name: "Radhe Foods Support" });
+    const english = screen.getByRole("textbox", { name: "English" });
+    await user.type(english, " and more");
+    await user.click(screen.getByRole("tab", { name: "Drafts" }));
+    const question = await screen.findByRole("alertdialog", {
+      name: "Leave without saving?",
+    });
+    await user.click(within(question).getByRole("button", { name: "Stay" }));
+    expect(testNavigation.location).toBe(SETTINGS);
+    expect(screen.getByRole("textbox", { name: "English" })).toHaveValue(
+      `${db().emailComposer.signature.text.en} and more`,
+    );
+
+    await user.click(screen.getByRole("tab", { name: "Drafts" }));
+    await user.click(
+      within(
+        await screen.findByRole("alertdialog", {
+          name: "Leave without saving?",
+        }),
+      ).getByRole("button", { name: "Leave without saving" }),
+    );
+    await screen.findByRole("table", { name: "Drafts, last saved first" });
+    expect(testNavigation.location).toBe(PAGE);
+    expect(writes()).toEqual([]);
+    // Nothing is held back once the form is gone.
+    await user.click(screen.getByRole("tab", { name: "Sent" }));
+    await screen.findByRole("table", { name: "Sent emails, newest first" });
+  });
+
+  it("can be read, and not changed, without settings.manage", async () => {
+    const { user } = await openSettings(["notifications.read"]);
+    const support = await screen.findByRole("group", {
+      name: "Radhe Foods Support",
+    });
+    expect(within(support).getByText("Verified")).toBeInTheDocument();
+    expect(screen.getByText("Sender of the server")).toBeInTheDocument();
     expect(
-      screen.getByText("Your role does not open this page"),
+      within(support).getByRole("textbox", { name: /^Address/ }),
+    ).toHaveValue("support@radhefoods.de");
+    expect(
+      within(support).getByRole("radio", { name: "Default sender" }),
+    ).toBeChecked();
+    for (const control of [
+      ...screen.getAllByRole("textbox"),
+      ...screen.getAllByRole("switch"),
+      ...screen.getAllByRole("radio"),
+      button("Add a sender"),
+      button("Remove the sender Radhe Foods Orders"),
+      button("Save senders and signature"),
+    ]) {
+      expect(control).toBeDisabled();
+    }
+    expect(
+      screen.getByText(
+        "Your role can read the email settings, not change them.",
+      ),
     ).toBeInTheDocument();
-    expect(api.calls).toEqual([]);
+    await user.click(
+      screen.getByRole("switch", {
+        name: "Show the logo above the signature",
+      }),
+    );
+    expect(writes()).toEqual([]);
+    expect(paths()).toEqual([`${BASE}/settings`]);
   });
 });
 

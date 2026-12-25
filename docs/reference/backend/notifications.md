@@ -19,7 +19,7 @@ Setting up the mail provider is in [setup/aws-ses.md](../setup/aws-ses.md); the 
 
 | Type | Sent when | Channel |
 | --- | --- | --- |
-| `order_confirmed` | The payment is captured. Carries the invoice as a PDF | email |
+| `order_confirmed` | The payment is captured. Carries the invoice as a PDF. Names the delivery address, and the billing address when the order has one of its own | email |
 | `order_dispatched` | The admin moves the order to dispatched. Carries the tracking link | email, WhatsApp |
 | `order_delivered` | The admin moves the order to delivered | email |
 | `order_cancelled` | By the customer, the admin, or because a product sold out | email |
@@ -41,6 +41,19 @@ A step back in the way of an order (a corrected mistake) sends nothing.
 **Emails that are not in the queue.** The sign-up code, the welcome, the password reset link, the goodbye after an account was closed and the invitation of a new admin are sent directly at the moment they are needed. They are not in the list of messages and are not retried.
 
 **Language.** A message about an order is in the language of the order. Templates exist in English and German.
+
+**The subject of an email about an order** names the order as "Radhe Order RF-1116", in German "Radhe Bestellung RF-1116" (since 2026-12-25; "Your order RF-1116" and "Order RF-1116" before), so the inbox shows which shop writes. The words come from one place, `orderInSubject` in `src/mail/templates/order.templates.ts`; the order number and the status behind it are as before. Emails that were queued before the change leave with the subject they were written with.
+
+| Type | English | German |
+| --- | --- | --- |
+| `order_confirmed` | Radhe Order RF-1116 is confirmed | Radhe Bestellung RF-1116 ist bestätigt |
+| `order_dispatched` | Radhe Order RF-1116 is on its way | Radhe Bestellung RF-1116 ist unterwegs |
+| `order_delivered` | Radhe Order RF-1116 delivered | Radhe Bestellung RF-1116 geliefert |
+| `order_cancelled` | Radhe Order RF-1116 cancelled | Radhe Bestellung RF-1116 storniert |
+| `payment_failed` | Payment for Radhe Order RF-1116 did not go through | Zahlung für Radhe Bestellung RF-1116 nicht erfolgreich |
+| `refund_completed` | Refund for Radhe Order RF-1116 | Erstattung für Radhe Bestellung RF-1116 |
+
+The subjects of returns and problem reports name their own number (`RF-1116-R1`, `RF-1116-P1`) and are unchanged, as is the message to Radhe Foods about a withdrawal. The text inside an email keeps "your order".
 
 ## 2. Consent
 
@@ -134,7 +147,9 @@ The look lives in three files, and no template holds any markup:
 
 **A new email** is a function that returns an `EmailContent`: it gets the look by itself. **A change of the look** (a colour, a size, a corner) is made once, in `PRODUCTION` of `theme.ts`, and reaches every email. **A new kind of content** gets a part in `components.ts` and a place in `renderEmail`.
 
-**The order confirmation** shows the order without boxes. Every product is a row with its picture, name, quantity, the price of one and the amount of the row (quantity × price); **a product ordered at a reduced price shows its regular price crossed out above the price, which is red** as on the website. Under the rows stands the bill, labels left and amounts right: Subtotal, Discount with its code (only when one was used), Product discount (only when a product was ordered reduced), Coins redeemed (only when any were), Shipping, Total excl. Tax, Sales Tax per rate, and large: Paid. "Product discount · included in prices" is the sum of (regular price − price) × quantity of the reduced rows, shown quieter and without a minus sign: it is in the prices of the rows already and taken off nothing. Under the amount, small and green, "You saved €1.70": the product discount plus what the discount code took off (since 2026-12-18; before, the product discount alone), so it also shows for an order with a code and no reduced product. An email queued before that day is sent as it was written. Then the order number and the delivery address, without a frame. All amounts are the ones the order stores. The invoice PDF shows the same bill ([invoices](invoices.md#2-the-pdf)).
+**The order confirmation** shows the order without boxes. Every product is a row with its picture, name, quantity, the price of one and the amount of the row (quantity × price); **a product ordered at a reduced price shows its regular price crossed out above the price, which is red** as on the website. Under the rows stands the bill, labels left and amounts right: Subtotal, Discount with its code (only when one was used), Product discount (only when a product was ordered reduced), Coins redeemed (only when any were), Shipping, Total excl. Tax, Sales Tax per rate, and under a thin line, bold and in the size of the amounts above it: Paid. "Product discount · included in prices" is the sum of (regular price − price) × quantity of the reduced rows, shown quieter and without a minus sign: it is in the prices of the rows already and taken off nothing. Under the amount, small and green, "You saved €1.70": the product discount plus what the discount code took off (since 2026-12-18; before, the product discount alone), so it also shows for an order with a code and no reduced product. An email queued before that day is sent as it was written. Then the order number and the delivery address, without a frame. All amounts are the ones the order stores. The invoice PDF shows the same bill ([invoices](invoices.md#2-the-pdf)).
+
+**The final amount of a summary is never larger than the amounts beside it** (since 2026-12-25, as on the website): Paid or Total in the bill of an order, and the amount in the summary panel of an email (To pay, Refunded, Credited, the total of a quotation). It is bold and stands under a thin line; "You saved" under it is unchanged. The same holds for every document drawn as PDF: the invoice and the credit note of the shop, the documents of billing (invoice, correction, reminder) and the quotation. The sizes are kept once: `AMOUNT` (the bill) and `FIGURE` (the summary panel) in `src/mail/templates/components.ts` for the emails, `PDF_AMOUNT_SIZE` in `src/common/pdf/pdf-theme.ts` for the PDFs. An email queued before that day is sent as it was written, and a document of billing that was issued before keeps its archived PDF.
 
 **Twenty colours for the banner in dark mode** (`src/mail/designs`, numbered `01` to `20`) exist for choosing one. Each is the look in use with another banner by night and nothing else. They are drawn only by the [email testing](email-testing.md) of the admin panel; no email of the shop is sent in one of them. Both are temporary.
 
@@ -214,7 +229,7 @@ The unsubscribe route and the consents are listed with [customer accounts](custo
 | `src/mail/templates/discount.templates.ts` | Templates | The email of a discount code that is for some email addresses. |
 | `src/mail/templates/issue.templates.ts` | Templates | The emails about a problem report. |
 | `src/mail/templates/journey.ts` | Rules and helpers | The way of every order, for the progress strip of the emails about it. |
-| `src/mail/templates/layout.spec.ts` | Unit tests | 24 tests |
+| `src/mail/templates/layout.spec.ts` | Unit tests | 25 tests |
 | `src/mail/templates/layout.ts` | Rules and helpers | Every email of Radhe Foods. |
 | `src/mail/templates/look-checks.ts` | Rules and helpers | What a look must keep, whatever it looks like. |
 | `src/mail/templates/marketing.templates.ts` | Templates | News about products and offers, written by the admin. |
@@ -222,7 +237,7 @@ The unsubscribe route and the consents are listed with [customer accounts](custo
 | `src/mail/templates/payment.templates.ts` | Templates | What the customer reads about money that comes back, and about a payment that did not go through. |
 | `src/mail/templates/quotation.templates.ts` | Templates | What a wholesale customer reads about a quotation, and what the company reads about a new request. |
 | `src/mail/templates/return.templates.ts` | Templates |  |
-| `src/mail/templates/rich-text.spec.ts` | Unit tests | 6 tests |
+| `src/mail/templates/rich-text.spec.ts` | Unit tests | 7 tests |
 | `src/mail/templates/rich-text.ts` | Rules and helpers | The body of an email an admin writes in an editor. |
 | `src/mail/templates/stock-alert.templates.ts` | Templates | "Tell me when it is back". |
 | `src/mail/templates/theme.ts` | Rules and helpers | The look of every email of Radhe Foods. |

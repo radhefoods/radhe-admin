@@ -1619,7 +1619,7 @@ Customers can cancel by the rule in `settings.orderPolicy.customerCancellation`:
 
 ### `GET /v1/admin/orders/{id}/packing-list`
 
-**Purpose:** The packing list of an order as a PDF, for the warehouse and for fulfilment partners: the logo of the shop, the order number and date, the name of the customer, the delivery address, one row per pack size with its picture, its name with the pack size, brand and article number, and the number of packs, and at the end the number of products and packs and the **total weight** (pack size times packs, without packaging; "Incomplete: …" when a pack size sold by the piece states no weight, "Not available" when none does). **No price, discount, VAT, delivery fee, payment or total of money, and no email address or phone number of the customer.** Drawn from the order as it was placed, in the look of the shop; the panel shows the file and styles nothing. [orders](../features/orders.md), section 3.1.
+**Purpose:** The packing list of an order as a PDF, for the warehouse and for fulfilment partners: the logo of the shop, the order number and date, the name and the email address of the customer, the delivery address, one row per pack size with its picture, its name with the pack size, brand and article number, and the number of packs, and at the end the number of products and packs and the **total weight** (pack size times packs, without packaging; "Incomplete: …" when a pack size sold by the piece states no weight, "Not available" when none does). **No price, discount, VAT, delivery fee, payment or total of money, and no phone number of the customer.** Drawn from the order as it was placed, in the look of the shop; the panel shows the file and styles nothing. [orders](../features/orders.md), section 3.1.
 
 **Permission:** `orders.read`.
 
@@ -1992,7 +1992,7 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
   "cc": [],
   "bcc": [],
   "locale": "de",
-  "subject": "Ihre Bestellung RF-1084",
+  "subject": "Radhe Bestellung RF-1084 ist bestätigt",
   "attachments": [ { "kind": "invoice_pdf", "id": "66f1…" } ],
   "status": "sent",
   "attempts": 1,
@@ -3188,7 +3188,7 @@ Added on 2026-12-25 ([email-composer.md](../features/email-composer.md) has the 
   "individual": false,
   "subject": "Your question about the delivery",
   "body": "<p>Thank you for your message.</p>",
-  "signature": { "enabled": true, "text": "Warm regards,\nTeam Radhe Foods\nBringing Home Closer.\nwww.radhefoods.de", "custom": false },
+  "signature": { "enabled": true, "text": "Warm regards, Team Radhe\nwww.radhefoods.de", "custom": false },
   "attachments": [ { "id": "676b…", "name": "Rückgabe-Formular.pdf", "contentType": "application/pdf", "size": 48211 } ],
   "images": [ { "id": "676b…", "url": "https://cdn.radhefoods.de/emails/pictures/5b1c….jpg", "width": 1024, "height": 512 } ],
   "problems": [],
@@ -3217,7 +3217,7 @@ Added on 2026-12-25 ([email-composer.md](../features/email-composer.md) has the 
 | Call | Body / query | Answer |
 | --- | --- | --- |
 | `GET /v1/admin/emails/settings` | | `{ settings }` (below) |
-| `PUT /v1/admin/emails/settings` | `{ senders: [{ id?, name, address, replyTo?, isActive? }], defaultSender?, signature: { enabled, text: { en, de } } }`. The whole setting. `senders`: the list beside the sender of the server, at most 20; with `id` an existing sender is changed, without it is new, left out it is removed. `name` 1–80 characters without `< > " \`. `defaultSender`: an `id`, the `address` of a sender of this request, `"default"` or `null` (the sender of the server); left out, it stays | `{ settings }`; `400 VALIDATION_FAILED`, `400 EMAIL_SENDER_INVALID` |
+| `PUT /v1/admin/emails/settings` | `{ senders: [{ id?, name, address, replyTo?, isActive? }], defaultSender?, signature: { enabled, logo?, text: { en, de } } }`. The whole setting. `signature.logo` (since 2026-12-25): whether the small logo of the shop stands above the lines of the signature; left out, it stays as it is (on from the start). `senders`: the list beside the sender of the server, at most 20; with `id` an existing sender is changed, without it is new, left out it is removed. `name` 1–80 characters without `< > " \`. `defaultSender`: an `id`, the `address` of a sender of this request, `"default"` or `null` (the sender of the server); left out, it stays | `{ settings }`; `400 VALIDATION_FAILED`, `400 EMAIL_SENDER_INVALID` |
 | `GET /v1/admin/emails` | `status`, `category`, `customerId` (the emails to one customer), `email` (to one address), `q` (words of the subject, or an address), `sort` (`createdAt`, `updatedAt`, `sentAt` with `:asc`/`:desc`), `limit` (1–100, default 25), `cursor` | `{ items, nextCursor }`, newest first |
 | `GET /v1/admin/emails/count` | The same filters | `{ total }` |
 | `POST /v1/admin/emails` | `{ senderId?, category?, locale?, to?, cc?, bcc?, individual?, subject?, body?, signature?: { enabled?, text? } }`; all optional. `to` (≤ 50), `cc`, `bcc` (≤ 10 each): `[{ customerId }` or `{ email }]`. `subject` ≤ 200, `body` ≤ 100,000, `signature.text` ≤ 1000 characters | `201 { email }`; `400 VALIDATION_FAILED`, `400 EMAIL_RECIPIENT_INVALID`, `400 EMAIL_SENDER_INVALID` |
@@ -3241,17 +3241,17 @@ Added on 2026-12-25 ([email-composer.md](../features/email-composer.md) has the 
     { "id": "3f9a1c0b7d2e", "name": "Radhe Foods Support", "address": "support@radhefoods.de", "replyTo": null, "isActive": true, "isDefault": true, "builtIn": false, "verification": "verified" }
   ],
   "senderDomain": "radhefoods.de",
-  "signature": { "enabled": true, "text": { "en": "Warm regards,\nTeam Radhe Foods\nBringing Home Closer.\nwww.radhefoods.de", "de": "Herzliche Grüße\nIhr Team von Radhe Foods\nBringing Home Closer.\nwww.radhefoods.de" } },
+  "signature": { "enabled": true, "logo": true, "text": { "en": "Warm regards, Team Radhe\nwww.radhefoods.de", "de": "Herzliche Grüße, Ihr Team Radhe\nwww.radhefoods.de" } },
   "deliveryReports": false,
   "limits": { "attachments": 10, "attachmentBytes": 5242880, "attachmentEndings": ["pdf", "jpg", "jpeg", "png", "webp", "gif", "txt", "csv", "docx", "xlsx", "pptx", "odt", "ods", "doc", "xls", "ppt"], "images": 8, "imageBytes": 2097152 }
 }
 ```
 
-`verification` ∈ `verified`, `not_verified`, `unknown` (the provider cannot be asked). `builtIn: true` is the sender of the server: always in the list, never in the `senders` of a `PUT`. `deliveryReports: false`: an email stays `sent` and never becomes `delivered` or `bounced`.
+`verification` ∈ `verified`, `not_verified`, `unknown` (the provider cannot be asked). `builtIn: true` is the sender of the server: always in the list, never in the `senders` of a `PUT`. `deliveryReports: false`: an email stays `sent` and never becomes `delivered` or `bounced`. `signature.logo`: the API draws the logo of the shop above the lines of the signature, as a link to the shop; the preview shows it, and it is no part of `signature.text`.
 
 **Permissions:** `notifications.read` to look; `notifications.manage` to write, attach, test, send and discard; `settings.manage` for `PUT /v1/admin/emails/settings`. No new permission.
 
-**In the panel:** the settings of senders and signature, the composer, the history with the status of every message, and the emails of a customer in the profile (`GET /v1/admin/emails?customerId=…&status=sent`) ([prompt](../integration/prompts/admin-panel-email-composer.md)). The nine new error codes need a text in the panel.
+**In the panel:** the box "Email Settings" in the Email section with the senders and the signature (moved there from the Shop Settings on 2026-12-25; the same two calls, [prompt](../integration/prompts/admin-panel-email-settings.md)), the composer, the history with the status of every message, and the emails of a customer in the profile (`GET /v1/admin/emails?customerId=…&status=sent`) ([prompt](../integration/prompts/admin-panel-email-composer.md)). The nine new error codes need a text in the panel.
 
 ## 45. Billing address of an order
 

@@ -797,21 +797,22 @@ const WHATSAPP_TYPES: NotificationType[] = ["order_dispatched", "announcement"];
 // The quotation emails (24) are English only and queued by the quotations
 // module with their own subjects; the table needs no line for them.
 const SUBJECT: Partial<Record<NotificationType, [string, string]>> = {
+  // The subject names the shop (notifications.md, section 1; 2026-12-25).
   order_confirmed: [
-    "Your order {n} is confirmed",
-    "Ihre Bestellung {n} ist bestätigt",
+    "Radhe Order {n} is confirmed",
+    "Radhe Bestellung {n} ist bestätigt",
   ],
   order_cancelled: [
-    "Your order {n} was cancelled",
-    "Ihre Bestellung {n} wurde storniert",
+    "Radhe Order {n} cancelled",
+    "Radhe Bestellung {n} storniert",
   ],
   order_dispatched: [
-    "Your order {n} is on its way",
-    "Ihre Bestellung {n} ist unterwegs",
+    "Radhe Order {n} is on its way",
+    "Radhe Bestellung {n} ist unterwegs",
   ],
   order_delivered: [
-    "Your order {n} was delivered",
-    "Ihre Bestellung {n} wurde geliefert",
+    "Radhe Order {n} delivered",
+    "Radhe Bestellung {n} geliefert",
   ],
   return_requested: [
     "We received your return request",
@@ -827,12 +828,12 @@ const SUBJECT: Partial<Record<NotificationType, [string, string]>> = {
     "Ihre Rücksendung ist abgeschlossen",
   ],
   payment_failed: [
-    "Your payment for order {n} did not go through",
-    "Ihre Zahlung für Bestellung {n} ist fehlgeschlagen",
+    "Payment for Radhe Order {n} did not go through",
+    "Zahlung für Radhe Bestellung {n} nicht erfolgreich",
   ],
   refund_completed: [
-    "Your refund is on its way",
-    "Ihre Erstattung ist unterwegs",
+    "Refund for Radhe Order {n}",
+    "Erstattung für Radhe Bestellung {n}",
   ],
   announcement: ["{s}", "{s}"],
 };

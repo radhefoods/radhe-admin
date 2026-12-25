@@ -359,7 +359,7 @@ export const NAVIGATION: NavGroup[] = [
         icon: Mail,
         requires: "notifications.read",
         keywords:
-          "email composer write send customer draft sent history sender signature attachment",
+          "email composer write send customer draft sent history sender signature logo settings attachment",
       },
       {
         label: "Announcements",

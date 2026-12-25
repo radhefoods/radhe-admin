@@ -267,6 +267,18 @@ export interface EmailSender {
 export interface EmailSignatureSettings {
   /** Whether a new email starts with the signature switched on. */
   enabled: boolean;
+  /**
+   * Whether the API draws the small logo of the shop above the lines of
+   * the signature (since 2026-12-25). It is no part of `text`.
+   */
+  logo: boolean;
+  text: Record<Locale, string>;
+}
+
+/** `signature` of `PUT /emails/settings`: without `logo` the switch stays as it is. */
+export interface EmailSignatureSettingsInput {
+  enabled: boolean;
+  logo?: boolean;
   text: Record<Locale, string>;
 }
 
@@ -308,7 +320,7 @@ export interface EmailComposerSettingsInput {
    * `null` (the sender of the server). Left out, it stays.
    */
   defaultSender?: string | null;
-  signature: EmailSignatureSettings;
+  signature: EmailSignatureSettingsInput;
 }
 
 /** The limits of the API that the forms repeat (44). */

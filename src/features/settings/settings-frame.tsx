@@ -22,9 +22,10 @@ import { useSettings } from "./queries";
  * it. Most are groups of `GET /settings` (5) and need `settings.read`;
  * "Pricing & supplier" belongs to the catalogue (31) and needs
  * `catalog.read`; "Order costs" belongs to costs and profit (32) and needs
- * `finance.read`; "Email senders and signature" (44) is a setting of the
- * email composer that is only ever changed, and "Email testing" (37,
- * temporary) sends emails: both need `settings.manage`.
+ * `finance.read`; "Email testing" (37, temporary) sends emails and needs
+ * `settings.manage`. The senders and the signature of the email composer
+ * (44) stood here until 2026-12-25: they are the tab "Email Settings" of
+ * the emails now (`routes.emailSettings`).
  */
 export const SETTINGS_SECTIONS: {
   href: Route;
@@ -68,12 +69,6 @@ export const SETTINGS_SECTIONS: {
     href: routes.settingsFooter,
     label: "Footer Settings",
     requires: "settings.read",
-  },
-  // The email composer (44): who an email is from, and how it ends.
-  {
-    href: routes.settingsEmailSenders,
-    label: "Email senders and signature",
-    requires: "settings.manage",
   },
   // Temporary (37): removed once the design of the emails is chosen.
   {
