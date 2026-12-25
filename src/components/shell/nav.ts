@@ -18,6 +18,7 @@ import {
   HandCoins,
   KeyRound,
   LayoutList,
+  Mail,
   MailPlus,
   Megaphone,
   MessageSquareWarning,
@@ -351,6 +352,14 @@ export const NAVIGATION: NavGroup[] = [
         requires: "notifications.read",
         count: (a) => ({ count: a.notifications.failed, tone: "danger" }),
         keywords: "emails whatsapp messages log failed retry",
+      },
+      {
+        label: "Emails",
+        href: routes.emails,
+        icon: Mail,
+        requires: "notifications.read",
+        keywords:
+          "email composer write send customer draft sent history sender signature attachment",
       },
       {
         label: "Announcements",

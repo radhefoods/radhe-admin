@@ -1,8 +1,17 @@
 // The HTML a rich text editor of the panel writes: the formatting the API
-// keeps for the long description of a category
-// (docs/reference/backend/category-descriptions.md, section 3) and nothing
-// else. The API cleans the text once more; this is what keeps the request
-// equal to what is stored.
+// keeps and nothing else. The API cleans the text once more; this is what
+// keeps the request equal to what is stored. Two texts are written this
+// way, and the API cleans each by its own list:
+//
+//   page   the long description of a category
+//          (docs/reference/backend/category-descriptions.md, section 3)
+//   email  the body of an email of the composer
+//          (docs/reference/backend/email-composer.md, "The text"): no
+//          `justify`, no `target` on a link, and pictures that were
+//          uploaded to the email
+
+/** Which text an editor writes. */
+export type RichTextFormat = "page" | "email";
 
 /** Characters of HTML the API takes per language (7). */
 export const RICH_TEXT_MAX_LENGTH = 50_000;
@@ -12,7 +21,16 @@ export const RICH_TEXT_COUNT_FROM = 45_000;
 
 /** The elements that may carry `style="text-align:…"`. */
 const ALIGNED = new Set(["p", "h2", "h3", "h4", "th", "td"]);
-const ALIGNMENT = /^(left|center|right|justify)$/;
+const ALIGNMENT: Record<RichTextFormat, RegExp> = {
+  page: /^(left|center|right|justify)$/,
+  email: /^(left|center|right)$/,
+};
+
+/** The `width` of a picture: a whole number of pixels, up to four digits. */
+const PIXELS = /^[1-9]\d{0,3}$/;
+
+/** The longest description of a picture the API keeps (`alt`). */
+export const PICTURE_ALT_MAX_LENGTH = 300;
 
 /** `colspan`, `rowspan`, `start`: a whole number from 1 to 999. */
 const SMALL_NUMBER = /^[1-9]\d{0,2}$/;
@@ -38,23 +56,34 @@ export function apiKeepsLink(address: string): boolean {
  * dialog takes what the document lists: a web address, an email address, a
  * telephone number, a path of the shop or a place on the page.
  */
-export function linkProblem(address: string): string | null {
+export function linkProblem(
+  address: string,
+  format: RichTextFormat = "page",
+): string | null {
   const href = address.trim();
   if (href === "") return "Enter the address of the link.";
   if (/\s/.test(href)) return "An address has no spaces.";
-  const known =
+  const absolute =
     /^https?:\/\/\S/i.test(href) ||
     /^mailto:\S/i.test(href) ||
-    /^tel:\S/i.test(href) ||
-    /^\/(?!\/)/.test(href) ||
-    /^#\S/.test(href);
+    /^tel:\S/i.test(href);
+  // An email is read outside the shop: a path or a place on a page leads nowhere.
+  if (format === "email") {
+    return absolute
+      ? null
+      : "Start the address with https://, http://, mailto: or tel:.";
+  }
+  const known = absolute || /^\/(?!\/)/.test(href) || /^#\S/.test(href);
   return known
     ? null
     : "Start the address with https://, http://, mailto:, tel:, / for a page of the shop, or # for a place on the page.";
 }
 
 /** The attributes of an element that are part of the stored HTML, in order. */
-function keptAttributes(element: Element): [string, string][] {
+function keptAttributes(
+  element: Element,
+  format: RichTextFormat,
+): [string, string][] {
   const tag = element.tagName.toLowerCase();
   const kept: [string, string][] = [];
   const number = (name: string) => {
@@ -67,7 +96,7 @@ function keptAttributes(element: Element): [string, string][] {
   if (tag === "a") {
     const href = element.getAttribute("href")?.trim();
     if (href) kept.push(["href", href]);
-    if (element.getAttribute("target") === "_blank") {
+    if (format === "page" && element.getAttribute("target") === "_blank") {
       kept.push(["target", "_blank"]);
     }
   }
@@ -78,9 +107,17 @@ function keptAttributes(element: Element): [string, string][] {
   }
   if (ALIGNED.has(tag)) {
     const alignment = (element as HTMLElement).style.textAlign;
-    if (ALIGNMENT.test(alignment)) {
+    if (ALIGNMENT[format].test(alignment)) {
       kept.push(["style", `text-align:${alignment}`]);
     }
+  }
+  if (tag === "img" && format === "email") {
+    const src = element.getAttribute("src")?.trim();
+    if (src) kept.push(["src", src]);
+    const alt = element.getAttribute("alt");
+    if (alt) kept.push(["alt", alt.slice(0, PICTURE_ALT_MAX_LENGTH)]);
+    const width = element.getAttribute("width")?.trim();
+    if (width && PIXELS.test(width)) kept.push(["width", width]);
   }
   return kept;
 }
@@ -114,13 +151,16 @@ const isEmptyParagraph = (node: ChildNode | null): node is HTMLElement =>
  * without the empty paragraphs an editor keeps at the end. `""` for an
  * editor without content. Applied twice it changes nothing.
  */
-export function storedHtml(html: string): string {
+export function storedHtml(
+  html: string,
+  format: RichTextFormat = "page",
+): string {
   const template = document.createElement("template");
   template.innerHTML = html;
   const root = template.content;
   for (const column of root.querySelectorAll("colgroup, col")) column.remove();
   for (const element of root.querySelectorAll("*")) {
-    const kept = keptAttributes(element);
+    const kept = keptAttributes(element, format);
     for (const name of element.getAttributeNames()) {
       element.removeAttribute(name);
     }
@@ -133,12 +173,19 @@ export function storedHtml(html: string): string {
 
 /**
  * Whether the HTML has no visible character. The API stores such a text
- * as "no description" (section 2, "Empty is none").
+ * as "no description" (section 2, "Empty is none"). The body of an email
+ * is not blank while it shows a picture.
  */
-export function isBlankHtml(html: string): boolean {
+export function isBlankHtml(
+  html: string,
+  format: RichTextFormat = "page",
+): boolean {
   if (html === "") return true;
   const template = document.createElement("template");
   template.innerHTML = html;
+  if (format === "email" && template.content.querySelector("img[src]")) {
+    return false;
+  }
   return (
     (template.content.textContent ?? "").replace(/\u00a0/g, " ").trim() === ""
   );

@@ -36,6 +36,8 @@ export const NOTIFICATION_TYPES = [
   // address of the declaration, and the heads-up to the company email.
   "withdrawal_received",
   "withdrawal_received_admin",
+  // An email written in the email composer (44): `emailId` is set.
+  "composed_email",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -96,6 +98,16 @@ export interface Notification {
   announcementId: Id | null;
   /** The wholesale quotation this email is about (24). */
   quotationId: Id | null;
+  /** The email of the composer this message belongs to (44). */
+  emailId: Id | null;
+  /**
+   * The sender a message names for itself, as it left: `"Name" <address>`.
+   * `null`: the sender of the server. Only the email composer sets it, with
+   * the copies.
+   */
+  from: string | null;
+  cc: string[];
+  bcc: string[];
   locale: Locale;
   /** Emails only. */
   subject: string | null;
@@ -144,6 +156,8 @@ export interface NotificationQuery extends CursorQuery {
   quotationId?: Id;
   /** The product a back-in-stock email is about (35). */
   productId?: Id;
+  /** The messages of one email of the composer (44). */
+  emailId?: Id;
   /** Default `createdAt:desc`. */
   sort?: SortParam<NotificationSortField>;
 }

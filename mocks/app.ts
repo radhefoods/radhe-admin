@@ -31,6 +31,7 @@ import { registerFinance } from "./modules/finance.ts";
 import { registerFulfilment } from "./modules/fulfilment.ts";
 import { registerNewsletter } from "./modules/newsletter.ts";
 import { registerWithdrawals } from "./modules/withdrawals.ts";
+import { registerEmails } from "./modules/emails.ts";
 import { registerOrders } from "./modules/orders.ts";
 import { registerPayments } from "./modules/payments.ts";
 import { registerQuotations } from "./modules/quotations.ts";
@@ -63,6 +64,11 @@ export interface MockApiOptions {
    * four parts, or the parts one by one. Default: none.
    */
   trustpilot?: boolean | Partial<TrustpilotConfigured>;
+  /**
+   * Whether the server is told what became of an email after the provider
+   * took it (18, 44). Default: yes, so that the demo shows every status.
+   */
+  deliveryReports?: boolean;
   /** A fixed clock, for tests. */
   now?: () => number;
 }
@@ -113,6 +119,9 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
     whatsapp: options.whatsapp ?? false,
     trustpilot: trustpilotParts(options.trustpilot),
     trustpilotError: null as string | null,
+    deliveryReports: options.deliveryReports ?? true,
+    // The mail provider can be asked which addresses it may send as (44).
+    mailIdentities: true,
   };
   const fresh = () => seed({ ...config, publicUrl, now: clock() });
   let db = fresh();
@@ -156,6 +165,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   registerStockAlerts(router);
   registerNewsletter(router);
   registerWithdrawals(router);
+  registerEmails(router);
   registerTrustpilot(router);
   // Temporary (37): removed once the design of the emails is chosen.
   registerEmailTesting(router);

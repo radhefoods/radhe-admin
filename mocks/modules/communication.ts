@@ -68,6 +68,8 @@ const TYPES = [
   // A declaration of withdrawal (43): to the customer, and to the company.
   "withdrawal_received",
   "withdrawal_received_admin",
+  // An email written in the email composer (44).
+  "composed_email",
 ] as const;
 const WHATSAPP_TYPES = ["order_dispatched", "announcement"];
 
@@ -187,6 +189,8 @@ export function registerCommunication(router: Router): void {
     const orderId = idParam(ctx.query, "orderId");
     const announcementId = idParam(ctx.query, "announcementId");
     const quotationId = idParam(ctx.query, "quotationId");
+    // The messages of one email of the composer (44).
+    const emailId = idParam(ctx.query, "emailId");
     // The product a back-in-stock email is about (35).
     const productId = idParam(ctx.query, "productId");
     const orderNumber = ctx.query.get("orderNumber")?.trim().toUpperCase();
@@ -199,6 +203,7 @@ export function registerCommunication(router: Router): void {
         (!orderId || entry.orderId === orderId) &&
         (!announcementId || entry.announcementId === announcementId) &&
         (!quotationId || entry.quotationId === quotationId) &&
+        (!emailId || entry.emailId === emailId) &&
         (!productId || entry.productId === productId) &&
         (!orderNumber || entry.orderNumber === orderNumber),
     );

@@ -52,6 +52,8 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 41. Newsletter (subscribers without an account, the switch of the sign-up)
 42. Homepage management (sections of products, categories and brands, their order, the switch of the page, the preview)
 43. Withdrawal declarations (the declarations of an order, the ones without an order, linking by hand)
+44. Email composer (emails an admin writes, senders and signature, the history)
+45. Billing address of an order (the shipping and the billing address in the order and the invoice)
 
 Added on 2026-11-01 ([customer-accounts.md](../features/customer-accounts.md) has the long version): guest orders and deleted accounts (sections 4 and 9), referrals (27), reviews (28), problem reports (29), the attention overview with reports and reviews (15), `issueWindowDays` in the return policy (5), the permissions `reviews.read` and `reviews.manage`.
 
@@ -1528,6 +1530,8 @@ Customers can cancel by the rule in `settings.orderPolicy.customerCancellation`:
   "finalTotals": { "…same shape…": "" },
   "adjustments": [ { "productId": "66e9…", "variantId": "66ea…", "sku": "ATTA-5KG", "from": 2, "to": 1, "reason": "damaged", "note": "box crushed", "adminId": "66d0…", "admin": { "id": "66d0…", "name": "Vrushabh" }, "at": "…" } ],
   "deliveryAddress": { "firstName": "Priya", "lastName": "Shah", "street": "Hauptstraße", "houseNumber": "12", "postalCode": "60311", "city": "Frankfurt am Main", "countryCode": "DE" },
+  "billingAddress": { "firstName": "Priya", "lastName": "Shah", "street": "Hauptstraße", "houseNumber": "12", "postalCode": "60311", "city": "Frankfurt am Main", "countryCode": "DE" },
+  "billingSameAsDelivery": true,
   "note": null,
   "payment": { "…admin payment block (11.1)…": "" },
   "canCancel": true,
@@ -1549,6 +1553,7 @@ Customers can cancel by the rule in `settings.orderPolicy.customerCancellation`:
 
 - `items[]`: one line per pack size that was bought; `variantId` names the pack size (the key of the correction endpoint and of return decisions), `productId` its product. `name`, `displayName` ("Chakki Atta (5 kg)", English), `packSize` and the prices are the snapshot of the order, not the catalogue of today. `regularUnitPrice` is the crossed-out price when the unit price was a reduced one, else `null`. `finalLineTotal` is the price of the units that were delivered and kept.
 - `deliveryAddress` keys `company`, `additionalLine`, `phone` are absent when unset.
+- `billingAddress` (since 2026-12-25) is who the invoice is made out to, and always an address: the one the customer typed at the checkout (the keys of `deliveryAddress` without `phone`), or the delivery address itself where the customer gave no other. `billingSameAsDelivery` is `true` when the order has one address, as every order from before has. The panel cannot change either address. Section 45.
 - `note` is the customer's note at checkout. `adjustments[].note` is internal; the customer sees the reason only.
 - `cancellation`: `null` or `{ reason, text, by: "customer" | "admin" | "system", adminId, admin, at }`. Reasons: section 17.2.
 - `statusHistory[].field` ∈ `order`, `payment`, `delivery` (the method changed: `from`/`to` are methods); `by` ∈ `customer`, `admin`, `system`. Payment entries use `to` values `authorized`, `paid`, `failed`, `credited` (a credit note was issued; `note` names it), `refunded` (a refund completed; `note` names it).
@@ -1924,7 +1929,7 @@ The invoice is issued the moment the payment is captured (the order becomes `con
 
 `type` ∈ `invoice`, `credit_note`. An invoice carries `paidAt` (it is issued paid). A credit note has `paidAt` `null`, `invoiceNumber` = the invoice it corrects, `creditReason` ∈ `return`, `adjustment`, `cancellation`, and `total` = what is credited. `cancellation` (since 2026-12-17) is the cancellation invoice (Stornorechnung) a paid order gets when it is cancelled: it takes back all that is left of the invoice, once per invoice (section 40).
 
-**Detail** = summary plus `orderId`, `customerId`, `creditReference` (the return number, `<sku>: <reason>` of a correction, or the order number of a cancellation; `null` on an invoice), `seller { name, addressLines[], email, phone, website, vatId, taxNumber, registration }`, `customer { name, company, addressLines[], email }`, `lines[] { description, sku, quantity, unitPrice, vatRate, vatPercent, lineTotal }`, `totals { currency, subtotal, deliveryFee, total, netTotal, vatTotal, vat[] { vatRate, gross, net, vat } }`, `footer`. Unset optional values are `null`.
+**Detail** = summary plus `orderId`, `customerId`, `creditReference` (the return number, `<sku>: <reason>` of a correction, or the order number of a cancellation; `null` on an invoice), `seller { name, addressLines[], email, phone, website, vatId, taxNumber, registration }`, `customer { name, company, addressLines[], email }` (who the document is made out to: the billing address of the order), `deliveryAddress { name, company, addressLines[] }` (since 2026-12-25: where the goods went, when the order had a billing address of its own; `null` when they went to the address of `customer`), `lines[] { description, sku, quantity, unitPrice, vatRate, vatPercent, lineTotal }`, `totals { currency, subtotal, deliveryFee, total, netTotal, vatTotal, vat[] { vatRate, gross, net, vat } }`, `footer`. Unset optional values are `null`.
 
 ### `GET /v1/admin/invoices`
 
@@ -1958,6 +1963,7 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
 | `payment_failed` | Stripe reported a failed attempt on a pending order; the customer can pay again | – |
 | `refund_completed` | refund complete | – |
 | `announcement` | admin news (section 14) | yes (marketing consent) |
+| `composed_email` | an email written in the email composer (section 44). `emailId` is set; `customerId` when the message went to one customer; `from`, `cc` and `bcc` as it left | – |
 | `withdrawal_received` / `withdrawal_received_admin` | withdrawal declarations (section 43): the confirmation of receipt to the address of the declaration, the heads-up to the company email. `orderId` is set when the declaration has an order; `customerId` is `null` | – |
 | `back_in_stock_confirm` / `back_in_stock` | back-in-stock emails (section 35): a visitor confirms the address; the pack size can be ordered again. `productId` is set; `customerId` is `null` for a visitor | – |
 | `quotation_received` / `quotation_request_admin` / `quotation_sent` | wholesale quotations (section 24): the confirmation to the requester, the heads-up to the company email, the quotation with the PDF. To addresses outside the customer base; `customerId` is `null`, `quotationId` is set | – |
@@ -1981,6 +1987,10 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
   "refundId": null,
   "announcementId": null,
   "quotationId": null,
+  "emailId": null,
+  "from": null,
+  "cc": [],
+  "bcc": [],
   "locale": "de",
   "subject": "Ihre Bestellung RF-1084",
   "attachments": [ { "kind": "invoice_pdf", "id": "66f1…" } ],
@@ -2004,7 +2014,7 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
 
 **Permission:** `notifications.read`.
 
-**Parameters (query, all optional):** `status`, `type`, `channel`, `customerId`, `orderId`, `orderNumber`, `announcementId`, `quotationId`, `sort` (`createdAt` | `status` | `type` | `channel`, with `:asc`/`:desc`), `limit`, `cursor`. `status=failed` is what needs attention.
+**Parameters (query, all optional):** `status`, `type`, `channel`, `customerId`, `orderId`, `orderNumber`, `announcementId`, `quotationId`, `emailId` (the messages of one email of the composer, section 44), `sort` (`createdAt` | `status` | `type` | `channel`, with `:asc`/`:desc`), `limit`, `cursor`. `status=failed` is what needs attention.
 
 **Success Response (200):** `{ "items": [ … ], "nextCursor" }`.
 
@@ -2238,6 +2248,7 @@ Called by Amazon SNS with what Amazon SES reports about sent emails (delivered, 
 | Referrals | `customers.read` | |
 | Costs and profit of orders (section 32) | `finance.read` | `finance.manage` |
 | Billing and accounting (section 40) | `billing.read` | `billing.manage` |
+| Email composer (section 44) | `notifications.read` | `notifications.manage`; the senders and the signature: `settings.manage` |
 
 Auth endpoints (`me`, `change-password`, `logout-all`) need any signed-in admin.
 
@@ -3152,3 +3163,103 @@ Added on 2026-12-24 ([withdrawals.md](../features/withdrawals.md) has the long v
 **Permissions:** `orders.read` to look; `orders.manage` to link. No new permission.
 
 **In the panel:** a card "Withdrawal declared" in the order view (`GET …?orderId=`), and a list of the declarations with the filter "Without an order" and its count ([prompt](../integration/prompts/admin-panel-youtube-withdrawals-legal-pages.md)). Both new error codes need a text in the panel.
+
+---
+
+## 44. Email composer
+
+Added on 2026-12-25 ([email-composer.md](../features/email-composer.md) has the long version, with every rule and the workflow of the panel). An admin writes an email to customers or to any address; the API adds the look of the shop's emails, the signature and the foot. An email is a `draft` until it is sent; then it is the history. Every message that leaves is a notification of the type `composed_email` (section 13).
+
+**An email**, as `GET /v1/admin/emails/{id}` and every call that changes a draft answer it (`{ "email": … }`):
+
+```json
+{
+  "id": "676bd0c1d2e3f4a5b6c7d8e9",
+  "status": "sent",
+  "category": "customer_service",
+  "locale": "en",
+  "senderId": "3f9a1c0b7d2e",
+  "from": { "name": "Radhe Foods Support", "address": "support@radhefoods.de", "replyTo": null },
+  "to": [
+    { "email": "anna@example.com", "customer": { "id": "66f1…", "name": "Anna Schmidt", "email": "anna@example.com" }, "marketingConsent": null }
+  ],
+  "cc": [ { "email": "office@example.org", "customer": null } ],
+  "bcc": [],
+  "individual": false,
+  "subject": "Your question about the delivery",
+  "body": "<p>Thank you for your message.</p>",
+  "signature": { "enabled": true, "text": "Warm regards,\nTeam Radhe Foods\nBringing Home Closer.\nwww.radhefoods.de", "custom": false },
+  "attachments": [ { "id": "676b…", "name": "Rückgabe-Formular.pdf", "contentType": "application/pdf", "size": 48211 } ],
+  "images": [ { "id": "676b…", "url": "https://cdn.radhefoods.de/emails/pictures/5b1c….jpg", "width": 1024, "height": 512 } ],
+  "problems": [],
+  "delivery": { "status": "delivered", "messages": 1, "counts": { "queued": 0, "sent": 0, "delivered": 1, "delayed": 0, "bounced": 0, "complained": 0, "failed": 0, "cancelled": 0 } },
+  "messages": [
+    { "id": "676b…", "to": "anna@example.com", "cc": ["office@example.org"], "bcc": [], "status": "delivered", "attempts": 1, "sentAt": "2026-12-25T10:04:11.000Z", "delivery": { "status": "delivered", "at": "2026-12-25T10:04:13.000Z", "detail": "250 2.0.0 OK" }, "error": null }
+  ],
+  "createdBy": { "id": "66a0…", "name": "Priya" },
+  "updatedBy": null,
+  "sentBy": { "id": "66a0…", "name": "Priya" },
+  "sentAt": "2026-12-25T10:04:10.512Z",
+  "createdAt": "2026-12-25T09:58:40.100Z",
+  "updatedAt": "2026-12-25T10:04:10.512Z"
+}
+```
+
+- `status` ∈ `draft`, `sent`. `category` ∈ `customer_service`, `transactional`, `marketing`. `locale` ∈ `en`, `de`.
+- `from`: fixed for a sent email. For a draft: the sender `senderId` as the settings have it now, `null` when it was removed or switched off.
+- `to[].marketingConsent`: for a marketing draft `true` or `false` (whether the address asked for news), otherwise `null`. `to`, `cc`, `bcc`: `customer` is `{ id, name, email }` or `null`.
+- `individual`: `true` = one email per address of `to`; always `true` for `marketing`.
+- `body`: cleaned HTML. `signature.text`: the lines the email ends with (`null`: none are set); `custom`: written for this email only.
+- `problems[]` (drafts): `{ code, message, addresses? }`, `code` ∈ `sender`, `recipient`, `subject`, `body`, `copies`, `consent`. Empty: it can be sent.
+- `delivery` (`null` for a draft) and `messages[].status` ∈ `queued`, `sent`, `delivered`, `delayed`, `bounced`, `complained`, `failed`, `cancelled`. `messages[].id` is the id of the notification. `messages[].delivery` is `{ status, at, detail }` as in section 13, or `null`.
+- A list entry (`GET /v1/admin/emails`) is the same without `body`, `signature`, `images`, `problems`, `messages` and `to[].marketingConsent`.
+
+| Call | Body / query | Answer |
+| --- | --- | --- |
+| `GET /v1/admin/emails/settings` | | `{ settings }` (below) |
+| `PUT /v1/admin/emails/settings` | `{ senders: [{ id?, name, address, replyTo?, isActive? }], defaultSender?, signature: { enabled, text: { en, de } } }`. The whole setting. `senders`: the list beside the sender of the server, at most 20; with `id` an existing sender is changed, without it is new, left out it is removed. `name` 1–80 characters without `< > " \`. `defaultSender`: an `id`, the `address` of a sender of this request, `"default"` or `null` (the sender of the server); left out, it stays | `{ settings }`; `400 VALIDATION_FAILED`, `400 EMAIL_SENDER_INVALID` |
+| `GET /v1/admin/emails` | `status`, `category`, `customerId` (the emails to one customer), `email` (to one address), `q` (words of the subject, or an address), `sort` (`createdAt`, `updatedAt`, `sentAt` with `:asc`/`:desc`), `limit` (1–100, default 25), `cursor` | `{ items, nextCursor }`, newest first |
+| `GET /v1/admin/emails/count` | The same filters | `{ total }` |
+| `POST /v1/admin/emails` | `{ senderId?, category?, locale?, to?, cc?, bcc?, individual?, subject?, body?, signature?: { enabled?, text? } }`; all optional. `to` (≤ 50), `cc`, `bcc` (≤ 10 each): `[{ customerId }` or `{ email }]`. `subject` ≤ 200, `body` ≤ 100,000, `signature.text` ≤ 1000 characters | `201 { email }`; `400 VALIDATION_FAILED`, `400 EMAIL_RECIPIENT_INVALID`, `400 EMAIL_SENDER_INVALID` |
+| `GET /v1/admin/emails/{id}` | | `{ email }`; `404 EMAIL_NOT_FOUND` |
+| `PATCH /v1/admin/emails/{id}` | As `POST`; only what is sent changes, a list that is sent replaces the list. `signature.text: null`: back to the signature of the settings | `{ email }`; as `POST`, and `409 EMAIL_NOT_DRAFT` |
+| `DELETE /v1/admin/emails/{id}` | Discards a draft with its files | `204`; `409 EMAIL_NOT_DRAFT` |
+| `GET /v1/admin/emails/{id}/preview` | | `{ preview: { subject, html, text } }`: the finished email; the pictures are in `html` by address |
+| `POST /v1/admin/emails/{id}/attachments` | `multipart/form-data`, field `files` (up to 10). An email carries 10 files and 5 MB together | `201 { email }`; `400 EMAIL_FILE_INVALID` (`details.files`, `details.allowed`, `details.maxFiles` or `details.maxBytes`), `409 EMAIL_NOT_DRAFT`, `413` for one file above the upload limit of the server |
+| `GET /v1/admin/emails/{id}/attachments/{attachmentId}` | | The file, `Content-Disposition: attachment`, `Cache-Control: private, no-store`; `404 EMAIL_FILE_NOT_FOUND` |
+| `DELETE /v1/admin/emails/{id}/attachments/{attachmentId}` | | `{ email }`; `404 EMAIL_FILE_NOT_FOUND`, `409 EMAIL_NOT_DRAFT` |
+| `POST /v1/admin/emails/{id}/images` | `multipart/form-data`, field `file`: JPEG, PNG or WebP. 8 pictures and 2 MB together per email | `201 { image: { id, url, width, height } }`: write `url` as the `src` of an `<img>` in the body; `400 EMAIL_FILE_INVALID`, `409 EMAIL_NOT_DRAFT` |
+| `POST /v1/admin/emails/{id}/test` | `{ to? }`: an address; left out, the address of the admin who asks | `{ test: { to, messageId } }`; `409 EMAIL_NOT_READY` (no subject or text), `400 EMAIL_SENDER_INVALID` (the sender of the draft is gone), `503 EMAIL_TEST_FAILED` (the provider refused; the message says why). 10 per minute |
+| `POST /v1/admin/emails/{id}/send` | | `{ email }`, now `sent`; `409 EMAIL_NOT_READY` (`details.problems`), `409 EMAIL_MARKETING_CONSENT_MISSING` (`details.addresses`), `409 EMAIL_NOT_DRAFT`, `409 CONFLICT` (changed in the same moment), `503 SERVICE_UNAVAILABLE` (not queued; still a draft). 20 per minute |
+
+**The settings:**
+
+```json
+{
+  "senders": [
+    { "id": "default", "name": "Radhe Foods", "address": "info@radhefoods.de", "replyTo": null, "isActive": true, "isDefault": false, "builtIn": true, "verification": "verified" },
+    { "id": "3f9a1c0b7d2e", "name": "Radhe Foods Support", "address": "support@radhefoods.de", "replyTo": null, "isActive": true, "isDefault": true, "builtIn": false, "verification": "verified" }
+  ],
+  "senderDomain": "radhefoods.de",
+  "signature": { "enabled": true, "text": { "en": "Warm regards,\nTeam Radhe Foods\nBringing Home Closer.\nwww.radhefoods.de", "de": "Herzliche Grüße\nIhr Team von Radhe Foods\nBringing Home Closer.\nwww.radhefoods.de" } },
+  "deliveryReports": false,
+  "limits": { "attachments": 10, "attachmentBytes": 5242880, "attachmentEndings": ["pdf", "jpg", "jpeg", "png", "webp", "gif", "txt", "csv", "docx", "xlsx", "pptx", "odt", "ods", "doc", "xls", "ppt"], "images": 8, "imageBytes": 2097152 }
+}
+```
+
+`verification` ∈ `verified`, `not_verified`, `unknown` (the provider cannot be asked). `builtIn: true` is the sender of the server: always in the list, never in the `senders` of a `PUT`. `deliveryReports: false`: an email stays `sent` and never becomes `delivered` or `bounced`.
+
+**Permissions:** `notifications.read` to look; `notifications.manage` to write, attach, test, send and discard; `settings.manage` for `PUT /v1/admin/emails/settings`. No new permission.
+
+**In the panel:** the settings of senders and signature, the composer, the history with the status of every message, and the emails of a customer in the profile (`GET /v1/admin/emails?customerId=…&status=sent`) ([prompt](../integration/prompts/admin-panel-email-composer.md)). The nine new error codes need a text in the panel.
+
+## 45. Billing address of an order
+
+Since 2026-12-25 a customer can give a billing address at the checkout that is not the shipping address. No new route and nothing to send: the panel shows what the answers carry.
+
+- **An order** (`GET /v1/admin/orders/{id}` and every call that answers an order, section 9): `deliveryAddress` is where the goods go; `billingAddress` is who the invoice is made out to, always an address; `billingSameAsDelivery` is `true` when the two are one address. The list of orders is unchanged: `city` and `postalCode` are those of the delivery address.
+- **An invoice or credit note** (`GET /v1/admin/invoices/{id}`, section 12): `customer` is the billing address; `deliveryAddress` is the shipping address when it is another one, else `null`.
+- **The PDF of an invoice** shows "Billing address" and "Shipping address" side by side, as before; they now differ where the order has two addresses. The packing list shows the shipping address only.
+- **Billing** (section 40): `buyerName` of the register and `customerName` of the shop orders are the name on the invoice, so the name of the billing address.
+
+**In the panel:** two blocks in the order view, "Shipping address" and "Billing address"; with `billingSameAsDelivery: true` the second says "Same as shipping address". [billing-address.md](../features/billing-address.md), section 4.

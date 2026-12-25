@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { cleanRichDescription } from "./rich-description.ts";
+import {
+  cleanEmailBody,
+  cleanRichDescription,
+  picturesIn,
+} from "./rich-description.ts";
 
 // The mock cleans the long description of a category as the API does
 // (docs/reference/backend/category-descriptions.md, section 3).
@@ -94,5 +98,63 @@ describe("the long description as the API stores it", () => {
     );
     expect(once).not.toBeNull();
     expect(cleanRichDescription(once)).toBe(once);
+  });
+});
+
+// The body of an email of the composer is cleaned by its own list
+// (docs/reference/backend/email-composer.md, "The text").
+
+describe("the body of an email as the API stores it", () => {
+  const picture = "http://localhost:3000/media/upload/0123456789abcdef01234567";
+
+  it("keeps the formatting of an email", () => {
+    const html =
+      '<h2>Title</h2><h3 style="text-align:center">Three</h3><h4>Four</h4>' +
+      "<p><strong>b</strong> <em>i</em> <u>u</u> <s>s</s> H<sub>2</sub>O x<sup>2</sup></p>" +
+      '<ul><li>a</li></ul><ol start="3"><li>b</li></ol><blockquote><p>q</p></blockquote>' +
+      '<p><a href="https://example.com/a">link</a> <a href="mailto:a@example.com">mail</a></p>' +
+      '<table><thead><tr><th colspan="2">H</th></tr></thead><tbody><tr><td rowspan="2">1</td><td style="text-align:right">2</td></tr></tbody></table>';
+    expect(cleanEmailBody(html)).toBe(html);
+  });
+
+  it("has no justified text, no link target and no caption", () => {
+    expect(
+      cleanEmailBody(
+        '<p style="text-align:justify">a</p>' +
+          '<p><a href="https://example.com" target="_blank" rel="noopener">l</a></p>' +
+          "<table><caption>c</caption><tbody><tr><td>1</td></tr></tbody></table>",
+      ),
+    ).toBe(
+      '<p>a</p><p><a href="https://example.com">l</a></p>' +
+        "<table>c<tbody><tr><td>1</td></tr></tbody></table>",
+    );
+  });
+
+  it("keeps a picture that was uploaded to the email, and no other", () => {
+    expect(
+      cleanEmailBody(
+        `<p><img src="${picture}" alt="A mango" width="320" height="200" class="x"></p>` +
+          '<p><img src="https://example.com/x.png"><img src="data:image/png;base64,AAAA"></p>',
+        [picture],
+      ),
+    ).toBe(`<p><img src="${picture}" alt="A mango" width="320" /></p><p></p>`);
+    // Without the list of the email no picture stays.
+    expect(cleanEmailBody(`<p>a<img src="${picture}"></p>`)).toBe("<p>a</p>");
+  });
+
+  it("stores a text without a word and without a picture as empty", () => {
+    expect(cleanEmailBody("<p> </p><p>&nbsp;</p><hr>")).toBe("");
+    expect(cleanEmailBody(undefined)).toBe("");
+    expect(cleanEmailBody(`<p><img src="${picture}"></p>`, [picture])).toBe(
+      `<p><img src="${picture}" /></p>`,
+    );
+  });
+
+  it("names the pictures of a text", () => {
+    expect([
+      ...picturesIn(
+        `<p><img src="${picture}" /><img src="https://e.x/a.png"></p>`,
+      ),
+    ]).toEqual([picture, "https://e.x/a.png"]);
   });
 });

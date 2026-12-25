@@ -47,6 +47,7 @@ import {
   Fact,
   Skeleton,
 } from "@/components/ui/surface";
+import { CustomerEmails } from "@/features/emails/customer-emails";
 import { useRecordName } from "@/features/notifications/queries";
 import { OrderCard, orderColumns } from "@/features/orders/order-columns";
 import { useReferrals } from "@/features/referrals/queries";
@@ -762,11 +763,15 @@ export function CustomerView() {
           </div>
           <div className="flex min-w-0 flex-col gap-6">
             {deleted ? (
-              <ClosedAccount customer={data} />
+              <>
+                <ClosedAccount customer={data} />
+                <CustomerEmails customer={data} />
+              </>
             ) : (
               <>
                 <Profile customer={data} />
                 <Communication customer={data} />
+                <CustomerEmails customer={data} />
                 <Addresses customer={data} />
               </>
             )}

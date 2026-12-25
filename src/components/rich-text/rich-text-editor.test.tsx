@@ -3,13 +3,18 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import type { Editor } from "@tiptap/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
 import { renderPanel } from "@/test/render";
-import { cleanRichDescription } from "../../../mocks/rich-description.ts";
-import { storedHtml } from "./html";
+import {
+  cleanEmailBody,
+  cleanRichDescription,
+} from "../../../mocks/rich-description.ts";
+import { storedHtml, type RichTextFormat } from "./html";
 import {
   RichTextEditor,
   type RichText,
   type RichTextHandle,
+  type RichTextPictures,
 } from "./rich-text-editor";
 
 /** The editor behind a text field: the library keeps it on the element. */
@@ -18,7 +23,11 @@ const editorOf = (box: HTMLElement): Editor =>
 
 async function mount(
   initialHtml: string,
-  props: { editable?: boolean } = {},
+  props: {
+    editable?: boolean;
+    format?: RichTextFormat;
+    pictures?: RichTextPictures;
+  } = {},
 ): Promise<{
   user: UserEvent;
   box: HTMLElement;
@@ -491,5 +500,174 @@ describe("the rich text editor", () => {
     expect(box).toHaveTextContent("RiceLong grain");
     expect(screen.queryByRole("toolbar")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+// The body of an email of the composer (44): the same editor with another
+// list of what the API keeps, and pictures that are uploaded first.
+describe("the rich text editor for an email", () => {
+  const stored = "http://localhost:3000/media/upload/0123456789abcdef01234567";
+  const fresh = "http://localhost:3000/media/upload/89abcdef0123456789abcdef";
+  const email = (
+    pictures: RichTextPictures = { urls: [stored], upload: vi.fn() },
+  ) => ({ format: "email" as const, pictures });
+
+  it("has a Picture button and no justified text", async () => {
+    await mount("<p>Hello</p>", email());
+    expect(tool("Picture")).toBeInTheDocument();
+    expect(tool("Align left")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Justify" })).toBeNull();
+  });
+
+  it("stays without the Picture button for the long description of a category", async () => {
+    await mount("<p>Hello</p>");
+    expect(screen.queryByRole("button", { name: "Picture" })).toBeNull();
+    expect(tool("Justify")).toBeInTheDocument();
+  });
+
+  it("shows a picture of the email and drops every other one, also a pasted one", async () => {
+    const { editor, written, onReady } = await mount(
+      `<p>Hello<img src="${stored}" alt="A mango"><img src="https://example.com/x.png"></p>`,
+      email(),
+    );
+    const start = `<p>Hello<img src="${stored}" alt="A mango"></p>`;
+    expect(onReady).toHaveBeenLastCalledWith({ html: start, blank: false });
+
+    await caret(editor);
+    paste(
+      editor,
+      '<p>Pasted<img src="data:image/png;base64,AAAA"><img src="https://example.com/y.png"></p>',
+    );
+    expect(written()).toBe(`${start.replace("</p>", "")}Pasted</p>`);
+    // What the editor writes is what the API stores.
+    expect(storedHtml(cleanEmailBody(written(), [stored]), "email")).toBe(
+      written(),
+    );
+  });
+
+  it("is not blank while a picture is all it holds", async () => {
+    const { onReady } = await mount(`<p><img src="${stored}"></p>`, email());
+    expect(onReady).toHaveBeenLastCalledWith({
+      html: `<p><img src="${stored}"></p>`,
+      blank: false,
+    });
+  });
+
+  it("uploads a picture first and inserts it by the address the API answers", async () => {
+    const upload = vi.fn(async () => fresh);
+    const { user, editor, written } = await mount(
+      "<p>Hello</p>",
+      email({ urls: [], upload }),
+    );
+    await caret(editor);
+    await user.click(tool("Picture"));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Insert a picture",
+    });
+    // Without a file nothing is asked of the API.
+    await user.click(
+      within(dialog).getByRole("button", { name: "Insert the picture" }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Choose a picture.",
+    );
+    expect(upload).not.toHaveBeenCalled();
+
+    const file = new File([new Uint8Array([1, 2, 3])], "mango.png", {
+      type: "image/png",
+    });
+    await user.upload(
+      within(dialog).getByLabelText("Choose a JPEG, PNG or WebP picture"),
+      file,
+    );
+    expect(within(dialog).getByText("mango.png")).toBeInTheDocument();
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /Description/ }),
+      "A ripe mango",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Insert the picture" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(upload).toHaveBeenCalledExactlyOnceWith(file);
+    expect(written()).toBe(
+      `<p>Hello<img src="${fresh}" alt="A ripe mango"></p>`,
+    );
+  });
+
+  it("says in the dialog why the API refused a picture, and inserts nothing", async () => {
+    const upload = vi.fn(async () => {
+      throw new ApiError({
+        status: 400,
+        code: "EMAIL_FILE_INVALID",
+        message: "A picture must be a JPEG, PNG or WebP file.",
+      });
+    });
+    const { user, editor, onChange } = await mount(
+      "<p>Hello</p>",
+      email({ urls: [], upload }),
+    );
+    await caret(editor);
+    await user.click(tool("Picture"));
+    const dialog = await screen.findByRole("dialog");
+    await user.upload(
+      within(dialog).getByLabelText("Choose a JPEG, PNG or WebP picture"),
+      new File([new Uint8Array([1])], "doc.png", { type: "image/png" }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Insert the picture" }),
+    );
+    expect(await within(dialog).findByRole("alert")).not.toBeEmptyDOMElement();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("takes the pictures the API names when a text is put in", async () => {
+    const { handle } = await mount("<p>Hello</p>", email({ urls: [] }));
+    let text: RichText | undefined;
+    act(() => {
+      text = handle.current!.load(`<p><img src="${fresh}"></p>`, [fresh]);
+    });
+    expect(text).toEqual({ html: `<p><img src="${fresh}"></p>`, blank: false });
+    // Without the name of the API the picture has no place.
+    act(() => {
+      text = handle.current!.load(
+        '<p>a<img src="https://example.com/z.png"></p>',
+      );
+    });
+    expect(text).toEqual({ html: "<p>a</p>", blank: false });
+  });
+
+  it("writes a link without a target and takes no address of the shop", async () => {
+    const { user, editor, written } = await mount("<p>Hello</p>", email());
+    await caret(editor);
+    await selectHello(editor);
+    await user.click(tool("Link"));
+    const dialog = await screen.findByRole("dialog", { name: "Add a link" });
+    expect(
+      within(dialog).queryByRole("checkbox", { name: "Open in a new tab" }),
+    ).toBeNull();
+    const address = within(dialog).getByRole("textbox", { name: /Address/ });
+    await user.type(address, "/en/legal/terms");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Add the link" }),
+    );
+    expect(
+      await within(dialog).findByText(
+        "Start the address with https://, http://, mailto: or tel:.",
+      ),
+    ).toBeInTheDocument();
+    await user.clear(address);
+    await user.type(address, "https://www.radhefoods.de");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Add the link" }),
+    );
+    await waitFor(() =>
+      expect(written()).toBe(
+        '<p><a href="https://www.radhefoods.de">Hello</a></p>',
+      ),
+    );
   });
 });

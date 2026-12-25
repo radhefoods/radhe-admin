@@ -6,6 +6,7 @@
 
 import type {
   AdminImage,
+  BillingAddress,
   Customer,
   DeliveryMethod,
   LegalType,
@@ -57,6 +58,7 @@ import { seedQuotations } from "./modules/quotations.ts";
 import { seedShipping } from "./modules/shipping.ts";
 import { seedNewsletter } from "./modules/newsletter.ts";
 import { seedWithdrawals } from "./modules/withdrawals.ts";
+import { seedEmails } from "./modules/emails.ts";
 import { seedHomepage } from "./modules/homepage.ts";
 import { seedStockAlerts } from "./modules/stock-alerts.ts";
 import { seedTrustpilot } from "./modules/trustpilot.ts";
@@ -590,6 +592,33 @@ const STREETS = [
   "Am Römerhof",
 ];
 
+/**
+ * The billing addresses of the demo orders that have one of their own (45):
+ * the keys of a delivery address without a phone number.
+ */
+const OWN_BILLING_ADDRESSES: BillingAddress[] = [
+  {
+    firstName: "Bina",
+    lastName: "Payer",
+    company: "Payer & Töchter",
+    street: "Rechnungsweg",
+    houseNumber: "7",
+    additionalLine: "c/o Buchhaltung",
+    postalCode: "80331",
+    city: "München",
+    countryCode: "DE",
+  },
+  {
+    firstName: "Jonas",
+    lastName: "Keller",
+    street: "Lindenallee",
+    houseNumber: "3",
+    postalCode: "50667",
+    city: "Köln",
+    countryCode: "DE",
+  },
+];
+
 function slugify(text: string): string {
   return text
     .toLowerCase()
@@ -620,6 +649,8 @@ export function seed(options: SeedOptions): Db {
     publicUrl: options.publicUrl,
     trustpilot: { ...options.trustpilot },
     trustpilotError: options.trustpilotError,
+    deliveryReports: options.deliveryReports,
+    mailIdentities: options.mailIdentities,
   });
   const long = now - 120 * DAY;
   void berlinDay;
@@ -1261,6 +1292,12 @@ export function seed(options: SeedOptions): Db {
     const pageMinutes = db.settings.payments.checkoutMinutes;
     const expiresAt = placedAt + pageMinutes * 60_000;
     const number = db.counters.order;
+    // One order in nine has a billing address of its own (45), picked by the
+    // order number so that the random data of the others stays as it was.
+    const billingAddress =
+      number % 9 === 4
+        ? OWN_BILLING_ADDRESSES[number % OWN_BILLING_ADDRESSES.length]
+        : undefined;
     const order: OrderRecord = {
       id: newId(placedAt),
       orderNumber: `RF-${number}`,
@@ -1302,6 +1339,7 @@ export function seed(options: SeedOptions): Db {
         countryCode: "DE",
         ...(customer.phone ? { phone: customer.phone } : {}),
       },
+      ...(billingAddress ? { billingAddress } : {}),
       note: rng.chance(0.12)
         ? rng.pick([
             "Please ring twice.",
@@ -2263,6 +2301,8 @@ export function seed(options: SeedOptions): Db {
   seedNewsletter(db, now, owner.id);
   // --- Declarations of withdrawal (43): with an order by itself, by hand, without --
   seedWithdrawals(db, now, owner.id);
+  // --- The email composer (44): senders, drafts and sent emails with their messages --
+  seedEmails(db, now, owner.id);
   // --- Trustpilot (36): only with the account on the server --------------------
   seedTrustpilot(db, now, owner.id);
   // --- What became of the emails the provider took (13.2) ----------------------
@@ -2284,7 +2324,7 @@ export function seed(options: SeedOptions): Db {
  * `delivery` on the emails that were sent: most were delivered, every fifth
  * has no report (which never means "not delivered"), and among the newest
  * one each was delayed, bounced, marked as spam and rejected. The
- * back-in-stock emails carry theirs already.
+ * back-in-stock emails and the emails of the composer carry theirs already.
  */
 function seedDeliveries(db: Db): void {
   const reported: [NotificationDelivery["status"], string | null][] = [
@@ -2298,7 +2338,9 @@ function seedDeliveries(db: Db): void {
       (record) =>
         record.channel === "email" &&
         record.status === "sent" &&
-        record.type !== "back_in_stock",
+        record.type !== "back_in_stock" &&
+        // The emails of the composer (44) carry theirs too.
+        record.type !== "composed_email",
     )
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   emails.forEach((record, index) => {

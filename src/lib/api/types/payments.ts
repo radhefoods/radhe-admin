@@ -233,12 +233,22 @@ export interface InvoiceDetail extends InvoiceSummary {
     taxNumber?: string | null;
     registration?: string | null;
   };
+  /** Who the document is made out to: the billing address of the order (45). */
   customer: {
     name: string;
     company?: string | null;
     addressLines: string[];
     email: string;
   };
+  /**
+   * Where the goods went, when the order had a billing address of its own
+   * (45); `null` when they went to the address of `customer`.
+   */
+  deliveryAddress: {
+    name: string;
+    company?: string | null;
+    addressLines: string[];
+  } | null;
   lines: InvoiceLine[];
   totals: Totals;
   footer: string | null;

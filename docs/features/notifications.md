@@ -68,6 +68,10 @@ The panel sends no message itself. It knows these types (`NOTIFICATION_TYPES` in
 
 | `withdrawal_received`, `withdrawal_received_admin` | A declaration of withdrawal from the shop: "Withdrawal: confirmation of receipt" to the address of the declaration, "Withdrawal: heads-up to the company" to the company email ([withdrawals](withdrawals.md)) | No |
 
+| `composed_email` | An email an admin wrote with the [email composer](email-composer.md): "Email written by an admin", one record per message that left. The record names its email (`emailId`), the sender (`from`) and the copies (`cc`, `bcc`). | No |
+
+A record with an `emailId` links to its email in the log ("Email" in the "About" column) and on its page ("Open the email with its text"), where From, CC and BCC are shown too. The list accepts `?emailId=` (the messages of one email), shown as the chip "Email"; the page of a sent email links every message here.
+
 The list also accepts `?productId=` (the back-in-stock emails of a product), shown as a chip with the product's name; nothing in the panel links with it yet.
 
 Actions elsewhere in the panel cause messages through the API: a status change of an order, a decided return, a completed refund, a sent quotation, an announcement. Their mutations invalidate `queryKeys.notifications.all`, so the log follows.

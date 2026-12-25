@@ -325,3 +325,6 @@ export function bannerSvg(
 <text x="112" y="330" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="hsl(${hue} 50% 92%)">Radhe Foods · radhefoods.de</text>
 </svg>`;
 }
+
+/** The kind and the size of a picture by its first bytes; `null`: no JPEG, PNG or WebP. */
+export { sizeOf as imageSizeOf };

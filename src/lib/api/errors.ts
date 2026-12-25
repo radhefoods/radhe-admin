@@ -13,6 +13,7 @@ import type {
   BillingVatIdInvalidDetails,
   Cents,
   CompanyMissingField,
+  EmailProblem,
   Id,
   LegalType,
   OrderStatus,
@@ -208,6 +209,16 @@ export const API_ERROR_CODES = [
   // declarations of withdrawal (43)
   "WITHDRAWAL_NOT_FOUND",
   "WITHDRAWAL_LINK_FIXED",
+  // the email composer (44)
+  "EMAIL_NOT_FOUND",
+  "EMAIL_NOT_DRAFT",
+  "EMAIL_NOT_READY",
+  "EMAIL_RECIPIENT_INVALID",
+  "EMAIL_MARKETING_CONSENT_MISSING",
+  "EMAIL_SENDER_INVALID",
+  "EMAIL_FILE_INVALID",
+  "EMAIL_FILE_NOT_FOUND",
+  "EMAIL_TEST_FAILED",
   // Trustpilot (36)
   "TRUSTPILOT_NOT_CONFIGURED",
   "TRUSTPILOT_ERROR",
@@ -384,6 +395,40 @@ export interface ErrorDetails {
     { status?: TrustpilotInvitationStatus } | undefined;
   /** The name the search cannot read (38); absent when fewer than two different names are left. */
   SEARCH_SYNONYM_INVALID: { term?: string } | undefined;
+  // The email composer (44).
+  /** What the draft misses. A test names `subject` and `body` only. */
+  EMAIL_NOT_READY: { problems?: EmailProblem[] } | undefined;
+  /** The addresses of `to` that did not ask for news. */
+  EMAIL_MARKETING_CONSENT_MISSING: { addresses?: string[] } | undefined;
+  EMAIL_RECIPIENT_INVALID: { customerId?: Id } | undefined;
+  /**
+   * A draft: `senderId`. The settings: `address` with `domain` (another
+   * domain), `address` alone (twice, or the sender of the server), or
+   * `defaultSender` (not an active sender of the list).
+   */
+  EMAIL_SENDER_INVALID:
+    | {
+        senderId?: string;
+        address?: string;
+        domain?: string;
+        defaultSender?: string;
+      }
+    | undefined;
+  /**
+   * `files` with `allowed`: what was refused and the endings an email
+   * carries. `maxFiles`, `maxImages`: too many. `maxBytes` with `bytes`:
+   * too large together.
+   */
+  EMAIL_FILE_INVALID:
+    | {
+        files?: string[];
+        allowed?: string[];
+        maxFiles?: number;
+        maxImages?: number;
+        maxBytes?: number;
+        bytes?: number;
+      }
+    | undefined;
   // Billing and accounting (40). Each is absent where the API names nothing.
   BILLING_DOCUMENT_INCOMPLETE: BillingIncompleteDetails | undefined;
   BILLING_DOCUMENT_STATE: BillingDocumentStateDetails | undefined;

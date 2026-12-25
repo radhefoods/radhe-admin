@@ -4,6 +4,7 @@
 
 import type {
   AdminImage,
+  BillingAddress,
   Category,
   CategoryDetail,
   Customer,
@@ -721,6 +722,13 @@ export function orderSummary(order: OrderRecord): OrderSummary {
   };
 }
 
+/** Who the invoice of an order is made out to (45). */
+export function billingAddressOf(
+  order: Pick<OrderRecord, "deliveryAddress" | "billingAddress">,
+): BillingAddress {
+  return order.billingAddress ?? order.deliveryAddress;
+}
+
 export function orderDetail(
   db: Db,
   order: OrderRecord,
@@ -739,6 +747,9 @@ export function orderDetail(
     shipping: order.shipping ?? null,
     adjustments: order.adjustments,
     deliveryAddress: order.deliveryAddress,
+    // Always an address (45): the delivery address where there is no other.
+    billingAddress: billingAddressOf(order),
+    billingSameAsDelivery: !order.billingAddress,
     note: order.note,
     payment: paymentBlock(db, order, now),
     canCancel: CANCELLABLE.includes(order.status),
@@ -924,6 +935,10 @@ export function queueMessage(db: Db, input: MessageInput, now: number): void {
       refundId: input.refundId ?? null,
       announcementId: input.announcementId ?? null,
       quotationId: null,
+      emailId: null,
+      from: null,
+      cc: [],
+      bcc: [],
       locale,
       subject: channel === "email" ? subject : null,
       attachments:
@@ -1003,8 +1018,9 @@ function sellerOf(db: Db): InvoiceDetail["seller"] {
   return seller;
 }
 
-function customerBlock(order: OrderRecord): InvoiceDetail["customer"] {
-  const address = order.deliveryAddress;
+function partyOf(
+  address: BillingAddress,
+): NonNullable<InvoiceDetail["deliveryAddress"]> {
   return {
     name: `${address.firstName} ${address.lastName}`,
     company: address.company ?? null,
@@ -1013,8 +1029,23 @@ function customerBlock(order: OrderRecord): InvoiceDetail["customer"] {
       ...(address.additionalLine ? [address.additionalLine] : []),
       `${address.postalCode} ${address.city}`,
     ],
+  };
+}
+
+/** Who the document is made out to: the billing address of the order (45). */
+function customerBlock(order: OrderRecord): InvoiceDetail["customer"] {
+  return {
+    ...partyOf(billingAddressOf(order)),
     email: order.customer.email ?? "",
   };
+}
+
+/**
+ * Where the goods went, for an order with a billing address of its own
+ * (45); `null` for the others: the address of the customer says it.
+ */
+function deliveryBlock(order: OrderRecord): InvoiceDetail["deliveryAddress"] {
+  return order.billingAddress ? partyOf(order.deliveryAddress) : null;
 }
 
 /** What still blocks invoicing (5). */
@@ -1107,6 +1138,7 @@ export function issueInvoice(
     creditReference: null,
     seller: sellerOf(db),
     customer: customerBlock(order),
+    deliveryAddress: deliveryBlock(order),
     lines: [
       ...order.items.map((item) => ({
         description: `${(language === "de" ? item.name.de : null) ?? item.name.en}, ${item.packSize.label}`,
@@ -1178,6 +1210,7 @@ export function issueCreditNote(
     creditReference: reference,
     seller: sellerOf(db),
     customer: customerBlock(order),
+    deliveryAddress: deliveryBlock(order),
     lines: [
       {
         description:

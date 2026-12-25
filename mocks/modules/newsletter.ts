@@ -293,6 +293,10 @@ export function queueNewsletterEmail(
     refundId: null,
     announcementId: announcement.id,
     quotationId: null,
+    emailId: null,
+    from: null,
+    cc: [],
+    bcc: [],
     locale: subscriber.locale,
     subject:
       (subscriber.locale === "de" ? announcement.subject.de : null) ||

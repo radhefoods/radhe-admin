@@ -281,7 +281,7 @@ Bound fields take `form`, `name`, `label`, `hint?`, `required?`, `optional?`, `a
 
 ### RichTextEditor
 
-`src/components/rich-text/rich-text-editor.tsx`. A formatted text that is stored as HTML, built on Tiptap 3 (`@tiptap/react`, `@tiptap/starter-kit`, `@tiptap/extension-table`, `@tiptap/extension-text-align`, `@tiptap/pm`). It is not bound to a form: the page holds the text. Used by the long description of a category.
+`src/components/rich-text/rich-text-editor.tsx`. A formatted text that is stored as HTML, built on Tiptap 3 (`@tiptap/react`, `@tiptap/starter-kit`, `@tiptap/extension-table`, `@tiptap/extension-text-align`, `@tiptap/pm`). It is not bound to a form: the page holds the text. Used by the long description of a category and, with `format="email"`, by the text of the [email composer](../features/email-composer.md).
 
 | Prop | Meaning |
 | ---- | ------- |
@@ -289,13 +289,17 @@ Bound fields take `form`, `name`, `label`, `hint?`, `required?`, `optional?`, `a
 | `lang?` | The language of the text, for spell checking and screen readers. |
 | `initialHtml` | The text at the start. Later changes of the prop are ignored; use the handle. |
 | `editable?` | `false` shows the text without a toolbar, `aria-readonly`. |
+| `format?` | `"page"` (the default) or `"email"`: what the editor allows and writes, after what the API keeps of that kind of text (below). |
+| `pictures?` | Email format only. `{ urls, upload? }`: the addresses of the pictures that belong to the text (any other picture is dropped), and the function that uploads a file and answers its address. With `upload` the toolbar has "Picture". |
 | `onReady(text)`, `onChange(text)` | `text` is `{ html, blank }`: the HTML that would be sent (`""` for an empty editor) and whether it has no visible character. `onReady` once after the first rendering, `onChange` after every change by the admin. |
 | `describedBy?`, `invalid?` | The ids of the lines that describe the field, and `aria-invalid`. |
-| `ref` | `RichTextHandle`: `load(html)` replaces the text without calling `onChange` and returns `{ html, blank }`; `focus()`. |
+| `ref` | `RichTextHandle`: `load(html, pictures?)` replaces the text without calling `onChange` and returns `{ html, blank }` (`pictures`: the addresses that belong to the new text); `focus()`. |
 
 The toolbar: paragraph, heading 2, 3 and 4; bold, italic, underline, strikethrough; bullet list, numbered list; align left, centre, right, justify; link (a dialog with the address and "Open in a new tab"; "Change the link" and "Remove the link" on a link); a "Table" menu (insert, rows and columns, header row, merge and split cells, remove); quote; horizontal line; undo, redo; clear formatting. It is one tab stop: the arrow keys, Home and End move inside it. A button that does nothing at the cursor is `aria-disabled`, not `disabled`, so it keeps its place in that order. The keyboard shortcuts of the library work in the text (Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Z; Tab moves between the cells of a table).
 
-`extensions.ts` says what the editor allows: no heading 1, no code, no colours, sizes or pictures (a pasted text loses them). `html.ts` has `storedHtml(html)`, which turns the editor's HTML into what is sent (only the attributes the API keeps, `text-align` as `style="text-align:center"`, no column widths, the header row in a `thead`, no empty paragraphs at the end), `isBlankHtml`, `htmlLength` (characters as the API counts them), `linkProblem` and the limits `RICH_TEXT_MAX_LENGTH` (50,000) and `RICH_TEXT_COUNT_FROM` (45,000). The look of the text is the class `.rich-text` in `src/app/globals.css`.
+**The email format** differs in four points. Pictures: "Picture" opens a dialog with a file and an optional description; the file is uploaded first and then inserted by the address the API answers (`img` with `src`, `alt`, `width`). A pasted or dropped picture, a `data:` address and an address from elsewhere are dropped. Links start with `https://`, `http://`, `mailto:` or `tel:` and have no "Open in a new tab". There is no justified text. A text that holds only a picture is not blank.
+
+`extensions.ts` says what the editor allows (`richTextExtensions(format, { knownPicture })`): no heading 1, no code, no colours, sizes or, in the page format, pictures (a pasted text loses them). `html.ts` has `storedHtml(html)`, which turns the editor's HTML into what is sent (only the attributes the API keeps, `text-align` as `style="text-align:center"`, no column widths, the header row in a `thead`, no empty paragraphs at the end), `isBlankHtml`, `htmlLength` (characters as the API counts them), `linkProblem` (each takes the format as its last argument) and the limits `RICH_TEXT_MAX_LENGTH` (50,000) and `RICH_TEXT_COUNT_FROM` (45,000). The look of the text is the class `.rich-text` in `src/app/globals.css`.
 
 ### Rows of a table inside a form
 

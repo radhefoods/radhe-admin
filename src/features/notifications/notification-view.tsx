@@ -264,7 +264,8 @@ function Related({ message }: { message: NotificationDetail }) {
     !message.refundId &&
     !message.announcementId &&
     !message.productId &&
-    !message.quotationId;
+    !message.quotationId &&
+    !message.emailId;
 
   return (
     <Card>
@@ -301,6 +302,11 @@ function Related({ message }: { message: NotificationDetail }) {
                 href={routes.quotation(message.quotationId)}
               >
                 Open the quotation
+              </RelatedRow>
+            ) : null}
+            {message.emailId ? (
+              <RelatedRow label="Email" href={routes.email(message.emailId)}>
+                Open the email with its text
               </RelatedRow>
             ) : null}
             {message.returnId ? (
@@ -388,6 +394,26 @@ function Details({ message }: { message: NotificationDetail }) {
               <CopyButton value={message.to} label="Copy the recipient" />
             </span>
           </Fact>
+          {/* An email of the composer (44) names its sender and its copies. */}
+          {message.from ? (
+            <Fact label="From" className="sm:col-span-3">
+              <span className="[overflow-wrap:anywhere]">{message.from}</span>
+            </Fact>
+          ) : null}
+          {message.cc.length > 0 ? (
+            <Fact label="CC" className="sm:col-span-3">
+              <span className="[overflow-wrap:anywhere]">
+                {message.cc.join(", ")}
+              </span>
+            </Fact>
+          ) : null}
+          {message.bcc.length > 0 ? (
+            <Fact label="BCC" className="sm:col-span-3">
+              <span className="[overflow-wrap:anywhere]">
+                {message.bcc.join(", ")}
+              </span>
+            </Fact>
+          ) : null}
           <Fact label="Subject" className="sm:col-span-3">
             {message.subject ?? (
               <span className="text-ink-subtle">

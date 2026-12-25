@@ -15,6 +15,8 @@
 //   MOCK_TRUSTPILOT "on": the Trustpilot account counts as set on the server,
 //                   tested and switched on, with invitations and figures
 //                   (default off: the page shows what has to be prepared)
+//   MOCK_DELIVERY_REPORTS "off": the server gets no delivery reports, so the
+//                   status of an email ends at "sent" (default on)
 //
 // Run with Node 24 or newer (it reads TypeScript directly); no build step.
 
@@ -32,6 +34,7 @@ const api = createMockApi({
   stripe: process.env.MOCK_STRIPE === "on",
   whatsapp: process.env.MOCK_WHATSAPP === "on",
   trustpilot: process.env.MOCK_TRUSTPILOT === "on",
+  deliveryReports: process.env.MOCK_DELIVERY_REPORTS !== "off",
 });
 
 function toRequest(incoming: IncomingMessage): Request {

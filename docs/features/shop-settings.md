@@ -20,6 +20,7 @@ This document covers the frame, Company, Orders and returns, Payments and Footer
 | `/settings/orders` | `…/(shop)/orders/page.tsx` | `OrdersSection` | Cancellation rule, delivery method and estimate, return and report windows |
 | `/settings/payments` | `…/(shop)/payments/page.tsx` | `PaymentsSection` | Connected services, minutes of the payment page |
 | `/settings/footer` | `…/(shop)/footer/page.tsx` | `FooterSection` | The social media links, and the company and contact information of the shop's footer |
+| `/settings/email-senders` | `…/(shop)/email-senders/page.tsx` | `EmailSendersSection` | The senders an admin can write an email from, and the signature in English and German |
 | `/settings/email-testing` | `…/(shop)/email-testing/page.tsx` | `EmailTestingSection` | **Temporary.** Preview and send a test of any email of the shop, in the design in use or in one of twenty others |
 
 All tabs share `src/app/(panel)/settings/(shop)/layout.tsx`, which renders `SettingsFrame`. Legal texts, Team and Roles sit in the same navigation group but are pages of their own: [`legal-texts.md`](legal-texts.md), [`team-and-roles.md`](team-and-roles.md).
@@ -38,6 +39,7 @@ The tabs and what opens each (`SETTINGS_SECTIONS` in `src/features/settings/sett
 | Orders and returns | `settings.read` | `settings.manage` |
 | Payments | `settings.read` | `settings.manage` |
 | Footer Settings | `settings.read` | `settings.manage` |
+| Email senders and signature | `settings.manage` (and `notifications.read`, with which the API reads the setting) | `settings.manage` |
 | Email testing (temporary) | `settings.manage` | Nothing is saved; previewing and sending need `settings.manage` too |
 
 - The navigation entry "Shop settings" is shown with `settings.read`, `catalog.read` or `finance.read` (`orWith` in `src/components/shell/nav.ts`).
@@ -111,6 +113,8 @@ The Company tab is unchanged.
 **Pricing & supplier.** The price rule of the shop (fulfilment and margin, each a share of the result) with a worked example, the safety buffer of the supplier's stock, the check before a product is activated, and the brand list that maps the supplier's prefixes to brands. Changing the rule is confirmed because prices are calculated again at once. It reads and writes `/v1/admin/supply/settings`. See [`pricing-and-supplier.md`](pricing-and-supplier.md).
 
 **Order costs.** Delivery cost (what the delivery service is paid, VAT included) with the VAT rate of the delivery service, packaging cost and other costs of one order, and the estimate of the payment fee (a percentage plus an amount per payment), all without VAT except the delivery cost; the profit of an order is worked out with them. It reads and writes `/v1/admin/finance/settings`. See [`order-costs-and-profit.md`](order-costs-and-profit.md).
+
+**Email senders and signature.** The addresses an email of the email composer can be sent from (name, address, reply address, switched on or off, the default, and what the mail provider knows of each address), and the signature a new email ends with, in English and German. One button saves both with `PUT /emails/settings`. Documented in [`email-composer.md`](email-composer.md).
 
 ### Email testing (temporary)
 

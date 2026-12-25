@@ -7,6 +7,7 @@ import type {
   AdminStatus,
   Announcement,
   Banner,
+  BillingAddress,
   Category,
   Customer,
   FooterSettings,
@@ -61,6 +62,11 @@ import {
   type NewsletterSubscriberRecord,
 } from "./modules/newsletter.ts";
 import type { WithdrawalRecord } from "./modules/withdrawals.ts";
+import {
+  emptyEmailComposer,
+  type ComposedEmailRecord,
+  type EmailComposerRecord,
+} from "./modules/emails.ts";
 import {
   DEFAULT_HOMEPAGE_SETTINGS,
   type HomepageSectionRecord,
@@ -239,7 +245,15 @@ export type OrderRecord = Omit<
   | "city"
   | "postalCode"
   | "discountCode"
+  | "billingAddress"
+  | "billingSameAsDelivery"
 > & {
+  /**
+   * Who the invoice is made out to, only when the customer gave another
+   * address than the delivery address (45). Absent: the delivery address is
+   * the billing address. Read it with `billingAddressOf`.
+   */
+  billingAddress?: BillingAddress;
   payment: PaymentRecord;
   /** While pending: when the cleanup gives the order up. */
   pendingUntil: string | null;
@@ -266,6 +280,13 @@ export interface MockConfig {
   trustpilot: TrustpilotConfigured;
   /** Set: Trustpilot refuses every call with this answer (36). */
   trustpilotError: string | null;
+  /**
+   * Whether the server is told what became of an email after the provider
+   * took it (18, 44). False: an email stays `sent`.
+   */
+  deliveryReports: boolean;
+  /** Whether the mail provider can be asked which addresses it may send as (44). */
+  mailIdentities: boolean;
 }
 
 /** The address and the search-engine texts an admin set for a legal page (6). */
@@ -354,6 +375,9 @@ export interface Db {
   newsletterCustomerNews: Map<string, CustomerNewsRecord>;
   /** Declarations of withdrawal from the shop (43), as the customers wrote them. */
   withdrawals: WithdrawalRecord[];
+  /** The email composer (44): the senders and the signature, and the emails, newest first. */
+  emailComposer: EmailComposerRecord;
+  composedEmails: ComposedEmailRecord[];
   /** Trustpilot (36): the setting, the invitations, and the copy of the profile with the last test. */
   trustpilotSettings: TrustpilotSettings;
   trustpilotInvitations: TrustpilotInvitationRecord[];
@@ -526,6 +550,8 @@ export function emptyDb(config: MockConfig): Db {
     newsletterSubscribers: [],
     newsletterCustomerNews: new Map(),
     withdrawals: [],
+    emailComposer: emptyEmailComposer(),
+    composedEmails: [],
     trustpilotSettings: {
       ...DEFAULT_TRUSTPILOT_SETTINGS,
       invitations: {

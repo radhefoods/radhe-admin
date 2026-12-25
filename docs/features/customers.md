@@ -54,6 +54,7 @@ The tab is kept in the address (`?tab=`). The right column shows three cards:
 
 - **Profile:** name, phone, email (with a copy button), kind, language, when the email was verified, customer since, last sign-in, the referral code, and who referred this customer (a link to that customer).
 - **Communication:** the news opt-in and the WhatsApp opt-in with the time they were given, the time of a news opt-out, the WhatsApp number.
+- **Emails:** the five newest emails an admin wrote to the customer with the [email composer](email-composer.md), each with its date and delivery badge, a link to all of them, and "Write email", which starts a draft to the customer (`notifications.manage`; not for a closed account). The card is not drawn without `notifications.read`.
 - **Addresses:** every saved address, the default one marked.
 
 ### Block and unblock
@@ -93,6 +94,8 @@ A customer who closed the account has `status: "deleted"` and no personal fields
 | `GET /v1/admin/referrals?referrerId=` | The Referrals tab | `api.referrals.list` |
 | `GET /v1/admin/reviews?customerId=` | The Reviews tab | `api.reviews.list` |
 | `GET /v1/admin/rewards/accounts/{customerId}` | The Coins tab | `api.rewards.account` |
+| `GET /v1/admin/emails?customerId=&status=sent&limit=5` | The card "Emails" | `api.emails.list` |
+| `POST /v1/admin/emails` | "Write email" (`to: [{ customerId }]`) | `api.emails.create` |
 
 The customer functions are in `src/lib/api/endpoints/shop.ts` (`customersApi`). Query keys: `queryKeys.customers.list`, `count` and `detail`. Blocking and unblocking invalidate everything under `customers` (`useSetCustomerStatus`). A refusal of the status change is shown in the dialog with the sentence of `src/lib/api/error-text.ts`; `CUSTOMER_NOT_FOUND` on the page reads "This customer does not exist".
 
@@ -103,6 +106,7 @@ The customer functions are in `src/lib/api/endpoints/shop.ts` (`customersApi`). 
 | `src/features/customers/customers-view.tsx` | The list; `OptIn`. |
 | `src/features/customers/customer-view.tsx` | The customer page with its tabs and cards. |
 | `src/features/customers/customer-status-dialog.tsx` | The block and unblock confirmations. |
+| `src/features/emails/customer-emails.tsx` | The card "Emails" ([email composer](email-composer.md)). |
 | `src/features/customers/schemas.ts` | `BLOCK_REASON_MAX`, `toStatusInput`. |
 | `src/features/customers/queries.ts` | Reads and the status change. |
 | `src/components/domain/customer.tsx` | `KindBadge`, `CustomerCell`, `CustomerName`, `customerOf`: how a customer is named everywhere. |

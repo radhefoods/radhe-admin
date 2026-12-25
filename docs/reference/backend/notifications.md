@@ -9,7 +9,7 @@ What Radhe Foods tells its customers, and how: emails about orders, returns, pay
 | **Code** | `src/notifications` (the queue; `delivery/` for the reports of the provider), `src/mail` (sending email, the templates), `src/modules/announcements` |
 | **Collections** | `notifications`, `announcements` |
 | **Permissions** | `notifications.read`, `notifications.manage` |
-| **Admin panel** | Built. In progress: showing `delivery` ([prompt](../integration/prompts/admin-panel-pdfs-notify-me-email-testing.md)) |
+| **Admin panel** | Built |
 | **Retail website** | The two consents in the account, and the unsubscribe page |
 | **Tests** | `test/notifications.e2e-spec.ts`, `src/mail/templates/layout.spec.ts` (the look and every template), `src/mail/mail-composer.service.spec.ts` (the pictures), `src/notifications/notification-dispatcher.spec.ts`, `test/ses-events.e2e-spec.ts` and `src/notifications/delivery/delivery-reports.spec.ts` (delivery reports), `src/notifications/whatsapp/whatsapp-templates.spec.ts`; WhatsApp is replaced by `test/fake-whatsapp.ts` |
 
@@ -28,6 +28,9 @@ Setting up the mail provider is in [setup/aws-ses.md](../setup/aws-ses.md); the 
 | `return_requested`, `return_approved`, `return_rejected`, `return_completed` | The steps of a [return](returns.md) | email |
 | `issue_received`, `issue_resolved`, `issue_rejected` | The steps of a [problem report](problem-reports.md) | email |
 | `announcement` | The admin sends news | email, WhatsApp |
+| `composed_email` | The admin sends an email written in the [email composer](email-composer.md). One message per email that leaves: to one address, or to several at once with copies | email |
+| `withdrawal_received` | A [declaration of withdrawal](withdrawals.md) arrived: the confirmation of receipt, to the address the declaration named | email |
+| `withdrawal_received_admin` | To Radhe Foods, when a declaration of withdrawal arrives | email |
 | `back_in_stock_confirm` | A visitor asked to be told when a pack size is back: please confirm the address ([back-in-stock emails](stock-alerts.md)) | email |
 | `back_in_stock` | A pack size a customer waits for can be ordered again. Once per request | email |
 | `quotation_received`, `quotation_sent` | To the business that asked for a [quotation](quotations.md), at the address of the request | email |
@@ -46,10 +49,10 @@ A step back in the way of an order (a corrected mistake) sends nothing.
 | Emails about the customer's own orders, returns, payments and reports | Nothing: they are part of the contract |
 | `order_dispatched` by WhatsApp | A WhatsApp number (or the phone of the profile) and `whatsappOptIn` |
 | `back_in_stock` | The request itself: the customer asked for this one email, and a visitor confirmed the address first. Not `marketingOptIn` |
-| `announcement` by email | `marketingOptIn` |
+| `announcement` by email | `marketingOptIn` of a customer, or the newsletter sign-up of an address without an account ([newsletter](newsletter.md)) |
 | `announcement` by WhatsApp | `marketingOptIn` **and** `whatsappOptIn`, and a number |
 
-Both consents are set by the customer in the account, dated, and can be taken back at any time ([customer accounts](customer-accounts.md)). Every marketing message carries an unsubscribe link (`POST /v1/unsubscribe/{token}`), which needs no sign-in. A blocked or closed account gets no news.
+Both consents are set by the customer in the account, dated, and can be taken back at any time ([customer accounts](customer-accounts.md)). A visitor without an account gives the yes to news in the footer of the shop ([newsletter](newsletter.md)). Every marketing message carries an unsubscribe link (`POST /v1/unsubscribe/{token}`), which needs no sign-in and serves customers and newsletter addresses alike. A blocked or closed account gets no news.
 
 ## 3. The queue
 
@@ -65,9 +68,10 @@ queued ──► cancelled         (withdrawn by the admin)
 - **Sending starts at once** when a message is queued. The scheduler looks at the queue every `NOTIFICATION_INTERVAL_SECONDS` for retries that are due, and `POST /v1/jobs/run` does the same from outside ([deployment](../architecture/deployment.md)).
 - **One claim per message.** A message is claimed with one atomic update, so several processes can share the queue. A message that stays `sending` for more than 10 minutes was lost with its process and is queued again.
 - **Retries.** After a failure the next attempt comes after 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours: six attempts in all. A failure that trying again cannot help (the provider refused the request) ends at once. Then the message stays `failed` with the reason.
-- **Attachments** (the invoice, the quotation PDF) are drawn when the message is sent; a module that can attach something registers with `AttachmentRegistry`.
+- **A message can name its own sender.** `from`, `replyTo`, `cc` and `bcc` on the record are used when it is sent; without them an email leaves from the sender of the server (`MAIL_FROM`) to `to` alone. `to` is one address, or several separated by commas. Only the [email composer](email-composer.md) sets them, with `emailId`, the email the message belongs to.
+- **Attachments** (the invoice, the quotation PDF, the files of a composed email) are drawn when the message is sent; a module that can attach something registers with `AttachmentRegistry`.
 - **`sent` means the provider has taken the message**, and nothing more: for an email, that Amazon SES (or the SMTP server) accepted it, with its id in `providerMessageId`. A message is never `sent` before that. A module that queued a message can hear how its sending ended (`NotificationOutcomeRegistry`): the [back-in-stock emails](stock-alerts.md) count a customer as told only then.
-- **The admin** sees every message with what it said, filters by `status`, `type`, `channel`, `customerId`, `orderId`, `orderNumber`, `productId`, `announcementId` and `quotationId`, retries a failed, skipped or cancelled message (a full round of attempts again), and withdraws one that is still queued.
+- **The admin** sees every message with what it said, filters by `status`, `type`, `channel`, `customerId`, `orderId`, `orderNumber`, `productId`, `announcementId`, `quotationId` and `emailId`, retries a failed, skipped or cancelled message (a full round of attempts again), and withdraws one that is still queued.
 
 ### Delivery: what became of an email
 
@@ -91,6 +95,7 @@ Whether an email that the provider took reached the mailbox is a second fact, ke
 The admin writes a subject and a message in English (German optional), optionally with a link, a label for the button and a product; chooses the channels (email by default); **previews** who would get it and how it reads; and sends.
 
 - Recipients are the active customers with `marketingOptIn`; by WhatsApp those who also have `whatsappOptIn` and a number. Without any recipient, sending answers `409 ANNOUNCEMENT_NO_RECIPIENTS`.
+- The addresses that signed up for the newsletter without an account get it too, by email only, in the language of their sign-up and with an unsubscribe link of their own. The preview and `recipients` count them with the customers. An address that is a customer the announcement reaches is written to once ([newsletter](newsletter.md)).
 - Every recipient gets a notification record, so the history and the failures are where all messages are. The announcement shows how its messages are doing.
 - `POST /v1/admin/announcements/{id}/cancel` withdraws the messages that have not gone out yet.
 
@@ -105,14 +110,14 @@ The admin writes a subject and a message in English (German optional), optionall
 
 **The logo and the pictures of the products travel inside the email**, as inline parts the HTML names by `cid:`. No mail program has to fetch them from an address: many do not until the reader allows it, and a picture whose address is not reachable would simply be missing. `MailComposer` (`src/mail/mail-composer.service.ts`) builds every email, the queued ones and the direct ones.
 
-- **The logo** is the one of the company settings (`logoUrl`), or the one built into the API where none is set or the set one cannot be read. It is drawn on a white plate with round corners that is part of the picture, so that a mail program which darkens an email cannot leave a logo made for a light ground on a dark one. `GET /v1/brand/logo.png` still serves the built-in logo for whoever links to it.
+- **The logo** is the one of the company settings (`logoUrl`), or the one built into the API where none is set or the set one cannot be read. It is drawn on a white plate with round corners that is part of the picture, **with the tagline "Bringing Home Closer." under it**, so that a mail program which darkens an email cannot leave a logo or a tagline made for a light ground on a dark one. The tagline is `BRAND_TAGLINE` in `src/common/brand-tagline.ts`, the same in both languages. `GET /v1/brand/logo.png` still serves the built-in logo for whoever links to it.
 - **Product pictures** are in the emails that list products of an order: `order_confirmed`, the four return emails and the three problem report emails. A row shows the small picture its order kept (`items[].imageKey`), made into a 112 px JPEG (the catalogue stores WebP, which several mail programs do not show) and shown at 48 px. A product without a picture, or whose picture is gone, shows an empty frame; a list where no row has a picture shows no frames at all. One email carries at most 40 product pictures (`MAX_PICTURES`).
 - The invoice attached to `order_confirmed` shows the same pictures ([invoices](invoices.md#2-the-pdf)).
 - A preview (of an announcement, of a test email) writes the pictures into the HTML itself as `data:` addresses, because a browser knows no `cid:`.
 
 ### How an email looks
 
-Every email has the same look, the shop's own: the logo on the soft green canvas, one frosted white sheet with the whole message, and the address of the company below. The label, the headline, the steps of the order and the buttons are centred; the text, the products and the figures are left-aligned. The look was chosen by the owner on 2026-12-07.
+Every email has the same look, the shop's own: a banner with the logo, one frosted white sheet with the whole message, and the address of the company below. **The banner** runs from green to cream, as the shop's website does, has no edge, and holds no text: the logo and the tagline are one picture on a white plate in its middle. In dark mode the banner is a plain dark plate until the owner has chosen its colour ([email testing](email-testing.md)). The label, the headline, the steps of the order and the buttons are centred; the text, the products and the figures are left-aligned. The look was chosen by the owner on 2026-12-07.
 
 **Two rules keep every email readable**, whatever a mail program does to its colours; `src/mail/templates/look-checks.ts` checks them for the look in use and for every other look:
 
@@ -129,20 +134,22 @@ The look lives in three files, and no template holds any markup:
 
 **A new email** is a function that returns an `EmailContent`: it gets the look by itself. **A change of the look** (a colour, a size, a corner) is made once, in `PRODUCTION` of `theme.ts`, and reaches every email. **A new kind of content** gets a part in `components.ts` and a place in `renderEmail`.
 
-**Twenty other looks** (`src/mail/designs`, numbered `01` to `20`) exist for choosing a design. They are drawn only by the [email testing](email-testing.md) of the admin panel; no email of the shop is sent in one of them. Both are temporary.
+**The order confirmation** shows the order without boxes. Every product is a row with its picture, name, quantity, the price of one and the amount of the row (quantity × price); **a product ordered at a reduced price shows its regular price crossed out above the price, which is red** as on the website. Under the rows stands the bill, labels left and amounts right: Subtotal, Discount with its code (only when one was used), Product discount (only when a product was ordered reduced), Coins redeemed (only when any were), Shipping, Total excl. Tax, Sales Tax per rate, and large: Paid. "Product discount · included in prices" is the sum of (regular price − price) × quantity of the reduced rows, shown quieter and without a minus sign: it is in the prices of the rows already and taken off nothing. Under the amount, small and green, "You saved €1.70": the product discount plus what the discount code took off (since 2026-12-18; before, the product discount alone), so it also shows for an order with a code and no reduced product. An email queued before that day is sent as it was written. Then the order number and the delivery address, without a frame. All amounts are the ones the order stores. The invoice PDF shows the same bill ([invoices](invoices.md#2-the-pdf)).
+
+**Twenty colours for the banner in dark mode** (`src/mail/designs`, numbered `01` to `20`) exist for choosing one. Each is the look in use with another banner by night and nothing else. They are drawn only by the [email testing](email-testing.md) of the admin panel; no email of the shop is sent in one of them. Both are temporary.
 
 What a mail client shows:
 
 | Client | What it shows |
 | --- | --- |
 | Apple Mail (Mac, iPhone, iPad) | Everything, including the blur behind the sheet and the dark colours in dark mode |
-| Gmail (web and apps) | Everything but the blur. Gmail has no dark design of an email: in dark mode it changes the colours by itself |
+| Gmail (web and apps) | Everything but the blur. Gmail has no dark design of an email: in dark mode it changes the colours by itself, so the dark banner of the look is not shown there |
 | Outlook for Windows (the classic one, which lays out with Word) | The same layout with solid colours and square corners: no transparency, gradient, round corner or shadow |
 
 - On a screen narrower than 620 px the padding shrinks, the buttons are as wide as the sheet and the figures of the summary stand under each other.
 - An email loads nothing from the web: no font, no icon, and its pictures are inside it. It uses Inter where it is installed and the system's own font everywhere else.
 - A word that is longer than its line breaks, so an email is never wider than a phone screen. Outlook for Windows does not do this: a very long web address in an announcement makes the email wider there.
-- The logo is shown 60 px high on its plate, with both sides stated, so that Outlook for Windows does not stretch it.
+- The plate with the logo and the tagline is shown 96 px high, with both sides stated, so that Outlook for Windows does not stretch it.
 - Every surface has a solid colour first, for Outlook for Windows, and only then the transparency, the gradient, the round corners, the shadow and the blur for the programs that draw them.
 - Text from outside (names, products, the message of an announcement) is always escaped.
 
@@ -154,7 +161,6 @@ What a mail client shows:
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
-| POST | `/v1/webhooks/ses` | Public | Amazon SES delivery events, by Amazon SNS |
 | GET | `/v1/brand/logo.png` | Public | The logo of the shop, as the emails show it |
 | POST | `/v1/admin/announcements/preview` | Admin: `notifications.manage` | See who would get the news and how it reads |
 | POST | `/v1/admin/announcements` | Admin: `notifications.manage` | Send the news |
@@ -168,10 +174,11 @@ What a mail client shows:
 | GET | `/v1/admin/notifications/{id}` | Admin: `notifications.read` | One message, with what it said |
 | POST | `/v1/admin/notifications/{id}/retry` | Admin: `notifications.manage` | Send a failed, skipped or cancelled message again |
 | POST | `/v1/admin/notifications/{id}/cancel` | Admin: `notifications.manage` | Withdraw a message that is still queued |
+| POST | `/v1/webhooks/ses` | Public | Amazon SES delivery events, by Amazon SNS |
 
 <!-- docs:end -->
 
-The unsubscribe route and the consents are listed with [customer accounts](customer-accounts.md). Sections 13 and 14 of [admin-api.md](../api/admin-api.md) have the fields.
+The unsubscribe route and the consents are listed with [customer accounts](customer-accounts.md); the newsletter sign-up and its subscribers with [newsletter](newsletter.md). Sections 13 and 14 of [admin-api.md](../api/admin-api.md) have the fields.
 
 ### Errors
 
@@ -181,7 +188,7 @@ The unsubscribe route and the consents are listed with [customer accounts](custo
 | `NOTIFICATION_TRANSITION_NOT_ALLOWED` | 409 | Retrying a message that is not failed, skipped or cancelled; withdrawing one that is not queued |
 | `WEBHOOK_SIGNATURE_INVALID` | 400 | `POST /v1/webhooks/ses` got a body that is no message of Amazon SNS, of another topic, too old, or not signed by Amazon |
 | `NOT_FOUND` | 404 | `POST /v1/webhooks/ses` while `SES_EVENTS_TOPIC_ARN` is not set |
-| `ANNOUNCEMENT_NO_RECIPIENTS` | 409 | No customer has asked for news |
+| `ANNOUNCEMENT_NO_RECIPIENTS` | 409 | No customer and no newsletter address has asked for news |
 
 ## 7. Code map
 
@@ -195,17 +202,19 @@ The unsubscribe route and the consents are listed with [customer accounts](custo
 | `src/mail/mail.module.ts` | Module | Wires the module. |
 | `src/mail/mail.provider.ts` | Rules and helpers | An email as it is handed to a mail provider, and what a provider is. |
 | `src/mail/mail.service.ts` | Service |  |
-| `src/mail/designs/designs.spec.ts` | Unit tests | 6 tests |
-| `src/mail/designs/index.ts` | Rules and helpers | Twenty looks to choose the design of the emails from (temporary). |
+| `src/mail/designs/designs.spec.ts` | Unit tests | 7 tests |
+| `src/mail/designs/index.ts` | Rules and helpers | Twenty colours for the banner of the emails in dark mode, to choose from (temporary). |
 | `src/mail/providers/console-mail.provider.ts` | Rules and helpers | Development only. |
 | `src/mail/providers/ses-mail.provider.ts` | Rules and helpers | Amazon SES through its API, with Nodemailer building the message. |
 | `src/mail/providers/smtp-mail.provider.ts` | Rules and helpers | Works with any SMTP service. |
 | `src/mail/templates/account.templates.ts` | Templates | The emails of the customer account. |
 | `src/mail/templates/admin-invitation.template.ts` | Rules and helpers | A new admin account, with the temporary password. |
 | `src/mail/templates/components.ts` | Rules and helpers | The parts every email of Radhe Foods is made of. |
+| `src/mail/templates/composed.templates.ts` | Templates | An email an admin wrote in the panel, as it was fixed when it was sent. |
+| `src/mail/templates/discount.templates.ts` | Templates | The email of a discount code that is for some email addresses. |
 | `src/mail/templates/issue.templates.ts` | Templates | The emails about a problem report. |
 | `src/mail/templates/journey.ts` | Rules and helpers | The way of every order, for the progress strip of the emails about it. |
-| `src/mail/templates/layout.spec.ts` | Unit tests | 20 tests |
+| `src/mail/templates/layout.spec.ts` | Unit tests | 24 tests |
 | `src/mail/templates/layout.ts` | Rules and helpers | Every email of Radhe Foods. |
 | `src/mail/templates/look-checks.ts` | Rules and helpers | What a look must keep, whatever it looks like. |
 | `src/mail/templates/marketing.templates.ts` | Templates | News about products and offers, written by the admin. |
@@ -213,12 +222,15 @@ The unsubscribe route and the consents are listed with [customer accounts](custo
 | `src/mail/templates/payment.templates.ts` | Templates | What the customer reads about money that comes back, and about a payment that did not go through. |
 | `src/mail/templates/quotation.templates.ts` | Templates | What a wholesale customer reads about a quotation, and what the company reads about a new request. |
 | `src/mail/templates/return.templates.ts` | Templates |  |
+| `src/mail/templates/rich-text.spec.ts` | Unit tests | 6 tests |
+| `src/mail/templates/rich-text.ts` | Rules and helpers | The body of an email an admin writes in an editor. |
 | `src/mail/templates/stock-alert.templates.ts` | Templates | "Tell me when it is back". |
 | `src/mail/templates/theme.ts` | Rules and helpers | The look of every email of Radhe Foods. |
+| `src/mail/templates/withdrawal.templates.ts` | Templates | A customer declared to withdraw from a contract. |
 | `src/modules/announcements/admin-announcements.controller.ts` | Controller | "Notify customers" about a product. |
 | `src/modules/announcements/announcement.schema.ts` | Schema | News the admin sends to the customers who asked for it. |
-| `src/modules/announcements/announcements.module.ts` | Module | News about products, sent by the admin to the customers who asked for it. |
-| `src/modules/announcements/announcements.service.ts` | Service | News to the customers who asked for it. |
+| `src/modules/announcements/announcements.module.ts` | Module | News about products, sent by the admin to the customers who asked for it and to the addresses that signed up for the newsletter. |
+| `src/modules/announcements/announcements.service.ts` | Service | News to those who asked for it. |
 | `src/modules/announcements/dto/announcement.dto.ts` | Requests | The message. |
 | `src/notifications/admin-notifications.controller.ts` | Controller | Every message to a customer. |
 | `src/notifications/attachments.registry.ts` | Registry | Files are made by the modules that own them, when the message is sent. |

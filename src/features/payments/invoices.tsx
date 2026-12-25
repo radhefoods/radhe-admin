@@ -297,10 +297,11 @@ function Party({
 
 function Paper({ invoice }: { invoice: InvoiceDetail }) {
   const credit = invoice.type === "credit_note";
+  const shipping = invoice.deliveryAddress ?? invoice.customer;
   return (
     <Card className="overflow-hidden">
       <CardBody className="flex flex-col gap-7 sm:p-8">
-        <div className="grid gap-6 sm:grid-cols-2">
+        <div className="grid gap-6 sm:grid-cols-3">
           <Party
             title="Seller"
             lines={[
@@ -315,14 +316,21 @@ function Paper({ invoice }: { invoice: InvoiceDetail }) {
               invoice.seller.registration,
             ]}
           />
+          {/* Who the document is made out to (45). */}
           <Party
-            title="Customer"
+            title="Billing address"
             lines={[
               invoice.customer.name,
               invoice.customer.company,
               ...invoice.customer.addressLines,
               invoice.customer.email,
             ]}
+          />
+          {/* Where the goods went: `null` says "to the address of the
+              customer", so that address is shown again. */}
+          <Party
+            title="Shipping address"
+            lines={[shipping.name, shipping.company, ...shipping.addressLines]}
           />
         </div>
         <ScrollX label={`Lines of ${invoice.number}`}>

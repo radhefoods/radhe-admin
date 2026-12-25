@@ -6,6 +6,8 @@ import type {
   AutomaticDiscountState,
   DiscountState,
   DiscountUseState,
+  EmailMessageStatus,
+  EmailSenderVerification,
   SectionStatus,
   InvoiceType,
   IssueStatus,
@@ -123,6 +125,28 @@ export const EMAIL_DELIVERY_STATUS = table<NotificationDeliveryStatus>(
     rejected: "danger",
   },
   { complained: "Marked as spam", rejected: "Rejected by the provider" },
+);
+
+/**
+ * What became of a message of the email composer, and of an email as a
+ * whole (44). `sent` says the provider took it; the four after it come
+ * from the provider's reports.
+ */
+export const EMAIL_MESSAGE_STATUS = table<EmailMessageStatus>({
+  queued: "planned",
+  sent: "success",
+  delivered: "success",
+  delayed: "attention",
+  bounced: "danger",
+  complained: "danger",
+  failed: "danger",
+  cancelled: "neutral",
+});
+
+/** What the mail provider knows of the address of a sender (44). */
+export const EMAIL_SENDER_VERIFICATION = table<EmailSenderVerification>(
+  { verified: "success", not_verified: "attention", unknown: "neutral" },
+  { unknown: "Not known" },
 );
 
 export const PRODUCT_STATUS = table<ProductStatus>({
@@ -320,6 +344,8 @@ export const STATUS_TABLES = {
   refund: REFUND_STATUS,
   notification: NOTIFICATION_STATUS,
   emailDelivery: EMAIL_DELIVERY_STATUS,
+  emailMessage: EMAIL_MESSAGE_STATUS,
+  emailSender: EMAIL_SENDER_VERIFICATION,
   product: PRODUCT_STATUS,
   customer: CUSTOMER_STATUS,
   admin: ADMIN_STATUS,

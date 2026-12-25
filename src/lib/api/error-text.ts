@@ -1,5 +1,6 @@
 import { formatMoney } from "@/lib/format/money";
 import { humanize } from "@/lib/status";
+import type { EmailProblemCode } from "./types";
 import {
   hasErrorCode,
   isApiError,
@@ -270,6 +271,21 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   WITHDRAWAL_NOT_FOUND: "This withdrawal declaration does not exist any more.",
   WITHDRAWAL_LINK_FIXED:
     "This declaration was linked by the order number and email address the customer gave. That link cannot be changed.",
+  // the email composer (44)
+  EMAIL_NOT_FOUND: "This email does not exist (any more).",
+  EMAIL_NOT_DRAFT:
+    "This email was sent. It cannot be changed, sent again or discarded.",
+  EMAIL_NOT_READY: "The email cannot be sent yet: something is missing.",
+  EMAIL_RECIPIENT_INVALID:
+    "A chosen customer does not exist any more or has closed the account. Take them out of the recipients.",
+  EMAIL_MARKETING_CONSENT_MISSING:
+    "A marketing email goes only to addresses that asked for news. Some of the recipients did not.",
+  EMAIL_SENDER_INVALID:
+    "This sender does not exist any more or is switched off. Choose another.",
+  EMAIL_FILE_INVALID:
+    "This file is not allowed. A picture of the text must be a JPEG, PNG or WebP file.",
+  EMAIL_FILE_NOT_FOUND: "This file is not on the email any more.",
+  EMAIL_TEST_FAILED: "The mail provider did not take the test email.",
   // Trustpilot
   TRUSTPILOT_NOT_CONFIGURED: "Trustpilot is not set up on the server.",
   TRUSTPILOT_ERROR: "Trustpilot refused the request or did not answer.",
@@ -319,6 +335,24 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
 function list(values: readonly string[]): string {
   return values.map((value) => humanize(value).toLowerCase()).join(", ");
 }
+
+/**
+ * What stops a draft of the email composer from being sent (44:
+ * `problems[].code`), in the admin's words.
+ */
+export const EMAIL_PROBLEM_TEXT: Record<EmailProblemCode, string> = {
+  sender: "The sender of this draft is not available any more. Choose another.",
+  recipient: "Add at least one recipient in To.",
+  subject: "Enter a subject.",
+  body: "Write the text of the email.",
+  copies:
+    "An email that goes to each recipient separately cannot have CC or BCC.",
+  consent:
+    "A marketing email goes only to addresses that asked for news. Some of the recipients did not, or unsubscribed.",
+};
+
+const megabytes = (bytes: number): string =>
+  (bytes / (1024 * 1024)).toLocaleString("en-GB", { maximumFractionDigits: 1 });
 
 /** The sentence for an error, with the numbers of its `details` where they help. */
 export function errorMessage(error: unknown): string {
@@ -485,6 +519,59 @@ export function errorMessage(error: unknown): string {
     if (d && typeof d.maximum === "number") {
       return `At most ${formatMoney(d.maximum)} can be refunded.`;
     }
+  }
+  // The email composer (44).
+  if (hasErrorCode(error, "EMAIL_NOT_READY")) {
+    const problems = error.details?.problems;
+    if (Array.isArray(problems) && problems.length > 0) {
+      const texts = problems.map(
+        (problem) => EMAIL_PROBLEM_TEXT[problem.code] ?? problem.message,
+      );
+      return `The email cannot be sent yet. ${texts.join(" ")}`;
+    }
+  }
+  if (hasErrorCode(error, "EMAIL_MARKETING_CONSENT_MISSING")) {
+    const addresses = error.details?.addresses;
+    if (Array.isArray(addresses) && addresses.length > 0) {
+      return `A marketing email goes only to addresses that asked for news. ${
+        addresses.length === 1 ? "This one did not" : "These did not"
+      }: ${addresses.join(", ")}. Nothing was sent to anybody.`;
+    }
+  }
+  // One code, four rules: `details` says which was broken.
+  if (hasErrorCode(error, "EMAIL_SENDER_INVALID")) {
+    const d = error.details;
+    if (d?.address && d.domain) {
+      return `${d.address} is not an address of ${d.domain}. The mail provider sends for that domain only.`;
+    }
+    if (d?.address) {
+      return `${d.address} is in the list twice, or it is the sender of the server, which is always available.`;
+    }
+    if (d?.defaultSender) {
+      return "The default sender must be an active sender of the list.";
+    }
+  }
+  if (hasErrorCode(error, "EMAIL_FILE_INVALID")) {
+    const d = error.details;
+    if (d?.files?.length) {
+      const allowed = d.allowed?.length
+        ? ` An email carries files ending in ${d.allowed.join(", ")}, and the content must be what the ending says.`
+        : "";
+      return `${d.files.length === 1 ? "This file" : "These files"} cannot be attached: ${d.files.join(", ")}.${allowed} Nothing of this upload was kept.`;
+    }
+    if (typeof d?.maxFiles === "number") {
+      return `An email carries ${d.maxFiles} files at most.`;
+    }
+    if (typeof d?.maxImages === "number") {
+      return `The text of an email shows ${d.maxImages} pictures at most.`;
+    }
+    if (typeof d?.maxBytes === "number") {
+      return `Too large together: one email holds ${megabytes(d.maxBytes)} MB of these at most.`;
+    }
+  }
+  // The message carries the reason of the mail provider.
+  if (hasErrorCode(error, "EMAIL_TEST_FAILED") && error.message) {
+    return error.message;
   }
 
   return ERROR_TEXT[error.code];

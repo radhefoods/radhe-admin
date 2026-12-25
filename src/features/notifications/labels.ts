@@ -28,6 +28,8 @@ const TYPE_LABELS: Partial<Record<NotificationType, string>> = {
   // Declarations of withdrawal (43).
   withdrawal_received: "Withdrawal: confirmation of receipt",
   withdrawal_received_admin: "Withdrawal: heads-up to the company",
+  // An email an admin wrote in the email composer (44).
+  composed_email: "Email written by an admin",
 };
 
 /** `order_dispatched` reads as `Order dispatched`: the API's name, made readable. */

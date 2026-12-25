@@ -35,7 +35,7 @@ import type {
   InvoiceDetail,
 } from "../../src/lib/api/types/index.ts";
 import type { Db, OrderRecord } from "../db.ts";
-import { companyMissing } from "../domain.ts";
+import { billingAddressOf, companyMissing } from "../domain.ts";
 import { fail, newId } from "../http.ts";
 import { addDays, berlinDay, iso } from "../time.ts";
 import { audit, todayOf, type Scope } from "./common.ts";
@@ -1143,7 +1143,9 @@ function shopOrderRow(order: OrderRecord): BillingShopOrderRow {
   const payment = order.payment;
   const cancelled = order.status === "cancelled";
   const owedBack = cancelled ? payment.paidAmount : payment.creditedAmount;
-  const address = order.deliveryAddress;
+  // The name on the invoice is the name of the billing address (45); the
+  // country of the sale is where the goods went.
+  const address = billingAddressOf(order);
   return {
     orderId: order.id,
     orderNumber: order.orderNumber,
@@ -1151,7 +1153,7 @@ function shopOrderRow(order: OrderRecord): BillingShopOrderRow {
     paymentStatus: order.paymentStatus,
     customerName:
       address.company || `${address.firstName} ${address.lastName}`.trim(),
-    country: address.countryCode,
+    country: order.deliveryAddress.countryCode,
     paidAt: payment.paidAt,
     invoiceNumber: payment.invoiceNumber,
     paid: payment.paidAmount,
@@ -1294,6 +1296,8 @@ export function issueShopCancellation(
     creditReference: null,
     seller: invoice.seller,
     customer: invoice.customer,
+    // A correction goes to the same two addresses as its invoice.
+    deliveryAddress: invoice.deliveryAddress ?? null,
     lines: left.map((part) => ({
       description: german
         ? `Stornierung der Rechnung ${invoice.number}`

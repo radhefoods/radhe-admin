@@ -20,6 +20,8 @@ import type {
   BlogPostQuery,
   CustomerQuery,
   DiscountQuery,
+  EmailFilters,
+  EmailQuery,
   FaqQuery,
   Id,
   InvoiceQuery,
@@ -335,6 +337,20 @@ export const queryKeys = {
     detail: (id: Id) => ["withdrawals", "detail", id] as const,
     ofOrder: (orderId: Id) => ["withdrawals", "order", orderId] as const,
   },
+  /**
+   * The email composer (44): the senders and the signature, the list with
+   * its counts, one email, and its preview (read again after every save).
+   */
+  emails: {
+    all: ["emails"] as const,
+    settings: ["emails", "settings"] as const,
+    lists: ["emails", "list"] as const,
+    list: (query: EmailQuery = {}) => ["emails", "list", query] as const,
+    counts: ["emails", "count"] as const,
+    count: (query: EmailFilters = {}) => ["emails", "count", query] as const,
+    detail: (id: Id) => ["emails", "detail", id] as const,
+    preview: (id: Id) => ["emails", "preview", id] as const,
+  },
   /** Discount codes of the retail shop (26). */
   discounts: {
     all: ["discounts"] as const,
@@ -478,6 +494,8 @@ export const invalidation = {
     queryKeys.attention,
     // The emails of a quotation are shown on its page.
     queryKeys.quotations.all,
+    // A message of the email composer is a line of its email (44).
+    queryKeys.emails.all,
   ],
   /** A priced, sent or closed quotation: its list, the start page, its emails; accepting takes wholesale stock. */
   quotation: [
@@ -512,6 +530,17 @@ export const invalidation = {
     queryKeys.newsletter.lists,
     queryKeys.newsletter.counts,
     queryKeys.newsletter.summary,
+  ],
+  /**
+   * A draft written, discarded or sent, a file attached (44): the lists
+   * and their counts. The email itself is put into the cache by its answer.
+   */
+  email: [queryKeys.emails.lists, queryKeys.emails.counts],
+  /** An email sent, a message of it sent again (44): the emails, the log of messages, the start page. */
+  emailSent: [
+    queryKeys.emails.all,
+    queryKeys.notifications.all,
+    queryKeys.attention,
   ],
   /** An invitation sent again or withdrawn (36): the lists, and the counts of the status. */
   trustpilotInvitation: [

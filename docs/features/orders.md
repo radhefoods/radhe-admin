@@ -1,7 +1,7 @@
 # Orders
 
 **Status:** Implemented
-**API reference:** sections 9, 11.1 and 0.8 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/customer-accounts.md`](../reference/backend/customer-accounts.md) (guests, unpaid orders), [`reference/backend/box-based-shipping.md`](../reference/backend/box-based-shipping.md) (the boxes of an order)
+**API reference:** sections 9, 11.1, 45 and 0.8 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/customer-accounts.md`](../reference/backend/customer-accounts.md) (guests, unpaid orders), [`reference/backend/box-based-shipping.md`](../reference/backend/box-based-shipping.md) (the boxes of an order), [`reference/backend/billing-address.md`](../reference/backend/billing-address.md) (the billing address)
 
 The list of every order of the retail shop and the page of one order. An admin finds orders, moves them through processing, dispatch and delivery, sets the delivery method and the tracking number, corrects what was really delivered, cancels an order, and decides refunds. The payment confirms an order; the panel never does. The rules behind the steps are in [`business-logic/order-lifecycle.md`](../business-logic/order-lifecycle.md).
 
@@ -67,7 +67,20 @@ The button "Packing list" stands first among the header buttons (`PackingListBut
 
 ### Delivery method and tracking
 
-"Change" on the "Delivery" card (`OrderDeliveryDialog`), offered while the order is `confirmed`, `processing`, `dispatched` or `delivered` (`ORDER_CHANGEABLE_IN`). Methods: `radhe_delivery`, `dhl`, `hermes`. Choosing another method empties the tracking field, because the API removes the number with the method. The tracking field is hidden for `radhe_delivery`. "Save delivery" is enabled only when something changes; an emptied number is sent as `null`. The card also shows the address, the phone, a "Track" link (`trackingUrl`), the dispatch and delivery times and the customer's note.
+"Change" on the "Delivery" card (`OrderDeliveryDialog`), offered while the order is `confirmed`, `processing`, `dispatched` or `delivered` (`ORDER_CHANGEABLE_IN`). Methods: `radhe_delivery`, `dhl`, `hermes`. Choosing another method empties the tracking field, because the API removes the number with the method. The tracking field is hidden for `radhe_delivery`. "Save delivery" is enabled only when something changes; an emptied number is sent as `null`. The card also shows the two addresses of the order (next section), a "Track" link (`trackingUrl`), the dispatch and delivery times and the customer's note.
+
+### Shipping and billing address (25 December 2026)
+
+Since 2026-12-25 a customer can give a billing address at the checkout that is not the shipping address (section 45). The "Delivery" card shows both, as the first row of the card:
+
+- **Shipping address** from `deliveryAddress`: company, name, street and house number, additional line, postal code and city, country, and the phone number as a `tel:` link.
+- **Billing address** from `billingAddress`. With `billingSameAsDelivery: true` the block says "Same as shipping address" and repeats nothing. With `false` it shows the same lines as the shipping address, without a phone number: a billing address has none.
+- The lines are written by `addressLines` (`src/lib/format/names.ts`) for both blocks. A line that is unset is left out. The country is the last line: "Germany" for `DE` (the only country the API takes today), any other code as it came. Before, the country was written only when it was not Germany.
+- The two blocks stand side by side where the inside of the card is at least 20rem wide (a container query, `@xs`), and one under the other where it is narrower.
+- **Nothing can be changed.** The API has no call for either address, so the card has no button for them.
+- **An API from before 2026-12-25** sends neither field. The billing block is then left out and the page opens as before; the panel does not say "same" where the API did not.
+
+The page of an invoice shows the same two addresses from the invoice's own fields: [`payments-refunds-invoices.md`](payments-refunds-invoices.md).
 
 ### The boxes of an order (`order-shipping.tsx`)
 
@@ -102,7 +115,7 @@ The card reads the payment block of the order and, with `payments.read`, documen
 - **Wide page (`xl`):** two columns. Left: Items, Payment, then returns, review, problem reports and messages. Right: Customer, Delivery, History, What the customer accepted.
 - **Narrower:** one column; the four cards of the right column stand two by two from `sm` on.
 - **Cost & profit** stands under both, as wide as the page: thirteen figures a product need the room.
-- The cards are 1rem apart. The facts of Customer, Delivery and consent stand two in a row (`facts` in `order-view.tsx`); the email address, the customer's note and "From" take the whole row, so nothing is cut off. The eight facts of the payment stand four in a row from `sm` on.
+- The cards are 1rem apart. The facts of Customer, Delivery and consent stand two in a row (`facts` in `order-view.tsx`); the email address, the customer's note and "From" take the whole row, so nothing is cut off. The two addresses of the Delivery card are a row of their own above its facts. The eight facts of the payment stand four in a row from `sm` on.
 - In the items table the product takes the room that is left and is at least 13rem wide, so its name does not break word by word and the figures stand together.
 
 ### Withdrawal declared (`order-withdrawals.tsx`, 24 December 2026)
@@ -176,6 +189,8 @@ Errors are shown inside the confirmation dialog (`ConfirmDialog`, sentences from
 | `src/features/orders/order-flows.test.tsx`   | Status steps, cancellation, refund, correction, permissions, search, bulk. |
 | `src/features/orders/order-accounts.test.tsx`, `order-discount.test.tsx`, `order-shipping.test.tsx`, `order-profit.test.tsx` | Guests and related cards, discount, boxes, profit. |
 | `src/features/orders/packing-list.test.tsx`  | The packing list: shown and hidden by status, the request, the viewer, the file name, the refusal. |
+| `src/features/orders/order-addresses.test.tsx` | The shipping and the billing address: what the API answers, the two blocks of the order page, "Same as shipping address", an API without the fields, the two addresses on the page of an invoice. |
+| `src/lib/format/names.ts`                    | `addressLines`: the lines of an address of an order.              |
 | `src/lib/status/transitions.test.ts`         | The transition tables against the documentation.                  |
 | `e2e/orders-and-refunds.spec.ts`             | An order from confirmed to delivered, a cancellation with a manual refund, a read-only role. |
 | `mocks/modules/orders.ts`, `mocks/order-ops.ts`, `mocks/modules/payments.ts` | The mock API.                      |

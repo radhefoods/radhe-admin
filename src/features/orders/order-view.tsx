@@ -46,6 +46,7 @@ import { hasErrorCode } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/api/query-keys";
 import type {
   AdminRef,
+  BillingAddress,
   OrderDetail,
   OrderHistoryEntry,
   SettableOrderStatus,
@@ -241,6 +242,15 @@ function Actions({
   );
 }
 
+/** An address of the order (45), a line under a line. */
+function AddressLines({ address }: { address: BillingAddress }) {
+  return addressLines(address).map((line, index) => (
+    <span key={`${line}-${index}`} className="block">
+      {line}
+    </span>
+  ));
+}
+
 function DeliveryCard({
   order,
   actions,
@@ -267,15 +277,14 @@ function DeliveryCard({
           ) : null
         }
       />
-      <CardBody>
-        <dl className={facts}>
-          <Fact label="Address">
+      <CardBody className="@container flex flex-col gap-3">
+        {/* Where the goods go and who the invoice is made out to (45): side
+            by side, one under the other where the card is narrow. Neither
+            can be changed: the API has no call for it. */}
+        <dl className="grid gap-x-4 gap-y-3 @xs:grid-cols-2">
+          <Fact label="Shipping address">
             <address className="not-italic">
-              {addressLines(order.deliveryAddress).map((line) => (
-                <span key={line} className="block">
-                  {line}
-                </span>
-              ))}
+              <AddressLines address={order.deliveryAddress} />
               {order.deliveryAddress.phone ? (
                 <a
                   href={telHref(order.deliveryAddress.phone)}
@@ -286,6 +295,20 @@ function DeliveryCard({
               ) : null}
             </address>
           </Fact>
+          {order.billingSameAsDelivery ? (
+            <Fact label="Billing address">
+              <span className="text-ink-muted">Same as shipping address</span>
+            </Fact>
+          ) : order.billingAddress ? (
+            // A billing address has no phone number.
+            <Fact label="Billing address">
+              <address className="not-italic">
+                <AddressLines address={order.billingAddress} />
+              </address>
+            </Fact>
+          ) : null}
+        </dl>
+        <dl className={facts}>
           <Fact label="Method">
             {DELIVERY_METHOD_LABEL[delivery.method]}
             {delivery.trackingNumber ? (

@@ -191,3 +191,53 @@ describe("the address of a link", () => {
     }
   });
 });
+
+// The body of an email (docs/reference/backend/email-composer.md, "The text").
+describe("the HTML of an email", () => {
+  const picture = "http://localhost:3000/media/upload/0123456789abcdef01234567";
+
+  it("has no justified text and no link target", () => {
+    expect(
+      storedHtml(
+        '<p style="text-align: justify;">a</p><p style="text-align: center;">b</p>' +
+          '<p><a href="https://example.com" target="_blank" rel="noopener noreferrer">l</a></p>',
+        "email",
+      ),
+    ).toBe(
+      '<p>a</p><p style="text-align:center">b</p><p><a href="https://example.com">l</a></p>',
+    );
+  });
+
+  it("keeps the address, the description and the width of a picture", () => {
+    expect(
+      storedHtml(
+        `<p><img src="${picture}" alt="A mango" width="320" height="200" class="x" draggable="true"></p>`,
+        "email",
+      ),
+    ).toBe(`<p><img src="${picture}" alt="A mango" width="320"></p>`);
+    // The long description of a category has no pictures: no address stays.
+    expect(storedHtml(`<p>a<img src="${picture}"></p>`)).toBe("<p>a<img></p>");
+  });
+
+  it("is not blank while it shows a picture", () => {
+    expect(isBlankHtml(`<p><img src="${picture}"></p>`, "email")).toBe(false);
+    expect(isBlankHtml(`<p><img src="${picture}"></p>`)).toBe(true);
+    expect(isBlankHtml("<p> </p>", "email")).toBe(true);
+  });
+
+  it("takes only an address that leads somewhere from a mailbox", () => {
+    for (const address of [
+      "https://example.com",
+      "http://example.com/a",
+      "mailto:a@example.com",
+      "tel:+4930123",
+    ]) {
+      expect(linkProblem(address, "email"), address).toBeNull();
+    }
+    for (const address of ["/en/legal/terms", "#top", "example.com"]) {
+      expect(linkProblem(address, "email"), address).toBe(
+        "Start the address with https://, http://, mailto: or tel:.",
+      );
+    }
+  });
+});

@@ -12,6 +12,7 @@ import {
   Heading2,
   Heading3,
   Heading4,
+  ImagePlus,
   Italic,
   Link2,
   List,
@@ -63,16 +64,23 @@ import {
   DropdownMenuTrigger,
   Tooltip,
 } from "@/components/ui/menu";
+import { errorMessage } from "@/lib/api/error-text";
+import { isSessionError } from "@/lib/api/errors";
 import { cn } from "@/lib/cn";
 import {
-  ALIGNMENTS,
   HEADING_LEVELS,
+  alignmentsOf,
   pastedHtml,
   richTextExtensions,
   type Alignment,
   type HeadingLevel,
 } from "./extensions";
-import { linkProblem, storedHtml } from "./html";
+import {
+  PICTURE_ALT_MAX_LENGTH,
+  linkProblem,
+  storedHtml,
+  type RichTextFormat,
+} from "./html";
 
 /** What an editor holds, as it would be sent. */
 export interface RichText {
@@ -83,9 +91,24 @@ export interface RichText {
 }
 
 export interface RichTextHandle {
-  /** Replaces the content, without reporting a change, and answers what the editor holds then. */
-  load: (html: string) => RichText;
+  /**
+   * Replaces the content, without reporting a change, and answers what the
+   * editor holds then. `pictures`: the addresses the text may show now.
+   */
+  load: (html: string, pictures?: readonly string[]) => RichText;
   focus: () => void;
+}
+
+/** The pictures of a text that may show some (the body of an email). */
+export interface RichTextPictures {
+  /** The addresses of the pictures uploaded to the text so far. */
+  urls: readonly string[];
+  /**
+   * Stores a picture and answers its address: the `src` the editor writes.
+   * It rejects with the error of the API, which the dialog shows. Without
+   * it the toolbar has no "Picture".
+   */
+  upload?: (file: File) => Promise<string>;
 }
 
 export interface RichTextEditorProps {
@@ -95,6 +118,10 @@ export interface RichTextEditorProps {
   lang?: string;
   /** The HTML the editor starts with. Later texts are put in with `load`. */
   initialHtml: string;
+  /** Which text is written, and so what the API keeps of it. Default `page`. */
+  format?: RichTextFormat;
+  /** With it the toolbar has "Picture" (format `email` only). */
+  pictures?: RichTextPictures;
   /** `false`: the text is shown and cannot be changed; the toolbar is gone. */
   editable?: boolean;
   /** The editor exists and holds `initialHtml`. */
@@ -108,10 +135,19 @@ export interface RichTextEditorProps {
   className?: string;
 }
 
-function textOf(editor: Editor): RichText {
+function textOf(editor: Editor, format: RichTextFormat): RichText {
+  let pictures = false;
+  if (format === "email") {
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === "picture") pictures = true;
+      return !pictures;
+    });
+  }
   return {
-    html: storedHtml(editor.getHTML()),
-    blank: editor.state.doc.textContent.replace(/\u00a0/g, " ").trim() === "",
+    html: storedHtml(editor.getHTML(), format),
+    blank:
+      !pictures &&
+      editor.state.doc.textContent.replace(/\u00a0/g, " ").trim() === "",
   };
 }
 
@@ -382,10 +418,12 @@ function TextInput({
 
 function LinkDialog({
   editor,
+  format,
   draft,
   onClose,
 }: {
   editor: Editor;
+  format: RichTextFormat;
   /** `null` closes the dialog. */
   draft: LinkDraft | null;
   onClose: () => void;
@@ -413,7 +451,7 @@ function LinkDialog({
     const href = form.href.trim();
     const text = form.text.trim();
     const problems = {
-      href: linkProblem(href) ?? undefined,
+      href: linkProblem(href, format) ?? undefined,
       text:
         form.needsText && text === ""
           ? "Enter the text of the link."
@@ -421,7 +459,11 @@ function LinkDialog({
     };
     setErrors(problems);
     if (problems.href || problems.text) return;
-    const attributes = { href, target: form.newTab ? "_blank" : null };
+    // An email has no `target`: the mail program decides where a link opens.
+    const attributes = {
+      href,
+      target: format === "page" && form.newTab ? "_blank" : null,
+    };
     const chain = editor.chain().focus();
     if (form.needsText) {
       chain.insertContent({
@@ -484,25 +526,31 @@ function LinkDialog({
                 label="Address"
                 required
                 error={errors.href}
-                hint="A web address (https://…), an email address (mailto:…), a telephone number (tel:…), a page of the shop (/en/…) or a place on the page (#…)."
+                hint={
+                  format === "email"
+                    ? "A web address (https://…), an email address (mailto:…) or a telephone number (tel:…)."
+                    : "A web address (https://…), an email address (mailto:…), a telephone number (tel:…), a page of the shop (/en/…) or a place on the page (#…)."
+                }
               >
                 <AddressInput
                   value={form.href}
                   onChange={(href) => setValues({ ...form, href })}
                 />
               </Field>
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id={newTabId}
-                  checked={form.newTab}
-                  onCheckedChange={(checked) =>
-                    setValues({ ...form, newTab: checked === true })
-                  }
-                />
-                <label htmlFor={newTabId} className="text-13 text-ink">
-                  Open in a new tab
-                </label>
-              </div>
+              {format === "page" ? (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id={newTabId}
+                    checked={form.newTab}
+                    onCheckedChange={(checked) =>
+                      setValues({ ...form, newTab: checked === true })
+                    }
+                  />
+                  <label htmlFor={newTabId} className="text-13 text-ink">
+                    Open in a new tab
+                  </label>
+                </div>
+              ) : null}
             </DialogBody>
             <DialogFooter>
               {form.existing ? (
@@ -529,9 +577,183 @@ function LinkDialog({
   );
 }
 
-function Toolbar({ editor, label }: { editor: Editor; label: string }) {
+// --- Picture ----------------------------------------------------------------
+
+const PICTURE_TYPES = "image/jpeg,image/png,image/webp";
+
+/**
+ * Asks for a picture and its description, stores the picture, and puts it
+ * into the text. The picture is uploaded first: the text names it by the
+ * address the API answers, and by no other.
+ */
+function PictureDialog({
+  editor,
+  open,
+  onClose,
+  onInsert,
+}: {
+  editor: Editor;
+  open: boolean;
+  onClose: () => void;
+  /** Stores the picture and inserts it. Rejects with the error of the API. */
+  onInsert: (file: File, alt: string) => Promise<void>;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [alt, setAlt] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // After the picture is in the text the keyboard goes back to the text.
+  const acted = useRef(false);
+
+  function close(done: boolean): void {
+    acted.current = done;
+    setFile(null);
+    setAlt("");
+    setProblem(null);
+    onClose();
+  }
+
+  async function insert(): Promise<void> {
+    if (!file) {
+      setProblem("Choose a picture.");
+      return;
+    }
+    setProblem(null);
+    setBusy(true);
+    try {
+      await onInsert(file, alt.trim());
+      close(true);
+    } catch (error) {
+      if (!isSessionError(error)) setProblem(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) close(false);
+      }}
+    >
+      <DialogContent
+        size="sm"
+        onCloseAutoFocus={(event) => {
+          if (!acted.current) return;
+          acted.current = false;
+          event.preventDefault();
+          editor.commands.focus();
+        }}
+      >
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            void insert();
+          }}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <DialogHeader
+            title="Insert a picture"
+            description="A JPEG, PNG or WebP file. It is stored with the email and shown at most 512 pixels wide."
+          />
+          <DialogBody>
+            <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={() => input.current?.click()} disabled={busy}>
+                  {file ? "Choose another picture" : "Choose a picture"}
+                </Button>
+                {file ? (
+                  <span className="min-w-0 text-13 [overflow-wrap:anywhere] text-ink">
+                    {file.name}
+                  </span>
+                ) : null}
+              </div>
+              <input
+                ref={input}
+                type="file"
+                accept={PICTURE_TYPES}
+                aria-label="Choose a JPEG, PNG or WebP picture"
+                tabIndex={-1}
+                className="sr-only"
+                onChange={(event) => {
+                  const picked = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!picked) return;
+                  setFile(picked);
+                  setProblem(null);
+                }}
+              />
+              {problem ? (
+                <p role="alert" className="text-13 text-danger-fg">
+                  {problem}
+                </p>
+              ) : null}
+            </div>
+            <Field
+              label="Description"
+              optional
+              hint="What the picture shows, for a reader who cannot see it."
+            >
+              <PictureAltInput value={alt} onChange={setAlt} />
+            </Field>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              variant="ghost"
+              size="lg"
+              disabled={busy}
+              onClick={() => close(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="lg" loading={busy}>
+              Insert the picture
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PictureAltInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Input
+      {...useControlProps()}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      maxLength={PICTURE_ALT_MAX_LENGTH}
+      autoComplete="off"
+    />
+  );
+}
+
+function Toolbar({
+  editor,
+  label,
+  format,
+  onInsertPicture,
+}: {
+  editor: Editor;
+  label: string;
+  format: RichTextFormat;
+  /** With it the toolbar has "Picture". */
+  onInsertPicture?: (file: File, alt: string) => Promise<void>;
+}) {
+  const alignments = alignmentsOf(format);
   const [current, setCurrent] = useState("paragraph");
   const [link, setLink] = useState<LinkDraft | null>(null);
+  const [picture, setPicture] = useState(false);
   const state = useEditorState({
     editor,
     selector: ({ editor: at }) => ({
@@ -547,7 +769,7 @@ function Toolbar({ editor, label }: { editor: Editor; label: string }) {
       orderedList: at.isActive("orderedList"),
       blockquote: at.isActive("blockquote"),
       align:
-        ALIGNMENTS.find((alignment) => at.isActive({ textAlign: alignment })) ??
+        alignments.find((alignment) => at.isActive({ textAlign: alignment })) ??
         null,
       link: at.isActive("link"),
       canUndo: at.can().undo(),
@@ -652,7 +874,7 @@ function Toolbar({ editor, label }: { editor: Editor; label: string }) {
           <ListOrdered />
         </ToolButton>
         <Divider />
-        {ALIGNMENTS.map((alignment) => (
+        {alignments.map((alignment) => (
           <ToolButton
             key={alignment}
             name={`align-${alignment}`}
@@ -680,6 +902,15 @@ function Toolbar({ editor, label }: { editor: Editor; label: string }) {
         >
           <Unlink />
         </ToolButton>
+        {onInsertPicture ? (
+          <ToolButton
+            name="picture"
+            label="Picture"
+            onRun={() => setPicture(true)}
+          >
+            <ImagePlus />
+          </ToolButton>
+        ) : null}
         <TableMenu editor={editor} />
         <Divider />
         <ToolButton
@@ -724,7 +955,20 @@ function Toolbar({ editor, label }: { editor: Editor; label: string }) {
           <RemoveFormatting />
         </ToolButton>
       </div>
-      <LinkDialog editor={editor} draft={link} onClose={() => setLink(null)} />
+      <LinkDialog
+        editor={editor}
+        format={format}
+        draft={link}
+        onClose={() => setLink(null)}
+      />
+      {onInsertPicture ? (
+        <PictureDialog
+          editor={editor}
+          open={picture}
+          onClose={() => setPicture(false)}
+          onInsert={onInsertPicture}
+        />
+      ) : null}
     </ToolbarContext.Provider>
   );
 }
@@ -741,6 +985,8 @@ export function RichTextEditor({
   label,
   lang,
   initialHtml,
+  format = "page",
+  pictures,
   editable = true,
   onReady,
   onChange,
@@ -762,15 +1008,29 @@ export function RichTextEditor({
     }),
     [label, lang, editable, describedBy, invalid],
   );
+  // The addresses the text may show a picture by. The editor reads the set
+  // whenever it reads HTML: at its start, on a paste and on `load`.
+  const [known] = useState(() => new Set(pictures?.urls ?? []));
+  const [extensions] = useState(() =>
+    richTextExtensions(format, {
+      knownPicture: pictures ? (src) => known.has(src) : undefined,
+    }),
+  );
+  const urls = pictures?.urls;
+  useEffect(() => {
+    for (const url of urls ?? []) known.add(url);
+  }, [known, urls]);
+  const upload = pictures?.upload;
+
   const editor = useEditor({
-    extensions: richTextExtensions,
+    extensions,
     content: initialHtml,
     editable,
     // The page is rendered on the server first; the editor starts in the browser.
     immediatelyRender: false,
     editorProps: { transformPastedHTML: pastedHtml, attributes },
-    onCreate: ({ editor: created }) => onReady?.(textOf(created)),
-    onUpdate: ({ editor: changed }) => onChange?.(textOf(changed)),
+    onCreate: ({ editor: created }) => onReady?.(textOf(created, format)),
+    onUpdate: ({ editor: changed }) => onChange?.(textOf(changed, format)),
   });
 
   // The name, the error and the hint of the text follow the page.
@@ -784,17 +1044,36 @@ export function RichTextEditor({
   useImperativeHandle(
     ref,
     () => ({
-      load: (html) => {
-        if (!editor) return { html: storedHtml(html), blank: html === "" };
+      load: (html, allowed = []) => {
+        for (const url of allowed) known.add(url);
+        if (!editor) {
+          return { html: storedHtml(html, format), blank: html === "" };
+        }
         editor.commands.setContent(html, { emitUpdate: false });
-        return textOf(editor);
+        return textOf(editor, format);
       },
       focus: () => {
         editor?.commands.focus();
       },
     }),
-    [editor],
+    [editor, format, known],
   );
+
+  const insertPicture =
+    editor && upload
+      ? async (file: File, alt: string) => {
+          const src = await upload(file);
+          known.add(src);
+          editor
+            .chain()
+            .focus()
+            .insertContent({
+              type: "picture",
+              attrs: { src, alt: alt === "" ? null : alt },
+            })
+            .run();
+        }
+      : undefined;
 
   return (
     <div
@@ -806,7 +1085,14 @@ export function RichTextEditor({
         className,
       )}
     >
-      {editor && editable ? <Toolbar editor={editor} label={label} /> : null}
+      {editor && editable ? (
+        <Toolbar
+          editor={editor}
+          label={label}
+          format={format}
+          onInsertPicture={format === "email" ? insertPicture : undefined}
+        />
+      ) : null}
       <EditorContent
         editor={editor}
         className="max-h-[34rem] scroll-thin overflow-y-auto"

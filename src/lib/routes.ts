@@ -117,6 +117,10 @@ export const routes = {
   announcements: "/communication/announcements" as Route,
   announcementNew: "/communication/announcements/new" as Route,
   announcement: (id: Id) => `/communication/announcements/${id}` as Route,
+  /** The email composer (44): drafts and the history of what was sent. */
+  emails: "/communication/emails" as Route,
+  /** One email: a draft is written here, a sent one is read here. */
+  email: (id: Id) => `/communication/emails/${id}` as Route,
   /** The newsletter (41): the addresses that signed up in the shop without an account. */
   newsletter: "/communication/newsletter" as Route,
   /** Back-in-stock emails (35): who waits for which pack size, and the rules. */
@@ -135,6 +139,8 @@ export const routes = {
   settingsPayments: "/settings/payments" as Route,
   /** What the footer of the shop shows: social media links, contact, opening times. */
   settingsFooter: "/settings/footer" as Route,
+  /** The senders and the signature of the email composer (44); needs `settings.manage`. */
+  settingsEmailSenders: "/settings/email-senders" as Route,
   /** Temporary (37): test emails for choosing their design; needs `settings.manage`. */
   settingsEmailTesting: "/settings/email-testing" as Route,
   legal: "/settings/legal" as Route,

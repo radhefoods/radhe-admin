@@ -8,7 +8,7 @@ Three kinds of tests. Quick start and demo sign-ins are in the root [`README.md`
 | Component, against the mock | `src/**/*.test.tsx`                      | Vitest, jsdom (per file, with `// @vitest-environment jsdom` in the first line) | Whole flows of a page: the real client and session handling against the mock API running inside the test. |
 | Browser                     | `e2e/*.spec.ts` (20 specs)               | Playwright, desktop Chrome and a phone | Sign-in, the ways of an order, sheets, uploads, the phone jobs, and axe (WCAG 2.1 A and AA) on every page in both themes. |
 
-There are 81 Vitest files.
+There are 113 Vitest files.
 
 ## Commands
 

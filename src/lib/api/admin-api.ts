@@ -13,6 +13,7 @@ import { automaticDiscountsApi } from "./endpoints/automatic-discounts";
 import { billingApi } from "./endpoints/billing";
 import { discountsApi } from "./endpoints/discounts";
 import { emailTestingApi } from "./endpoints/email-testing";
+import { emailsApi } from "./endpoints/emails";
 import {
   attentionApi,
   invoicesApi,
@@ -89,6 +90,7 @@ export function createAdminApi(transport: SessionTransport) {
     trustpilot: trustpilotApi(transport),
     newsletter: newsletterApi(transport),
     withdrawals: withdrawalsApi(transport),
+    emails: emailsApi(transport),
     searchSynonyms: searchSynonymsApi(transport),
     // Temporary (37): removed once the design of the emails is chosen.
     emailTesting: emailTestingApi(transport),

@@ -5,7 +5,7 @@ An order is what a customer agreed to buy: the pack sizes with their prices at t
 | | |
 | --- | --- |
 | **Status** | Implemented |
-| **Since** | The first version of the shop; paid at checkout since 2026-10-16; the packing list since 2026-12-08 |
+| **Since** | The first version of the shop; paid at checkout since 2026-10-16; the packing list since 2026-12-08, redrawn on 2026-12-25 |
 | **Code** | `src/modules/orders` |
 | **Collection** | `orders` |
 | **Permissions** | `orders.read`, `orders.manage` |
@@ -26,7 +26,8 @@ An order is a **snapshot**. Nothing in it changes when a product, a price, an ad
 | `items[]` | Per pack size: product and variant id, SKU, name in both languages, pack size, unit price, VAT rate, `quantity` (ordered), `deliveredQuantity`, `returnedQuantity`, the line total, the share of a discount code and of coins, the buying price at that moment (never shown to the customer), and under box-based shipping the weight of a pack |
 | `totals` | The bill that was **agreed** at checkout: subtotal, discount, rewards, delivery fee, total, VAT by rate. It never changes |
 | `finalTotals` | The bill as it **stands**: what was delivered and kept. Equal to `totals` until a correction or a return |
-| `deliveryAddress` | A copy of the address |
+| `deliveryAddress` | A copy of the address the goods go to |
+| `billingAddress` | A copy of the address the invoice is made out to, only when the customer gave another one than the delivery address ([billing address](billing-address.md)). The answers always carry `billingAddress` and `billingSameAsDelivery` |
 | `delivery` | Method (`radhe_delivery`, `dhl`, `hermes`), tracking number, `dispatchedAt`, `deliveredAt` |
 | `payment` | Amount, paid, credited and refunded amounts, the Stripe references, the invoice number |
 | `discount`, `rewards`, `shipping`, `costs` | The discount code, the redeemed coins, the boxes, and the cost settings of that moment |
@@ -71,21 +72,22 @@ Every field is in [database.md](../architecture/database.md) and in section 9 of
 
 | On the page | From |
 | --- | --- |
-| The logo of the shop, "Packing list" and the order number | the company settings (`logoUrl`); the logo built into the API where none is set or the set one cannot be drawn. `orderNumber` |
+| The logo of the shop with its tagline; "Packing list" and the order number, large | the company settings (`logoUrl`); the logo built into the API where none is set or the set one cannot be drawn. `orderNumber` |
 | "Deliver to": name, company, street and number, additional line, postal code and city, country | `deliveryAddress` of the order |
-| "Order": order number, order date, customer name | `orderNumber`, `createdAt` (in the timezone of the shop), `customer` |
-| One row per pack size: picture, product name, pack size, brand and article number, number of packs | `items[]`: `imageKey`, `name`, `packValue` and `packUnit`, `brand`, `sku`, `deliveredQuantity` |
+| Beside it: order date, customer name | `createdAt` (in the timezone of the shop), `customer` |
+| One row per pack size: picture, product name with brand and article number, the pack size in a column of its own, the number of packs, a box to tick | `items[]`: `imageKey`, `name`, `brand`, `sku`, `packValue` and `packUnit`, `deliveredQuantity` |
 | At the end: products, packs and the **total weight** | counted from the rows |
+| Under it, to fill in by hand: "Packed by", "Date", "Parcels" | |
 | The shop, the order number and "Page 2 of 3" at the foot of every page | |
 
 - **No price, discount, VAT, delivery fee, payment or total of money** is on it, and no buying price or margin. **No email address and no phone number** either: the list goes to people outside the office. A test reads the text of the PDF and looks for each.
 - **The total weight** is the pack size of every row times its packs, added up: grams and kilograms as the pack size states them, a millilitre counted as a gram. **Nothing is added for packaging and nothing is estimated.** Example, from the test: 3 × 5 kg, 2 × 500 ml and 7 × 200 g are 15 kg + 1 kg + 1.4 kg = "17.4 kg" ("17,4 kg" in German). A weight under a kilogram is written in grams ("750 g").
 - **A pack size sold by the piece states no weight.** Its row is left out of the weight, and the list says so under the figure: "Incomplete: 1 product has no weight in the pack size and is not counted". When no row states a weight, the figure reads "Not available". A wrong total is never shown. The delivery fee uses a default weight for such packs ([shipping](shipping/README.md)); the packing list does not.
 - **Drawn from the order as it was placed.** Names, pack sizes, brands, article numbers and pictures are those the order kept, whatever the catalogue says now (tested: a product renamed afterwards keeps its old name on the list).
-- **The number of packs is the one to put into the parcel:** what was ordered, or what the shop corrected it to. A corrected row prints the ordered number beside it ("ordered: 7"), and the weight counts the corrected number.
-- **Pictures.** The small picture the order kept (`items[].imageKey`) is read from the storage and made into a small JPEG, because PDFKit draws JPEG and PNG and the catalogue stores WebP. A picture that is not there any more, cannot be read or is no picture leaves an empty frame with "No picture"; the PDF is drawn all the same. A picture that stands on several rows, and the logo that stands on every page, are stored in the file once.
-- **The look** is the Liquid Glass look of the shop on paper, the same as the invoice: a band of the shop's soft colours at the top of the first page with the logo and the title on frosted plates, rounded white cards with a thin edge for the address and the order, the table, and a card for the totals. A PDF knows no blur: a plate is a white fill that lets the colours under it through, with a sheen, a light edge and a faint shadow, which every reader and printer draws. The colour is in the band of the first page only, so a printed page stays light on ink. It is drawn by the API; the panel shows the file and styles nothing.
-- **A4, as many pages as the order needs.** A row is never split across pages, the table header and a small head with the logo are repeated on every page, long names wrap, and the totals are kept together (tested with 45 rows).
+- **The number of packs is the one to put into the parcel:** what was ordered, or what the shop corrected it to. A corrected row prints the ordered number under it ("ordered: 7"), and the weight counts the corrected number. **More than one pack stands on a dark ground**, a single pack is a plain figure: taking one where two were ordered is the mistake a packer makes. A row the shop corrected to no pack at all is still named, in pale ink and without a box to tick.
+- **Pictures.** The small picture the order kept (`items[].imageKey`) is read from the storage and made into a small JPEG, because PDFKit draws JPEG and PNG and the catalogue stores WebP. A picture is drawn as it is, without a frame. One that is not there any more, cannot be read or is no picture leaves a pale square with "No picture"; the PDF is drawn all the same. A picture that stands on several rows, and the logo that stands on every page, are stored in the file once.
+- **The look** is made to be packed from (redrawn on 2026-12-25): no plate, no frame and no shadow. The head, the address and the order stand on the page itself; the table has thin lines between its rows and none around it; the pack size and the number of packs are the large figures of a row. What is left of the Liquid Glass look of the shop is its soft colours behind the head of the first page and the pale green strip the totals stand on, so a printed page stays light on ink. It is drawn by the API; the panel shows the file and styles nothing. The invoice keeps its own drawing.
+- **A4, as many pages as the order needs.** A usual row is 46 points high: about twelve rows stand on the first page and fourteen on every further one (seven and eleven before). A row is never split across pages, the table header and a small head with the logo are repeated on every page, long names wrap, and the totals with the line to fill in are kept together (tested: ten rows on one page, 45 rows on several).
 - **Shown or saved.** The answer is the file: `Content-Type: application/pdf`, `Content-Disposition: inline` (the browser shows it), or `attachment` with `download=true` (the browser saves it), named `packing-list-<order number>.pdf`. `Cache-Control: private, no-store`.
 - **Language.** `locale=en` (default) or `de`: the labels, the product names (the English name where there is no German one), the date, the weight and the country.
 - **Who may have it.** An admin session with `orders.read`, like the order itself. No session: `401`; a session without the permission: `403`. There is no link without a session and no customer route: the list carries a name and an address.

@@ -96,7 +96,11 @@ export const PACK_UNIT_LABEL: Record<PackUnit, string> = {
   pcs: "pieces",
 };
 
-/** The lines of a delivery address, as they are written on a parcel. */
+/**
+ * The lines of an address of an order, as they are written on a parcel:
+ * the delivery address and the billing address (45) alike. The country is
+ * the last line; a code the panel has no word for is written as it came.
+ */
 export function addressLines(address: DeliveryAddress): string[] {
   return [
     address.company,
@@ -104,7 +108,7 @@ export function addressLines(address: DeliveryAddress): string[] {
     `${address.street} ${address.houseNumber}`.trim(),
     address.additionalLine,
     `${address.postalCode} ${address.city}`.trim(),
-    address.countryCode === "DE" ? undefined : address.countryCode,
+    address.countryCode === "DE" ? "Germany" : address.countryCode,
   ].filter((line): line is string => Boolean(line && line.trim()));
 }
 

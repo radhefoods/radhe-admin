@@ -96,6 +96,16 @@ function About({ message }: { message: Notification }) {
       </Link>
     );
   }
+  if (message.emailId) {
+    return (
+      <Link
+        href={routes.email(message.emailId)}
+        className="whitespace-nowrap hover:underline"
+      >
+        Email
+      </Link>
+    );
+  }
   return <span className="text-ink-subtle">—</span>;
 }
 
@@ -321,6 +331,8 @@ export function NotificationsView() {
     quotationId: param.id(),
     // The back-in-stock emails of a product link here (35).
     productId: param.id(),
+    // The messages of one email of the composer (44).
+    emailId: param.id(),
     sort: param.oneOf(SORT_VALUES),
   });
   const orderNumber = state.orderNumber.toUpperCase() || undefined;
@@ -334,6 +346,7 @@ export function NotificationsView() {
     announcementId: state.announcementId,
     quotationId: state.quotationId,
     productId: state.productId,
+    emailId: state.emailId,
   };
   const messages = useNotifications({ ...filters, sort: state.sort });
   const count = useNotificationCount(filters);
@@ -362,7 +375,8 @@ export function NotificationsView() {
     orderNumber ||
     state.announcementId ||
     state.quotationId ||
-    state.productId,
+    state.productId ||
+    state.emailId,
   );
 
   return (
@@ -494,6 +508,13 @@ export function NotificationsView() {
                 label="Quotation"
                 value={shortId(state.quotationId)}
                 onRemove={() => setState({ quotationId: undefined })}
+              />
+            ) : null}
+            {state.emailId ? (
+              <FilterChip
+                label="Email"
+                value={shortId(state.emailId)}
+                onRemove={() => setState({ emailId: undefined })}
               />
             ) : null}
             {state.productId ? (

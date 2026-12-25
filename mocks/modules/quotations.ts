@@ -306,6 +306,10 @@ export function quotationEmail(
     refundId: null,
     announcementId: null,
     quotationId: record.id,
+    emailId: null,
+    from: null,
+    cc: [],
+    bcc: [],
     locale: "en",
     subject: SUBJECT[type](record),
     attachments:

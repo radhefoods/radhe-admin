@@ -211,6 +211,13 @@ export interface DeliveryAddress {
   phone?: string;
 }
 
+/**
+ * Who the invoice of an order is made out to (45). The address the customer
+ * typed at the checkout has the keys of a delivery address without `phone`;
+ * where the customer gave no other, it is the delivery address itself.
+ */
+export type BillingAddress = DeliveryAddress;
+
 export type Actor = "customer" | "admin" | "system";
 
 export interface OrderCancellation {
@@ -262,7 +269,12 @@ export interface OrderDetail extends OrderSummary {
    */
   shipping?: OrderShipping | null;
   adjustments: OrderAdjustment[];
+  /** Where the goods go. */
   deliveryAddress: DeliveryAddress;
+  /** Always an address (45): the customer's own, or the delivery address. */
+  billingAddress: BillingAddress;
+  /** `true`: the order has one address, as every order from before 2026-12-25. */
+  billingSameAsDelivery: boolean;
   /** The customer's note at checkout. */
   note: string | null;
   payment: PaymentBlock;
