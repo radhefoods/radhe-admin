@@ -18,6 +18,7 @@ import {
   attentionApi,
   invoicesApi,
   ordersApi,
+  paymentMethodsApi,
   refundsApi,
   returnsApi,
 } from "./endpoints/orders";
@@ -60,6 +61,7 @@ export function createAdminApi(transport: SessionTransport) {
     orders: ordersApi(transport),
     returns: returnsApi(transport),
     refunds: refundsApi(transport),
+    paymentMethods: paymentMethodsApi(transport),
     invoices: invoicesApi(transport),
     notifications: notificationsApi(transport),
     announcements: announcementsApi(transport),

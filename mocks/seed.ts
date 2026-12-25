@@ -1417,11 +1417,23 @@ export function seed(options: SeedOptions): Db {
   /** The customer paid on the Stripe page a few minutes after checkout. */
   const pay = (order: OrderRecord, at: number): void => {
     const number = order.orderNumber.slice(3);
+    // Cards and PayPal as before; every fourth card payment came from a
+    // wallet and every third other payment is Klarna (since 2026-12-25).
+    // The order number decides, so the random numbers stay where they were.
+    const card = rng.chance(0.7);
+    const turn = Number(number) || 0;
+    const wallet =
+      card && turn % 4 === 0
+        ? turn % 8 === 0
+          ? "google_pay"
+          : "apple_pay"
+        : undefined;
     settleOrder(
       db,
       order,
       {
-        paymentType: rng.chance(0.7) ? "card" : "paypal",
+        paymentType: card ? "card" : turn % 3 === 0 ? "klarna" : "paypal",
+        wallet,
         paymentIntentId: `pi_3Demo${number}`,
         chargeId: `ch_3Demo${number}`,
         receiptUrl: "https://pay.stripe.com/receipts/demo",

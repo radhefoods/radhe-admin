@@ -174,7 +174,8 @@ export const NAVIGATION: NavGroup[] = [
         requires: "payments.read",
         except: [routes.refunds, routes.invoices],
         count: (a) => ({ count: a.refunds.needed, tone: "attention" }),
-        keywords: "stripe card paypal paid failed waiting refund",
+        keywords:
+          "stripe card paypal klarna apple pay google pay paid failed waiting refund",
       },
       {
         label: "Refunds",
@@ -399,7 +400,7 @@ export const NAVIGATION: NavGroup[] = [
         orWith: ["catalog.read", "finance.read"],
         except: [routes.legal, routes.team, routes.roles],
         keywords:
-          "company delivery fee shipping rules boxes free delivery threshold box weight estimate returns payment page pricing margin fulfilment price rule safety buffer brands supplier order costs packaging payment fee profit",
+          "company delivery fee shipping rules boxes free delivery threshold box weight estimate returns payment page payment methods apple pay google pay paypal klarna pricing margin fulfilment price rule safety buffer brands supplier order costs packaging payment fee profit",
       },
       {
         label: "Legal texts",

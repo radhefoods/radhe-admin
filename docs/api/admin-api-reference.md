@@ -4,7 +4,7 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 
 **What the admin panel manages:** the catalogue (categories, products with their pack sizes, prices and stock per pack size, images), orders and their way to the customer (processing, dispatch with tracking, delivery, corrections, cancellations), returns, payments (invoices and credit notes, refunds), customers, notifications to customers, announcements, settings, legal texts, admin users and roles.
 
-**How the shop sells:** a customer puts products in the cart and pays at checkout through Stripe (card or PayPal). The payment confirms the order: the stock is taken, the money is captured, the invoice is issued and the customer gets the confirmation with the PDF. The admin then prepares, dispatches and delivers the order. Nothing is reserved before the payment, no order is confirmed by hand, and every refund is a decision of the admin.
+**How the shop sells:** a customer puts products in the cart and pays at checkout through Stripe (cards, Apple Pay, Google Pay, PayPal or Klarna, as far as they are switched on at Stripe). The payment confirms the order: the stock is taken, the money is captured, the invoice is issued and the customer gets the confirmation with the PDF. The admin then prepares, dispatches and delivers the order. Nothing is reserved before the payment, no order is confirmed by hand, and every refund is a decision of the admin.
 
 ## Contents
 
@@ -1760,7 +1760,7 @@ Reasons: `damaged`, `wrong_item`, `quality`, `not_as_described`, `changed_mind`,
 
 ## 11. Payments and refunds
 
-Every order is paid at checkout, through Stripe (card or PayPal), before anything is taken from the stock: the bank approves the amount on Stripe's page, the webhook brings the approval, the API takes the stock and only then captures the money (section 9). The admin never records a payment. What the admin decides are **refunds**: through Stripe (the money goes back to the card or PayPal account) or by hand (bank transfer, cash, or another way the admin records).
+Every order is paid at checkout, through Stripe (cards, Apple Pay, Google Pay, PayPal or Klarna, as far as they are switched on at Stripe; `GET /v1/admin/payment-methods` below), before anything is taken from the stock: the bank approves the amount on Stripe's page, the webhook brings the approval, the API takes the stock and only then captures the money (section 9). The admin never records a payment. What the admin decides are **refunds**: through Stripe (the money goes back to the card or PayPal account) or by hand (bank transfer, cash, or another way the admin records).
 
 **How a refund comes about.** Money waits for a refund in two cases: a paid order was cancelled (by the customer or the admin; `refundable.suggested` is then everything that was paid), or a correction (`PATCH /v1/admin/orders/{id}/items/{variantId}`) or a completed return lowered the final bill and a credit note was issued (`suggested` is what the credit notes took off the bill and has not gone back yet). Both show as `payment.needsRefund: true` on the order, are listed by `GET /v1/admin/orders?needsRefund=true` and counted on the start page (section 15). The admin reads `refundable`, then decides with `POST /v1/admin/orders/{id}/payment/refunds`: `method: "stripe"` is asked of Stripe at once and completes when Stripe confirms; `method: "manual"` waits as `pending` until the admin has sent the money and completes it. When a refund completes, the order's `refundedAmount` rises, `paymentStatus` becomes `refunded` once everything paid went back, and the customer gets the `refund_completed` email.
 
@@ -1774,6 +1774,7 @@ Every order is paid at checkout, through Stripe (card or PayPal), before anythin
   "creditedAmount": 0,
   "refundedAmount": 0,
   "method": "paypal",
+  "wallet": null,
   "paidAt": "2026-09-28T10:15:00.000Z",
   "receiptUrl": "https://pay.stripe.com/receipts/…",
   "invoice": { "number": "INV-2026-000123", "issuedAt": "2026-09-28T10:15:00.000Z", "pdfPath": "/v1/store/invoices/INV-2026-000123/pdf" },
@@ -1793,9 +1794,37 @@ Every order is paid at checkout, through Stripe (card or PayPal), before anythin
 ```
 
 - `status` = the payment status (9.1). `amount` is the total agreed at checkout; `paidAmount` what was captured; `creditedAmount` the sum of credit notes issued after the invoice, the cancellation invoice of a cancelled order included (since 2026-12-17); `refundedAmount` the sum of completed refunds.
-- `method` is `card` or `paypal` once paid, else `null`. `invoice` is `null` until the invoice is issued (`issuedAt` = `paidAt`; `pdfPath` is relative to the API and meant for the shop; the panel uses `GET /v1/admin/invoices/{id}/pdf` with `invoiceId`).
+- `method` is the way of paying as Stripe names it once paid (`card`, `paypal`, `klarna`), else `null`. `wallet` (since 2026-12-25) is `apple_pay` or `google_pay` when a card payment came from a wallet, else `null`: show "Apple Pay" in place of "Card" then. `invoice` is `null` until the invoice is issued (`issuedAt` = `paidAt`; `pdfPath` is relative to the API and meant for the shop; the panel uses `GET /v1/admin/invoices/{id}/pdf` with `invoiceId`).
 - `checkout` is `{ "url", "expiresAt" }` while a payment page is open (pending order, page not expired), else `null`. `canPayOnline` is true while the order is `pending_payment` with the payment `pending` or `failed` and Stripe is configured. `attempts` counts the payment pages opened. `lastFailure` says why the last attempt did not go through.
 - `refundableAmount` = `paidAmount − refundedAmount`. `needsRefund` = `refundableAmount > 0` and (the order is cancelled, or `creditedAmount − refundedAmount > 0`). The `refundable` object with the suggested amount is answered by `GET /v1/admin/orders/{id}/payment`.
+
+### `GET /v1/admin/payment-methods`
+
+**Purpose:** The ways of paying the shop offers now, and where the list comes from. Read-only: a way of paying is switched on or off in the Stripe Dashboard (Settings > Payments > Payment methods), not in the panel.
+
+**Permission:** `settings.read`.
+
+**Success Response (200):**
+
+```json
+{
+  "methods": [
+    { "id": "card", "name": { "en": "Credit or debit card", "de": "Kredit- oder Debitkarte" }, "kind": "card", "brands": ["visa", "mastercard", "amex"] },
+    { "id": "apple_pay", "name": { "en": "Apple Pay", "de": "Apple Pay" }, "kind": "wallet" },
+    { "id": "paypal", "name": { "en": "PayPal", "de": "PayPal" }, "kind": "redirect" },
+    { "id": "klarna", "name": { "en": "Klarna", "de": "Klarna" }, "kind": "redirect" },
+    { "id": "google_pay", "name": { "en": "Google Pay", "de": "Google Pay" }, "kind": "wallet" }
+  ],
+  "source": "stripe",
+  "excluded": ["amazon_pay"],
+  "checkedAt": "2026-12-25T21:40:00.000Z"
+}
+```
+
+- `methods`: what the shop names and the payment page offers, in the order of the shop: `id` (`card`, `apple_pay`, `paypal`, `klarna`, `google_pay`), `name` in both languages, `kind` (`card`, `wallet`, `redirect`), and for cards `brands`.
+- `source`: `stripe` when the list was read from the payment method settings of the Stripe account; `fallback` when Stripe could not be asked (no keys on the server, or a restricted key without the right to read payment method configurations). With `fallback` the shop names cards and PayPal, whatever is switched on: show a warning.
+- `excluded`: ways of paying that are switched on at Stripe and kept off the payment page because the shop does not offer them, by Stripe's names.
+- `checkedAt`: when Stripe was asked last. It is asked again after five minutes (after one minute while `source` is `fallback`).
 
 ### `GET /v1/admin/orders/{id}/payment`
 

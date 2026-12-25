@@ -82,6 +82,8 @@ export const queryKeys = {
     detail: (id: Id) => ["customers", "detail", id] as const,
   },
   settings: ["settings"] as const,
+  /** The ways of paying the shop offers now: read from Stripe by the API. */
+  paymentMethods: ["payment-methods"] as const,
   legal: {
     all: ["legal"] as const,
     list: (type?: LegalType) => ["legal", "list", type ?? "all"] as const,

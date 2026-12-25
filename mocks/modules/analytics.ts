@@ -653,10 +653,8 @@ function customersOf(
 function paymentsOf(db: Db, range: AnalyticsRange): AnalyticsPayments {
   const paid = paidOrders(db, range);
   const total = paid.reduce((sum, order) => sum + order.totals.total, 0);
-  const types = new Map<
-    "card" | "paypal" | "unknown",
-    { orders: number; amount: number }
-  >();
+  // As an order names it (`card`, wallets included, `paypal`, `klarna`).
+  const types = new Map<string, { orders: number; amount: number }>();
   for (const order of paid) {
     const type = order.payment.paymentType ?? "unknown";
     const entry = types.get(type) ?? { orders: 0, amount: 0 };

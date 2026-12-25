@@ -23,7 +23,6 @@ import {
   type ManualRefundWay,
   type OrderDetail,
   type OrderPayment,
-  type PaymentType,
   type RefundMethod,
   type RefundReason,
   type Refundable,
@@ -37,14 +36,9 @@ import { plural } from "@/lib/format/names";
 import { routes } from "@/lib/routes";
 import { humanize } from "@/lib/status";
 import { creditReasonLabel } from "../payments/credit-reason";
+import { paymentMethodLabel } from "../payments/payment-method";
 import { Labelled, NoteField } from "./order-dialogs";
 import { useOrderPayment, type OrderActions } from "./queries";
-
-/** How the customer paid on the Stripe page (11.1). */
-export const PAYMENT_TYPE_LABEL: Record<PaymentType, string> = {
-  card: "Card",
-  paypal: "PayPal",
-};
 
 // --- The refund dialog ------------------------------------------------------
 
@@ -152,7 +146,7 @@ function RefundDialog({
       title={`Refund ${order.orderNumber}`}
       description={
         currentMethod === "stripe"
-          ? "The money goes back to the card or PayPal account it came from. The refund completes when Stripe confirms; the customer is told then."
+          ? "The money goes back to the payment method the customer paid with. The refund completes when Stripe confirms; the customer is told then."
           : "You send the money yourself, then mark the refund as complete (Refunds). The customer is told when it is complete."
       }
       facts={[
@@ -283,7 +277,7 @@ function RefundDialog({
           >
             {refundable.stripePossible ? (
               <option value="stripe">
-                Through Stripe, back to the card or PayPal
+                Through Stripe, back to the payment method
               </option>
             ) : null}
             <option value="manual">By hand</option>
@@ -469,7 +463,7 @@ export function OrderPaymentCard({
               <span className="flex flex-col">
                 <Money cents={payment.paidAmount} className="font-medium" />
                 <span className="text-13 text-ink-muted">
-                  {payment.method ? PAYMENT_TYPE_LABEL[payment.method] : "—"}{" "}
+                  {paymentMethodLabel(payment.method, payment.wallet) ?? "—"}{" "}
                   through Stripe · <DateTime value={payment.paidAt} short />
                 </span>
               </span>

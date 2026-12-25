@@ -613,6 +613,7 @@ export function paymentBlock(
     creditedAmount: payment.creditedAmount,
     refundedAmount: payment.refundedAmount,
     method: payment.paymentType,
+    wallet: payment.wallet ?? null,
     paidAt: payment.paidAt,
     receiptUrl: payment.receiptUrl,
     invoice: invoice

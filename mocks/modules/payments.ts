@@ -3,7 +3,12 @@
 // admin decides are refunds.
 
 import { z } from "zod";
-import type { InvoiceDetail, Refund } from "../../src/lib/api/types/index.ts";
+import type {
+  InvoiceDetail,
+  PaymentMethods,
+  Refund,
+  ShopPaymentMethod,
+} from "../../src/lib/api/types/index.ts";
 import type { Db } from "../db.ts";
 import {
   customerOf,
@@ -36,6 +41,56 @@ const REFUND_STATUSES = [
   "failed",
   "cancelled",
 ] as const;
+
+/** The ways of paying of the shop (11), in the order the shop shows them. */
+const SHOP_PAYMENT_METHODS: ShopPaymentMethod[] = [
+  {
+    id: "card",
+    name: { en: "Credit or debit card", de: "Kredit- oder Debitkarte" },
+    kind: "card",
+    brands: ["visa", "mastercard", "amex"],
+  },
+  {
+    id: "apple_pay",
+    name: { en: "Apple Pay", de: "Apple Pay" },
+    kind: "wallet",
+  },
+  { id: "paypal", name: { en: "PayPal", de: "PayPal" }, kind: "redirect" },
+  { id: "klarna", name: { en: "Klarna", de: "Klarna" }, kind: "redirect" },
+  {
+    id: "google_pay",
+    name: { en: "Google Pay", de: "Google Pay" },
+    kind: "wallet",
+  },
+];
+
+/** What the shop names while Stripe cannot be asked: cards and PayPal. */
+const FALLBACK_PAYMENT_METHODS = ["card", "paypal"];
+
+/**
+ * What the shop offers now. Stripe can be asked when it is connected and
+ * the key may read the payment method settings; an answer without cards is
+ * taken for a mistake. A wallet needs cards. What is on at Stripe and no
+ * way of paying of the shop is kept off the payment page (Link has a switch
+ * of its own and is not named).
+ */
+export function paymentMethodsOf(db: Db, now: number): PaymentMethods {
+  const available = db.config.stripe ? db.stripePaymentMethods : null;
+  const usable = available?.includes("card") ? available : null;
+  const on = new Set(usable ?? FALLBACK_PAYMENT_METHODS);
+  const known = new Set(SHOP_PAYMENT_METHODS.map((method) => method.id));
+  return {
+    methods: SHOP_PAYMENT_METHODS.filter(
+      (method) =>
+        on.has(method.id) && (method.kind !== "wallet" || on.has("card")),
+    ),
+    source: usable ? "stripe" : "fallback",
+    excluded: (usable ?? []).filter(
+      (type) => !known.has(type) && type !== "link",
+    ),
+    checkedAt: iso(now),
+  };
+}
 
 function refundById(db: Db, id: string): Refund {
   const refund = db.refunds.find((entry) => entry.id === id);
@@ -223,6 +278,13 @@ export function invoicePdf(invoice: InvoiceDetail): Uint8Array {
 
 export function registerPayments(router: Router): void {
   const orders = "/v1/admin/orders";
+
+  // Read only: a way of paying is switched in the Stripe Dashboard.
+  router.get(
+    "/v1/admin/payment-methods",
+    { permission: "settings.read" },
+    (ctx) => json(paymentMethodsOf(ctx.db, ctx.now)),
+  );
 
   router.get(
     `${orders}/:id/payment`,

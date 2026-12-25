@@ -375,6 +375,146 @@ describe("the payment settings", () => {
   });
 });
 
+describe("the box “Payment methods”", () => {
+  const LIST = "The ways of paying the shop offers";
+  const box = async () => {
+    const heading = await screen.findByRole("heading", {
+      name: "Payment methods",
+    });
+    const section = heading.closest("section");
+    if (!section) throw new Error("The box has no section around it");
+    return section;
+  };
+  const names = async (section: HTMLElement) =>
+    within(await within(section).findByRole("list", { name: LIST }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+
+  it("lists what the shop offers in the order of the API, and where the list comes from", async () => {
+    api = installTestApi({ stripe: true });
+    await api.signIn();
+    renderSection(<PaymentsSection />, "/settings/payments");
+    const section = await box();
+    expect(await names(section)).toEqual([
+      "Credit or debit cardIn German: Kredit- oder DebitkarteVisa, Mastercard, American Express",
+      "Apple PayShown to customers whose device has it",
+      "PayPal",
+      "Klarna",
+      "Google PayShown to customers whose device has it",
+    ]);
+    expect(within(section).getByText("Read from Stripe")).toBeInTheDocument();
+    // The time Stripe was asked last stands beside it.
+    const asked = section.querySelector("time")?.getAttribute("datetime");
+    expect(Number.isNaN(Date.parse(asked ?? ""))).toBe(false);
+    expect(
+      within(section).getByText(
+        /^Switched on at Stripe, not offered by the shop:/,
+      ),
+    ).toHaveTextContent(
+      "Switched on at Stripe, not offered by the shop: amazon_pay",
+    );
+    expect(
+      within(section).getByText(
+        /switched on or off in the Stripe Dashboard \(Settings > Payments > Payment methods\), not here\. The shop follows within about ten minutes\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section).queryByText("Stripe could not be asked"),
+    ).not.toBeInTheDocument();
+
+    // Nothing is set here: no switch, no field, no button, and no call but reading.
+    for (const role of ["button", "switch", "checkbox", "textbox"]) {
+      expect(within(section).queryAllByRole(role)).toHaveLength(0);
+    }
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("names only what is switched on at Stripe, and nothing that is left out when there is none", async () => {
+    api = installTestApi({ stripe: true });
+    await api.signIn();
+    api.mock.db().stripePaymentMethods = ["card", "klarna"];
+    renderSection(<PaymentsSection />, "/settings/payments");
+    const section = await box();
+    expect(await names(section)).toEqual([
+      "Credit or debit cardIn German: Kredit- oder DebitkarteVisa, Mastercard, American Express",
+      "Klarna",
+    ]);
+    expect(within(section).getByText("Read from Stripe")).toBeInTheDocument();
+    expect(
+      within(section).queryByText(/not offered by the shop/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("warns while Stripe could not be asked", async () => {
+    // Stripe is not connected in the demo (section 18).
+    renderSection(<PaymentsSection />, "/settings/payments");
+    const section = await box();
+    expect(await names(section)).toEqual([
+      "Credit or debit cardIn German: Kredit- oder DebitkarteVisa, Mastercard, American Express",
+      "PayPal",
+    ]);
+    const warning = within(section).getByRole("status");
+    expect(warning).toHaveTextContent("Stripe could not be asked");
+    expect(warning).toHaveTextContent(
+      "Meanwhile the shop names cards and PayPal, whatever is switched on at Stripe.",
+    );
+    expect(warning).toHaveTextContent(
+      "the key of the API may not read payment method configurations: a restricted key needs that right",
+    );
+    expect(
+      within(section).queryByText("Read from Stripe"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(section).getByText(/switched on or off in the Stripe Dashboard/),
+    ).toBeInTheDocument();
+  });
+
+  it("says so when the list could not be read, and leaves the payment setting usable", async () => {
+    const real = globalThis.fetch;
+    let refuse = true;
+    vi.stubGlobal(
+      "fetch",
+      async (...args: Parameters<typeof fetch>): Promise<Response> => {
+        const request = args[0];
+        const address =
+          typeof request === "string"
+            ? request
+            : request instanceof URL
+              ? request.href
+              : request.url;
+        if (!refuse || !address.endsWith("/v1/admin/payment-methods")) {
+          return real(...args);
+        }
+        // An API from before 2026-12-25 does not know the call.
+        return new Response(
+          JSON.stringify({
+            statusCode: 404,
+            code: "NOT_FOUND",
+            message: "Cannot GET /v1/admin/payment-methods",
+          }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
+        );
+      },
+    );
+    const { user } = renderSection(<PaymentsSection />, "/settings/payments");
+    const section = await box();
+    expect(
+      await within(section).findByText(
+        "The payment methods could not be loaded",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: /payment page stays open/ }),
+    ).toHaveValue("60");
+
+    refuse = false;
+    await user.click(
+      within(section).getByRole("button", { name: "Try again" }),
+    );
+    expect(await names(section)).toHaveLength(2);
+  });
+});
+
 describe("permissions", () => {
   it("shows the settings to a reader, locked", async () => {
     await api.signIn("viewer");
@@ -394,6 +534,12 @@ describe("permissions", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText("Your role can read the settings, not change them."),
+    ).toBeInTheDocument();
+    // The box "Payment methods" is read with the same permission.
+    expect(
+      await screen.findByRole("list", {
+        name: "The ways of paying the shop offers",
+      }),
     ).toBeInTheDocument();
   });
 

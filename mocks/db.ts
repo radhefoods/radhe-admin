@@ -19,6 +19,7 @@ import type {
   OrderReturn,
   PackUnit,
   PaymentType,
+  PaymentWallet,
   PriceChange,
   PricingOverride,
   ProductDetail,
@@ -224,6 +225,8 @@ export interface PaymentRecord {
   paymentIntentId: string | null;
   chargeId: string | null;
   paymentType: PaymentType | null;
+  /** The wallet a card payment came from: `apple_pay`, `google_pay`. */
+  wallet?: PaymentWallet | null;
   receiptUrl: string | null;
   authorizedAt: string | null;
   paidAt: string | null;
@@ -301,6 +304,12 @@ export interface LegalPageRecord {
 
 export interface Db {
   config: MockConfig;
+  /**
+   * What is switched on in the payment method settings of the Stripe
+   * account (11), by Stripe's names. `null`: the key of the API may not
+   * read them.
+   */
+  stripePaymentMethods: string[] | null;
   admins: AdminRecord[];
   roles: Role[];
   sessions: SessionRecord[];
@@ -431,6 +440,14 @@ const DEFAULT_REWARDS_SETTINGS: RewardsSettings = {
 export function emptyDb(config: MockConfig): Db {
   return {
     config,
+    stripePaymentMethods: [
+      "card",
+      "apple_pay",
+      "google_pay",
+      "paypal",
+      "klarna",
+      "amazon_pay",
+    ],
     admins: [],
     roles: [],
     sessions: [],

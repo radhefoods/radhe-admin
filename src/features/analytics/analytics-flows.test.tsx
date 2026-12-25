@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { AnalyticsSummary } from "@/lib/api/types";
+import type { AnalyticsPayments, AnalyticsSummary } from "@/lib/api/types";
 import { formatMoney } from "@/lib/format/money";
 import { installTestApi, type TestApi } from "@/test/api";
 import { renderPanel, testNavigation } from "@/test/render";
@@ -88,6 +88,48 @@ describe("the Analytics tab of the start page", () => {
     expect(
       within(sales).getByRole("table", { name: /Revenue per day/ }),
     ).toBeInTheDocument();
+  });
+
+  it("names the payment types in the words of the order page, and one it does not know as the API names it", async () => {
+    // The four orders paid last: one of each, the last by a way of paying
+    // the panel has no name for.
+    const latest = api.mock
+      .db()
+      .orders.filter((order) => order.payment.paidAt !== null)
+      .sort((a, b) =>
+        (b.payment.paidAt ?? "").localeCompare(a.payment.paidAt ?? ""),
+      )
+      .slice(0, 4);
+    ["card", "paypal", "klarna", "revolut_pay"].forEach((type, index) => {
+      const order = latest[index];
+      if (!order) throw new Error("The demo data has too few paid orders");
+      order.payment.paymentType = type;
+    });
+    const { byType } = await api.request<AnalyticsPayments>(
+      "GET",
+      "/v1/admin/analytics/payments?range=last_7_days",
+    );
+    const types = byType.map((entry) => entry.type);
+    expect(types).toEqual(
+      expect.arrayContaining(["card", "paypal", "klarna", "revolut_pay"]),
+    );
+
+    renderPanel(<TodayView />, {
+      path: "/?tab=analytics&range=last_7_days",
+    });
+    const section = await screen.findByRole("region", {
+      name: "Payments, refunds and returns",
+    });
+    expect(
+      await within(section).findByRole("heading", {
+        name: "How customers paid",
+      }),
+    ).toBeInTheDocument();
+    for (const name of ["Card", "PayPal", "Klarna", "revolut_pay"]) {
+      expect(
+        within(section).getByText(new RegExp(`^${name} · \\d+ orders?$`)),
+      ).toBeInTheDocument();
+    }
   });
 
   it("keeps the period in the address and sends it to every endpoint", async () => {

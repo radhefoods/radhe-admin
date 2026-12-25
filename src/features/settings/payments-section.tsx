@@ -9,6 +9,7 @@ import { notify } from "@/components/ui/toast";
 import type { PaymentSettings, Settings } from "@/lib/api/types";
 import { formatDuration } from "@/lib/format/dates";
 import { zInt } from "@/lib/validation";
+import { PaymentMethodsCard } from "./payment-methods-card";
 import { useFollowSaved, useSavePayments } from "./queries";
 import { SettingRow, SettingsFormCard } from "./settings-card";
 import { useCurrentSettings } from "./settings-frame";
@@ -44,7 +45,7 @@ function PaymentsForm({ saved }: { saved: PaymentSettings }) {
   return (
     <SettingsFormCard
       title="Payments"
-      description="Customers pay at checkout on a Stripe page, by card or PayPal. The payment confirms the order; the admin records no payment."
+      description="Customers pay at checkout on a Stripe page. The payment confirms the order; the admin records no payment."
       onSubmit={onSubmit}
       state={state}
       pending={pending}
@@ -126,6 +127,7 @@ export function PaymentsSection() {
         <Integrations integrations={settings.integrations} />
       ) : null}
       <PaymentsForm saved={settings.payments} />
+      <PaymentMethodsCard />
     </div>
   );
 }

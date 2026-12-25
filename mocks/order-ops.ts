@@ -128,7 +128,10 @@ export function settleOrder(
   db: Db,
   order: OrderRecord,
   paid: {
-    paymentType: "card" | "paypal";
+    /** As Stripe names it: `card`, `paypal`, `klarna`. */
+    paymentType: string;
+    /** The wallet a card payment came from: `apple_pay`, `google_pay`. */
+    wallet?: string;
     paymentIntentId: string;
     chargeId: string;
     receiptUrl: string;
@@ -175,6 +178,7 @@ export function settleOrder(
   payment.paidAmount = payment.amount;
   payment.chargeId = paid.chargeId;
   payment.paymentType = paid.paymentType;
+  payment.wallet = paid.wallet ?? null;
   payment.receiptUrl = paid.receiptUrl;
   payment.paidAt = iso(now + 2000);
   payment.checkoutUrl = null;
@@ -220,7 +224,7 @@ export function settleOrder(
         attachInvoiceId: invoice.id,
         data: {
           total: order.totals.total,
-          paymentMethod: paid.paymentType,
+          paymentMethod: paid.wallet ?? paid.paymentType,
           invoiceNumber: invoice.number,
         },
       },

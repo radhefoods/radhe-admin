@@ -3,18 +3,23 @@
 import type { ReactNode } from "react";
 import { Donut, Funnel } from "@/components/data/charts";
 import { Skeleton } from "@/components/ui/surface";
-import type { AnalyticsPaymentType, AnalyticsQuery } from "@/lib/api/types";
+import type { AnalyticsQuery } from "@/lib/api/types";
 import { formatMoney } from "@/lib/format/money";
 import { plural } from "@/lib/format/names";
 import { humanize } from "@/lib/status";
 import { formatCount, formatPercent, Section } from "./kpi";
+import { paymentMethodLabel } from "../payments/payment-method";
 import { useAnalyticsPayments } from "./queries";
 
-const TYPE_LABEL: Record<AnalyticsPaymentType, string> = {
-  card: "Card",
-  paypal: "PayPal",
-  unknown: "Not recorded",
-};
+/**
+ * A payment type of the report: as an order names it, with `unknown` for
+ * orders paid before the type was recorded. Wallets count as cards here.
+ */
+function typeLabel(type: string): string {
+  return type === "unknown"
+    ? "Not recorded"
+    : (paymentMethodLabel(type) ?? type);
+}
 
 /** A small table of counts by key: refunds by reason, returns by status. */
 function Breakdown({
@@ -76,13 +81,13 @@ export function PaymentsSection({
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="flex flex-col gap-3">
             <h3 className="text-13 font-semibold text-ink">
-              Card versus PayPal
+              How customers paid
             </h3>
             <Donut
               caption="Paid orders by payment type"
               slices={data.byType.map((entry) => ({
                 key: entry.type,
-                label: `${TYPE_LABEL[entry.type]} · ${plural(entry.orders, "order")}`,
+                label: `${typeLabel(entry.type)} · ${plural(entry.orders, "order")}`,
                 value: entry.amount,
                 detail: `${formatMoney(entry.amount)} · ${entry.share.toLocaleString("en")} %`,
               }))}

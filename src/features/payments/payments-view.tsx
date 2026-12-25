@@ -50,7 +50,7 @@ const VIEW: Record<
   paid: {
     label: "Paid",
     about:
-      "Captured through Stripe, by card or PayPal. The invoice was issued the moment the money arrived.",
+      "Captured through Stripe. The invoice was issued the moment the money arrived.",
     fixed: { paymentStatus: "paid" },
   },
   failed: {
@@ -82,7 +82,7 @@ export function PaymentsView() {
     <RequirePermission permission="payments.read">
       <PageHeader
         title="Payments"
-        description="Customers pay at checkout on a Stripe page, by card or PayPal; the payment confirms the order and issues the invoice. Nothing is recorded by hand. What you decide are refunds."
+        description="Customers pay at checkout on a Stripe page; the payment confirms the order and issues the invoice. Nothing is recorded by hand. What you decide are refunds."
         className="pb-3"
       />
       <div className={gutter}>

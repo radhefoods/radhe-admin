@@ -3,7 +3,7 @@
 **Status:** Implemented
 **API reference:** sections 11 and 12 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) (settings and connected services: section 5)
 
-Customers pay at checkout on a Stripe page, by card or PayPal. The payment confirms the order and issues the invoice, so the panel records no payment. What an admin does here: see where the payments of all orders stand, decide refunds (through Stripe or by hand), follow a refund until it is complete, and read invoices and credit notes with their PDF. The reason why every refund is a decision in the panel is in [`DECISIONS.md`](../../DECISIONS.md) ("Every refund is a decision in the panel").
+Customers pay at checkout on a Stripe page, with the ways of paying that are switched on in the Stripe account (cards, Apple Pay, Google Pay, PayPal, Klarna; the list is under Settings → Payments, see [`shop-settings.md`](shop-settings.md)). The payment confirms the order and issues the invoice, so the panel records no payment. What an admin does here: see where the payments of all orders stand, decide refunds (through Stripe or by hand), follow a refund until it is complete, and read invoices and credit notes with their PDF. The reason why every refund is a decision in the panel is in [`DECISIONS.md`](../../DECISIONS.md) ("Every refund is a decision in the panel").
 
 ## Pages
 
@@ -48,7 +48,7 @@ Each tab has one sentence that says what the status means. Nothing is changed on
 
 ### Read the payment of an order
 
-The card "Payment" on the order page prints `order.payment`: status, the amount to pay or paid (with card or PayPal and the time), credited and refunded amounts, the invoice number (a link), the Stripe receipt, the number of payment pages opened, the last failure, and the Stripe payment and charge ids.
+The card "Payment" on the order page prints `order.payment`: status, the amount to pay or paid (with the way of paying and the time), credited and refunded amounts, the invoice number (a link), the Stripe receipt, the number of payment pages opened, the last failure, and the Stripe payment and charge ids.
 
 - **Pending order.** While a payment page is open, a notice gives its deadline in German time, a link to the page and a copy button. Otherwise it says that the customer can open a new page (`canPayOnline`) or that the page expired.
 - **Money waits** (`payment.needsRefund`). A notice restates the amount (`refundable.suggested`, or `refundable.maximum` when nothing is suggested) with "Decide the refund". When the amount is already covered by refunds that are decided but not complete (`refundOnItsWay`: `suggested <= 0` and `openAmount > 0`), the notice says "A refund of X is on its way" and links to the refunds.
@@ -113,6 +113,7 @@ The document page prints seller, billing address, shipping address, lines, net, 
 
 ## Rules and calculations
 
+- **How an order was paid** (`paymentMethodLabel` in `src/features/payments/payment-method.ts`, since 2026-12-25): "Apple Pay" or "Google Pay" when `payment.wallet` is `apple_pay` or `google_pay`; else "Card", "PayPal" or "Klarna" for `payment.method`; a way of paying the panel has no name for is shown as Stripe names it (`revolut_pay`), and a wallet it does not know leaves the way of paying standing. An API that answers no `wallet` reads as before. The Analytics tab names the payment types with the same words (wallets count as cards there).
 - All amounts are whole cents from the API; the amount typed in the refund dialog is read with `parseEuros`. See [`business-logic/money-vat-and-units.md`](../business-logic/money-vat-and-units.md).
 - The panel computes no payment figure. `maximum`, `suggested`, `openAmount`, `refundedAmount` and `creditedAmount` are the API's. The only arithmetic is the sign of a credit note (`-total`) for display.
 - When money waits and why is part of [`business-logic/order-lifecycle.md`](../business-logic/order-lifecycle.md).
@@ -124,6 +125,7 @@ The document page prints seller, billing address, shipping address, lines, net, 
 | ---- | -------- | ----------------------------------------------------- |
 | `GET /v1/admin/orders?needsRefund=…&paymentStatus=…` | The tabs of `/payments` | `api.orders.list` |
 | `GET /v1/admin/orders/{id}/payment` | Documents, refunds and `refundable` of an order | `api.orders.payment` |
+| `GET /v1/admin/payment-methods` | The ways of paying the shop offers now: the box "Payment methods" of Settings → Payments ([`shop-settings.md`](shop-settings.md)) | `api.paymentMethods.get` |
 | `POST /v1/admin/orders/{id}/payment/refunds` | Decide a refund | `api.orders.createRefund` |
 | `GET /v1/admin/refunds`, `/refunds/count`, `/refunds/{id}` | List, total, detail | `api.refunds.list`, `.count`, `.get` |
 | `POST /v1/admin/refunds/{id}/complete`, `/cancel`, `/sync` | The steps of a refund | `api.refunds.complete`, `.cancel`, `.sync` |
@@ -143,6 +145,8 @@ Errors: a refusal of the refund decision is shown in the dialog. `REFUND_AMOUNT_
 | `src/features/orders/order-payment.tsx` | `OrderPaymentCard`, `RefundDialog`, `readRefund`, `refundOnItsWay`. |
 | `src/features/orders/queries.ts` | `useOrderPayment`, `useOrderActions().createRefund`. |
 | `src/components/domain/pdf-viewer.tsx` | `usePdfFile`, `PdfDialog` (shared with quotations). |
+| `src/features/payments/payment-method.ts` | `paymentMethodLabel`, `cardBrandLabel`: the words for a way of paying and a card network. |
+| `src/features/payments/payment-methods.test.ts` | Those words; the mock of `GET /payment-methods`; `wallet` in the payment block of an order. |
 | `src/lib/api/types/payments.ts` | Types of sections 11 and 12. |
 | `src/lib/status/transitions.ts` | `refundActions`. |
 | `src/features/orders/order-flows.test.tsx` | The refund decision on the order, the list of orders waiting for a refund. |
@@ -157,3 +161,4 @@ Errors: a refusal of the refund decision is shown in the dialog. `REFUND_AMOUNT_
 - **An emptied reference is not sent** when a refund is completed, so the earlier one stays ([`DECISIONS.md`](../../DECISIONS.md), open items).
 - **No component tests of their own** for the refund and invoice pages and for `readInvoiceSearch`; the workflows are covered through the order tests and the end-to-end spec.
 - Payments are never recorded, changed or captured by hand: the API has no such call.
+- The refund dialog says that a Stripe refund goes back "to the payment method the customer paid with"; it names no way of paying.

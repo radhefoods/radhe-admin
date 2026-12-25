@@ -31,6 +31,19 @@ export function useSettings() {
 }
 
 /**
+ * The ways of paying the shop offers now (11). The API asks Stripe every
+ * few minutes; the panel only reads the answer.
+ */
+export function usePaymentMethods() {
+  const can = useCan();
+  return useQuery({
+    queryKey: queryKeys.paymentMethods,
+    queryFn: ({ signal }) => api.paymentMethods.get(signal),
+    enabled: can("settings.read"),
+  });
+}
+
+/**
  * Each `PUT` replaces one group and answers with that group: the answer
  * goes straight into what the panel knows of the settings.
  */

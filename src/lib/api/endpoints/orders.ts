@@ -26,6 +26,7 @@ import type {
   OrderReturn,
   OrderStatusInput,
   OrderSummary,
+  PaymentMethods,
   Refund,
   RefundQuery,
   ReturnApproveInput,
@@ -141,6 +142,14 @@ export function returnsApi({ request }: SessionTransport) {
         method: "POST",
         body: input,
       }),
+  };
+}
+
+/** The ways of paying the shop offers now (11). Nothing is saved here. */
+export function paymentMethodsApi({ request }: SessionTransport) {
+  return {
+    get: (signal?: AbortSignal) =>
+      request<PaymentMethods>("/v1/admin/payment-methods", { signal }),
   };
 }
 

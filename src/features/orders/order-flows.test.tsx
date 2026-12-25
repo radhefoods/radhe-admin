@@ -210,6 +210,26 @@ describe("the status of an order", () => {
   });
 });
 
+describe("how an order was paid", () => {
+  const paid = (entry: OrderRecord) =>
+    entry.payment.paidAt !== null && entry.status !== "cancelled";
+
+  it.each([
+    ["card", "apple_pay", "Apple Pay"],
+    ["klarna", null, "Klarna"],
+    // A way of paying the panel has no name for: as Stripe names it.
+    ["revolut_pay", null, "revolut_pay"],
+  ])("names %s with the wallet %s as %s", async (method, wallet, name) => {
+    const order = find(paid, "paid order");
+    order.payment.paymentType = method;
+    order.payment.wallet = wallet;
+    await open(order);
+    expect(
+      await screen.findByText(new RegExp(`^${name} through Stripe`)),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("the refund decision", () => {
   it("restates what waits for a refund and refunds it by hand", async () => {
     const order = find(waitingForRefund, "cancelled paid order");

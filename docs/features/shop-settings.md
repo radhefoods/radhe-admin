@@ -18,7 +18,7 @@ This document covers the frame, Company, Orders and returns, Payments and Footer
 | `/settings/pricing` | `…/(shop)/pricing/page.tsx` | `PricingSection` | The price rule, the safety buffer, the brand list |
 | `/settings/order-costs` | `…/(shop)/order-costs/page.tsx` | `OrderCostsSection` | What one order costs the shop |
 | `/settings/orders` | `…/(shop)/orders/page.tsx` | `OrdersSection` | Cancellation rule, delivery method and estimate, return and report windows |
-| `/settings/payments` | `…/(shop)/payments/page.tsx` | `PaymentsSection` | Connected services, minutes of the payment page |
+| `/settings/payments` | `…/(shop)/payments/page.tsx` | `PaymentsSection` | Connected services, minutes of the payment page, the box "Payment methods" (read only) |
 | `/settings/footer` | `…/(shop)/footer/page.tsx` | `FooterSection` | The social media links, and the company and contact information of the shop's footer |
 | `/settings/email-testing` | `…/(shop)/email-testing/page.tsx` | `EmailTestingSection` | **Temporary.** Preview and send a test of any email of the shop, in the design in use or in one of twenty others |
 
@@ -70,6 +70,14 @@ Three cards, three endpoints, three save buttons:
 
 - **Connected services** (read only, from `settings.integrations`): Online payment (Stripe) and WhatsApp, each On or Off with what that means. They are set on the server, not in the panel.
 - **Payments**: how many minutes a Stripe payment page stays open.
+- **Payment methods** (read only, built on 2026-12-25; brief: `docs/integration/prompts/admin-panel-payment-methods.md` in `radhe-api`; the rules are in [`reference/backend/payments-and-refunds.md`](../reference/backend/payments-and-refunds.md), sections 1 and 5). The box reads `GET /v1/admin/payment-methods` by itself and shows:
+  - the ways of paying in the order of `methods`, each with its English name, the German name under it when it differs, and for cards the networks of `brands` ("Visa, Mastercard, American Express"; a network the panel has no name for as the API names it). A wallet (`kind: "wallet"`) carries "Shown to customers whose device has it";
+  - `source: "stripe"`: the badge "Read from Stripe" with the time of `checkedAt` in the header;
+  - `source: "fallback"`: the warning "Stripe could not be asked": the shop names cards and PayPal meanwhile, and this happens when no Stripe keys are set on the server or the key of the API may not read payment method configurations. The time of `checkedAt` stands in the warning as "Last tried";
+  - `excluded`, when not empty: "Switched on at Stripe, not offered by the shop:" with the names as Stripe has them (`amazon_pay`);
+  - one sentence under the list: a way of paying is switched on or off in the Stripe Dashboard (Settings > Payments > Payment methods), not here, and the shop follows within about ten minutes.
+
+  The box has no switch, no field and no button, and sends nothing. When the call fails (an API from before 2026-12-25 answers `404`), the box says "The payment methods could not be loaded" with "Try again"; the payment setting above it stays usable.
 
 ### Footer Settings
 
@@ -168,6 +176,7 @@ Marked `Temporary (37)` in every one of these files; a search for that finds the
 | Price rule (fulfilment, margin), safety buffer, check before activation, brand list | Pricing & supplier | `PUT /v1/admin/supply/settings` |
 | Delivery, packaging and other costs per order, payment fee estimate | Order costs | `PUT /v1/admin/finance/settings` |
 | Stripe keys, WhatsApp credentials | Not in the panel: on the server; shown under Payments | none |
+| Which ways of paying the shop offers (cards, Apple Pay, Google Pay, PayPal, Klarna) | Not in the panel: in the Stripe Dashboard (Settings > Payments > Payment methods); shown under Payments | none (`GET /v1/admin/payment-methods` reads) |
 
 Rules set elsewhere in the panel (the price rule of a category or pack size, discount codes, reward rules, legal texts, roles) are in the documents of those features.
 
@@ -207,13 +216,14 @@ Whether invoices can be issued (`missingForInvoices`: the name, the address, the
 | `PUT /v1/admin/settings/delivery` | Method and estimate | `api.settings.putDelivery` |
 | `PUT /v1/admin/settings/return-policy` | Both windows, in one body | `api.settings.putReturnPolicy` |
 | `PUT /v1/admin/settings/payments` | Minutes of the payment page | `api.settings.putPayments` |
+| `GET /v1/admin/payment-methods` (section 11) | The box "Payment methods" | `api.paymentMethods.get` (`src/lib/api/endpoints/orders.ts`) |
 | `PUT /v1/admin/settings/delivery-fee` | Flat fee tiers | `api.settings.putDeliveryFee` |
 | `PUT /v1/admin/settings/shipping` | Box rules | `api.settings.putShipping` |
 | `PUT /v1/admin/settings/footer` | Footer Settings: the links (`{ socialLinks }`), or the company fields and opening times (`{ company, openingDays, openingHours }`) | `api.settings.putFooter` |
 
 Email testing (temporary) calls `GET /v1/admin/email-testing/options`, `POST …/preview` and `POST …/send` (`api.emailTesting.options`, `preview`, `send`); its query key is local to its folder.
 
-Query key: `queryKeys.settings`. Every save puts the answered group into the cached settings and invalidates the key (`useSaveGroup` in `queries.ts`). The footer answers two groups, `footer` and `company`, and both are put there (`useSaveFooterContact`); the links are saved optimistically (`useSaveSocialLinks`: the cached list follows at once and is put back on a failure). Errors: a field the API names is shown at that field (address lines are mapped from `addressLines.1`, or `company.addressLines.1` on the footer tab, to the form's rows; a link from `socialLinks.2.url` to the address field of the dialog, when it is the link in the dialog); anything else in the card's `FormError`. A refused switch, move or removal of a link is a toast. A load failure shows "The settings could not be loaded" with the request id and "Try again".
+Query keys: `queryKeys.settings`, and `queryKeys.paymentMethods` for the box "Payment methods" (`usePaymentMethods`, asked with `settings.read`; no save touches it). Every save puts the answered group into the cached settings and invalidates the key (`useSaveGroup` in `queries.ts`). The footer answers two groups, `footer` and `company`, and both are put there (`useSaveFooterContact`); the links are saved optimistically (`useSaveSocialLinks`: the cached list follows at once and is put back on a failure). Errors: a field the API names is shown at that field (address lines are mapped from `addressLines.1`, or `company.addressLines.1` on the footer tab, to the form's rows; a link from `socialLinks.2.url` to the address field of the dialog, when it is the link in the dialog); anything else in the card's `FormError`. A refused switch, move or removal of a link is a toast. A load failure shows "The settings could not be loaded" with the request id and "Try again".
 
 ## Source files
 
@@ -225,6 +235,8 @@ Query key: `queryKeys.settings`. Every save puts the answered group into the cac
 | `src/features/settings/company-section.tsx` | Company form and preview |
 | `src/features/settings/orders-section.tsx` | The three cards of Orders and returns |
 | `src/features/settings/payments-section.tsx` | Connected services, payment page |
+| `src/features/settings/payment-methods-card.tsx` | `PaymentMethodsCard`: the read-only box "Payment methods" |
+| `src/features/payments/payment-method.ts` | `cardBrandLabel` (and `paymentMethodLabel` of the order page) |
 | `src/features/settings/footer-section.tsx` | Footer Settings: the list of links with its dialog, the contact form |
 | `src/features/settings/footer-schema.ts` | The rules of the footer: `linkSchema`, `contactSchema`, `toContactInput`, the list helpers (`withLink`, `withoutLink`, `inOrder`, `freeNetworks`), `NETWORK_LABEL` |
 | `src/features/settings/shipping-section.tsx`, `delivery-fee-section.tsx`, `delivery-fee.ts`, `pricing-section.tsx`, `order-costs-section.tsx` | The other tabs (documented elsewhere) |
@@ -240,6 +252,7 @@ Query key: `queryKeys.settings`. Every save puts the answered group into the cac
 - The logo is a typed address; the panel has no upload for it.
 - Stripe and WhatsApp cannot be connected, tested or switched in the panel; the tab only reports the server's state. When `integrations` is missing from the answer, the card is not drawn.
 - No history of who changed a setting and when; the API keeps none.
+- The box "Payment methods" met only the mock API and was not seen in a browser. A way of paying cannot be switched in the panel, and the box has no button to ask Stripe again: the API asks every five minutes (every minute while it could not), and the panel reads the answer when the tab is opened.
 - The delivery methods are the fixed list of the API; none can be added.
 - No currency, language, VAT rate or tax setting exists in the panel or in section 5 of the API. The opening times of the footer are two texts, not a timetable.
 - Footer Settings met only the mock API, and was not seen in a browser. The tab is in the list of `e2e/accessibility.spec.ts`; that spec was not run since, and no other browser test opens the tab.
