@@ -1,8 +1,42 @@
-# Admin dashboard: Decisions and Analytics
+# Dashboard: what waits, and the figures of the shop
 
-For the Admin Panel agent. The start page of the panel has two tabs as of 2026-10-24: **Decisions**, the existing overview of what waits for the admin (`GET /v1/admin/attention`, section 15 of `doc/ADMIN_API_DOCUMENTATION.md`, unchanged), and **Analytics**, the figures of the shop over a period (`/v1/admin/analytics/*`, this document; section 21 of the admin documentation is the short form).
+The start page of the admin panel has two tabs. **Decisions** says what waits for the admin, in one answer. **Analytics** shows the figures of the shop over a period, compared with the period before. Neither owns data: both read what the other modules keep.
 
-**Strict rule:** do not change the visual design. Build the tabs, the range picker, the KPI tiles, the charts and the tables with the panel's existing components, colours and typography. Use the chart library the panel already has; if it has none, choose a small one and style it with the panel's theme tokens.
+| | |
+| --- | --- |
+| **Status** | Implemented |
+| **Since** | Decisions: the first version of the shop; Analytics: 2026-10-24 |
+| **Code** | `src/modules/attention`, `src/modules/analytics` |
+| **Collections** | none of its own; reads orders, refunds, returns, customers, stock movements, products, categories, invoices |
+| **Permissions** | `orders.read` (Decisions), `analytics.read` (Analytics) |
+| **Admin panel** | Built |
+| **Tests** | `test/analytics.e2e-spec.ts`, `test/admin-requests.e2e-spec.ts`, `src/modules/analytics/date-range.spec.ts` |
+
+## 0. Decisions: what waits for the admin
+
+<!-- docs:routes /v1/admin/attention -->
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/v1/admin/attention` | Admin: `orders.read` | What needs a look: orders to prepare, refunds to decide, returns, problem reports, reviews, quotation requests, low stock, failed messages |
+
+<!-- docs:end -->
+
+One call answers every group with a count and its newest five entries; the lists of the modules give the rest.
+
+| Group | Counts | The full list |
+| --- | --- | --- |
+| `orders.toProcess` | Paid orders in `confirmed`, not yet in processing | `GET /v1/admin/orders?status=confirmed` |
+| `refunds.needed` | Paid orders whose money waits for a decision: cancelled and not refunded in full, or credited beyond what was refunded | `GET /v1/admin/orders?needsRefund=true` |
+| `refunds.pending`, `refunds.failed` | Refunds in those statuses | `GET /v1/admin/refunds?status=pending` |
+| `returns.requested` | Return requests nobody decided | `GET /v1/admin/returns?status=requested` |
+| `issues.open` | Problem reports nobody decided | `GET /v1/admin/issues?status=open` |
+| `reviews.pending` | Reviews that wait for approval | `GET /v1/admin/reviews?status=pending` |
+| `quotations.new` | Wholesale requests nobody priced | `GET /v1/admin/quotations?status=new` |
+| `stock.low` | Products with a pack size at or below its low-stock threshold | `GET /v1/admin/products?lowStock=true` |
+| `notifications.failed` | Messages that failed for good | `GET /v1/admin/notifications?status=failed` |
+
+The full answer is in [admin-api.md](../api/admin-api.md), section 15. The rest of this document is about Analytics.
 
 ## 1. What counts when
 
@@ -14,7 +48,7 @@ Every figure is computed from the records when asked; nothing is pre-computed, s
 | Cancellations | the order was cancelled, and it had been paid | `orders.cancellation.at` |
 | Abandoned checkouts | the order was cancelled without ever being paid (payment page expired, customer gave up) | `orders.cancellation.at` |
 | Dispatched, delivered | the status was reached | `orders.delivery.dispatchedAt`, `deliveredAt` |
-| Credits | the credit note was issued (returns, corrections) | `invoices` of type `credit_note` |
+| Credits | the credit note was issued (returns, corrections) | `invoices` of type `credit_note`, without the cancellation invoices (`creditReason: "cancellation"`): a cancelled order is counted under Cancellations |
 | Refunds completed, refunded amount | the refund was completed | `refunds.completedAt` |
 | Refunds created, returns requested, checkouts started, stock movements, new customers | the record was created | the time in the record's id, `customers.createdAt` |
 | Returns completed, credited | the return was completed | `returns.completedAt` |
@@ -63,6 +97,20 @@ Errors: `400 ANALYTICS_RANGE_INVALID` (custom without dates, `from` after `to`, 
 **Permission:** `analytics.read` for every endpoint. It is a permission of its own: revenue is more sensitive than order handling. The super admin has it through the wildcard; other roles need it granted.
 
 ## 3. Endpoints
+
+<!-- docs:routes /v1/admin/analytics -->
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/v1/admin/analytics/summary` | Admin: `analytics.read` | The KPIs of the period: revenue, orders, customers, returns, refunds |
+| GET | `/v1/admin/analytics/sales` | Admin: `analytics.read` | Revenue, orders, units and refunds per day, week or month |
+| GET | `/v1/admin/analytics/products` | Admin: `analytics.read` | Best-selling products with their pack sizes, and sales by category |
+| GET | `/v1/admin/analytics/customers` | Admin: `analytics.read` | New accounts, first-time and returning buyers, top customers |
+| GET | `/v1/admin/analytics/payments` | Admin: `analytics.read` | Payment types, the checkout funnel, refunds and returns |
+| GET | `/v1/admin/analytics/inventory` | Admin: `analytics.read` | Stock on hand, units moved in the period, low and sold-out sizes, slow movers |
+| GET | `/v1/admin/analytics/discounts` | Admin: `analytics.read` | Discount codes: orders, what the codes took off, revenue and customers, in all and per code |
+
+<!-- docs:end -->
 
 All under `/v1/admin/analytics`, `GET`, reads only. The panel loads them in parallel; each one is one round trip.
 
@@ -241,11 +289,59 @@ Query: `limit` (default 10, ≤50), for the three lists.
 }
 ```
 
-- `stock` is **now**, over the enabled pack sizes of active products: `stockValue` at selling prices (there is no cost price in the system), `variantsLow` at or below their threshold with units left, `productsOutOfStock` active products of which no enabled size has units.
+- `stock` is **now**, over the enabled pack sizes of active products: `stockValue` at selling prices (the dashboard does not use buying prices; those are part of the [profit of an order](order-profit.md)), `variantsLow` at or below their threshold with units left, `productsOutOfStock` active products of which no enabled size has units.
 - `movements` are units from the stock ledger in the period: `sold` by paid orders, `restocked` by the admin (the opening count of a new pack size counts as a restock), `returned` by completed returns, `released` by cancellations and checkouts that did not complete, `adjusted` by corrections and CSV imports (net, may be negative).
 - `lowStock` and `outOfStock`: the pack sizes, fewest units first. `slowMovers`: active products that sold nothing in the period, with how many are there in all.
 
-## 4. Panel workflow
+### `GET /v1/admin/analytics/discounts`
+
+What discount codes did in the period (since 2026-12-26). `limit` (default 10, at most 50) is the length of the ranking of codes.
+
+```json
+{
+  "range": { "…": "" },
+  "summary": {
+    "orders": { "value": 3, "previous": 1, "change": 200 },
+    "orderShare": { "value": 75, "previous": 20, "change": 275 },
+    "discountGiven": { "value": 1400, "previous": 500, "change": 180 },
+    "revenue": { "value": 9097, "previous": 1999, "change": 355.1 },
+    "averageOrderValue": { "value": 3032, "previous": 1999, "change": 51.7 },
+    "averageOrderValueWithoutCode": { "value": 1499, "previous": 2100, "change": -28.6 },
+    "averageDiscount": { "value": 467, "previous": 500, "change": -6.6 },
+    "discountRate": { "value": 15.6, "previous": 25, "change": -37.6 },
+    "customers": { "value": 2, "previous": 1, "change": 100 },
+    "firstTimeBuyers": { "value": 1, "previous": 0, "change": null },
+    "codesUsed": { "value": 2, "previous": 1, "change": 100 },
+    "cancelled": { "value": 1, "previous": 0, "change": null },
+    "abandonedCheckouts": 1
+  },
+  "series": {
+    "current": [ { "period": "2026-12-26", "orders": 3, "discountGiven": 1400, "revenue": 9097 } ],
+    "previous": [ { "period": "2026-12-19", "orders": 1, "discountGiven": 500, "revenue": 1999 } ]
+  },
+  "codes": [
+    {
+      "codeId": "66f7…", "code": "SAVE5", "type": "fixed", "value": 500,
+      "orders": 2, "discountGiven": 1000, "revenue": 4998, "averageOrderValue": 2499,
+      "goods": 5000, "discountRate": 20, "units": 5,
+      "customers": 1, "firstTimeBuyers": 1, "cancelled": 0,
+      "firstUsedAt": "2026-12-26T09:12:00.000Z", "lastUsedAt": "2026-12-26T10:40:00.000Z",
+      "share": 71.4,
+      "current": { "isActive": true, "expiresAt": null, "maxUses": null, "usedCount": 2 }
+    }
+  ],
+  "totalCodes": 2
+}
+```
+
+- **What counts:** an order paid in the period that a code took something off (`totals.discount` above 0), on the day its money was captured, like every figure of the dashboard. A checkout that was never paid counts nowhere but in `abandonedCheckouts`. A paid order that was cancelled later still counts, and `cancelled` says how many those are. A code of the type `free_delivery` takes nothing off the goods and is not counted here.
+- `orderShare` is the orders with a code in percent of all paid orders. `discountGiven` is what the codes took off, `revenue` what the customers paid for those orders (goods, delivery, VAT), `averageDiscount` the discount per order, and `discountRate` the discount in percent of the goods before the code. `averageOrderValueWithoutCode` is the average paid order without a code, to compare with. Worked example, confirmed by `test/discount-analytics.e2e-spec.ts`: three orders of 20.00, 30.00 and 40.00 € of goods with 5.00, 5.00 and 4.00 € off: `discountGiven` 1400, `discountRate` 15.6 (14.00 of 90.00), `revenue` 9097 with 4.99 € of delivery each.
+- `customers` are the different customers who paid with a code; `firstTimeBuyers` those whose first paid order ever was one with a code in the period: the customers a code won.
+- `series` has one point per bucket, zero-filled, as `sales` has.
+- `codes` is the ranking, the most used first (equal ones by what they took off, then by name), with the same figures per code, `share` (its part of `discountGiven` in percent), and `current`: the code as it is today (`usedCount` is all its paid orders since it exists), or `null` when it was deleted. `type` and `value` are the ones the last order kept. `totalCodes` says how many codes were used when `codes` shows fewer.
+- Amounts are cents; shares and rates are percent with one decimal.
+
+## 4. Admin panel
 
 - Start page with two tabs. **Decisions** is the page as it is today. **Analytics** opens with `range=this_month`.
 - Range picker in the page header: the five presets and a custom date range (two date inputs, calendar days); a granularity toggle (day / week / month) that appears for ranges longer than a month and sends `granularity`. Keep the choice in the URL (`?range=…&from=…&to=…`) so it survives a reload.
@@ -256,6 +352,7 @@ Query: `limit` (default 10, ≤50), for the three lists.
   4. Customers from `customers`: the four KPIs and the repeat rate, new customers per bucket as a small bar chart, the top customers table (link to the customer).
   5. Payments from `payments`: card versus PayPal as a donut, the checkout funnel (started → paid, with pending, failed, abandoned), refunds and returns by status and reason as small tables.
   6. Inventory from `inventory`: stock tiles, units moved, the low and sold-out lists (link to the product), the slow movers.
+  7. Discount codes from `discounts` (not started in the panel): tiles for orders with a code (with their share), discount given, revenue, average order value with and without a code, discount rate, customers and first-time buyers; a chart of discount given and orders per bucket against the period before; the table of codes (code, type and value, orders, discount given with its share, revenue, average order value, customers, first-time buyers, cancelled, last used, and whether the code is active today) with a link to the code. The same section fits the Discount codes page.
 - Money is cents: format with the panel's existing money formatter. Percentages come ready.
 - Empty period: tiles show 0 and the charts their zero-filled points; no error state.
 - The permission `analytics.read` hides the tab when missing. The Decisions tab keeps `orders.read`.
@@ -267,10 +364,22 @@ Query: `limit` (default 10, ≤50), for the three lists.
 - `npm run db:indexes` after deploying builds the new indexes (Mongoose builds them on start as well).
 - The answers are not cached by the API. The panel may keep them for a minute per range while the admin switches sections.
 
-## 6. Checklist
+## 6. Code map
 
-1. Two tabs; Decisions unchanged.
-2. Range picker with presets, custom dates and granularity, kept in the URL.
-3. Six sections from the six endpoints, loaded in parallel, every KPI with its change.
-4. Money formatted from cents; empty periods without errors; the tab hidden without `analytics.read`.
-5. No change to theme, colours, fonts or typography; charts in the panel's palette.
+<!-- docs:files src/modules/attention src/modules/analytics -->
+
+| File | Kind | What it holds |
+| --- | --- | --- |
+| `src/modules/analytics/analytics.controller.ts` | Controller | The analytics tab of the admin dashboard. |
+| `src/modules/analytics/analytics.module.ts` | Module | The figures of the admin dashboard. |
+| `src/modules/analytics/analytics.service.ts` | Service | Every figure of the dashboard is computed from the records when asked, by aggregations that the indexes serve. |
+| `src/modules/analytics/date-range.spec.ts` | Unit tests | 9 tests |
+| `src/modules/analytics/date-range.ts` | Rules and helpers | The dashboard counts in calendar days of the business time zone. |
+| `src/modules/analytics/discount-analytics.service.ts` | Service | What discount codes did in a period. |
+| `src/modules/analytics/discount-analytics.spec.ts` | Unit tests | 5 tests |
+| `src/modules/analytics/discount-analytics.ts` | Rules and helpers | What discount codes did in a period, worked out from the paid orders of that period. |
+| `src/modules/analytics/dto/analytics.dto.ts` | Requests | Request bodies and query parameters, with their validation. |
+| `src/modules/attention/attention.controller.ts` | Controller | What waits for the admin, in one answer for the start page of the admin panel. |
+| `src/modules/attention/attention.module.ts` | Module | The start page of the admin panel. |
+
+<!-- docs:end -->

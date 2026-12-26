@@ -61,8 +61,8 @@ Stripe's page shows the order as it was placed: every product with its picture, 
 | --- | --- | --- |
 | A line per product | `items[]`: the name in the language of the order with the pack size ("Banno Basmati Rice (1 kg)"), under it the brand and the article number ("Banno · Art. RF-00041"), the small picture of the pack size, `unitPrice`, `quantity` | `line_items[]` with `price_data { currency, unit_amount, product_data { name, description, images } }` and `quantity` |
 | The discount | `totals.discount + totals.rewards`: what the code and the coins took off, as one amount named after them ("SAVE10", "250 coins", "SAVE10 + 250 coins") | A coupon made for this page alone (`amount_off`, usable once, until an hour after the page closes), named in `discounts`. Stripe takes one discount per page |
-| The delivery | `totals.deliveryFee`: "Delivery", or "Free delivery" at 0, with the number of boxes under [box-based shipping](shipping/README.md) ("Delivery (2 boxes)") | `shipping_options[]` with `shipping_rate_data` of a fixed amount |
-| VAT | `totals.vat[]` | A sentence next to the pay button (`custom_text.submit.message`): "All prices include VAT (7 %: €1.12). Your invoice comes by email." |
+| The delivery | `totals.deliveryFee` and the delivery time of the settings (`delivery.estimate`): "Standard · 2 to 4 working days", or "Free · 2 to 4 working days" at 0, with the number of boxes under [box-based shipping](shipping/README.md) ("Standard · 2 to 4 working days (2 boxes)"). Stripe prints this name under its own word "Shipping" and needs one, so it says what the word above it does not (since 2026-12-26; "Delivery" before). Without a delivery time in the settings: "Delivery", "Free delivery" | `shipping_options[]` with `shipping_rate_data` of a fixed amount |
+| VAT | Nothing of the order: the sentence names no rate and no amount (since 2026-12-26) | A sentence next to the pay button (`custom_text.submit.message`): "All prices include VAT. Your invoice comes by email." / "Alle Preise enthalten die Mehrwertsteuer. Sie erhalten Ihre Rechnung per E-Mail." |
 
 - **The page comes to the total of the order to the cent, or it is not used.** Three checks stand behind that. No page is built unless `Σ unit_amount × quantity − discount + delivery = payment.amount`. After Stripe made the page, its `amount_total` is compared with the order, and a page that came to another sum is closed at once. And the settlement refuses an approval for another amount than the order, as before.
 - **Worked examples**, confirmed by `test/checkout-page.e2e-spec.ts`: 1 × 3.61 € + 1 × 6.57 € = 10.18 €, delivery 6.99 €, total 17.17 € (`amount_total` 1717). With a code of 10 %: 2 × 3.61 € + 6.57 € + 2.99 € = 16.78 €, discount "SAVE10" 1.68 €, delivery 6.99 €, total 22.09 €. The lines keep their prices; the discount is one row.
@@ -85,23 +85,25 @@ Stripe's page shows the order as it was placed: every product with its picture, 
 
 ### The ways of paying
 
-The shop has five ways of paying. They are kept in one list, `SHOP_PAYMENT_METHODS` in `src/modules/payments/payment-methods.ts`, in the order the shop shows them; everything that names a way of paying reads it from there.
+The shop has six ways of paying. They are kept in one list, `SHOP_PAYMENT_METHODS` in `src/modules/payments/payment-methods.ts`, in the order the shop shows them; everything that names a way of paying reads it from there.
 
 | `id` | Name (en / de) | `kind` | Notes |
 | --- | --- | --- | --- |
 | `card` | Credit or debit card / Kredit- oder Debitkarte | `card` | `brands`: `visa`, `mastercard`, `amex`, the card networks whose marks the shop shows |
 | `apple_pay` | Apple Pay | `wallet` | A card kept in Apple Wallet. Stripe offers it with cards, to a customer whose device and browser have it |
-| `paypal` | PayPal | `redirect` | The customer confirms at PayPal |
 | `klarna` | Klarna | `redirect` | The customer confirms at Klarna, which decides what it offers to whom |
 | `google_pay` | Google Pay | `wallet` | A card kept in Google Wallet. As Apple Pay |
+| `paypal` | PayPal | `redirect` | The customer confirms at PayPal |
+| `link` | Link | `wallet` | Stripe's own wallet: card and address saved with Stripe, confirmed with a code. Since 2026-12-26 |
 
 - **Which of them are offered is decided at Stripe, in one place.** A payment page is asked for without a list of ways of paying (Stripe calls this dynamic payment methods): Stripe offers the ways that are switched on in the payment method settings of the account (**Settings** > **Payments** > **Payment methods**, the default configuration) and that fit the order: EUR, manual capture, the country of the customer, the limits of the provider. The test account and the live account have settings of their own, so a way of paying is tried in the test account before it is switched on in the live one ([setup/stripe.md](../setup/stripe.md#the-ways-of-paying)).
 - **The shop names the same ways, and no other.** `GET /v1/store/payment-methods` answers the ways of the list above that Stripe reports as offered (`available` in the default payment method configuration: switched on, and the account allowed to take it). The website takes every logo and every sentence about ways of paying from this answer. Stripe is asked at most every five minutes (`FRESH_MS` in `payment-methods.service.ts`) and the answer may be kept by a browser for five more: a change in the Stripe Dashboard shows in the shop within about ten minutes, without a release.
 - **A wallet needs cards.** Apple Pay and Google Pay are named only while cards are on.
-- **Nothing else is offered.** A way of paying that is on at Stripe and not in the list (Amazon Pay, Revolut Pay, ...) is left out of every page by name (`excluded_payment_method_types`) and is not named by the shop. **Link is never shown** (`wallet_options.link.display: "never"` on every page).
+- **Nothing else is offered.** A way of paying that is on at Stripe and not in the list (Amazon Pay, Revolut Pay, ...) is left out of every page by name (`excluded_payment_method_types`) and is not named by the shop. **Link** is in the list since 2026-12-26: the API no longer hides it (`wallet_options.link` is not sent), so it shows on the page, and the shop names it, when it is switched on at Stripe.
+- **What Stripe decides, and the API cannot:** the order of the ways of paying in the list of the page, which of them stand as buttons at its top (the "express" row: Stripe puts the wallets and redirects there that the device and the customer can use, PayPal among them), the heading "Pay Radhe Foods · …" with the amount (its words follow the name of the page, it cannot be removed), and the word "each" under a line with more than one pack. The owner's wish of 2026-12-26 (express: Apple Pay, Klarna, Link; list: Card, Apple Pay, Klarna, Google Pay, PayPal) is met where the API has a say: the shop names the ways in that order, and Link is no longer held back.
 - **While Stripe cannot be asked** (no keys; a restricted key without the right to read payment method configurations; Stripe did not answer yet since the API started), the shop names cards and PayPal, what it offered before 2026-12-25 (`FALLBACK_PAYMENT_METHODS`), and no way of paying is left out of a page. The log warns once, and Stripe is asked again every minute. Once Stripe has answered, a missing answer changes nothing: what Stripe said last holds. `GET /v1/admin/payment-methods` says which of the two it is (`source`).
-- **What an order was paid with** is kept on it: `payment.paymentType` as Stripe names it (`card`, `paypal`, `klarna`), and `payment.wallet` (`apple_pay`, `google_pay`) when a card payment came from a wallet. The confirmation email names it ("by Apple Pay", "per Klarna"). No other email names a way of paying: a failed payment can be tried again "with another payment method", a refund goes back "to the payment method you paid with".
-- **Settling does not depend on the way of paying.** All five take an approval that is captured afterwards, report through the same events, and are refunded through Stripe in the same way. Stripe states for PayPal and for Klarna that a payment can be refunded for 180 days.
+- **What an order was paid with** is kept on it: `payment.paymentType` as Stripe names it (`card`, `paypal`, `klarna`), and `payment.wallet` (`apple_pay`, `google_pay`, `link`) when a card payment came from a wallet. The confirmation email names it ("by Apple Pay", "per Klarna"). No other email names a way of paying: a failed payment can be tried again "with another payment method", a refund goes back "to the payment method you paid with".
+- **Settling does not depend on the way of paying.** All of them take an approval that is captured afterwards, report through the same events, and are refunded through Stripe in the same way. Stripe states for PayPal and for Klarna that a payment can be refunded for 180 days.
 - **What the API cannot arrange** ([Stripe's documentation](https://docs.stripe.com/payments/payment-methods/dynamic-payment-methods), read on 2026-12-25): the order of the ways of paying on the page, and which of them stand as buttons at the top. Stripe orders them by itself, by what it expects the customer to use, and shows Apple Pay or Google Pay as a button at the top when the device has one. A hosted payment page takes no order from the API. Apple Pay, Google Pay and Link cannot be left out by name either; Link has the switch above, the two wallets are switched in the Dashboard only.
 - **Klarna in the words of the shop.** The shop names Klarna as a way of paying and shows its mark. It does not advertise paying later or in instalments in words of its own: Stripe's rules for Klarna ask for Klarna's own approved wording for that, and since 2026-11-20 for the disclosures of the EU consumer credit rules ([Comply with Klarna rules](https://docs.stripe.com/payments/klarna/compliance)).
 
@@ -212,7 +214,6 @@ The list holds only what is offered now; it is never empty (cards are always the
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
-| GET | `/v1/admin/payment-methods` | Admin: `settings.read` | The ways of paying the shop offers now, and where the list comes from |
 | GET | `/v1/admin/orders/{id}/payment` | Admin: `payments.read` | The payment of an order: amounts, documents, refunds, what can be refunded |
 | POST | `/v1/admin/orders/{id}/payment/refunds` | Admin: `payments.manage` | Decide a refund |
 | GET | `/v1/admin/refunds` | Admin: `payments.read` | Refunds, newest first unless sorted |
@@ -221,6 +222,7 @@ The list holds only what is offered now; it is never empty (cards are always the
 | POST | `/v1/admin/refunds/{id}/complete` | Admin: `payments.manage` | The money was sent by hand: complete the refund |
 | POST | `/v1/admin/refunds/{id}/cancel` | Admin: `payments.manage` | Withdraw a refund that is not complete |
 | POST | `/v1/admin/refunds/{id}/sync` | Admin: `payments.manage` | Ask Stripe how a refund stands |
+| GET | `/v1/admin/payment-methods` | Admin: `settings.read` | The ways of paying the shop offers now, and where the list comes from |
 
 <!-- docs:end -->
 
@@ -284,7 +286,7 @@ The total on the shop's own pages keeps the size of the other amounts; the payme
 | `src/modules/payments/admin-payments.controller.ts` | Controller | The payment of one order. |
 | `src/modules/payments/checkout-branding.ts` | Rules and helpers | How the payment page at Stripe looks. |
 | `src/modules/payments/checkout-jobs.service.ts` | Service | Gives up orders that waited too long for their payment, and finishes approvals that were left half done. |
-| `src/modules/payments/checkout-page.spec.ts` | Unit tests | 17 tests |
+| `src/modules/payments/checkout-page.spec.ts` | Unit tests | 18 tests |
 | `src/modules/payments/checkout-page.ts` | Rules and helpers | What the customer reads on Stripe's payment page. |
 | `src/modules/payments/guest-checkout.controller.ts` | Controller | Ordering without an account. |
 | `src/modules/payments/payment-event.schema.ts` | Schema | Every event Stripe sent, once. |

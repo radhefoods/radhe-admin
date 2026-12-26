@@ -108,7 +108,7 @@ The same form on the page of the code. "Save changes" sends `PATCH /discounts/{i
 
 Once orders were made with a code (`usedCount + reservedCount > 0`, `inUse`), its text is locked: the field is disabled and says how many orders.
 
-Beside the form: "Uses and state" (state, discount, period, "Applies to", "Customers", "Paid orders", "At checkout now", remaining uses, who created it and when, and the email addresses of a code that is for some) and "Uses", every order made with the code, newest first, 25 per page: order number as a link, customer email, amount taken off, state of the use, when ordered, when settled.
+Beside the form: "Uses and state" (state, discount, period, "Applies to", "Customers", "Paid orders", "At checkout now", remaining uses, who created it and when, and the email addresses of a code that is for some) and "Uses", every order made with the code, newest first, 25 per page: order number as a link, customer email, amount taken off, state of the use, when ordered, when settled. The card stands in half the page: where its body is narrower than 768 px (`@3xl`), the table keeps "Order", "Taken off" and "State", the time of the order and the customer email stand with the order number (a long address is cut with "…", the full one is its `title`), and the time the use was settled stands under its state. Nothing leaves the card.
 
 **What the two counts mean** (reworded on 8 December 2026, with the backend):
 

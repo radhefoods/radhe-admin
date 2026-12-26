@@ -188,7 +188,7 @@ A mutation without `meta.silent` reports its failure through `notify.error` by i
 | Key | Values | Effect |
 | --- | ------ | ------ |
 | `align` | `left`, `right`, `center` | `right` also sets `tabular`. |
-| `from` | `sm`, `md`, `lg`, `xl` | The column appears from this width on. |
+| `from` | `sm`, `md`, `lg`, `xl`, `@3xl` | The column appears from this width on. `@3xl` counts the width of the nearest `@container` instead of the window: for a table that stands in a column of a page. |
 | `className` | | Classes for the cells. |
 | `skeleton` | a width class | The width of the loading placeholder (default `w-24`). |
 | `sort` | `ascending`, `descending`, `none` | Sets `aria-sort` on the header when the API sorts by this column. |

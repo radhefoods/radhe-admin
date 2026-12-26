@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DiscountCode, PageResult } from "@/lib/api/types";
+import type { DiscountCode, DiscountUse, PageResult } from "@/lib/api/types";
 import { installTestApi, type TestApi } from "@/test/api";
 import { renderPanel, testNavigation } from "@/test/render";
 import { DiscountNewView, DiscountView } from "./discount-view";
@@ -243,6 +243,69 @@ describe("the page of a discount code", () => {
     expect(
       usesTable.getByRole("link", { name: used!.orderNumber }),
     ).toHaveAttribute("href", `/orders/${used!.orderId}`);
+  });
+
+  it("keeps the uses inside a narrow card: customer and times stand with the order and the state", async () => {
+    const diwali = code("DIWALI10");
+    const uses = (
+      await api.request<PageResult<DiscountUse>>(
+        "GET",
+        `/v1/admin/discounts/${diwali.id}/uses?limit=25`,
+      )
+    ).items;
+    const used = uses.find((entry) => entry.state === "used")!;
+    const reserved = uses.find((entry) => entry.state === "reserved")!;
+    expect(used.settledAt).toBeTruthy();
+    expect(reserved.settledAt).toBeNull();
+
+    renderCode(diwali.id);
+    const usesTable = within(
+      await screen.findByRole("table", { name: "Uses of DIWALI10" }),
+    );
+    const cellsOf = async (orderNumber: string) => {
+      const link = await usesTable.findByRole("link", { name: orderNumber });
+      return [...link.closest("tr")!.querySelectorAll("td")];
+    };
+
+    // The three columns that need a wide card follow the card, not the window.
+    for (const name of ["Customer", "Ordered", "Settled"]) {
+      expect(usesTable.getByRole("columnheader", { name })).toHaveClass(
+        "hidden",
+        "@3xl:table-cell",
+      );
+    }
+    for (const name of ["Order", "Taken off", "State"]) {
+      expect(usesTable.getByRole("columnheader", { name })).not.toHaveClass(
+        "hidden",
+      );
+    }
+
+    // What they hold stands in the other columns while the card is narrow.
+    const [order, customer, , state, ordered, settled] = await cellsOf(
+      used.orderNumber,
+    );
+    const address = within(order!).getByText(used.customer.email);
+    expect(address).toHaveClass("truncate", "@3xl:hidden");
+    expect(address).toHaveAttribute("title", used.customer.email);
+    expect(within(order!).getByText("Ordered").parentElement).toHaveClass(
+      "@3xl:hidden",
+    );
+    expect(order!.querySelector("time")).toHaveAttribute("datetime", used.at);
+    expect(within(state!).getByText("Settled").parentElement).toHaveClass(
+      "@3xl:hidden",
+    );
+    expect(state!.querySelector("time")).toHaveAttribute(
+      "datetime",
+      used.settledAt!,
+    );
+    for (const cell of [customer, ordered, settled]) {
+      expect(cell).toHaveClass("hidden", "@3xl:table-cell");
+    }
+
+    // A use that waits for the payment has no time under its state.
+    const waiting = (await cellsOf(reserved.orderNumber))[3]!;
+    expect(within(waiting).getByText("At checkout")).toBeInTheDocument();
+    expect(waiting.querySelector("time")).toBeNull();
   });
 
   it("keeps the text of a used code, saves only what changed, and clears an emptied field with null", async () => {

@@ -238,10 +238,10 @@ Run `npm run db:indexes` after deploying: the two collections and their indexes 
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
-| POST | `/v1/store/checkout/discount/email-verification` | Public | Send a guest the code that confirms their email address |
-| POST | `/v1/store/checkout/discount/email-verification/confirm` | Public | Confirm the email address of a guest with the code |
 | PUT | `/v1/store/checkout/discount` | Customer | Apply a discount code to the cart |
 | DELETE | `/v1/store/checkout/discount` | Customer | Remove the discount code from the cart |
+| POST | `/v1/store/checkout/discount/email-verification` | Public | Send a guest the code that confirms their email address |
+| POST | `/v1/store/checkout/discount/email-verification/confirm` | Public | Confirm the email address of a guest with the code |
 
 <!-- docs:end -->
 
@@ -360,6 +360,10 @@ Orders (`GET /v1/admin/orders`, `…/{id}`) carry `discountCode` in the summary 
 | the text of a used code, or deleting a used code | `409 DISCOUNT_IN_USE` (details `usedCount`, `reservedCount`) |
 | unknown id | `404 DISCOUNT_NOT_FOUND` |
 | a code that cannot be applied (store) | `400 DISCOUNT_NOT_APPLICABLE` on apply, `409 DISCOUNT_NOT_APPLICABLE` at checkout; `details { code, reason, messages { en, de } }` |
+
+## 7.1 Analytics
+
+What the codes did in a period is a section of the dashboard, not of this module: `GET /v1/admin/analytics/discounts` (permission `analytics.read`) answers the orders paid with a code, what the codes took off, the revenue of those orders, the customers and the first-time buyers, a series per day, week or month, and the same per code, each against the period before. It is counted from the paid orders, so it agrees with `usedCount` of a code for the same time. Definitions and the full answer: [dashboard](dashboard.md#get-v1adminanalyticsdiscounts). Since 2026-12-26.
 
 ## 8. Permissions
 

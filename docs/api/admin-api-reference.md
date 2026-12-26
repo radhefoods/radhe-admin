@@ -1553,6 +1553,7 @@ Customers can cancel by the rule in `settings.orderPolicy.customerCancellation`:
 
 - `items[]`: one line per pack size that was bought; `variantId` names the pack size (the key of the correction endpoint and of return decisions), `productId` its product. `name`, `displayName` ("Chakki Atta (5 kg)", English), `packSize` and the prices are the snapshot of the order, not the catalogue of today. `regularUnitPrice` is the crossed-out price when the unit price was a reduced one, else `null`. `finalLineTotal` is the price of the units that were delivered and kept.
 - `deliveryAddress` keys `company`, `additionalLine`, `phone` are absent when unset.
+- `totals` and `finalTotals` carry `regularSubtotal` and `productDiscount` (since 2026-12-26): the goods at their regular prices and what reduced prices took off, in cents, with `regularSubtotal − productDiscount = subtotal`. Worked out from the prices the order keeps, for older orders too; nothing stored changed. The bill of the order page reads, like the invoice: Subtotal (`regularSubtotal`), Product discount (`−productDiscount`, only when above 0), Discount with its code, coins, delivery, total.
 - `billingAddress` (since 2026-12-25) is who the invoice is made out to, and always an address: the one the customer typed at the checkout (the keys of `deliveryAddress` without `phone`), or the delivery address itself where the customer gave no other. `billingSameAsDelivery` is `true` when the order has one address, as every order from before has. The panel cannot change either address. Section 45.
 - `note` is the customer's note at checkout. `adjustments[].note` is internal; the customer sees the reason only.
 - `cancellation`: `null` or `{ reason, text, by: "customer" | "admin" | "system", adminId, admin, at }`. Reasons: section 17.2.
@@ -1794,7 +1795,7 @@ Every order is paid at checkout, through Stripe (cards, Apple Pay, Google Pay, P
 ```
 
 - `status` = the payment status (9.1). `amount` is the total agreed at checkout; `paidAmount` what was captured; `creditedAmount` the sum of credit notes issued after the invoice, the cancellation invoice of a cancelled order included (since 2026-12-17); `refundedAmount` the sum of completed refunds.
-- `method` is the way of paying as Stripe names it once paid (`card`, `paypal`, `klarna`), else `null`. `wallet` (since 2026-12-25) is `apple_pay` or `google_pay` when a card payment came from a wallet, else `null`: show "Apple Pay" in place of "Card" then. `invoice` is `null` until the invoice is issued (`issuedAt` = `paidAt`; `pdfPath` is relative to the API and meant for the shop; the panel uses `GET /v1/admin/invoices/{id}/pdf` with `invoiceId`).
+- `method` is the way of paying as Stripe names it once paid (`card`, `paypal`, `klarna`), else `null`. `wallet` (since 2026-12-25) is `apple_pay`, `google_pay` or `link` when a card payment came from a wallet, else `null`: show "Apple Pay" in place of "Card" then. `invoice` is `null` until the invoice is issued (`issuedAt` = `paidAt`; `pdfPath` is relative to the API and meant for the shop; the panel uses `GET /v1/admin/invoices/{id}/pdf` with `invoiceId`).
 - `checkout` is `{ "url", "expiresAt" }` while a payment page is open (pending order, page not expired), else `null`. `canPayOnline` is true while the order is `pending_payment` with the payment `pending` or `failed` and Stripe is configured. `attempts` counts the payment pages opened. `lastFailure` says why the last attempt did not go through.
 - `refundableAmount` = `paidAmount − refundedAmount`. `needsRefund` = `refundableAmount > 0` and (the order is cancelled, or `creditedAmount − refundedAmount > 0`). The `refundable` object with the suggested amount is answered by `GET /v1/admin/orders/{id}/payment`.
 
@@ -1821,7 +1822,7 @@ Every order is paid at checkout, through Stripe (cards, Apple Pay, Google Pay, P
 }
 ```
 
-- `methods`: what the shop names and the payment page offers, in the order of the shop: `id` (`card`, `apple_pay`, `paypal`, `klarna`, `google_pay`), `name` in both languages, `kind` (`card`, `wallet`, `redirect`), and for cards `brands`.
+- `methods`: what the shop names and the payment page offers, in the order of the shop: `id` (`card`, `apple_pay`, `klarna`, `google_pay`, `paypal`, `link`; this order and `link` since 2026-12-26), `name` in both languages, `kind` (`card`, `wallet`, `redirect`), and for cards `brands`.
 - `source`: `stripe` when the list was read from the payment method settings of the Stripe account; `fallback` when Stripe could not be asked (no keys on the server, or a restricted key without the right to read payment method configurations). With `fallback` the shop names cards and PayPal, whatever is switched on: show a warning.
 - `excluded`: ways of paying that are switched on at Stripe and kept off the payment page because the shop does not offer them, by Stripe's names.
 - `checkedAt`: when Stripe was asked last. It is asked again after five minutes (after one minute while `source` is `fallback`).
@@ -2431,6 +2432,7 @@ Every endpoint is a `GET` under `/v1/admin/analytics` with the same query: `rang
 | `GET /v1/admin/analytics/products?limit=10&sortBy=units\|revenue` | `totals`, `bestSellers` (product with image, units and revenue with change, orders, pack sizes), `categories` (by the product's current category, with share) |
 | `GET /v1/admin/analytics/customers?limit=10` | new, buyers, firstTime, returning, repeatRate; `newCustomers` per bucket; `topCustomers`; `byLanguage` |
 | `GET /v1/admin/analytics/payments` | `byType` (card, paypal), `checkouts` funnel (started, paid, pending, failed, abandoned, conversion), `refunds` (created, completed, by status, reason, method), `returns` (requested, completed, by status, reason) |
+| `GET /v1/admin/analytics/discounts?limit=10` | Discount codes (since 2026-12-26): `summary` (orders, orderShare, discountGiven, revenue, averageOrderValue, averageOrderValueWithoutCode, averageDiscount, discountRate, customers, firstTimeBuyers, codesUsed, cancelled, each `{ value, previous, change }`, and `abandonedCheckouts`), `series.current` and `.previous` (`{ period, orders, discountGiven, revenue }` per bucket), `codes` (the ranking, each code with its figures, `share` and `current`: the code today, or null), `totalCodes`. Counted from the paid orders a code took something off |
 | `GET /v1/admin/analytics/inventory?limit=10` | `stock` now (variants, unitsOnHand, stockValue, out of stock, low), `movements` in the period (sold, restocked, returned, released, adjusted), `lowStock`, `outOfStock`, `slowMovers` |
 
 What counts when: an order on the day its money was captured, a cancellation on the day it was cancelled, a refund on the day it was completed, a return on the day it was requested or completed, stock now. **Errors:** `400 ANALYTICS_RANGE_INVALID`, `400 VALIDATION_FAILED`.
@@ -3292,3 +3294,47 @@ Since 2026-12-25 a customer can give a billing address at the checkout that is n
 - **Billing** (section 40): `buyerName` of the register and `customerName` of the shop orders are the name on the invoice, so the name of the billing address.
 
 **In the panel:** two blocks in the order view, "Shipping address" and "Billing address"; with `billingSameAsDelivery: true` the second says "Same as shipping address". [billing-address.md](../features/billing-address.md), section 4.
+
+---
+
+## 46. Cookie consent
+
+Added on 2026-12-26 ([cookie-consent.md](../features/cookie-consent.md) has the long version, with the rules and the full answers). The shop asks every visitor which kinds of cookies they allow: `required` (always on), `personalization`, `marketing`, `analytics`. The API holds what the banner asks, keeps every decision as its proof, and counts them.
+
+| Call | Body / query | Answers |
+| --- | --- | --- |
+| `GET /v1/admin/cookie-consent` | | `{ cookieConsent: { enabled, version, renewAfterDays, keepRecordsDays, required: { title, description }, categories: { personalization, marketing, analytics: { enabled, title, description } } } }`; a text is `{ en, de? }` |
+| `PUT /v1/admin/cookie-consent` | Any part of the above (not `version`), and `askAgain?: true` | The same, as stored. `renewAfterDays` 1 to 730, `keepRecordsDays` 30 to 3650, `en` of a text 1 to 600 characters; an empty `de` removes the German text |
+| `GET /v1/admin/cookie-consent/stats?range=…` | The ranges of section 21 | `{ range, visitors, decisions, actions: { acceptAll, declineAll, custom }, categories: { personalization, marketing, analytics } }`, each figure `{ count, share }` in percent of the visitors |
+| `GET /v1/admin/cookie-consent/records?consentId=<uuid>` | | `{ items }`: every decision under the id, the newest first: `consentId`, `version`, `action`, `choices`, `decidedAt`, `expiresAt`, `valid`, `source`, `locale`, `latest`. `404 COOKIE_CONSENT_NOT_FOUND` when there is none |
+
+- `version` is raised by one, so that every visitor is asked again, when a kind that was off is switched on and when `askAgain` is true. A change of a text or a period asks nobody again.
+- A kind that is switched off is not offered by the banner and counts as refused. `enabled: false` switches the banner off: required cookies only.
+- A record holds no account, no email address, no IP address and no browser: only the random id the browser keeps.
+
+**Permissions:** `settings.read` to look and to read the records of an id, `settings.manage` to change, `analytics.read` for `stats`.
+
+**In the panel:** a box "Cookie consent" in the Shop Settings (the switch, the three kinds with switch and texts in both languages, the text of the required cookies, the two periods, "Ask all visitors again" behind a confirmation), a small panel with the figures, and a field to look up a consent ID.
+
+## 47. Shopping Carts
+
+Added on 2026-12-26 ([shopping-carts.md](../features/shopping-carts.md) has the long version, with the rules, every field and the screens). Every cart of the shop is recorded once, from its first product to its paid order: of signed-in customers always, of visitors when they allow analytics. All, Active, Abandoned and Converted are **one list** with a `status`.
+
+| Call | Query / body | Answers |
+| --- | --- | --- |
+| `GET /v1/admin/shopping-carts` | `status` (`active`, `inactive`, `abandoned`, `converted`, `recovered`), `customerType` (`registered`, `guest`), `from` + `to` (days of creation), `productId`, `categoryId`, `brand`, `minValue`, `maxValue` (cents), `search` (Cart ID, order number, name, email), `sort` (`lastActivityAt` default, `createdAt`, `value`; `:asc`/`:desc`), `limit`, `cursor` | `{ items, nextCursor, counts }`. An item: `id`, `cartId` (`CRT-7K3M9QX2`), `status`, `recovered`, `customerType`, `customer { id, name, email }` or null, `marketingConsent`, `lines`, `units`, `totals { subtotal, discount, deliveryFee, total }`, `createdAt`, `lastActivityAt`, `abandonedAt`, `convertedAt`, `convertedTotal`, `checkout { status, startedAt, orderId, orderNumber, orderStatus, paymentStatus }`. `counts { total, active, inactive, abandoned, converted, recovered }` on the first page: the numbers of the tabs |
+| `GET /v1/admin/shopping-carts/{id}` | | `{ cart }`: the item above, plus `items[]` (`productId`, `name`, `brand`, `image`, `variantId`, `sku`, `packSize`, `quantity`, `unitPrice`, `lineTotal`), `history[]` (`at`, `type`, and for a product `product`, `quantity`, `previousQuantity`; `orderNumber` at the checkout and the conversion) and `reminder { allowed, reason }`. `404 SHOPPING_CART_NOT_FOUND` |
+| `GET /v1/admin/shopping-carts/analytics` | The ranges of section 21, `customerType`, `limit` | `{ range, periods, counts, value, conversionRate, abandonmentRate, averageCartValue, recoveredRevenue, customerTypes: { registered, guest }, products: { added, removed, abandoned, purchased } }` |
+| `GET /v1/admin/shopping-carts/settings` | | `{ shoppingCarts: { enabled, inactiveAfterMinutes, abandonedAfterHours, retentionDays } }` |
+| `PUT /v1/admin/shopping-carts/settings` | Any part of it | The same, as stored. 5 to 1440 minutes, 1 to 720 hours, 7 to 730 days; inactive must come before abandoned, and a record be kept longer than that |
+
+- **The status is worked out when asked:** `active` within the inactivity period (30 minutes), then `inactive`, `abandoned` after the abandonment period (24 hours) with something in it and never paid, `converted` once the order is paid; `recovered` marks a converted cart that had been abandoned. Ask again to refresh a list; there is no push channel.
+- `history[].type`: `created`, `added`, `removed`, `quantity_changed`, `reactivated`, `linked`, `merged`, `checkout_started`, `converted`.
+- `checkout.status`: `not_started`, `started`, `paid`, `given_up`.
+- `customer` is null for a visitor who has not reached the checkout. `marketingConsent` is the switch of the account, the newsletter for a guest, null while nobody is known.
+- `reminder.allowed` is true only for an abandoned cart with a known address and a yes to marketing emails; `reason` otherwise: `not_abandoned`, `no_email`, `no_marketing_consent`. The API sends no reminder.
+- A record is deleted `retentionDays` after its last change.
+
+**Permissions:** `carts.read` (new: give it to the roles that may see carts) for everything but `PUT …/settings`, which needs `settings.manage`.
+
+**In the panel:** a menu "Shopping Carts" with All Carts, Active Carts, Abandoned Carts, Converted Carts and Cart Analytics, the cart details page, and a box with the periods in the Shop Settings.

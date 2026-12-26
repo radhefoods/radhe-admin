@@ -23,8 +23,12 @@ import { heldByUnsavedChanges } from "@/lib/unsaved";
 export interface ColumnMeta {
   /** Numbers and money sit right, so their digits line up. */
   align?: "left" | "right" | "center";
-  /** The column appears from this width on. */
-  from?: "sm" | "md" | "lg" | "xl";
+  /**
+   * The column appears from this width on. A name with `@` counts the width
+   * of the nearest container (`@container`) instead of the window: for a
+   * table that stands in a column of a page.
+   */
+  from?: "sm" | "md" | "lg" | "xl" | "@3xl";
   /** Classes for the cells of the column. */
   className?: string;
   /** What the skeleton of a loading cell is wide. */
@@ -48,6 +52,7 @@ const FROM: Record<NonNullable<ColumnMeta["from"]>, string> = {
   md: "hidden md:table-cell",
   lg: "hidden lg:table-cell",
   xl: "hidden xl:table-cell",
+  "@3xl": "hidden @3xl:table-cell",
 };
 
 const ALIGN: Record<NonNullable<ColumnMeta["align"]>, string> = {

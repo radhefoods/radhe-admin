@@ -571,41 +571,80 @@ function FactsCard({ code }: { code: DiscountCode }) {
 
 const PAGE_SIZE = 25;
 
+/**
+ * The uses stand beside the form, in half the page. Six columns need about
+ * 750 px. Where the card is narrower (`@3xl` of its body), the table keeps
+ * "Order", "Taken off" and "State": the customer and the time of the order
+ * stand with the order number, the time it was settled under the state.
+ * Nothing leaves the card and nothing scrolls sideways.
+ */
 const useColumns: Column<DiscountUse>[] = [
   {
     id: "order",
     header: "Order",
     cell: ({ row }) => (
-      <Link
-        href={routes.order(row.original.orderId)}
-        className="font-semibold text-link hover:underline"
-      >
-        {row.original.orderNumber}
-      </Link>
+      <>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <Link
+            href={routes.order(row.original.orderId)}
+            className="font-semibold whitespace-nowrap text-link hover:underline"
+          >
+            {row.original.orderNumber}
+          </Link>
+          <span className="text-xs text-ink-subtle @3xl:hidden">
+            <span className="sr-only">Ordered </span>
+            <DateTime value={row.original.at} short />
+          </span>
+        </div>
+        <div
+          className="truncate text-xs text-ink-muted @3xl:hidden"
+          title={row.original.customer.email}
+        >
+          {row.original.customer.email}
+        </div>
+      </>
     ),
-    meta: { skeleton: "w-20" },
+    meta: {
+      skeleton: "w-20",
+      // Narrow: the column takes the room the others leave, and an address
+      // longer than that is cut with "…" instead of widening the table.
+      className: "w-full max-w-0 @3xl:w-auto @3xl:max-w-none",
+    },
   },
   {
     id: "customer",
     header: "Customer",
     cell: ({ row }) => (
-      <span className="text-ink-muted">{row.original.customer.email}</span>
+      <span
+        className="block max-w-56 truncate text-ink-muted"
+        title={row.original.customer.email}
+      >
+        {row.original.customer.email}
+      </span>
     ),
-    meta: { skeleton: "w-40", className: "max-w-64 truncate" },
+    meta: { from: "@3xl", skeleton: "w-40" },
   },
   {
     id: "amount",
     header: "Taken off",
     cell: ({ row }) => <Money cents={row.original.amount} />,
-    meta: { align: "right", skeleton: "w-14" },
+    meta: { align: "right", skeleton: "w-14", className: "whitespace-nowrap" },
   },
   {
     id: "state",
     header: "State",
     cell: ({ row }) => (
-      <StatusBadge kind="discountUse" value={row.original.state} />
+      <div className="flex flex-col items-start gap-0.5">
+        <StatusBadge kind="discountUse" value={row.original.state} />
+        {row.original.settledAt ? (
+          <span className="text-xs text-ink-subtle @3xl:hidden">
+            <span className="sr-only">Settled </span>
+            <DateTime value={row.original.settledAt} short />
+          </span>
+        ) : null}
+      </div>
     ),
-    meta: { skeleton: "w-24" },
+    meta: { skeleton: "w-24", className: "whitespace-nowrap" },
   },
   {
     id: "at",
@@ -613,7 +652,7 @@ const useColumns: Column<DiscountUse>[] = [
     cell: ({ row }) => (
       <DateTime value={row.original.at} short className="text-ink-muted" />
     ),
-    meta: { from: "md", skeleton: "w-20" },
+    meta: { from: "@3xl", skeleton: "w-20" },
   },
   {
     id: "settled",
@@ -628,7 +667,7 @@ const useColumns: Column<DiscountUse>[] = [
       ) : (
         <span className="text-ink-subtle">—</span>
       ),
-    meta: { from: "lg", skeleton: "w-20" },
+    meta: { from: "@3xl", skeleton: "w-20" },
   },
 ];
 
@@ -661,7 +700,7 @@ function UsesCard({
             : "Every order made with the code, newest first. A use waits for the payment, is counted once paid, and is given back when the order was given up unpaid."
         }
       />
-      <CardBody>
+      <CardBody className="@container">
         <DataTable
           caption={`Uses of ${code.code}`}
           columns={freeDelivery ? freeDeliveryUseColumns : useColumns}
