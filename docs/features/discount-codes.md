@@ -127,7 +127,7 @@ The page offers one of two actions. A code no order used has "Delete", which ask
 
 - **Order lists** (`DiscountBadge` in `src/features/orders/order-columns.tsx`): the code as a badge next to the order number, from `discountCode` of the summary.
 - **Order page** (`DiscountBlock` in `src/features/orders/order-items.tsx`): the code, linked to the discount list searched by it when the admin has `discounts.read` (plain text otherwise); "10 % off the goods · €1.80 taken off", or for a free-delivery code "Free delivery" and, when the order's shipping record says `freeByCode`, the regular fee that was saved; the state of the use with a sentence (counts once paid, counted and not given back by a cancellation or refund, or given back because the order was given up unpaid).
-- **Lines and totals**: each line shows its share (`item.discountAmount`), and a "Discount" row appears in the totals when `totals.discount` is above 0.
+- **Lines and totals**: a line shows no tag of the code (its share `item.discountAmount` is not drawn since 2026-12-26); a "Discount" row appears in the totals when `totals.discount` is above 0.
 
 The order page as a whole: [`orders.md`](orders.md).
 

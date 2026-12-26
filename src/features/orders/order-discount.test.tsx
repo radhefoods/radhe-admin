@@ -80,16 +80,16 @@ describe("the discount code of an order", () => {
     );
     expect(bill).toHaveTextContent(formatMoney(withCode.totals.total));
 
-    // A line with a share says so under its total.
+    // A line the code reduced carries no tag of it: the code and what it
+    // took off stand in the box "Discount code" and in the bill only.
     const line = withCode.items.find((item) => item.discountAmount > 0)!;
     const items = within(
       screen.getByRole("table", { name: `Items of ${withCode.orderNumber}` }),
     );
-    // The pill of the invoice: the code, and what it took off the row.
-    const row = items.getByText(line.sku).closest("tr");
-    expect(row).toHaveTextContent(
-      `${withCode.discount!.code}${formatMoney(-line.discountAmount)}`,
-    );
+    const row = items.getByText(line.sku).closest("tr")!;
+    expect(row).not.toHaveTextContent(withCode.discount!.code);
+    expect(row).not.toHaveTextContent(formatMoney(-line.discountAmount));
+    expect(row).toHaveTextContent(formatMoney(line.finalLineTotal));
   });
 
   it("shows no code and no Discount row on an order made without one", async () => {

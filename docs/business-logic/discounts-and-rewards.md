@@ -37,7 +37,7 @@ As the API states it (backend specification, section 3):
 As the panel shows it on an order (`src/features/orders/order-items.tsx`):
 
 - a block "Discount code" with the code (a link to the code list with `discounts.read`), "10 % off the goods · €1.80 taken off" and the state of the use;
-- under the total of each line, its share ("−€0.80 discount");
+- nothing at the single line: its share (`discountAmount`) is not shown in the Items table since 2026-12-26, and is still used for the amount of a correction or return;
 - a row "Discount" between "Goods" and "Delivery" in both totals blocks ("Agreed at checkout" and the final bill);
 - in the order lists, the code next to the order number.
 

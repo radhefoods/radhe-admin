@@ -20,19 +20,6 @@ import { estimateNote } from "./order-shipping";
 import type { OrderActions } from "./queries";
 
 /**
- * The discount code as the invoice draws it beside a row: a green pill
- * with the code in bold capitals, and what it took off next to it.
- */
-function CodePill({ code, cents }: { code: string; cents: number }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-success-bg px-2 py-0.5 text-xs whitespace-nowrap text-success-fg">
-      <span className="font-bold tracking-wide uppercase">{code}</span>
-      <Money cents={-cents} />
-    </span>
-  );
-}
-
-/**
  * The bill in the rows of the invoice (9.2): the goods at their regular
  * prices, what reduced products took off them, what the discount code
  * took off, the coins, the delivery, the total. Every amount is a field
@@ -346,20 +333,6 @@ export function OrderItemsCard({
                     {item.finalLineTotal !== item.lineTotal ? (
                       <span className="block text-13 text-ink-subtle line-through">
                         <Money cents={item.lineTotal} />
-                      </span>
-                    ) : null}
-                    {item.discountAmount > 0 ? (
-                      <span className="mt-0.5 flex justify-end">
-                        {order.discount ? (
-                          <CodePill
-                            code={order.discount.code}
-                            cents={item.discountAmount}
-                          />
-                        ) : (
-                          <span className="text-13 text-ink-subtle">
-                            <Money cents={-item.discountAmount} /> discount
-                          </span>
-                        )}
                       </span>
                     ) : null}
                     {(item.rewardAmount ?? 0) > 0 ? (
