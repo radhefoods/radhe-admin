@@ -59,9 +59,10 @@ describe("the ways of paying of the mock", () => {
     expect(ids(answer)).toEqual([
       "card",
       "apple_pay",
-      "paypal",
       "klarna",
       "google_pay",
+      "paypal",
+      "link",
     ]);
     expect(answer.methods[0]).toEqual({
       id: "card",
@@ -77,8 +78,8 @@ describe("the ways of paying of the mock", () => {
   it("follows the Stripe account: a way switched off is not named, a wallet needs cards", async () => {
     api.mock.db().stripePaymentMethods = ["card", "klarna", "link"];
     const some = await api.request<PaymentMethods>("GET", PATH);
-    expect(ids(some)).toEqual(["card", "klarna"]);
-    // Link has a switch of its own on the page and is not named.
+    // Link is a way of paying of the shop since 2026-12-26: named when it is on.
+    expect(ids(some)).toEqual(["card", "klarna", "link"]);
     expect(some.excluded).toEqual([]);
 
     // An answer without cards is taken for a mistake: cards and PayPal.

@@ -398,9 +398,11 @@ describe("the box “Payment methods”", () => {
     expect(await names(section)).toEqual([
       "Credit or debit cardIn German: Kredit- oder DebitkarteVisa, Mastercard, American Express",
       "Apple PayShown to customers whose device has it",
-      "PayPal",
       "Klarna",
       "Google PayShown to customers whose device has it",
+      "PayPal",
+      // Stripe's own wallet, named since 2026-12-26.
+      "LinkShown to customers who saved their card with Link",
     ]);
     expect(within(section).getByText("Read from Stripe")).toBeInTheDocument();
     // The time Stripe was asked last stands beside it.
@@ -569,6 +571,8 @@ describe("permissions", () => {
       "/settings/orders",
       "/settings/payments",
       "/settings/footer",
+      "/settings/cookie-consent",
+      "/settings/shopping-carts",
       // Temporary (37): goes when the design of the emails is chosen.
       "/settings/email-testing",
     ]);

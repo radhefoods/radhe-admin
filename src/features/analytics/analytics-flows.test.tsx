@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { AnalyticsPayments, AnalyticsSummary } from "@/lib/api/types";
+import type {
+  AnalyticsDiscounts,
+  AnalyticsPayments,
+  AnalyticsSummary,
+} from "@/lib/api/types";
 import { formatMoney } from "@/lib/format/money";
 import { installTestApi, type TestApi } from "@/test/api";
 import { renderPanel, testNavigation } from "@/test/render";
@@ -41,7 +45,7 @@ describe("the Analytics tab of the start page", () => {
     expect(analyticsCalls()).toEqual([]);
   });
 
-  it("opens on this month, loads the six sections in parallel and prints the money from cents", async () => {
+  it("opens on this month, loads the seven sections in parallel and prints the money from cents", async () => {
     const summary = await api.request<AnalyticsSummary>(
       "GET",
       "/v1/admin/analytics/summary",
@@ -68,6 +72,7 @@ describe("the Analytics tab of the start page", () => {
       "Sales",
       "Best sellers and categories",
       "Customers",
+      "Discount codes",
       "Payments, refunds and returns",
       "Inventory",
     ]) {
@@ -76,6 +81,7 @@ describe("the Analytics tab of the start page", () => {
     await waitFor(() =>
       expect(analyticsCalls().sort()).toEqual([
         "customers",
+        "discounts",
         "inventory",
         "payments",
         "products?sortBy=units",
@@ -145,6 +151,7 @@ describe("the Analytics tab of the start page", () => {
     await waitFor(() =>
       expect(analyticsCalls().sort()).toEqual([
         "customers?range=last_7_days",
+        "discounts?range=last_7_days",
         "inventory?range=last_7_days",
         "payments?range=last_7_days",
         "products?range=last_7_days&sortBy=units",
@@ -200,6 +207,75 @@ describe("the Analytics tab of the start page", () => {
     expect(
       await screen.findByRole("group", { name: "Buckets of the charts" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows what the discount codes did: the tiles, the chart and each code with a link", async () => {
+    // A code that was deleted since: its orders stay in the figures.
+    const used = await api.request<AnalyticsDiscounts>(
+      "GET",
+      "/v1/admin/analytics/discounts?range=last_month",
+    );
+    expect(used.codes.length).toBeGreaterThan(1);
+    const gone = used.codes.at(-1)!;
+    const db = api.mock.db();
+    db.discountCodes = db.discountCodes.filter(
+      (code) => code.id !== gone.codeId,
+    );
+    const data = await api.request<AnalyticsDiscounts>(
+      "GET",
+      "/v1/admin/analytics/discounts?range=last_month",
+    );
+    expect(data.codes.at(-1)!.current).toBeNull();
+    expect(data.summary.codesUsed.value).toBe(data.totalCodes);
+    // One point per day of the period, zero-filled.
+    expect(data.series.current).toHaveLength(data.range.days);
+
+    renderPanel(<TodayView />, { path: "/?tab=analytics&range=last_month" });
+    const section = await screen.findByRole("region", {
+      name: "Discount codes",
+    });
+    const part = within(section);
+    const orders = (await part.findByText("Orders with a code")).parentElement!;
+    expect(orders).toHaveTextContent(String(data.summary.orders.value));
+    expect(orders).toHaveTextContent(
+      `${data.summary.orderShare.value.toLocaleString("en")} % of all paid orders`,
+    );
+    // The tile; the chart toggle and the table name the figure too.
+    expect(
+      part.getByText("Discount given", { selector: "p" }).parentElement,
+    ).toHaveTextContent(formatMoney(data.summary.discountGiven.value));
+    expect(
+      part.getByText("Average order without a code").parentElement,
+    ).toHaveTextContent(
+      formatMoney(data.summary.averageOrderValueWithoutCode.value),
+    );
+    expect(
+      part.getByText("Abandoned checkouts with a code").parentElement,
+    ).toHaveTextContent(String(data.summary.abandonedCheckouts));
+    expect(
+      part.getByRole("table", {
+        name: /Discount given of orders with a code per day/,
+      }),
+    ).toBeInTheDocument();
+
+    const codes = within(
+      part.getByRole("table", {
+        name: "The codes used in the period, the most used first",
+      }),
+    );
+    const first = data.codes[0]!;
+    expect(codes.getByRole("link", { name: first.code })).toHaveAttribute(
+      "href",
+      `/catalogue/discounts/${first.codeId}`,
+    );
+    const firstRow = codes.getByRole("row", { name: new RegExp(first.code) });
+    expect(firstRow).toHaveTextContent(formatMoney(first.discountGiven));
+    // The deleted code has no page any more: no link, and it says so.
+    const goneRow = codes.getByRole("row", { name: new RegExp(gone.code) });
+    expect(goneRow).toHaveTextContent("Deleted");
+    expect(
+      codes.queryByRole("link", { name: gone.code }),
+    ).not.toBeInTheDocument();
   });
 
   it("sorts the best sellers by revenue on request", async () => {

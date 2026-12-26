@@ -113,7 +113,7 @@ The document page prints seller, billing address, shipping address, lines, net, 
 
 ## Rules and calculations
 
-- **How an order was paid** (`paymentMethodLabel` in `src/features/payments/payment-method.ts`, since 2026-12-25): "Apple Pay" or "Google Pay" when `payment.wallet` is `apple_pay` or `google_pay`; else "Card", "PayPal" or "Klarna" for `payment.method`; a way of paying the panel has no name for is shown as Stripe names it (`revolut_pay`), and a wallet it does not know leaves the way of paying standing. An API that answers no `wallet` reads as before. The Analytics tab names the payment types with the same words (wallets count as cards there).
+- **How an order was paid** (`paymentMethodLabel` in `src/features/payments/payment-method.ts`, since 2026-12-25): "Apple Pay", "Google Pay" or "Link" (since 2026-12-26) when `payment.wallet` is `apple_pay`, `google_pay` or `link`; else "Card", "PayPal" or "Klarna" for `payment.method`; a way of paying the panel has no name for is shown as Stripe names it (`revolut_pay`), and a wallet it does not know leaves the way of paying standing. An API that answers no `wallet` reads as before. The Analytics tab names the payment types with the same words (wallets count as cards there).
 - All amounts are whole cents from the API; the amount typed in the refund dialog is read with `parseEuros`. See [`business-logic/money-vat-and-units.md`](../business-logic/money-vat-and-units.md).
 - The panel computes no payment figure. `maximum`, `suggested`, `openAmount`, `refundedAmount` and `creditedAmount` are the API's. The only arithmetic is the sign of a credit note (`-total`) for display.
 - When money waits and why is part of [`business-logic/order-lifecycle.md`](../business-logic/order-lifecycle.md).

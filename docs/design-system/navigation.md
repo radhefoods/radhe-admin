@@ -71,6 +71,11 @@ From `NAVIGATION` in `src/components/shell/nav.ts`. "Count" is what the attentio
 | Orders | Returns | `/returns` | `orders.read` | `returns.requested` (attention) |
 | Orders | Problem reports | `/issues` | `orders.read` | `issues.open` (attention) |
 | Orders | Withdrawals | `/withdrawals` | `orders.read` | the declarations without an order, `GET /withdrawals/count?linked=false` (attention) |
+| Shopping Carts | All Carts | `/shopping-carts` (also the views without an entry of their own, Inactive and Recovered, and the page of a cart; not the four addresses below) | `carts.read` | |
+| Shopping Carts | Active Carts | `/shopping-carts/active` | `carts.read` | |
+| Shopping Carts | Abandoned Carts | `/shopping-carts/abandoned` | `carts.read` | |
+| Shopping Carts | Converted Carts | `/shopping-carts/converted` | `carts.read` | |
+| Shopping Carts | Cart Analytics | `/shopping-carts/analytics` | `carts.read` | |
 | Wholesale | Products | `/wholesale/products` | `wholesale.read` | |
 | Wholesale | Categories | `/wholesale/categories` | `wholesale.read` | |
 | Wholesale | Quotations | `/quotations` | `quotations.read` | `quotations.new` (attention) |
@@ -95,7 +100,7 @@ From `NAVIGATION` in `src/components/shell/nav.ts`. "Count" is what the attentio
 | Communication | Announcements | `/communication/announcements` | `notifications.read` | |
 | Communication | Newsletter | `/communication/newsletter` | `notifications.read` | |
 | Communication | Back in stock | `/communication/back-in-stock` | `notifications.read` | |
-| Settings | Shop settings | `/settings` (not `/settings/legal`, `/settings/team`, `/settings/roles`) | `settings.read`, or `catalog.read`, or `finance.read` | |
+| Settings | Shop settings | `/settings` (not `/settings/legal`, `/settings/team`, `/settings/roles`) | `settings.read`, or `catalog.read`, or `finance.read`, or `carts.read` | |
 | Settings | Legal texts | `/settings/legal` | `legal.read` | |
 | Settings | Team | `/settings/team` | `admin_users.read` | |
 | Settings | Roles | `/settings/roles` | `roles.read` | |

@@ -4,6 +4,7 @@
 
 export const RESOURCES = [
   "orders",
+  "carts",
   "quotations",
   "wholesale",
   "payments",
@@ -26,8 +27,12 @@ export type Resource = (typeof RESOURCES)[number];
 export type PermissionAction = "read" | "manage";
 export type Permission = `${Resource}.${PermissionAction}`;
 
-/** Resources with a `read` permission only (17.1): nothing there can be changed. */
-export const READ_ONLY_RESOURCES: readonly Resource[] = ["analytics"];
+/**
+ * Resources with a `read` permission only (17.1): nothing there can be
+ * changed. The periods of the Shopping Carts are a shop setting
+ * (`settings.manage`, 47).
+ */
+export const READ_ONLY_RESOURCES: readonly Resource[] = ["analytics", "carts"];
 
 /** Every permission the documentation lists (17.1), in the order of the resources. */
 export const PERMISSIONS: readonly Permission[] = RESOURCES.flatMap(
@@ -49,6 +54,11 @@ export const RESOURCE_LABELS: Record<
     label: "Orders",
     covers:
       "Orders and their status, actions on chosen orders, returns, problem reports, the Today overview",
+  },
+  carts: {
+    label: "Shopping carts",
+    covers:
+      "The recorded carts of the shop with their products and history, the cart figures, reading the periods; read only",
   },
   quotations: {
     label: "Wholesale quotations",
@@ -113,7 +123,7 @@ export const RESOURCE_LABELS: Record<
   settings: {
     label: "Shop settings",
     covers:
-      "Company, delivery fee and estimate, order rules, returns, the payment page",
+      "Company, delivery fee and estimate, order rules, returns, the payment page, the cookie banner, the periods of the shopping carts",
   },
   legal: { label: "Legal texts", covers: "Terms and the privacy policy" },
   admin_users: {

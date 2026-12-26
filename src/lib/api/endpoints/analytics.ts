@@ -3,6 +3,7 @@
 import type { SessionTransport } from "../session";
 import type {
   AnalyticsCustomers,
+  AnalyticsDiscounts,
   AnalyticsInventory,
   AnalyticsPayments,
   AnalyticsProducts,
@@ -42,5 +43,10 @@ export function analyticsApi({ request }: SessionTransport) {
       query: AnalyticsQuery & { limit?: number },
       signal?: AbortSignal,
     ) => call<AnalyticsInventory>("inventory", query, signal),
+    /** What discount codes did in the period. `limit`: the length of the ranking of codes, up to 50. */
+    discounts: (
+      query: AnalyticsQuery & { limit?: number },
+      signal?: AbortSignal,
+    ) => call<AnalyticsDiscounts>("discounts", query, signal),
   };
 }

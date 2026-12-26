@@ -88,3 +88,13 @@ export function useAnalyticsInventory(query: AnalyticsQuery, enabled = true) {
     enabled,
   );
 }
+
+/** What the discount codes did in the period (since 2026-12-26). */
+export function useAnalyticsDiscounts(query: AnalyticsQuery, enabled = true) {
+  return useAnalytics(
+    "discounts",
+    plain(query),
+    (signal) => api.analytics.discounts(query, signal),
+    enabled,
+  );
+}

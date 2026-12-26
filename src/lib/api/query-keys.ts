@@ -1,5 +1,8 @@
 import type {
   AnalyticsQuery,
+  CartAnalyticsQuery,
+  CartQuery,
+  CookieStatsQuery,
   AnnouncementQuery,
   AutomaticDiscountQuery,
   BillingAuditFilters,
@@ -330,6 +333,27 @@ export const queryKeys = {
    * an order is the badge of the menu), one declaration, and the ones of
    * an order for its page.
    */
+  /**
+   * Shopping Carts (47): the one list with its counts, one cart, the
+   * figures of a period, the periods of the module.
+   */
+  shoppingCarts: {
+    all: ["shopping-carts"] as const,
+    list: (query: CartQuery = {}) => ["shopping-carts", "list", query] as const,
+    detail: (id: Id) => ["shopping-carts", "detail", id] as const,
+    analytics: (query: CartAnalyticsQuery = {}) =>
+      ["shopping-carts", "analytics", query] as const,
+    settings: ["shopping-carts", "settings"] as const,
+  },
+  /** Cookie consent (46): the settings of the banner, the figures, the records of one consent ID. */
+  cookieConsent: {
+    all: ["cookie-consent"] as const,
+    settings: ["cookie-consent", "settings"] as const,
+    stats: (query: CookieStatsQuery = {}) =>
+      ["cookie-consent", "stats", query] as const,
+    records: (consentId: string) =>
+      ["cookie-consent", "records", consentId] as const,
+  },
   withdrawals: {
     all: ["withdrawals"] as const,
     list: (query: WithdrawalQuery = {}) =>

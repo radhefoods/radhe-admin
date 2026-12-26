@@ -2,6 +2,8 @@ import type {
   AdminStatus,
   BannerStatus,
   BlogVisibility,
+  CartCheckoutStatus,
+  CartStatus,
   CustomerStatus,
   AutomaticDiscountState,
   DiscountState,
@@ -337,6 +339,29 @@ export const TRUSTPILOT_INVITATION_STATUS = table<TrustpilotInvitationStatus>(
   { cancelled: "Withdrawn" },
 );
 
+/**
+ * What a recorded cart counts as (47): the API works it out from the last
+ * change of the cart and the periods of the settings. An abandoned cart
+ * waits for its customer; a converted one became a paid order.
+ */
+export const CART_STATUS = table<CartStatus>({
+  active: "moving",
+  inactive: "neutral",
+  abandoned: "attention",
+  converted: "success",
+});
+
+/** How far a cart got at the checkout (47). */
+export const CART_CHECKOUT_STATUS = table<CartCheckoutStatus>(
+  {
+    not_started: "neutral",
+    started: "attention",
+    paid: "success",
+    given_up: "neutral",
+  },
+  { started: "Waiting for payment" },
+);
+
 export const STATUS_TABLES = {
   order: ORDER_STATUS,
   payment: PAYMENT_STATUS,
@@ -366,6 +391,8 @@ export const STATUS_TABLES = {
   stockAlert: STOCK_ALERT_STATUS,
   newsletter: NEWSLETTER_STATUS,
   trustpilotInvitation: TRUSTPILOT_INVITATION_STATUS,
+  cart: CART_STATUS,
+  cartCheckout: CART_CHECKOUT_STATUS,
 } as const;
 
 export type StatusKind = keyof typeof STATUS_TABLES;

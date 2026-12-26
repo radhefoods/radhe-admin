@@ -21,6 +21,8 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/returns`, `/returns/[id]`           | `returns/returns-view`, `returns/return-view` | `orders.read` | [returns](../features/returns.md) |
 | `/issues`, `/issues/[id]`             | `issues/issues-view`, `issues/issue-view` | `orders.read`     | [problem reports](../features/problem-reports.md) |
 | `/withdrawals`                        | `withdrawals/withdrawals-view`         | `orders.read`        | [withdrawals](../features/withdrawals.md) |
+| `/shopping-carts`, `/active`, `/inactive`, `/abandoned`, `/converted`, `/recovered` | `carts/carts-view` (one view, the status preset by the page) | `carts.read` | [shopping carts](../features/shopping-carts.md) |
+| `/shopping-carts/analytics`, `/shopping-carts/[id]` | `carts/cart-analytics-view`, `carts/cart-view` | `carts.read` | same |
 | `/quotations`, `/quotations/[id]`     | `quotations/quotations-view`, `quotations/quotation-view` | `quotations.read` | [quotations](../features/quotations.md) |
 | `/wholesale/products`, `/new`, `/[id]` | `wholesale/products-view`, `product-new-view`, `product-view` | `wholesale.read` (`new`: `wholesale.manage`) | [wholesale catalogue](../features/wholesale-catalogue.md) |
 | `/wholesale/categories`, `/new`, `/[id]` | `wholesale/categories-view`, `category-view` | `wholesale.read` (`new`: `wholesale.manage`) | same |
@@ -53,6 +55,8 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/settings/company`, `/shipping`, `/delivery-fee`, `/orders`, `/payments`, `/footer` | `settings/company-section`, `shipping-section`, `delivery-fee-section`, `orders-section`, `payments-section`, `footer-section` | gated by the settings frame (`settings.read`) | same, and [shipping](../features/shipping.md) |
 | `/settings/pricing`                   | `settings/pricing-section`             | `catalog.read`       | [pricing and supplier](../features/pricing-and-supplier.md) |
 | `/settings/order-costs`               | `settings/order-costs-section`         | `finance.read`       | [order costs and profit](../features/order-costs-and-profit.md) |
+| `/settings/cookie-consent`            | `settings/cookie-consent-section`      | `settings.read`      | [cookie consent](../features/cookie-consent.md) |
+| `/settings/shopping-carts`            | `settings/shopping-carts-section`      | `carts.read`         | [shopping carts](../features/shopping-carts.md) |
 | `/settings/email-senders`             | (a redirect to `/communication/emails?tab=settings`, where the senders and the signature are since 25 December 2026) | none | [email composer](../features/email-composer.md) |
 | `/settings/legal`, `/settings/legal/[id]` | `legal/legal-view`, `legal-document-view` | `legal.read`    | [legal texts](../features/legal-texts.md) |
 | `/settings/team`                      | `team/team-view`                       | `admin_users.read`   | [team and roles](../features/team-and-roles.md) |
@@ -60,7 +64,7 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/profile`                            | `profile/profile-view`                 | any signed-in admin  | [sign-in and profile](../features/sign-in-and-profile.md) |
 | `/styleguide`                         | `styleguide/styleguide-view`           | any signed-in admin  | [design system](../design-system/README.md) |
 
-The nine settings pages (and the temporary email-testing page) under `src/app/(panel)/settings/(shop)/` share `layout.tsx`, which renders the settings frame with its tabs (`src/features/settings/settings-frame.tsx`).
+The ten settings pages (and the temporary email-testing page) under `src/app/(panel)/settings/(shop)/` share `layout.tsx`, which renders the settings frame with its tabs (`src/features/settings/settings-frame.tsx`).
 
 ## Special files
 

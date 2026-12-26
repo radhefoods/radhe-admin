@@ -24,6 +24,20 @@ export const routes = {
   /** Declarations of withdrawal from the shop (43). */
   withdrawals: "/withdrawals" as Route,
 
+  /**
+   * Shopping Carts (47): one list with a status. The views of the menu
+   * (all, active, abandoned, converted) and the two others (inactive,
+   * recovered) are addresses of their own, so each can be linked to.
+   */
+  carts: "/shopping-carts" as Route,
+  cartsActive: "/shopping-carts/active" as Route,
+  cartsInactive: "/shopping-carts/inactive" as Route,
+  cartsAbandoned: "/shopping-carts/abandoned" as Route,
+  cartsConverted: "/shopping-carts/converted" as Route,
+  cartsRecovered: "/shopping-carts/recovered" as Route,
+  cartAnalytics: "/shopping-carts/analytics" as Route,
+  cart: (id: Id) => `/shopping-carts/${id}` as Route,
+
   /** Wholesale quotations (24); the heads-up email links to the detail. */
   quotations: "/quotations" as Route,
   quotation: (id: Id) => `/quotations/${id}` as Route,
@@ -145,6 +159,10 @@ export const routes = {
   settingsPayments: "/settings/payments" as Route,
   /** What the footer of the shop shows: social media links, contact, opening times. */
   settingsFooter: "/settings/footer" as Route,
+  /** The cookie banner of the shop (46): what it asks, how visitors decided, the proof of a decision. */
+  settingsCookieConsent: "/settings/cookie-consent" as Route,
+  /** The periods of the Shopping Carts (47); needs `carts.read`. */
+  settingsShoppingCarts: "/settings/shopping-carts" as Route,
   /** Temporary (37): test emails for choosing their design; needs `settings.manage`. */
   settingsEmailTesting: "/settings/email-testing" as Route,
   legal: "/settings/legal" as Route,

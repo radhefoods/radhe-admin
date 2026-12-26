@@ -11,6 +11,8 @@ const METHODS = new Map([
 const WALLETS = new Map([
   ["apple_pay", "Apple Pay"],
   ["google_pay", "Google Pay"],
+  // Stripe's own wallet (since 2026-12-26).
+  ["link", "Link"],
 ]);
 
 const CARD_BRANDS = new Map([
@@ -21,7 +23,7 @@ const CARD_BRANDS = new Map([
 
 /**
  * The way an order was paid: the wallet when the card payment came from
- * Apple Pay or Google Pay, else the way of paying. `null` while nothing was
+ * Apple Pay, Google Pay or Link, else the way of paying. `null` while nothing was
  * paid.
  * @param method `payment.method`, as Stripe names it
  * @param wallet `payment.wallet`; an API from before 2026-12-25 answers none

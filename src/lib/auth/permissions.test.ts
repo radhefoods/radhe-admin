@@ -111,6 +111,24 @@ describe("the navigation follows the permissions", () => {
     expect(labels(["orders.read"])).not.toContain("Shop settings");
   });
 
+  it("opens the Shopping Carts group, and the periods in the shop settings, with carts.read", () => {
+    // One list behind four entries, the figures, and a section of the settings (47).
+    expect(labels(["carts.read"])).toEqual([
+      "Today",
+      "All Carts",
+      "Active Carts",
+      "Abandoned Carts",
+      "Converted Carts",
+      "Cart Analytics",
+      "Shop settings",
+    ]);
+    expect(labels(["orders.read"])).not.toContain("All Carts");
+    const groups = visibleNavigation(can(["carts.read"])).map(
+      (group) => group.label,
+    );
+    expect(groups).toEqual([null, "Shopping Carts", "Settings"]);
+  });
+
   it("opens Billing & Accounting with its read permission", () => {
     // One entry for the whole area (40); its pages are tabs inside it.
     expect(labels(["billing.read"])).toEqual(["Today", "Billing & Accounting"]);
@@ -149,6 +167,28 @@ describe("the active navigation entry", () => {
       true,
     );
     expect(isActive(item("Orders"), "/orders-archive")).toBe(false);
+  });
+
+  it("marks All Carts for the views that have no entry of their own", () => {
+    expect(isActive(item("All Carts"), "/shopping-carts")).toBe(true);
+    // Inactive, recovered and the page of a cart belong to All Carts.
+    expect(isActive(item("All Carts"), "/shopping-carts/inactive")).toBe(true);
+    expect(isActive(item("All Carts"), "/shopping-carts/recovered")).toBe(true);
+    expect(
+      isActive(item("All Carts"), "/shopping-carts/66f0a1b2c3d4e5f6a7b8c9d0"),
+    ).toBe(true);
+    expect(isActive(item("All Carts"), "/shopping-carts/abandoned")).toBe(
+      false,
+    );
+    expect(isActive(item("Abandoned Carts"), "/shopping-carts/abandoned")).toBe(
+      true,
+    );
+    expect(isActive(item("All Carts"), "/shopping-carts/analytics")).toBe(
+      false,
+    );
+    expect(isActive(item("Cart Analytics"), "/shopping-carts/analytics")).toBe(
+      true,
+    );
   });
 
   it("marks the start page only for itself", () => {

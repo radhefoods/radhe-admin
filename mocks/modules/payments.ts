@@ -55,13 +55,15 @@ const SHOP_PAYMENT_METHODS: ShopPaymentMethod[] = [
     name: { en: "Apple Pay", de: "Apple Pay" },
     kind: "wallet",
   },
-  { id: "paypal", name: { en: "PayPal", de: "PayPal" }, kind: "redirect" },
   { id: "klarna", name: { en: "Klarna", de: "Klarna" }, kind: "redirect" },
   {
     id: "google_pay",
     name: { en: "Google Pay", de: "Google Pay" },
     kind: "wallet",
   },
+  { id: "paypal", name: { en: "PayPal", de: "PayPal" }, kind: "redirect" },
+  // Stripe's own wallet, named since 2026-12-26.
+  { id: "link", name: { en: "Link", de: "Link" }, kind: "wallet" },
 ];
 
 /** What the shop names while Stripe cannot be asked: cards and PayPal. */
@@ -71,8 +73,7 @@ const FALLBACK_PAYMENT_METHODS = ["card", "paypal"];
  * What the shop offers now. Stripe can be asked when it is connected and
  * the key may read the payment method settings; an answer without cards is
  * taken for a mistake. A wallet needs cards. What is on at Stripe and no
- * way of paying of the shop is kept off the payment page (Link has a switch
- * of its own and is not named).
+ * way of paying of the shop is kept off the payment page.
  */
 export function paymentMethodsOf(db: Db, now: number): PaymentMethods {
   const available = db.config.stripe ? db.stripePaymentMethods : null;
@@ -85,9 +86,7 @@ export function paymentMethodsOf(db: Db, now: number): PaymentMethods {
         on.has(method.id) && (method.kind !== "wallet" || on.has("card")),
     ),
     source: usable ? "stripe" : "fallback",
-    excluded: (usable ?? []).filter(
-      (type) => !known.has(type) && type !== "link",
-    ),
+    excluded: (usable ?? []).filter((type) => !known.has(type)),
     checkedAt: iso(now),
   };
 }

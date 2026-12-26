@@ -730,6 +730,34 @@ export function billingAddressOf(
   return order.billingAddress ?? order.deliveryAddress;
 }
 
+/**
+ * What reduced products took off the goods: for every line the regular
+ * price less the price it was sold at, times its units. A line without a
+ * regular price, or sold at it or above, saved nothing.
+ */
+function productDiscountOf(
+  items: OrderRecord["items"],
+  unitsOf: (item: OrderRecord["items"][number]) => number,
+): number {
+  return items.reduce(
+    (sum, item) =>
+      sum +
+      Math.max(0, (item.regularUnitPrice ?? 0) - item.unitPrice) *
+        Math.max(0, unitsOf(item)),
+    0,
+  );
+}
+
+/**
+ * The two amounts every bill of the shop begins with (9.2, since
+ * 2026-12-26): the goods at their regular prices, and what reduced
+ * products took off them. `subtotal` is what is left.
+ */
+const billStart = (subtotal: number, productDiscount: number) => ({
+  regularSubtotal: subtotal + productDiscount,
+  productDiscount,
+});
+
 export function orderDetail(
   db: Db,
   order: OrderRecord,
@@ -739,8 +767,23 @@ export function orderDetail(
     ...orderSummary(order),
     language: order.language,
     items: order.items,
-    totals: order.totals,
-    finalTotals: order.finalTotals,
+    totals: {
+      ...order.totals,
+      ...billStart(
+        order.totals.subtotal,
+        productDiscountOf(order.items, (item) => item.quantity),
+      ),
+    },
+    finalTotals: {
+      ...order.finalTotals,
+      ...billStart(
+        order.finalTotals.subtotal,
+        productDiscountOf(
+          order.items,
+          (item) => item.deliveredQuantity - item.returnedQuantity,
+        ),
+      ),
+    },
     discount: order.discount,
     rewards: order.rewards ?? null,
     // The boxes and the rules the order was placed with (34); `null` for an

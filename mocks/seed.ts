@@ -58,6 +58,8 @@ import { seedQuotations } from "./modules/quotations.ts";
 import { seedShipping } from "./modules/shipping.ts";
 import { seedNewsletter } from "./modules/newsletter.ts";
 import { seedWithdrawals } from "./modules/withdrawals.ts";
+import { seedCookieConsent } from "./modules/cookie-consent.ts";
+import { seedShoppingCarts } from "./modules/shopping-carts.ts";
 import { seedEmails } from "./modules/emails.ts";
 import { seedHomepage } from "./modules/homepage.ts";
 import { seedStockAlerts } from "./modules/stock-alerts.ts";
@@ -118,6 +120,8 @@ export const ALL_PERMISSIONS = [
   "finance.manage",
   "billing.read",
   "billing.manage",
+  // Shopping Carts (47): read only.
+  "carts.read",
 ];
 
 /** The sign-ins of the demo. Every admin also accepts the code 000000. */
@@ -2315,6 +2319,8 @@ export function seed(options: SeedOptions): Db {
   seedWithdrawals(db, now, owner.id);
   // --- The email composer (44): senders, drafts and sent emails with their messages --
   seedEmails(db, now, owner.id);
+  // --- Cookie consent (46): decisions of visitors with every button -----------
+  seedCookieConsent(db, now);
   // --- Trustpilot (36): only with the account on the server --------------------
   seedTrustpilot(db, now, owner.id);
   // --- What became of the emails the provider took (13.2) ----------------------
@@ -2328,6 +2334,9 @@ export function seed(options: SeedOptions): Db {
   // --- The homepage as sections (42): every source and status, the page
   // switched off. Last: it reads the catalogue and the stock as they stand ------
   seedHomepage(db, now);
+  // --- Shopping Carts (47): a cart in every state. After the orders and the
+  // automatic discounts: a cart holds the prices of the moment ---------------
+  seedShoppingCarts(db, now);
 
   return db;
 }

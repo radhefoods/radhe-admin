@@ -171,7 +171,18 @@ export interface VatLine {
 
 export interface Totals {
   currency: "EUR";
-  /** The goods before the discount. */
+  /**
+   * The goods at their regular prices, before any reduction (since
+   * 2026-12-26; an API from before answers none). The bill begins with it.
+   */
+  regularSubtotal?: Cents;
+  /**
+   * What reduced prices took off the regular prices, with
+   * `regularSubtotal − productDiscount = subtotal`. Worked out by the API;
+   * the panel takes nothing off twice.
+   */
+  productDiscount?: Cents;
+  /** The goods at the prices they were sold at, before the discount code. */
   subtotal: Cents;
   /** What the discount code took off the goods (26); 0 without one. */
   discount: Cents;

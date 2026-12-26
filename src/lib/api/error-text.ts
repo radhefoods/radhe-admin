@@ -271,6 +271,12 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   WITHDRAWAL_NOT_FOUND: "This withdrawal declaration does not exist any more.",
   WITHDRAWAL_LINK_FIXED:
     "This declaration was linked by the order number and email address the customer gave. That link cannot be changed.",
+  // cookie consent (46)
+  COOKIE_CONSENT_NOT_FOUND:
+    "No cookie choice is recorded under this consent ID. It may have been deleted when its time was up.",
+  // shopping carts (47)
+  SHOPPING_CART_NOT_FOUND:
+    "This cart is not recorded any more: its record was deleted when its time was up.",
   // the email composer (44)
   EMAIL_NOT_FOUND: "This email does not exist (any more).",
   EMAIL_NOT_DRAFT:

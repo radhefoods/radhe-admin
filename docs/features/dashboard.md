@@ -65,6 +65,7 @@ Above both tabs, `ShopBlocked` warns when `settings.integrations.stripeConnected
 | Sales (`SalesSection`) | `GET /analytics/sales` | `LineChart`: the period as a line with an area, the previous period dashed, refunds in red when the figure is revenue; the total of the period above it |
 | Best sellers and categories (`ProductsSection`) | `GET /analytics/products?sortBy=` | A list of products with picture, units and revenue each with its change, orders, and the pack sizes on expanding; `ShareBars` of the categories by share of the goods revenue |
 | Customers (`CustomersSection`) | `GET /analytics/customers` | Tiles Buyers, First-time buyers, Returning buyers, Repeat rate, New customers; `BarChart` of new customers per bucket; orders and revenue by language; the top customers with a link to each |
+| Discount codes (`DiscountsSection`, since 2026-12-26) | `GET /analytics/discounts` | Tiles Orders with a code (with the share of all paid orders), Discount given, Revenue with a code, Discount rate, Average order with and without a code, Customers (with first-time buyers), Cancelled after payment, and the plain count "Abandoned checkouts with a code"; `LineChart` of `series` (Discount given, Revenue or Orders; the previous period dashed); the table of `codes`, the most used first: the code as a link to its page (with `discounts.read`, and only while it exists), "Today" from `current` (Active, Switched off, Expired, Used up, or "Deleted" for `null`), orders, discount given with its share, revenue, average order, discount rate, customers, last used. Free-delivery codes are not counted by the API |
 | Payments, refunds and returns (`PaymentsSection`) | `GET /analytics/payments` | `Donut` "How customers paid" (card, PayPal, Klarna, or as the API names the type; wallets count as cards); `Funnel` of the checkouts (Started, Paid, Still open, Failed, Abandoned) with the conversion; refunds by status, reason and method; returns by status and reason |
 | Inventory (`InventorySection`) | `GET /analytics/inventory` | The stock now (pack sizes on sale, units on hand, stock value at selling prices, running low, sold out, products sold out); units moved in the period (sold, restocked, returned, released, adjusted); lists Running low, Sold out and Slow movers |
 
@@ -92,6 +93,7 @@ Every compared figure is a `Kpi` (`{ value, previous, change }`) and is drawn by
 | `GET /v1/admin/analytics/sales` | Sales chart | `api.analytics.sales` |
 | `GET /v1/admin/analytics/products` | Best sellers, categories | `api.analytics.products` |
 | `GET /v1/admin/analytics/customers` | Customers | `api.analytics.customers` |
+| `GET /v1/admin/analytics/discounts` | Discount codes | `api.analytics.discounts` |
 | `GET /v1/admin/analytics/payments` | Payments, refunds, returns | `api.analytics.payments` |
 | `GET /v1/admin/analytics/inventory` | Inventory | `api.analytics.inventory` |
 

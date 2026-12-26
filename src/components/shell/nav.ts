@@ -5,6 +5,8 @@ import {
   BellRing,
   BookOpenCheck,
   BookOpenText,
+  ChartColumn,
+  CircleCheckBig,
   CircleHelp,
   CirclePercent,
   Coins,
@@ -14,8 +16,10 @@ import {
   FolderTree,
   Boxes,
   Warehouse,
+  Zap,
   GalleryHorizontal,
   HandCoins,
+  Hourglass,
   KeyRound,
   LayoutList,
   Mail,
@@ -28,6 +32,7 @@ import {
   ScrollText,
   Settings,
   ShoppingBag,
+  ShoppingCart,
   Star,
   Sun,
   Tags,
@@ -133,6 +138,58 @@ export const NAVIGATION: NavGroup[] = [
         ownCount: "withdrawalsWithoutOrder",
         keywords:
           "withdrawal declaration widerruf vertrag widerrufen revoke cancel contract link order",
+      },
+    ],
+  },
+  // Shopping Carts (47): one list with a status behind the first four
+  // entries, and the figures. The lists of inactive and recovered carts
+  // and the page of a cart count as "All Carts".
+  {
+    label: "Shopping Carts",
+    items: [
+      {
+        label: "All Carts",
+        href: routes.carts,
+        icon: ShoppingCart,
+        requires: "carts.read",
+        except: [
+          routes.cartsActive,
+          routes.cartsAbandoned,
+          routes.cartsConverted,
+          routes.cartAnalytics,
+        ],
+        keywords:
+          "shopping carts basket warenkorb cart id crt visitor guest registered inactive recovered",
+      },
+      {
+        label: "Active Carts",
+        href: routes.cartsActive,
+        icon: Zap,
+        requires: "carts.read",
+        keywords: "shopping carts basket warenkorb shopping now open",
+      },
+      {
+        label: "Abandoned Carts",
+        href: routes.cartsAbandoned,
+        icon: Hourglass,
+        requires: "carts.read",
+        keywords:
+          "shopping carts basket warenkorb left behind not paid reminder",
+      },
+      {
+        label: "Converted Carts",
+        href: routes.cartsConverted,
+        icon: CircleCheckBig,
+        requires: "carts.read",
+        keywords: "shopping carts basket warenkorb paid order recovered",
+      },
+      {
+        label: "Cart Analytics",
+        href: routes.cartAnalytics,
+        icon: ChartColumn,
+        requires: "carts.read",
+        keywords:
+          "shopping carts figures conversion rate abandonment rate average cart value recovered revenue most added removed",
       },
     ],
   },
@@ -396,11 +453,12 @@ export const NAVIGATION: NavGroup[] = [
         icon: Settings,
         requires: "settings.read",
         // "Pricing & supplier" opens with the permission of the catalogue
-        // (31), "Order costs" with the one of costs and profit (32).
-        orWith: ["catalog.read", "finance.read"],
+        // (31), "Order costs" with the one of costs and profit (32),
+        // "Shopping carts" with the one of the carts (47).
+        orWith: ["catalog.read", "finance.read", "carts.read"],
         except: [routes.legal, routes.team, routes.roles],
         keywords:
-          "company delivery fee shipping rules boxes free delivery threshold box weight estimate returns payment page payment methods apple pay google pay paypal klarna pricing margin fulfilment price rule safety buffer brands supplier order costs packaging payment fee profit",
+          "company delivery fee shipping rules boxes free delivery threshold box weight estimate returns payment page payment methods apple pay google pay paypal klarna link pricing margin fulfilment price rule safety buffer brands supplier order costs packaging payment fee profit cookie consent banner cookies shopping carts periods abandoned inactive retention",
       },
       {
         label: "Legal texts",

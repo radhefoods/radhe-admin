@@ -209,6 +209,10 @@ export const API_ERROR_CODES = [
   // declarations of withdrawal (43)
   "WITHDRAWAL_NOT_FOUND",
   "WITHDRAWAL_LINK_FIXED",
+  // cookie consent (46)
+  "COOKIE_CONSENT_NOT_FOUND",
+  // shopping carts (47)
+  "SHOPPING_CART_NOT_FOUND",
   // the email composer (44)
   "EMAIL_NOT_FOUND",
   "EMAIL_NOT_DRAFT",

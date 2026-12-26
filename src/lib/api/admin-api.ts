@@ -2,6 +2,8 @@ import { issuesApi, referralsApi, reviewsApi } from "./endpoints/accounts";
 import { adminUsersApi, authApi, rolesApi } from "./endpoints/auth";
 import { analyticsApi } from "./endpoints/analytics";
 import { bannersApi } from "./endpoints/banners";
+import { cookieConsentApi } from "./endpoints/cookie-consent";
+import { shoppingCartsApi } from "./endpoints/shopping-carts";
 import { blogCategoriesApi, blogPostsApi } from "./endpoints/blog";
 import {
   catalogSheetsApi,
@@ -94,6 +96,8 @@ export function createAdminApi(transport: SessionTransport) {
     withdrawals: withdrawalsApi(transport),
     emails: emailsApi(transport),
     searchSynonyms: searchSynonymsApi(transport),
+    cookieConsent: cookieConsentApi(transport),
+    shoppingCarts: shoppingCartsApi(transport),
     // Temporary (37): removed once the design of the emails is chosen.
     emailTesting: emailTestingApi(transport),
   };

@@ -19,29 +19,67 @@ import { OrderItemDialog } from "./order-dialogs";
 import { estimateNote } from "./order-shipping";
 import type { OrderActions } from "./queries";
 
+/**
+ * The discount code as the invoice draws it beside a row: a green pill
+ * with the code in bold capitals, and what it took off next to it.
+ */
+function CodePill({ code, cents }: { code: string; cents: number }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-success-bg px-2 py-0.5 text-xs whitespace-nowrap text-success-fg">
+      <span className="font-bold tracking-wide uppercase">{code}</span>
+      <Money cents={-cents} />
+    </span>
+  );
+}
+
+/**
+ * The bill in the rows of the invoice (9.2): the goods at their regular
+ * prices, what reduced products took off them, what the discount code
+ * took off, the coins, the delivery, the total. Every amount is a field
+ * of the API: `regularSubtotal - productDiscount = subtotal` already, so
+ * nothing is subtracted here. An API from before 2026-12-26 sends neither
+ * field: the bill then begins with `subtotal` and has no product discount.
+ */
 function TotalsBlock({
   title,
   totals,
+  code,
   quiet,
 }: {
   title: string;
   totals: Totals;
+  /** The discount code of the order, for the name of its row. */
+  code?: string;
   quiet?: boolean;
 }) {
+  const productDiscount = totals.productDiscount ?? 0;
   return (
     <dl
       aria-label={title}
       className={cn("flex flex-col gap-1 text-sm", quiet && "text-ink-muted")}
     >
       <div className="flex justify-between gap-6">
-        <dt>Goods</dt>
+        <dt>Subtotal</dt>
         <dd>
-          <Money cents={totals.subtotal} />
+          <Money cents={totals.regularSubtotal ?? totals.subtotal} />
         </dd>
       </div>
+      {productDiscount > 0 ? (
+        <div className="flex justify-between gap-6">
+          <dt>Product discount</dt>
+          <dd>
+            <Money cents={-productDiscount} />
+          </dd>
+        </div>
+      ) : null}
       {totals.discount > 0 ? (
         <div className="flex justify-between gap-6">
-          <dt>Discount</dt>
+          <dt>
+            Discount
+            {code ? (
+              <span className="ml-1.5 font-semibold uppercase">{code}</span>
+            ) : null}
+          </dt>
           <dd>
             <Money cents={-totals.discount} />
           </dd>
@@ -311,8 +349,17 @@ export function OrderItemsCard({
                       </span>
                     ) : null}
                     {item.discountAmount > 0 ? (
-                      <span className="block text-13 text-ink-subtle">
-                        <Money cents={-item.discountAmount} /> discount
+                      <span className="mt-0.5 flex justify-end">
+                        {order.discount ? (
+                          <CodePill
+                            code={order.discount.code}
+                            cents={item.discountAmount}
+                          />
+                        ) : (
+                          <span className="text-13 text-ink-subtle">
+                            <Money cents={-item.discountAmount} /> discount
+                          </span>
+                        )}
                       </span>
                     ) : null}
                     {(item.rewardAmount ?? 0) > 0 ? (
@@ -348,6 +395,7 @@ export function OrderItemsCard({
             <TotalsBlock
               title="Agreed at checkout"
               totals={order.totals}
+              code={order.discount?.code}
               quiet
             />
           </div>
@@ -356,6 +404,7 @@ export function OrderItemsCard({
           <TotalsBlock
             title={differs ? "Final bill" : "Total"}
             totals={order.finalTotals}
+            code={order.discount?.code}
           />
         </div>
       </CardBody>

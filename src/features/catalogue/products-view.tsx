@@ -125,7 +125,7 @@ export function ProductPrice({
 }
 
 /** The category filter: the tree, indented; the chip shows the plain name. */
-function CategoryFilter({
+export function CategoryFilter({
   categories,
   value,
   onChange,

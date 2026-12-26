@@ -2,6 +2,7 @@
 // the definitions, the full answers and the panel workflow.
 
 import type { PackUnit, ProductStatus } from "./catalog";
+import type { DiscountType } from "./discounts";
 import type {
   Cents,
   Id,
@@ -236,6 +237,86 @@ export interface AnalyticsPayments {
     byStatus: { status: ReturnStatus; count: number }[];
     byReason: { reason: ReturnReason; items: number; units: number }[];
   };
+}
+
+/** One bucket of the discount chart; `period` is the first day of the bucket. */
+export interface DiscountPoint {
+  period: string;
+  /** Paid orders with a code. */
+  orders: number;
+  discountGiven: Cents;
+  revenue: Cents;
+}
+
+/** What one code did in the period. */
+export interface DiscountCodeFigures {
+  codeId: Id;
+  code: string;
+  /** As the last order of the period kept them. */
+  type: DiscountType | (string & {});
+  value: number;
+  /** Paid orders the code took something off. */
+  orders: number;
+  discountGiven: Cents;
+  /** What the customers paid for those orders: goods, delivery, VAT. */
+  revenue: Cents;
+  averageOrderValue: Cents;
+  /** The goods of those orders before the code. */
+  goods: Cents;
+  /** `discountGiven` in percent of `goods`. */
+  discountRate: number;
+  units: number;
+  customers: number;
+  /** Customers whose first paid order ever was one with this code in the period. */
+  firstTimeBuyers: number;
+  /** Paid orders with the code that were cancelled afterwards. */
+  cancelled: number;
+  firstUsedAt: IsoDateTime;
+  lastUsedAt: IsoDateTime;
+  /** Its part of all `discountGiven`, in percent. */
+  share: number;
+  /** The code as it is today; `null` when it was deleted. `usedCount`: all its paid orders since it exists. */
+  current: {
+    isActive: boolean;
+    expiresAt: IsoDateTime | null;
+    maxUses: number | null;
+    usedCount: number;
+  } | null;
+}
+
+/**
+ * `GET /analytics/discounts` (since 2026-12-26): the paid orders of the
+ * period a discount code took something off. A code of the type
+ * `free_delivery` takes nothing off the goods and is not counted.
+ */
+export interface AnalyticsDiscounts {
+  range: AnalyticsRange;
+  summary: {
+    orders: Kpi;
+    /** Orders with a code in percent of all paid orders. */
+    orderShare: Kpi;
+    discountGiven: Kpi;
+    revenue: Kpi;
+    averageOrderValue: Kpi;
+    /** The average paid order without a code, to compare with. */
+    averageOrderValueWithoutCode: Kpi;
+    averageDiscount: Kpi;
+    /** The discount in percent of the goods before the code. */
+    discountRate: Kpi;
+    customers: Kpi;
+    firstTimeBuyers: Kpi;
+    codesUsed: Kpi;
+    /** Paid with a code and cancelled later. */
+    cancelled: Kpi;
+    /** Checkouts with a code that were never paid. A plain number, no comparison. */
+    abandonedCheckouts: number;
+  };
+  /** One point per bucket, zero-filled, as the sales chart has. */
+  series: { current: DiscountPoint[]; previous: DiscountPoint[] };
+  /** The most used first. */
+  codes: DiscountCodeFigures[];
+  /** How many codes were used, when `codes` shows fewer. */
+  totalCodes: number;
 }
 
 /** A pack size that runs low or is sold out. */

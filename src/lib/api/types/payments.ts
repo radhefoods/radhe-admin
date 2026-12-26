@@ -29,8 +29,8 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
  */
 export type PaymentType = "card" | "paypal" | "klarna" | (string & {});
 
-/** The wallet a card payment came from (since 2026-12-25). */
-export type PaymentWallet = "apple_pay" | "google_pay" | (string & {});
+/** The wallet a card payment came from (since 2026-12-25; `link` since 2026-12-26). */
+export type PaymentWallet = "apple_pay" | "google_pay" | "link" | (string & {});
 
 /** 11.1: the payment of an order. */
 export interface PaymentBlock {
@@ -46,8 +46,8 @@ export interface PaymentBlock {
   /** `card`, `paypal` or `klarna` once paid, else `null`. */
   method: PaymentType | null;
   /**
-   * `apple_pay` or `google_pay` when a card payment came from a wallet,
-   * else `null`. An API from before 2026-12-25 does not answer it.
+   * `apple_pay`, `google_pay` or `link` when a card payment came from a
+   * wallet, else `null`. An API from before 2026-12-25 does not answer it.
    */
   wallet?: PaymentWallet | null;
   paidAt: IsoDateTime | null;
@@ -107,7 +107,7 @@ export interface OrderPayment {
 
 /** A way of paying the shop names and Stripe's payment page offers. */
 export interface ShopPaymentMethod {
-  /** `card`, `apple_pay`, `paypal`, `klarna`, `google_pay`. */
+  /** `card`, `apple_pay`, `klarna`, `google_pay`, `paypal`, `link`. */
   id: string;
   name: Record<Locale, string>;
   /** `wallet`: a card kept in a phone or a browser. `redirect`: confirmed at the provider. */

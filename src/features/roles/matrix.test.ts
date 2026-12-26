@@ -25,6 +25,8 @@ describe("the rows of the matrix", () => {
   it("has one row per resource, in the order of the navigation, with both columns", () => {
     expect(catalogue.rows.map((row) => row.resource)).toEqual([
       "orders",
+      // Shopping Carts (47) stand below the orders, read only.
+      "carts",
       "quotations",
       "wholesale",
       "payments",
@@ -44,9 +46,15 @@ describe("the rows of the matrix", () => {
       "roles",
     ]);
     // Analytics is read only (17.1): the manage column stays empty.
-    expect(catalogue.rows[12]).toMatchObject({
+    expect(catalogue.rows[13]).toMatchObject({
       resource: "analytics",
       read: "analytics.read",
+      manage: null,
+    });
+    // So are the shopping carts: their periods are saved with `settings.manage`.
+    expect(catalogue.rows[1]).toMatchObject({
+      resource: "carts",
+      read: "carts.read",
       manage: null,
     });
     expect(catalogue.rows[0]).toEqual({
@@ -252,14 +260,14 @@ describe("what a role allows", () => {
     ).toEqual({
       everything: false,
       granted: 4,
-      total: 35,
+      total: 36,
       manages: ["Orders"],
       readsOnly: ["Customers"],
       managesBlind: ["Payments"],
     });
     const superAdmin = summarizeAccess(["*"], catalogue);
     expect(superAdmin.everything).toBe(true);
-    expect(superAdmin.granted).toBe(35);
+    expect(superAdmin.granted).toBe(36);
     expect(summarizeAccess(["orders.*"], catalogue).manages).toEqual([
       "Orders",
     ]);

@@ -9,6 +9,7 @@ import type {
   Banner,
   BillingAddress,
   Category,
+  CookieConsentSettings,
   Customer,
   FooterSettings,
   InvoiceDetail,
@@ -30,6 +31,7 @@ import type {
   Role,
   Settings,
   ShippingSettings,
+  ShoppingCartSettings,
   NewsletterSettings,
   StockAlertSettings,
   StockMovement,
@@ -63,6 +65,14 @@ import {
   type NewsletterSubscriberRecord,
 } from "./modules/newsletter.ts";
 import type { WithdrawalRecord } from "./modules/withdrawals.ts";
+import {
+  DEFAULT_COOKIE_CONSENT,
+  type CookieConsentStored,
+} from "./modules/cookie-consent.ts";
+import {
+  DEFAULT_CART_SETTINGS,
+  type ShoppingCartRecord,
+} from "./modules/shopping-carts.ts";
 import {
   emptyEmailComposer,
   type ComposedEmailRecord,
@@ -384,6 +394,12 @@ export interface Db {
   newsletterCustomerNews: Map<string, CustomerNewsRecord>;
   /** Declarations of withdrawal from the shop (43), as the customers wrote them. */
   withdrawals: WithdrawalRecord[];
+  /** Cookie consent (46): what the banner asks, and every decision of a visitor. */
+  cookieConsent: CookieConsentSettings;
+  cookieConsents: CookieConsentStored[];
+  /** Shopping Carts (47): the periods, and the record of every cart. */
+  shoppingCartSettings: ShoppingCartSettings;
+  shoppingCarts: ShoppingCartRecord[];
   /** The email composer (44): the senders and the signature, and the emails, newest first. */
   emailComposer: EmailComposerRecord;
   composedEmails: ComposedEmailRecord[];
@@ -446,6 +462,7 @@ export function emptyDb(config: MockConfig): Db {
       "google_pay",
       "paypal",
       "klarna",
+      "link",
       "amazon_pay",
     ],
     admins: [],
@@ -567,6 +584,10 @@ export function emptyDb(config: MockConfig): Db {
     newsletterSubscribers: [],
     newsletterCustomerNews: new Map(),
     withdrawals: [],
+    cookieConsent: structuredClone(DEFAULT_COOKIE_CONSENT),
+    cookieConsents: [],
+    shoppingCartSettings: { ...DEFAULT_CART_SETTINGS },
+    shoppingCarts: [],
     emailComposer: emptyEmailComposer(),
     composedEmails: [],
     trustpilotSettings: {

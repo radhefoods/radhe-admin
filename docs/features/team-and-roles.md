@@ -27,6 +27,8 @@ Columns of the Roles table: Role (name as a button that opens the role, badges "
 | `roles.read` | Open the Roles page and a role's permissions. Also gives the Team dialogs the full list of roles to choose from. |
 | `roles.manage` | Create, edit and delete roles. |
 
+The role editor lists the permissions the API answers. Since 2026-12-26 they include `carts.read` ("Shopping carts", below Orders): read only like Analytics, with an empty manage column ([shopping carts](shopping-carts.md)).
+
 | Without | The panel |
 | ------- | --------- |
 | `admin_users.read` | Hides the Team entry; the page shows "Your role does not open this page"; the team list is not asked of the API. On the Roles page the Admins column reads "Not shown" with the reason, and dialogs say that the panel cannot tell who has the role. |

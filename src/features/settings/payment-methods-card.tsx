@@ -20,6 +20,10 @@ function detailOf(method: ShopPaymentMethod): string | null {
   if (method.brands && method.brands.length > 0) {
     return method.brands.map(cardBrandLabel).join(", ");
   }
+  // Stripe's own wallet lives in the customer's Stripe account, not in a device.
+  if (method.id === "link") {
+    return "Shown to customers who saved their card with Link";
+  }
   if (method.kind === "wallet") {
     return "Shown to customers whose device has it";
   }

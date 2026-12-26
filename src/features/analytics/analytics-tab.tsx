@@ -9,6 +9,7 @@ import type { AnalyticsQuery, AnalyticsSummary } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/format/money";
 import { CustomersSection } from "./customers-section";
+import { DiscountsSection } from "./discounts-section";
 import { InventorySection } from "./inventory-section";
 import { formatCount, KpiTile } from "./kpi";
 import { PaymentsSection } from "./payments-section";
@@ -92,7 +93,8 @@ function Tiles({
 
 /**
  * The Analytics tab of the start page (21): the KPI tiles, the sales chart,
- * the best sellers, the customers, the payments and the stock, each section
+ * the best sellers, the customers, the discount codes, the payments and the
+ * stock, each section
  * loading on its own. The period comes from the page header.
  */
 export function AnalyticsTab({
@@ -150,6 +152,7 @@ export function AnalyticsTab({
       <SalesSection query={query} enabled={enabled} />
       <ProductsSection query={query} enabled={enabled} />
       <CustomersSection query={query} enabled={enabled} />
+      <DiscountsSection query={query} enabled={enabled} />
       <PaymentsSection query={query} enabled={enabled} />
       <InventorySection query={query} enabled={enabled} />
     </div>

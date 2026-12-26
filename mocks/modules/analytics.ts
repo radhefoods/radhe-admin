@@ -4,6 +4,7 @@
 
 import type {
   AnalyticsCustomers,
+  AnalyticsDiscounts,
   AnalyticsGranularity,
   AnalyticsInventory,
   AnalyticsPayments,
@@ -12,6 +13,8 @@ import type {
   AnalyticsProducts,
   AnalyticsRange,
   AnalyticsSummary,
+  DiscountCodeFigures,
+  DiscountPoint,
   Kpi,
   SalesPoint,
   StockLine,
@@ -892,6 +895,228 @@ function inventoryOf(
   };
 }
 
+// --- Discount codes ---------------------------------------------------------
+
+interface DiscountTotals {
+  paidOrders: number;
+  orders: number;
+  discountGiven: number;
+  revenue: number;
+  goods: number;
+  revenueWithoutCode: number;
+  customers: number;
+  firstTimeBuyers: number;
+  cancelled: number;
+  codes: Omit<DiscountCodeFigures, "share" | "current">[];
+  points: Map<string, DiscountPoint>;
+}
+
+/**
+ * The paid orders of a period that a code took something off. A code of
+ * the type `free_delivery` takes nothing off the goods and counts nowhere.
+ */
+function discountTotals(
+  db: Db,
+  period: Period,
+  granularity: AnalyticsGranularity,
+): DiscountTotals {
+  const paid = paidOrders(db, period);
+  const withCode = paid.filter(
+    (order) => order.discount && order.totals.discount > 0,
+  );
+  const firstPaid = new Map<string, string>();
+  for (const order of db.orders) {
+    const at = order.payment.paidAt;
+    if (!at) continue;
+    const known = firstPaid.get(order.customer.id);
+    if (!known || at < known) firstPaid.set(order.customer.id, at);
+  }
+  const buyers = new Set<string>();
+  const firsts = new Set<string>();
+  const byCode = new Map<
+    string,
+    Omit<DiscountCodeFigures, "share" | "current"> & {
+      buyers: Set<string>;
+      firsts: Set<string>;
+    }
+  >();
+  const points = new Map<string, DiscountPoint>();
+  for (const order of withCode) {
+    const used = order.discount!;
+    const paidAt = order.payment.paidAt as string;
+    const codeId =
+      db.discountUses.find((use) => use.orderId === order.id)?.codeId ??
+      db.discountCodes.find((code) => code.code === used.code)?.id ??
+      used.code;
+    let figures = byCode.get(codeId);
+    if (!figures) {
+      figures = {
+        codeId,
+        code: used.code,
+        type: used.type,
+        value: used.value,
+        orders: 0,
+        discountGiven: 0,
+        revenue: 0,
+        averageOrderValue: 0,
+        goods: 0,
+        discountRate: 0,
+        units: 0,
+        customers: 0,
+        firstTimeBuyers: 0,
+        cancelled: 0,
+        firstUsedAt: paidAt,
+        lastUsedAt: paidAt,
+        buyers: new Set(),
+        firsts: new Set(),
+      };
+      byCode.set(codeId, figures);
+    }
+    figures.orders += 1;
+    figures.discountGiven += order.totals.discount;
+    figures.revenue += order.totals.total;
+    figures.goods += order.totals.subtotal;
+    figures.units += unitsOf(order);
+    if (order.cancellation) figures.cancelled += 1;
+    figures.buyers.add(order.customer.id);
+    buyers.add(order.customer.id);
+    if (firstPaid.get(order.customer.id) === paidAt) {
+      figures.firsts.add(order.customer.id);
+      firsts.add(order.customer.id);
+    }
+    if (paidAt < figures.firstUsedAt) figures.firstUsedAt = paidAt;
+    if (paidAt >= figures.lastUsedAt) {
+      figures.lastUsedAt = paidAt;
+      figures.code = used.code;
+      figures.type = used.type;
+      figures.value = used.value;
+    }
+    const bucket = bucketOf(dayOf(paidAt) as string, granularity);
+    const point = points.get(bucket) ?? {
+      period: bucket,
+      orders: 0,
+      discountGiven: 0,
+      revenue: 0,
+    };
+    point.orders += 1;
+    point.discountGiven += order.totals.discount;
+    point.revenue += order.totals.total;
+    points.set(bucket, point);
+  }
+  const withoutCode = paid.filter((order) => !withCode.includes(order));
+  const sum = (orders: OrderRecord[], pick: (order: OrderRecord) => number) =>
+    orders.reduce((total, order) => total + pick(order), 0);
+  return {
+    paidOrders: paid.length,
+    orders: withCode.length,
+    discountGiven: sum(withCode, (order) => order.totals.discount),
+    revenue: sum(withCode, (order) => order.totals.total),
+    goods: sum(withCode, (order) => order.totals.subtotal),
+    revenueWithoutCode: sum(withoutCode, (order) => order.totals.total),
+    customers: buyers.size,
+    firstTimeBuyers: firsts.size,
+    cancelled: withCode.filter((order) => order.cancellation).length,
+    codes: [...byCode.values()]
+      .map(({ buyers: used, firsts: first, ...figures }) => ({
+        ...figures,
+        averageOrderValue:
+          figures.orders === 0
+            ? 0
+            : Math.round(figures.revenue / figures.orders),
+        discountRate: percent(figures.discountGiven, figures.goods),
+        customers: used.size,
+        firstTimeBuyers: first.size,
+      }))
+      .sort(
+        (a, b) =>
+          b.orders - a.orders ||
+          b.discountGiven - a.discountGiven ||
+          a.code.localeCompare(b.code),
+      ),
+    points,
+  };
+}
+
+function discountsOf(
+  db: Db,
+  range: AnalyticsRange,
+  limit: number,
+): AnalyticsDiscounts {
+  const now = discountTotals(db, range, range.granularity);
+  const before = discountTotals(db, range.previous, range.granularity);
+  const average = (total: number, count: number) =>
+    count === 0 ? 0 : Math.round(total / count);
+  const compare = (pick: (totals: DiscountTotals) => number) =>
+    kpi(pick(now), pick(before));
+  const series = (totals: DiscountTotals, period: Period) =>
+    bucketsOf(period.from, period.to, range.granularity).map(
+      (bucket) =>
+        totals.points.get(bucket) ?? {
+          period: bucket,
+          orders: 0,
+          discountGiven: 0,
+          revenue: 0,
+        },
+    );
+  return {
+    range,
+    summary: {
+      orders: compare((totals) => totals.orders),
+      orderShare: compare((totals) =>
+        percent(totals.orders, totals.paidOrders),
+      ),
+      discountGiven: compare((totals) => totals.discountGiven),
+      revenue: compare((totals) => totals.revenue),
+      averageOrderValue: compare((totals) =>
+        average(totals.revenue, totals.orders),
+      ),
+      averageOrderValueWithoutCode: compare((totals) =>
+        average(totals.revenueWithoutCode, totals.paidOrders - totals.orders),
+      ),
+      averageDiscount: compare((totals) =>
+        average(totals.discountGiven, totals.orders),
+      ),
+      discountRate: compare((totals) =>
+        percent(totals.discountGiven, totals.goods),
+      ),
+      customers: compare((totals) => totals.customers),
+      firstTimeBuyers: compare((totals) => totals.firstTimeBuyers),
+      codesUsed: compare((totals) => totals.codes.length),
+      cancelled: compare((totals) => totals.cancelled),
+      // Checkouts with a code that were given up unpaid in the period.
+      abandonedCheckouts: db.orders.filter(
+        (order) =>
+          order.discount &&
+          order.payment.paidAt === null &&
+          within(dayOf(order.cancellation?.at), range),
+      ).length,
+    },
+    series: {
+      current: series(now, range),
+      previous: series(before, range.previous),
+    },
+    codes: now.codes.slice(0, limit).map((code) => {
+      const record = db.discountCodes.find((found) => found.id === code.codeId);
+      return {
+        ...code,
+        share:
+          now.discountGiven === 0
+            ? 0
+            : round1((code.discountGiven / now.discountGiven) * 100),
+        current: record
+          ? {
+              isActive: record.isActive,
+              expiresAt: record.expiresAt,
+              maxUses: record.maxUses,
+              usedCount: record.usedCount,
+            }
+          : null,
+      };
+    }),
+    totalCodes: now.codes.length,
+  };
+}
+
 // --- Routes -----------------------------------------------------------------
 
 export function registerAnalytics(router: Router): void {
@@ -929,6 +1154,11 @@ export function registerAnalytics(router: Router): void {
   );
   router.get(`${base}/payments`, { permission }, (ctx) =>
     json(paymentsOf(ctx.db, resolveRange(ctx.query, ctx.now))),
+  );
+  router.get(`${base}/discounts`, { permission }, (ctx) =>
+    json(
+      discountsOf(ctx.db, resolveRange(ctx.query, ctx.now), limitOf(ctx.query)),
+    ),
   );
   router.get(`${base}/inventory`, { permission }, (ctx) =>
     json(

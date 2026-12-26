@@ -105,6 +105,8 @@ const STATUS_TITLES: Record<StatusKind, string> = {
   stockAlert: "Back-in-stock request",
   newsletter: "Newsletter subscriber",
   trustpilotInvitation: "Trustpilot invitation",
+  cart: "Shopping cart",
+  cartCheckout: "Checkout of a cart",
 };
 
 const demoSchema = z.object({

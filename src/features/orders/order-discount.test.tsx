@@ -2,6 +2,7 @@
 import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { OrderRecord } from "../../../mocks/db.ts";
+import type { OrderDetail } from "@/lib/api/types";
 import { formatMoney } from "@/lib/format/money";
 import { installTestApi, type TestApi } from "@/test/api";
 import { renderPanel } from "@/test/render";
@@ -70,8 +71,13 @@ describe("the discount code of an order", () => {
     ).toHaveTextContent(`${formatMoney(withCode.discount!.amount)} taken off`);
 
     const bill = screen.getByLabelText("Total");
-    expect(bill).toHaveTextContent("Discount");
-    expect(bill).toHaveTextContent(formatMoney(-withCode.totals.discount));
+    // The row names the code, as the invoice does.
+    const discountRow = within(bill)
+      .getByText(/^Discount/)
+      .closest("div")!;
+    expect(discountRow).toHaveTextContent(
+      `Discount${withCode.discount!.code}${formatMoney(-withCode.totals.discount)}`,
+    );
     expect(bill).toHaveTextContent(formatMoney(withCode.totals.total));
 
     // A line with a share says so under its total.
@@ -79,9 +85,10 @@ describe("the discount code of an order", () => {
     const items = within(
       screen.getByRole("table", { name: `Items of ${withCode.orderNumber}` }),
     );
+    // The pill of the invoice: the code, and what it took off the row.
     const row = items.getByText(line.sku).closest("tr");
     expect(row).toHaveTextContent(
-      `${formatMoney(-line.discountAmount)} discount`,
+      `${withCode.discount!.code}${formatMoney(-line.discountAmount)}`,
     );
   });
 
@@ -101,6 +108,45 @@ describe("the discount code of an order", () => {
     expect(
       screen.queryByRole("region", { name: "Discount code" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Total")).not.toHaveTextContent("Discount");
+    expect(
+      within(screen.getByLabelText("Total")).queryByText(/^Discount/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("begins the bill with the regular prices and names what reduced products took off", async () => {
+    // A product that was reduced when it was ordered: €1.00 off each pack.
+    const record = api.mock
+      .db()
+      .orders.find(
+        (entry) =>
+          entry.discount === null &&
+          entry.status === "delivered" &&
+          entry.finalTotals.total === entry.totals.total,
+      )!;
+    const item = record.items[0]!;
+    item.regularUnitPrice = item.unitPrice + 100;
+    const { order } = await api.request<{ order: OrderDetail }>(
+      "GET",
+      `/v1/admin/orders/${record.id}`,
+    );
+    // The API works both out: nothing is subtracted in the panel.
+    expect(order.totals.productDiscount).toBeGreaterThan(0);
+    expect(order.totals.regularSubtotal).toBe(
+      order.totals.subtotal + (order.totals.productDiscount ?? 0),
+    );
+
+    renderPanel(<OrderView />, { params: { id: record.id } });
+    await screen.findByRole("heading", {
+      level: 1,
+      name: new RegExp(record.orderNumber),
+    });
+    const bill = within(screen.getByLabelText("Total"));
+    expect(bill.getByText("Subtotal").closest("div")).toHaveTextContent(
+      formatMoney(order.finalTotals.regularSubtotal!),
+    );
+    expect(bill.getByText("Product discount").closest("div")).toHaveTextContent(
+      formatMoney(-order.finalTotals.productDiscount!),
+    );
+    expect(bill.queryByText("Goods")).not.toBeInTheDocument();
   });
 });

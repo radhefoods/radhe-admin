@@ -20,6 +20,8 @@ This document covers the frame, Company, Orders and returns, Payments and Footer
 | `/settings/orders` | `…/(shop)/orders/page.tsx` | `OrdersSection` | Cancellation rule, delivery method and estimate, return and report windows |
 | `/settings/payments` | `…/(shop)/payments/page.tsx` | `PaymentsSection` | Connected services, minutes of the payment page, the box "Payment methods" (read only) |
 | `/settings/footer` | `…/(shop)/footer/page.tsx` | `FooterSection` | The social media links, and the company and contact information of the shop's footer |
+| `/settings/cookie-consent` | `…/(shop)/cookie-consent/page.tsx` | `CookieConsentSection` | What the cookie banner asks, its version, how visitors decided, the records of a consent ID |
+| `/settings/shopping-carts` | `…/(shop)/shopping-carts/page.tsx` | `ShoppingCartsSection` | Whether carts are recorded, and the periods that make a cart inactive, abandoned and deleted |
 | `/settings/email-testing` | `…/(shop)/email-testing/page.tsx` | `EmailTestingSection` | **Temporary.** Preview and send a test of any email of the shop, in the design in use or in one of twenty others |
 
 All tabs share `src/app/(panel)/settings/(shop)/layout.tsx`, which renders `SettingsFrame`. Legal texts, Team and Roles sit in the same navigation group but are pages of their own: [`legal-texts.md`](legal-texts.md), [`team-and-roles.md`](team-and-roles.md).
@@ -38,9 +40,11 @@ The tabs and what opens each (`SETTINGS_SECTIONS` in `src/features/settings/sett
 | Orders and returns | `settings.read` | `settings.manage` |
 | Payments | `settings.read` | `settings.manage` |
 | Footer Settings | `settings.read` | `settings.manage` |
+| Cookie consent | `settings.read` (the figures also `analytics.read`) | `settings.manage` |
+| Shopping carts | `carts.read` | `settings.manage` |
 | Email testing (temporary) | `settings.manage` | Nothing is saved; previewing and sending need `settings.manage` too |
 
-- The navigation entry "Shop settings" is shown with `settings.read`, `catalog.read` or `finance.read` (`orWith` in `src/components/shell/nav.ts`).
+- The navigation entry "Shop settings" is shown with `settings.read`, `catalog.read`, `finance.read` or `carts.read` (`orWith` in `src/components/shell/nav.ts`).
 - A tab is drawn only with its permission. An admin who may open none sees the permission notice for `settings.read`. An address whose tab the role does not include shows the notice for that tab's permission.
 - `GET /v1/admin/settings` is asked only with `settings.read`. Pricing & supplier and Order costs load their own documents.
 - Without the manage permission the fields are locked (`LockableFields`), the footer says "Your role can read the settings, not change them." and the save button stays visible and disabled with a hint.
@@ -71,13 +75,17 @@ Three cards, three endpoints, three save buttons:
 - **Connected services** (read only, from `settings.integrations`): Online payment (Stripe) and WhatsApp, each On or Off with what that means. They are set on the server, not in the panel.
 - **Payments**: how many minutes a Stripe payment page stays open.
 - **Payment methods** (read only, built on 2026-12-25; brief: `docs/integration/prompts/admin-panel-payment-methods.md` in `radhe-api`; the rules are in [`reference/backend/payments-and-refunds.md`](../reference/backend/payments-and-refunds.md), sections 1 and 5). The box reads `GET /v1/admin/payment-methods` by itself and shows:
-  - the ways of paying in the order of `methods`, each with its English name, the German name under it when it differs, and for cards the networks of `brands` ("Visa, Mastercard, American Express"; a network the panel has no name for as the API names it). A wallet (`kind: "wallet"`) carries "Shown to customers whose device has it";
+  - the ways of paying in the order of `methods`, each with its English name, the German name under it when it differs, and for cards the networks of `brands` ("Visa, Mastercard, American Express"; a network the panel has no name for as the API names it). A wallet (`kind: "wallet"`) carries "Shown to customers whose device has it"; Link (since 2026-12-26), the wallet of Stripe itself, carries "Shown to customers who saved their card with Link". The panel draws no mark for any way of paying;
   - `source: "stripe"`: the badge "Read from Stripe" with the time of `checkedAt` in the header;
   - `source: "fallback"`: the warning "Stripe could not be asked": the shop names cards and PayPal meanwhile, and this happens when no Stripe keys are set on the server or the key of the API may not read payment method configurations. The time of `checkedAt` stands in the warning as "Last tried";
   - `excluded`, when not empty: "Switched on at Stripe, not offered by the shop:" with the names as Stripe has them (`amazon_pay`);
   - one sentence under the list: a way of paying is switched on or off in the Stripe Dashboard (Settings > Payments > Payment methods), not here, and the shop follows within about ten minutes.
 
   The box has no switch, no field and no button, and sends nothing. When the call fails (an API from before 2026-12-25 answers `404`), the box says "The payment methods could not be loaded" with "Try again"; the payment setting above it stays usable.
+
+### Cookie consent and Shopping carts
+
+Two tabs built on 2026-12-26, each documented in its own file: [cookie consent](cookie-consent.md) (API section 46) and the periods of the [shopping carts](shopping-carts.md) (API section 47). Both follow Footer Settings in the row of tabs.
 
 ### Footer Settings
 

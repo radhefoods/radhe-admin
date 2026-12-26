@@ -336,6 +336,8 @@ The toolbar: paragraph, heading 2, 3 and 4; bold, italic, underline, strikethrou
 | `referral` | `registered` planned, `qualified` success, `void` neutral |
 | `rewardTransaction` | `done` success, `reserved` attention ("Waiting for payment"), `spent` success, `released` neutral ("Given back") |
 | `rewardUse` | `reserved` attention ("Waiting for payment"), `used` success ("Spent"), `released` neutral ("Given back unpaid") |
+| `cart` | `active` moving, `inactive` neutral, `abandoned` attention, `converted` success |
+| `cartCheckout` | `not_started` neutral, `started` moving ("Waiting for payment"), `completed` success, `abandoned` attention |
 
 A label is the API's name made readable by `humanize` unless the table gives another (in brackets above). A new status kind is added to `STATUS_TABLES` and to `STATUS_TITLES` of the styleguide.
 
