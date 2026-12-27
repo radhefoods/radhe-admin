@@ -32,7 +32,12 @@ import { berlinDay } from "@/lib/format/dates";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
 import type { Tone } from "@/lib/status";
-import { Amount, RecordState, useBillingDownload } from "../parts";
+import {
+  Amount,
+  PaymentFeesVat,
+  RecordState,
+  useBillingDownload,
+} from "../parts";
 import { useBilling } from "../use-billing";
 import {
   DayFilter,
@@ -236,6 +241,17 @@ function EurFigures({ eur }: { eur: BillingEur }) {
                 label={r.paymentFees}
                 value={expenses.paymentFees}
               />
+              {expenses.paymentFeesVat?.treatment === "reverse_charge" ? (
+                <div className="px-3 py-2 pl-6">
+                  <dt className="sr-only">{t.common.feesVat.title}</dt>
+                  <dd>
+                    <PaymentFeesVat
+                      figures={expenses.paymentFeesVat}
+                      className="border-0 bg-transparent p-0"
+                    />
+                  </dd>
+                </div>
+              ) : null}
               <StatementRow
                 label={r.inputVatPaid}
                 value={expenses.inputVatPaid}

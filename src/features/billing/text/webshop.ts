@@ -48,6 +48,10 @@ const en = {
   refundDue: "Still to refund",
   fee: "Fee",
   feeUnknown: "Not reported yet",
+  feeVat: "VAT on fee (reverse charge)",
+  feesVat: "VAT on fees (reverse charge)",
+  feesVatHint: (deducted: string) =>
+    `Owed under § 13b; ${deducted} deducted as input VAT. Moves no money.`,
   rowPayout: "Paid out",
   points: "Open points",
   noPoints: "None",
@@ -163,6 +167,10 @@ const de: typeof en = {
   refundDue: "Noch zu erstatten",
   fee: "Gebühr",
   feeUnknown: "Noch nicht gemeldet",
+  feeVat: "USt auf Gebühr (§ 13b)",
+  feesVat: "USt auf Gebühren (§ 13b)",
+  feesVatHint: (deducted) =>
+    `Steuerschuldnerschaft des Leistungsempfängers; ${deducted} als Vorsteuer abgezogen. Bewegt kein Geld.`,
   rowPayout: "Ausgezahlt",
   points: "Offene Punkte",
   noPoints: "Keine",

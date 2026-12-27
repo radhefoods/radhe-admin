@@ -156,14 +156,21 @@ const en = {
   noCountries: "No country has rates yet.",
 
   // --- Payment fees ---
-  feesTitle: "Fees of the payment provider",
-  feesText: "How the fee of the payment provider is treated for VAT.",
-  treatment: "Treatment",
+  feesTitle: "Payment provider fees",
+  feesText:
+    "How the fee of the payment provider is treated for VAT. This is told in Billing & Accounting only: no order, no fee and no cost or profit of an order changes.",
+  treatment: "VAT treatment",
   treatmentName: {
-    no_vat: "Without VAT",
+    no_vat: "No VAT",
     reverse_charge: "Reverse charge (§ 13b UStG)",
   } satisfies Record<BillingPaymentFeeTreatment, string>,
+  treatmentHint: {
+    no_vat: "The fee stays out of the VAT return.",
+    reverse_charge:
+      "The provider sits in another EU country and charges no VAT: the business owes the VAT on the fee and deducts the same amount as input VAT in the same return (Kennzahl 46 and 67).",
+  } satisfies Record<BillingPaymentFeeTreatment, string>,
   feeVatRate: "VAT rate of the fee",
+  feeVatRateHint: "19 % unless the tax adviser says otherwise.",
 
   // --- DATEV ---
   datevTitle: "DATEV",
@@ -360,13 +367,20 @@ const de: typeof en = {
 
   feesTitle: "Gebühren des Zahlungsanbieters",
   feesText:
-    "Wie die Gebühr des Zahlungsanbieters umsatzsteuerlich behandelt wird.",
-  treatment: "Behandlung",
+    "Wie die Gebühr des Zahlungsanbieters umsatzsteuerlich behandelt wird. Das steht nur in Rechnungen & Buchhaltung: keine Bestellung, keine Gebühr und weder Kosten noch Gewinn einer Bestellung ändern sich.",
+  treatment: "Umsatzsteuerliche Behandlung",
   treatmentName: {
-    no_vat: "Ohne Umsatzsteuer",
-    reverse_charge: "Reverse Charge (§ 13b UStG)",
+    no_vat: "Keine Umsatzsteuer",
+    reverse_charge:
+      "Steuerschuldnerschaft des Leistungsempfängers (§ 13b UStG)",
+  },
+  treatmentHint: {
+    no_vat: "Die Gebühr bleibt außerhalb der Umsatzsteuer-Voranmeldung.",
+    reverse_charge:
+      "Der Anbieter sitzt in einem anderen EU-Land und berechnet keine Umsatzsteuer: Das Unternehmen schuldet die Umsatzsteuer auf die Gebühr und zieht denselben Betrag in derselben Voranmeldung als Vorsteuer ab (Kennzahl 46 und 67).",
   },
   feeVatRate: "Steuersatz der Gebühr",
+  feeVatRateHint: "19 %, sofern die Steuerberatung nichts anderes sagt.",
 
   datevTitle: "DATEV",
   datevText:

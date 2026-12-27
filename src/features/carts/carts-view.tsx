@@ -24,7 +24,13 @@ import { CategoryFilter } from "@/features/catalogue/products-view";
 import { useCategories } from "@/features/catalogue/queries";
 import { errorMessage } from "@/lib/api/error-text";
 import {
+  CART_BROWSERS,
   CART_CUSTOMER_TYPES,
+  CART_DEVICES,
+  CART_LANGUAGES,
+  CART_OPERATING_SYSTEMS,
+  CART_SOURCES,
+  CART_STEPS,
   type CartStatusFilter,
   type ShoppingCart,
 } from "@/lib/api/types";
@@ -36,6 +42,7 @@ import {
   CartBrandFilter,
   CartProductFilter,
   CreatedFilter,
+  MoreCartFilters,
   ValueFilter,
 } from "./cart-filters";
 import {
@@ -43,6 +50,10 @@ import {
   CART_SORT_OPTIONS,
   CART_TABS,
   CUSTOMER_TYPE_OPTIONS,
+  DEVICE_OPTIONS,
+  LANGUAGE_OPTIONS,
+  SOURCE_OPTIONS,
+  STEP_OPTIONS,
   cartCustomerName,
   cartFilterProblem,
   cartFiltersOf,
@@ -52,6 +63,7 @@ import {
   hasCartFilters,
 } from "./carts";
 import { useCarts } from "./queries";
+import { StepBadge, VisitLine } from "./visit";
 
 /** The status the API gave, with the mark of a cart that came back. */
 export function CartStatusCell({
@@ -80,14 +92,34 @@ export function CustomerTypeBadge({ type }: { type: string }) {
   );
 }
 
+/**
+ * Who the cart belongs to and, under it, the device the cart was begun on
+ * and where the visit came from: two more columns would not fit the table.
+ */
 function CustomerCell({ cart }: { cart: ShoppingCart }) {
   return (
-    <span className="flex min-w-0 items-center gap-2">
-      <TwoLine
-        primary={cartCustomerName(cart)}
-        secondary={cart.customer?.name ? cart.customer.email : undefined}
-      />
-      <CustomerTypeBadge type={cart.customerType} />
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="flex min-w-0 items-center gap-2">
+        <TwoLine
+          primary={cartCustomerName(cart)}
+          secondary={cart.customer?.name ? cart.customer.email : undefined}
+        />
+        <CustomerTypeBadge type={cart.customerType} />
+      </span>
+      <VisitLine cart={cart} className="text-xs text-ink-muted" />
+    </span>
+  );
+}
+
+/** The status, and under it how far the cart came. */
+function StatusAndStep({ cart }: { cart: ShoppingCart }) {
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <CartStatusCell cart={cart} />
+      <span className="flex items-center gap-1.5 text-xs text-ink-subtle">
+        Step
+        <StepBadge step={cart.step} />
+      </span>
     </span>
   );
 }
@@ -138,6 +170,13 @@ function CartCard({ cart }: { cart: ShoppingCart }) {
         </span>
         {cart.checkout.orderNumber ? <OrderCell cart={cart} /> : null}
       </span>
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13 text-ink-muted">
+        <VisitLine cart={cart} />
+        <span className="flex items-center gap-1.5">
+          Step
+          <StepBadge step={cart.step} />
+        </span>
+      </span>
     </div>
   );
 }
@@ -151,7 +190,7 @@ const columns: Column<ShoppingCart>[] = [
   },
   {
     id: "customer",
-    header: "Customer",
+    header: "Customer, device and source",
     cell: ({ row }) => <CustomerCell cart={row.original} />,
     meta: { skeleton: "w-40", className: "max-w-64" },
   },
@@ -171,8 +210,8 @@ const columns: Column<ShoppingCart>[] = [
   },
   {
     id: "status",
-    header: "Status",
-    cell: ({ row }) => <CartStatusCell cart={row.original} />,
+    header: "Status and step",
+    cell: ({ row }) => <StatusAndStep cart={row.original} />,
     meta: { skeleton: "w-24" },
   },
   {
@@ -238,6 +277,13 @@ function CartsList({ status }: { status: CartStatusFilter | undefined }) {
     brand: param.text(120),
     min: param.text(12),
     max: param.text(12),
+    // Only the values the API lists: another one would be answered with an error.
+    device: param.oneOf(CART_DEVICES),
+    os: param.oneOf(CART_OPERATING_SYSTEMS),
+    browser: param.oneOf(CART_BROWSERS),
+    source: param.oneOf(CART_SOURCES),
+    language: param.oneOf(CART_LANGUAGES),
+    step: param.oneOf(CART_STEPS),
     sort: param.oneOf(CART_SORTS),
   });
   const problem = cartFilterProblem(state);
@@ -265,6 +311,12 @@ function CartsList({ status }: { status: CartStatusFilter | undefined }) {
       brand: "",
       min: "",
       max: "",
+      device: undefined,
+      os: undefined,
+      browser: undefined,
+      source: undefined,
+      language: undefined,
+      step: undefined,
     });
   // The filters stay when the view changes.
   const query = search.toString();
@@ -336,6 +388,35 @@ function CartsList({ status }: { status: CartStatusFilter | undefined }) {
           <CartBrandFilter
             value={state.brand}
             onChange={(brand) => setState({ brand })}
+          />
+          <FilterSelect
+            label="Device"
+            value={state.device}
+            options={DEVICE_OPTIONS}
+            onChange={(device) => setState({ device })}
+          />
+          <FilterSelect
+            label="Source"
+            value={state.source}
+            options={SOURCE_OPTIONS}
+            onChange={(source) => setState({ source })}
+          />
+          <FilterSelect
+            label="Language"
+            value={state.language}
+            options={LANGUAGE_OPTIONS}
+            onChange={(language) => setState({ language })}
+          />
+          <FilterSelect
+            label="Step"
+            value={state.step}
+            options={STEP_OPTIONS}
+            onChange={(step) => setState({ step })}
+          />
+          <MoreCartFilters
+            os={state.os}
+            browser={state.browser}
+            onChange={(value) => setState(value)}
           />
           <SortSelect
             value={state.sort}

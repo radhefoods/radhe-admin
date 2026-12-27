@@ -9,6 +9,7 @@ import type {
   AnalyticsProducts,
   AnalyticsProductSort,
   AnalyticsQuery,
+  AnalyticsRegions,
   AnalyticsSales,
   AnalyticsSummary,
 } from "../types";
@@ -48,5 +49,10 @@ export function analyticsApi({ request }: SessionTransport) {
       query: AnalyticsQuery & { limit?: number },
       signal?: AbortSignal,
     ) => call<AnalyticsDiscounts>("discounts", query, signal),
+    /** Where the orders go, by postcode area. `limit`: the length of `areas`, up to 50. */
+    regions: (
+      query: AnalyticsQuery & { limit?: number },
+      signal?: AbortSignal,
+    ) => call<AnalyticsRegions>("regions", query, signal),
   };
 }

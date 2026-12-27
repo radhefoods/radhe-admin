@@ -109,6 +109,7 @@ Errors: `400 ANALYTICS_RANGE_INVALID` (custom without dates, `from` after `to`, 
 | GET | `/v1/admin/analytics/payments` | Admin: `analytics.read` | Payment types, the checkout funnel, refunds and returns |
 | GET | `/v1/admin/analytics/inventory` | Admin: `analytics.read` | Stock on hand, units moved in the period, low and sold-out sizes, slow movers |
 | GET | `/v1/admin/analytics/discounts` | Admin: `analytics.read` | Discount codes: orders, what the codes took off, revenue and customers, in all and per code |
+| GET | `/v1/admin/analytics/regions` | Admin: `analytics.read` | Where the orders go: orders and revenue by postcode area |
 
 <!-- docs:end -->
 
@@ -341,6 +342,39 @@ What discount codes did in the period (since 2026-12-26). `limit` (default 10, a
 - `codes` is the ranking, the most used first (equal ones by what they took off, then by name), with the same figures per code, `share` (its part of `discountGiven` in percent), and `current`: the code as it is today (`usedCount` is all its paid orders since it exists), or `null` when it was deleted. `type` and `value` are the ones the last order kept. `totalCodes` says how many codes were used when `codes` shows fewer.
 - Amounts are cents; shares and rates are percent with one decimal.
 
+### `GET /v1/admin/analytics/regions`
+
+Where the orders go (since 2026-12-27). The orders paid in the period are counted by the **delivery address** they were sent to: `areas` by the first two digits of the postcode, `zones` by the first digit. Nothing is looked up from an IP address: these are the addresses the shop keeps with its orders anyway. `limit` (default 10, at most 50) is the length of `areas`.
+
+```json
+{
+  "range": { "…": "" },
+  "orders": 42,
+  "revenue": 151230,
+  "customers": 37,
+  "areaCount": 19,
+  "areas": [
+    {
+      "country": "DE",
+      "postcode": "60",
+      "orders": 9,
+      "revenue": 34120,
+      "share": 22.6,
+      "customers": 8,
+      "averageOrderValue": 3791,
+      "cities": [ { "name": "Frankfurt am Main", "orders": 8 }, { "name": "Offenbach", "orders": 1 } ]
+    }
+  ],
+  "zones": [ { "country": "DE", "postcode": "6", "orders": 14, "…": 0 } ]
+}
+```
+
+- `revenue` is what was paid for the orders (cents); refunds are not taken off, as in `customers.byLanguage`. `share` is the part of the revenue of the period in percent.
+- `customers` are the different buyers (an account, or the guest record of an email address).
+- `cities` are the three towns the most orders of the area went to, as the customers wrote them; two spellings that differ only in capitals count as one.
+- `areas` is sorted by revenue, then orders; `zones` lists every zone that had an order. `areaCount` says how many areas had one, also beyond `limit`.
+- The names of the postcode areas are not in the answer: the panel shows the digits and the towns.
+
 ## 4. Admin panel
 
 - Start page with two tabs. **Decisions** is the page as it is today. **Analytics** opens with `range=this_month`.
@@ -353,6 +387,7 @@ What discount codes did in the period (since 2026-12-26). `limit` (default 10, a
   5. Payments from `payments`: card versus PayPal as a donut, the checkout funnel (started → paid, with pending, failed, abandoned), refunds and returns by status and reason as small tables.
   6. Inventory from `inventory`: stock tiles, units moved, the low and sold-out lists (link to the product), the slow movers.
   7. Discount codes from `discounts` (not started in the panel): tiles for orders with a code (with their share), discount given, revenue, average order value with and without a code, discount rate, customers and first-time buyers; a chart of discount given and orders per bucket against the period before; the table of codes (code, type and value, orders, discount given with its share, revenue, average order value, customers, first-time buyers, cancelled, last used, and whether the code is active today) with a link to the code. The same section fits the Discount codes page.
+  8. Where the orders go from `regions` (not started in the panel): a table of the postcode areas (the two digits, the towns, orders, revenue with its share as a bar, customers, average order value), and the ten zones as a small bar chart.
 - Money is cents: format with the panel's existing money formatter. Percentages come ready.
 - Empty period: tiles show 0 and the charts their zero-filled points; no error state.
 - The permission `analytics.read` hides the tab when missing. The Decisions tab keeps `orders.read`.

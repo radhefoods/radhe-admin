@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type {
   AnalyticsDiscounts,
   AnalyticsPayments,
+  AnalyticsRegions,
   AnalyticsSummary,
 } from "@/lib/api/types";
 import { formatMoney } from "@/lib/format/money";
@@ -45,7 +46,7 @@ describe("the Analytics tab of the start page", () => {
     expect(analyticsCalls()).toEqual([]);
   });
 
-  it("opens on this month, loads the seven sections in parallel and prints the money from cents", async () => {
+  it("opens on this month, loads the eight sections in parallel and prints the money from cents", async () => {
     const summary = await api.request<AnalyticsSummary>(
       "GET",
       "/v1/admin/analytics/summary",
@@ -75,6 +76,7 @@ describe("the Analytics tab of the start page", () => {
       "Discount codes",
       "Payments, refunds and returns",
       "Inventory",
+      "Where the orders go",
     ]) {
       expect(await screen.findByRole("region", { name })).toBeInTheDocument();
     }
@@ -85,6 +87,7 @@ describe("the Analytics tab of the start page", () => {
         "inventory",
         "payments",
         "products?sortBy=units",
+        "regions?limit=10",
         "sales",
         "summary",
       ]),
@@ -155,6 +158,7 @@ describe("the Analytics tab of the start page", () => {
         "inventory?range=last_7_days",
         "payments?range=last_7_days",
         "products?range=last_7_days&sortBy=units",
+        "regions?range=last_7_days&limit=10",
         "sales?range=last_7_days",
         "summary?range=last_7_days",
       ]),
@@ -278,6 +282,123 @@ describe("the Analytics tab of the start page", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows where the orders go: the tiles, the postcode areas with their towns, the zones", async () => {
+    const data = await api.request<AnalyticsRegions>(
+      "GET",
+      "/v1/admin/analytics/regions?range=last_month",
+    );
+    expect(data.areas.length).toBeGreaterThan(0);
+    renderPanel(<TodayView />, { path: "/?tab=analytics&range=last_month" });
+    const section = within(
+      await screen.findByRole("region", { name: "Where the orders go" }),
+    );
+    const figure = (label: string) =>
+      section.getByText(label, { selector: "p" }).parentElement!;
+    await waitFor(() =>
+      expect(figure("Orders")).toHaveTextContent(`Orders${data.orders}`),
+    );
+    expect(figure("Revenue")).toHaveTextContent(formatMoney(data.revenue));
+    expect(figure("Customers")).toHaveTextContent(`Customers${data.customers}`);
+    expect(figure("Postcode areas with an order")).toHaveTextContent(
+      String(data.areaCount),
+    );
+    // No IP address is behind the figures: the section says so.
+    expect(
+      section.getByText(
+        /No IP address and no location of a visitor is behind these figures/,
+      ),
+    ).toBeInTheDocument();
+
+    // The areas as the API sorted them: the digits with "xxx", never a name.
+    const table = within(
+      section.getByRole("table", {
+        name: /The postcode areas the orders went to/,
+      }),
+    );
+    expect(
+      table.getAllByRole("rowheader").map((header) => header.textContent),
+    ).toEqual(
+      data.areas.map((area) =>
+        area.country === "DE"
+          ? `${area.postcode}xxx`
+          : `${area.country} ${area.postcode}xxx`,
+      ),
+    );
+    const first = data.areas[0]!;
+    const row = table.getAllByRole("row")[1]!;
+    expect(row).toHaveTextContent(
+      `${first.cities[0]!.name} (${first.cities[0]!.orders})`,
+    );
+    expect(row).toHaveTextContent(formatMoney(first.revenue));
+    expect(row).toHaveTextContent(`${first.share.toLocaleString("en")} %`);
+    expect(row).toHaveTextContent(formatMoney(first.averageOrderValue));
+
+    // The zones as a chart, with its numbers as a table.
+    const zones = within(
+      section.getByRole("table", {
+        name: "Revenue by the first digit of the postcode",
+      }),
+    );
+    expect(zones.getAllByRole("row")).toHaveLength(data.zones.length + 1);
+    expect(zones.getAllByRole("rowheader")[0]).toHaveTextContent(
+      `${data.zones[0]!.postcode}xxxx`,
+    );
+  });
+
+  it("asks for up to fifty areas with Show more, and shows an empty period without an error", async () => {
+    // Ten orders in ten areas more than the demo data has.
+    const db = api.mock.db();
+    const paid = db.orders.filter((order) => order.payment.paidAt);
+    paid.slice(0, 14).forEach((order, index) => {
+      order.deliveryAddress.postalCode = `${10 + index}115`;
+    });
+    const data = await api.request<AnalyticsRegions>(
+      "GET",
+      "/v1/admin/analytics/regions?range=custom&from=2025-01-01&to=2026-12-31",
+    );
+    expect(data.areaCount).toBeGreaterThan(10);
+    expect(data.areas).toHaveLength(10);
+    api.calls.length = 0;
+
+    const { user, unmount } = renderPanel(<TodayView />, {
+      path: "/?tab=analytics&range=custom&from=2025-01-01&to=2026-12-31",
+    });
+    const section = within(
+      await screen.findByRole("region", { name: "Where the orders go" }),
+    );
+    await user.click(await section.findByRole("button", { name: "Show more" }));
+    await waitFor(() =>
+      expect(analyticsCalls()).toContain(
+        "regions?range=custom&from=2025-01-01&to=2026-12-31&limit=50",
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        within(
+          section.getByRole("table", {
+            name: /The postcode areas the orders went to/,
+          }),
+        ).getAllByRole("row"),
+      ).toHaveLength(data.areaCount + 1),
+    );
+    unmount();
+
+    // A period without a paid order: zeros, no table, no error.
+    renderPanel(<TodayView />, {
+      path: "/?tab=analytics&range=custom&from=2020-01-01&to=2020-01-31",
+    });
+    const empty = within(
+      await screen.findByRole("region", { name: "Where the orders go" }),
+    );
+    expect(
+      await empty.findByText("No paid order in this period."),
+    ).toBeInTheDocument();
+    expect(
+      empty.getByText("Orders", { selector: "p" }).parentElement,
+    ).toHaveTextContent("Orders0");
+    expect(empty.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("sorts the best sellers by revenue on request", async () => {
     const { user } = renderPanel(<TodayView />, { path: "/?tab=analytics" });
     const products = await screen.findByRole("region", {
@@ -351,6 +472,44 @@ describe("the analytics endpoints of the mock", () => {
     await expect(
       api.request("GET", "/v1/admin/analytics/summary?range=last_year"),
     ).rejects.toThrow(/VALIDATION_FAILED/);
+  });
+
+  it("counts the paid orders by the delivery address they went to", async () => {
+    const query = "range=custom&from=2025-01-01&to=2026-12-31";
+    const data = await api.request<AnalyticsRegions>(
+      "GET",
+      `/v1/admin/analytics/regions?${query}&limit=50`,
+    );
+    const summary = await api.request<AnalyticsSummary>(
+      "GET",
+      `/v1/admin/analytics/summary?${query}`,
+    );
+    expect(data.orders).toBe(summary.orders.paid.value);
+    expect(data.revenue).toBe(summary.revenue.gross.value);
+    expect(data.areaCount).toBe(data.areas.length);
+    const sum = (rows: { orders: number }[]) =>
+      rows.reduce((total, row) => total + row.orders, 0);
+    expect(sum(data.areas)).toBe(data.orders);
+    expect(sum(data.zones)).toBe(data.orders);
+    // The highest revenue first; two digits for an area, one for a zone.
+    const revenues = data.areas.map((area) => area.revenue);
+    expect(revenues).toEqual([...revenues].sort((a, b) => b - a));
+    expect(data.areas.every((area) => area.postcode.length === 2)).toBe(true);
+    expect(data.zones.every((zone) => zone.postcode.length === 1)).toBe(true);
+    expect(data.areas.every((area) => area.cities.length <= 3)).toBe(true);
+    // `limit` is the length of `areas`; the count says how many there are.
+    const two = await api.request<AnalyticsRegions>(
+      "GET",
+      `/v1/admin/analytics/regions?${query}&limit=2`,
+    );
+    expect(two.areas.length).toBeLessThanOrEqual(2);
+    expect(two.areaCount).toBe(data.areaCount);
+    expect(two.zones).toEqual(data.zones);
+    await api.signIn("orders");
+    await expect(
+      api.request("GET", "/v1/admin/analytics/regions"),
+    ).rejects.toThrow(/ADMIN_PERMISSION_DENIED/);
+    await api.signIn();
   });
 
   it("needs analytics.read", async () => {

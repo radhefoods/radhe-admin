@@ -41,7 +41,7 @@ docs/
 | Feature | Status | Document |
 | ------- | ------ | -------- |
 | Today: decisions that need a person | Implemented | [dashboard](features/dashboard.md) |
-| Analytics: sales, orders, products, customers, discount codes, operations over a period | Implemented (the discount codes section met only the mock API so far) | [dashboard](features/dashboard.md) |
+| Analytics: sales, orders, products, customers, discount codes, operations and where the orders go over a period | Implemented (the sections "Discount codes" and "Where the orders go" met only the mock API so far) | [dashboard](features/dashboard.md) |
 | Search and command palette | Implemented | [global search](features/global-search.md) |
 
 ### Orders and after-sales
@@ -51,8 +51,8 @@ docs/
 | Orders: list, bulk actions, status steps, dispatch and tracking, corrections, cancellation | Implemented | [orders](features/orders.md) |
 | Returns: approve, decline, complete with restock | Implemented (no test of the decisions) | [returns](features/returns.md) |
 | Problem reports after a delivery | Implemented | [problem reports](features/problem-reports.md) |
-| Withdrawal declarations from the shop: the card on the order page, the list, linking a declaration to its order by hand | Implemented (mock only) | [withdrawals](features/withdrawals.md) |
-| Shopping Carts: every cart of the shop by status, one cart with its history, Cart Analytics, the periods in the Shop Settings | Implemented (met only the mock API so far; not seen in a browser) | [shopping carts](features/shopping-carts.md) |
+| Withdrawal declarations from the shop: the card on the order page, the list, linking a declaration to its order by hand, the decision of the shop (accept and settle, reject, complete) | Implemented (mock only) | [withdrawals](features/withdrawals.md) |
+| Shopping Carts: every cart of the shop by status with its device, source and step, one cart with its visit and history, Cart Analytics with the analysis of the visit, the periods in the Shop Settings | Implemented (met only the mock API so far; not seen in a browser) | [shopping carts](features/shopping-carts.md) |
 | Fulfilment & Returns tracker, adjustments and their history, CSV export | Implemented | [fulfilment tracker](features/fulfilment-tracker.md) |
 | Payments, Stripe and manual refunds, invoices and credit notes | Implemented | [payments, refunds, invoices](features/payments-refunds-invoices.md) |
 | Billing & Accounting: invoices, quotations and delivery notes written by hand, contacts, expenses and income, the VAT return, the invoice register, reports and exports, in German and English | Implemented (met only the mock API so far; not seen in a browser) | [billing and accounting](features/billing.md) |
@@ -106,7 +106,7 @@ docs/
 | Email composer: an email to customers with drafts, preview, test email, attachments and pictures, the history with the status of every message, senders and signature on the tab "Email Settings" of the Emails page, the card on the customer page | Implemented (mock only) | [email composer](features/email-composer.md) |
 | Announcements with preview and recipient counts | Implemented | [announcements](features/announcements.md) |
 | Back-in-stock emails ("Notify me"): demand per pack size, requests, rules, "Notify now" | Implemented (met only the mock API so far) | [back in stock](features/back-in-stock.md) |
-| Newsletter: everybody who said yes (addresses without an account and customers) with the subscription source, the switch of the sign-up, "Unsubscribe", "Delete" | Implemented (met only the mock API so far) | [newsletter](features/newsletter.md) |
+| Newsletter: everybody who said yes (addresses without an account and customers) with the subscription source, addresses that wait for their confirmation, the consent records (read only), the switch of the sign-up, "Unsubscribe", "Delete" | Implemented (met only the mock API so far) | [newsletter](features/newsletter.md) |
 
 ### Settings and access
 
@@ -114,7 +114,7 @@ docs/
 | ------- | ------ | -------- |
 | Shop settings: company, orders and returns, payments, the footer of the shop (social media links, contact, opening times) | Implemented | [shop settings](features/shop-settings.md) |
 | Cookie consent: what the banner of the shop asks, asking every visitor again, how visitors decided, the records of a consent ID | Implemented (met only the mock API so far; not seen in a browser) | [cookie consent](features/cookie-consent.md) |
-| Legal texts: eight pages (with the guarantee and the accessibility statement), versions, publishing | Implemented | [legal texts](features/legal-texts.md) |
+| Legal texts: eight pages (with the guarantee and the accessibility statement), versions and their history (draft, active, archived), comparing and downloading a version, publishing | Implemented (the history met only the mock API so far) | [legal texts](features/legal-texts.md) |
 | Team, roles and the permission matrix | Implemented | [team and roles](features/team-and-roles.md) |
 | Sign-in with authenticator, first-time setup, profile | Implemented | [sign-in and profile](features/sign-in-and-profile.md) |
 | A general audit log of admin actions | Not built; histories of single records only | [audit and history](security/audit-and-history.md) |

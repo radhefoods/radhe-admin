@@ -1,8 +1,15 @@
 "use client";
 
-import { Plus, ScrollText, Trash2 } from "lucide-react";
+import { Download, FilePlus2, Plus, ScrollText, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useDeferredValue, useEffect, useState, type ReactNode } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useId,
+  useState,
+  type ReactNode,
+} from "react";
 import { useWatch, type Control } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -23,6 +30,7 @@ import { PageBody, PageHeader, gutter } from "@/components/shell/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Textarea } from "@/components/ui/input";
 import {
   Tabs,
   TabsContent,
@@ -57,8 +65,10 @@ import {
   CONTENT_MAX,
   LEGAL_TYPE,
   NOTE_MAX,
+  STILL_IN_FORCE,
   TITLE_MAX,
   hasText,
+  languagesText,
   onlyLanguage,
   previousVersion,
   toContent,
@@ -69,12 +79,19 @@ import { LegalCompare } from "./legal-compare";
 import { MarkdownText } from "./markdown";
 import { NewVersionDialog } from "./new-version-dialog";
 import {
+  useCreateLegalVersion,
   useDeleteLegalDocument,
+  useDownloadLegalVersion,
   useLegalDocument,
   useLegalDocuments,
   usePublishLegalDocument,
   useUpdateLegalDocument,
 } from "./queries";
+import { VersionCompare } from "./version-changes";
+
+/** What the API answers to a draft that a later published version overtook. */
+const NEWER_PUBLISHED =
+  "A newer version is already published. Create a new draft from this text.";
 
 const atMost = (max: number) =>
   `At most ${max.toLocaleString("en")} characters.`;
@@ -206,13 +223,11 @@ function RenderedText({
 
 function Frame({
   document,
-  isCurrent,
   description,
   actions,
   children,
 }: {
   document: LegalDocument;
-  isCurrent: boolean;
   description: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -222,21 +237,38 @@ function Frame({
       <PageHeader
         back={{ href: routes.legal, label: "Legal texts" }}
         title={versionName(document)}
-        badges={
-          <>
-            <StatusBadge kind="legal" value={document.status} />
-            {isCurrent ? (
-              <Badge tone="planned" dot={false}>
-                Current
-              </Badge>
-            ) : null}
-          </>
-        }
+        // Draft, Active or Archived: where the version stands in the history.
+        badges={<StatusBadge kind="legalState" value={document.state} />}
         description={description}
         actions={actions}
       />
       {children}
     </>
+  );
+}
+
+/** The version as a file for the records, in each language it has a text in. */
+function Downloads({ document }: { document: LegalDocument }) {
+  const download = useDownloadLegalVersion();
+  if (document.languages.length === 0) {
+    return <span className="text-ink-muted">No text to download yet</span>;
+  }
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {document.languages.map((locale) => (
+        <Button
+          key={locale}
+          size="sm"
+          icon={<Download />}
+          aria-label={`Download version ${document.version} in ${LOCALE_LABEL[locale]}`}
+          loading={download.isPending && download.variables?.locale === locale}
+          disabled={download.isPending}
+          onClick={() => download.mutate({ document, locale })}
+        >
+          {LOCALE_LABEL[locale]} (Markdown)
+        </Button>
+      ))}
+    </span>
   );
 }
 
@@ -292,9 +324,11 @@ function DraftEditor({
   onDone: () => void;
 }) {
   const router = useRouter();
+  const summaryId = useId();
   const update = useUpdateLegalDocument(document.id);
   const publish = usePublishLegalDocument(document.id);
   const remove = useDeleteLegalDocument();
+  const restart = useCreateLegalVersion();
   const form = useZodForm(draftSchema, {
     defaultValues: draftDefaults(document),
   });
@@ -302,6 +336,11 @@ function DraftEditor({
   const [publishing, setPublishing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  // The summary of changes as the confirmation of publishing asks for it.
+  const [summary, setSummary] = useState("");
+  // The API refused to publish: a later version is published (its number).
+  const [overtakenBy, setOvertakenBy] = useState<number | null>(null);
+  const [restartError, setRestartError] = useState<unknown>(null);
 
   const dirty = form.formState.isDirty;
   // The draft changed underneath (another tab or admin): untouched fields
@@ -332,18 +371,46 @@ function DraftEditor({
   // One language is enough: the shop shows it to readers of the other.
   const written = onlyLanguage(document.content);
   const noText = !hasText(document.content.en) && !hasText(document.content.de);
+  // The version that applies now: publishing this draft archives it.
+  const active = others.find((entry) => entry.state === "active") ?? null;
+  // A draft that a later published version overtook can never be published:
+  // it would be archived in the same breath (`409 LEGAL_VERSION_SUPERSEDED`).
+  const newer =
+    overtakenBy ??
+    (active && active.version > document.version ? active.version : null);
   const publishBlocked = publishedMeanwhile
     ? "This version is published already."
-    : dirty
-      ? "Save your changes first."
-      : noText
-        ? TEXT_NEEDED
-        : null;
+    : newer !== null
+      ? NEWER_PUBLISHED
+      : dirty
+        ? "Save your changes first."
+        : noText
+          ? TEXT_NEEDED
+          : null;
+
+  /** A new draft with the title and the text of this one, as it is saved. */
+  async function startAgain() {
+    setRestartError(null);
+    try {
+      const created = await restart.mutateAsync({
+        type: document.type,
+        from: null,
+        source: { title: document.title, content: document.content },
+        note: document.note ?? undefined,
+      });
+      notify.success(
+        `Version ${created.version} created as a draft`,
+        `It has the text of version ${document.version}, which stays a draft until you delete it.`,
+      );
+      router.push(routes.legalDocument(created.id));
+    } catch (error) {
+      setRestartError(error);
+    }
+  }
 
   return (
     <Frame
       document={document}
-      isCurrent={false}
       description="A draft. Customers do not see it, and it can change, until it is published."
       actions={
         <Button
@@ -379,6 +446,35 @@ function DraftEditor({
             </Alert>
           ) : null}
 
+          {newer !== null && !publishedMeanwhile ? (
+            <Alert
+              tone="warning"
+              title="A newer version is already published"
+              actions={
+                <ActionButton
+                  permission="legal.manage"
+                  variant="primary"
+                  icon={<FilePlus2 />}
+                  loading={restart.isPending}
+                  blocked={dirty ? "Save your changes first." : null}
+                  onClick={() => void startAgain()}
+                >
+                  Create a new draft from this text
+                </ActionButton>
+              }
+            >
+              Version {newer} of the {type.short} is published, so version{" "}
+              {document.version} cannot be published any more: it would be
+              archived at once. Create a new draft from this text: it gets the
+              next number, with the title and the text saved here.
+              {restartError ? (
+                <span className="mt-1 block font-medium text-danger-fg">
+                  The new draft was not created. {errorMessage(restartError)}
+                </span>
+              ) : null}
+            </Alert>
+          ) : null}
+
           <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <BilingualField
               form={form}
@@ -391,8 +487,8 @@ function DraftEditor({
             <TextareaField
               form={form}
               name="note"
-              label="Note for the team"
-              hint="What changed in this version. Customers never see it."
+              label="Summary of changes"
+              hint="What changed against the version before. It is kept with the version; customers never see it."
               optional
               rows={1}
               maxLength={NOTE_MAX}
@@ -478,6 +574,7 @@ function DraftEditor({
               blocked={publishBlocked}
               onClick={() => {
                 setRefused(null);
+                setSummary(document.note ?? "");
                 setPublishing(true);
               }}
             >
@@ -492,22 +589,24 @@ function DraftEditor({
         onOpenChange={setPublishing}
         title={`Publish version ${document.version} of the ${type.short}?`}
         description={
-          accepted
-            ? "Customers accept this version from now on, with their next order. A published version can never change: a correction is a new version."
-            : "The shop shows this version from now on. A published version can never change: a correction is a new version."
+          <>
+            {accepted
+              ? "Customers accept this version from now on, with their next order."
+              : "The shop shows this version from now on."}{" "}
+            {active
+              ? `The current version ${active.version} will be archived and stays unchanged. `
+              : null}
+            A published version can never change: a correction is a new version.
+          </>
         }
         facts={[
           { label: "Text", value: type.label },
           { label: "Version", value: document.version },
           {
             label: "Replaces",
-            value: previous
-              ? `Version ${previous.version}${
-                  previous.publishedAt
-                    ? `, published ${formatDate(previous.publishedAt)}`
-                    : ""
-                }`
-              : "Nothing: the first version",
+            value: active
+              ? `Version ${active.version}, valid since ${formatDate(active.validFrom)}`
+              : "Nothing: the first published version",
           },
           {
             label: "Languages",
@@ -517,10 +616,25 @@ function DraftEditor({
           },
         ]}
         confirmLabel={`Publish version ${document.version}`}
+        canConfirm={summary.trim().length <= NOTE_MAX}
         onConfirm={async () => {
+          const note = summary.trim();
           try {
+            // The summary as written here is saved with the draft first.
+            if (note !== (document.note ?? "")) {
+              const saved = await update.mutateAsync({ note: note || null });
+              form.reset(draftDefaults(saved));
+            }
             await publish.mutateAsync();
           } catch (error) {
+            if (hasErrorCode(error, "LEGAL_VERSION_SUPERSEDED")) {
+              // A later version was published meanwhile: the page says so
+              // and offers the new draft.
+              setOvertakenBy(
+                error.details?.current ?? active?.version ?? document.version,
+              );
+              return;
+            }
             if (!hasErrorCode(error, "VALIDATION_FAILED")) throw error;
             // The only rule of publishing: the text must be there, in one
             // language at least.
@@ -542,7 +656,30 @@ function DraftEditor({
           );
           onDone();
         }}
-      />
+      >
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={summaryId} className="text-13 font-medium text-ink">
+            Summary of changes
+            <span className="ml-1.5 font-normal text-ink-subtle">optional</span>
+          </label>
+          <Textarea
+            id={summaryId}
+            rows={3}
+            maxLength={NOTE_MAX}
+            value={summary}
+            onChange={(event) => setSummary(event.target.value)}
+            aria-describedby={`${summaryId}-hint`}
+            className="min-h-0"
+          />
+          <p id={`${summaryId}-hint`} className="text-13 text-ink-subtle">
+            {previous
+              ? `What changed against version ${previous.version}.`
+              : "What this first version is."}{" "}
+            It is kept with the version for good and shown in the history;
+            customers never see it.
+          </p>
+        </div>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={deleting}
@@ -566,14 +703,12 @@ function DraftEditor({
 
 function ReadOnlyDocument({
   document,
-  isCurrent,
   accepted,
   versions,
   others,
   previous,
 }: {
   document: LegalDocument;
-  isCurrent: boolean;
   /** True for the texts customers accept at checkout; the others inform. */
   accepted: boolean;
   /** Every version of the type, newest first. */
@@ -582,22 +717,22 @@ function ReadOnlyDocument({
   previous: LegalDocumentSummary | null;
 }) {
   const [starting, setStarting] = useState(false);
-  const published = document.status === "published";
+  const { state, supersededBy } = document;
+  const published = state !== "draft";
 
   return (
     <Frame
       document={document}
-      isCurrent={isCurrent}
       description={
-        published
-          ? isCurrent
+        state === "active"
+          ? accepted
+            ? "The active version: customers accept it at checkout. A published version can never change: a correction is a new version."
+            : "The active version: the shop shows it. A published version can never change: a correction is a new version."
+          : state === "archived"
             ? accepted
-              ? "Customers accept this version at checkout. A published version can never change: a correction is a new version."
-              : "The shop shows this version. A published version can never change: a correction is a new version."
-            : accepted
-              ? "An earlier version: orders placed while it was current refer to it. It can never change."
-              : "An earlier version: the shop showed it until a newer one was published. It can never change."
-          : "A draft. Customers do not see it until it is published."
+              ? "An archived version: orders placed while it was in force refer to it. It can be read, compared and downloaded, and never changes."
+              : "An archived version: the shop showed it until a newer one was published. It can be read, compared and downloaded, and never changes."
+            : "A draft. Customers do not see it until it is published."
       }
       actions={
         <ActionButton
@@ -622,30 +757,63 @@ function ReadOnlyDocument({
                   <Badge tone="attention">Missing</Badge>
                 )}
               </Fact>
-              <Fact label={published ? "Published" : "Created"}>
-                <DateTime
-                  value={published ? document.publishedAt : document.createdAt}
-                />
+              <Fact label="Created">
+                <DateTime value={document.createdAt} />
               </Fact>
-              <Fact label="Last change">
-                <DateTime value={document.updatedAt} />
-              </Fact>
-              {published ? (
-                <Fact label="Published by">
-                  <Person value={document.publishedByAdmin} />
-                </Fact>
-              ) : null}
               <Fact label="Created by">
                 <Person value={document.createdByAdmin} />
               </Fact>
+              <Fact label="Valid from">
+                {published ? (
+                  <DateTime value={document.validFrom} />
+                ) : (
+                  <span className="text-ink-muted">Not published</span>
+                )}
+              </Fact>
+              <Fact label="Valid until">
+                {state === "active" ? (
+                  STILL_IN_FORCE
+                ) : state === "archived" ? (
+                  <>
+                    <DateTime value={document.validUntil} />
+                    {supersededBy ? (
+                      <>
+                        {", replaced by "}
+                        <Link
+                          href={routes.legalDocument(supersededBy.id)}
+                          className="font-medium text-link hover:underline"
+                        >
+                          version {supersededBy.version}
+                        </Link>
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="text-ink-muted">—</span>
+                )}
+              </Fact>
+              <Fact label="Modified by">
+                <Person value={document.modifiedByAdmin} />
+              </Fact>
+              <Fact label="Published by">
+                {published ? (
+                  <Person value={document.publishedByAdmin} />
+                ) : (
+                  <span className="text-ink-muted">Not published</span>
+                )}
+              </Fact>
+              <Fact label="Languages">{languagesText(document.languages)}</Fact>
+              <Fact label="Download">
+                <Downloads document={document} />
+              </Fact>
               <Fact
-                label="Note for the team"
+                label="Summary of changes"
                 className="sm:col-span-2 lg:col-span-4"
               >
                 {document.note ? (
                   <span className="whitespace-pre-line">{document.note}</span>
                 ) : (
-                  <span className="text-ink-subtle">No note</span>
+                  <span className="text-ink-subtle">No summary</span>
                 )}
               </Fact>
             </dl>
@@ -665,15 +833,8 @@ function ReadOnlyDocument({
             <RenderedText content={document.content} />
           </TabsContent>
           <TabsContent value="changes">
-            <LegalCompare
-              current={{
-                type: document.type,
-                version: document.version,
-                status: document.status,
-                publishedAt: document.publishedAt,
-                title: document.title,
-                content: document.content,
-              }}
+            <VersionCompare
+              version={document}
               others={others}
               defaultOtherId={previous?.id ?? null}
             />
@@ -713,8 +874,6 @@ function Loaded({
     .sort((a, b) => b.version - a.version);
   const others = versions.filter((item) => item.id !== document.id);
   const previous = previousVersion(items, document);
-  const isCurrent =
-    items.find((item) => item.id === document.id)?.isCurrent ?? false;
 
   return editing ? (
     <DraftEditor
@@ -727,7 +886,6 @@ function Loaded({
   ) : (
     <ReadOnlyDocument
       document={document}
-      isCurrent={isCurrent}
       accepted={accepted}
       versions={versions}
       others={others}

@@ -44,15 +44,16 @@ export function useAttention() {
 }
 
 /**
- * How many declarations of withdrawal have no order (43,
- * `GET /withdrawals/count?linked=false`): the ones somebody has to link.
+ * How many declarations of withdrawal wait for a decision (43.1,
+ * `GET /withdrawals/count?status=received`): the number at the menu entry.
  * The attention overview does not carry them, so the menu asks by itself.
  */
 export function useWithdrawalsWaiting() {
   const can = useCan();
   return useQuery({
-    queryKey: queryKeys.withdrawals.count({ linked: false }),
-    queryFn: ({ signal }) => api.withdrawals.count({ linked: false }, signal),
+    queryKey: queryKeys.withdrawals.count({ status: "received" }),
+    queryFn: ({ signal }) =>
+      api.withdrawals.count({ status: "received" }, signal),
     enabled: can("orders.read"),
     refetchInterval: 60_000,
     staleTime: 30_000,
@@ -67,8 +68,8 @@ export interface Waiting {
 
 export function useWaiting(): Waiting {
   const attention = useAttention().data;
-  const withdrawalsWithoutOrder = useWithdrawalsWaiting().data?.total;
-  return { attention, own: { withdrawalsWithoutOrder } };
+  const withdrawalsToDecide = useWithdrawalsWaiting().data?.total;
+  return { attention, own: { withdrawalsToDecide } };
 }
 
 /** What waits behind an entry, when something does. */

@@ -94,8 +94,8 @@ function NewVersionForm({
         <TextareaField
           form={form}
           name="note"
-          label="What changes in this version?"
-          hint="A note for the team. Customers never see it. It can be written later."
+          label="Summary of changes"
+          hint="What changes in this version. It is kept with the version and shown in the history; customers never see it. It can be written later, and is asked for again before publishing."
           optional
           rows={2}
           maxLength={NOTE_MAX}

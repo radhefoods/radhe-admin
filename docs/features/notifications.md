@@ -67,6 +67,8 @@ The panel sends no message itself. It knows these types (`NOTIFICATION_TYPES` in
 | `back_in_stock`, `back_in_stock_confirm` | A pack size a customer waits for: the email itself, and the one that asks a visitor to confirm the address ([back in stock](back-in-stock.md)) | No |
 
 | `withdrawal_received`, `withdrawal_received_admin` | A declaration of withdrawal from the shop: "Withdrawal: confirmation of receipt" to the address of the declaration, "Withdrawal: heads-up to the company" to the company email ([withdrawals](withdrawals.md)) | No |
+| `withdrawal_accepted`, `withdrawal_rejected` | The decision of the shop on a declaration (since 2026-12-26): "Withdrawal accepted", "Withdrawal not accepted" | No |
+| `newsletter_confirm` | The link that confirms an address for the newsletter (since 2026-12-26): "Newsletter: confirm the address" ([newsletter](newsletter.md)) | No |
 
 | `composed_email` | An email an admin wrote with the [email composer](email-composer.md): "Email written by an admin", one record per message that left. The record names its email (`emailId`), the sender (`from`) and the copies (`cc`, `bcc`). | No |
 

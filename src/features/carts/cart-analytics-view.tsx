@@ -43,6 +43,7 @@ import { formatMoney } from "@/lib/format/money";
 import { plural, translated } from "@/lib/format/names";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
+import { CartInsightsSections } from "./cart-insights";
 import { CUSTOMER_TYPE_LABEL, minutesText } from "./carts";
 import { useCartAnalytics } from "./queries";
 
@@ -284,7 +285,8 @@ type TypeChoice = CartCustomerType | "all";
 
 /**
  * The figures of the carts created in a period (`GET /shopping-carts/analytics`),
- * by what the carts count as now. Every count, value and rate is the API's.
+ * by what the carts count as now, and below them the same carts by what is
+ * known of their visit (`insights`). Every count, value and rate is the API's.
  * The page asks again every 30 seconds, and with the button.
  */
 export function CartAnalyticsView() {
@@ -435,6 +437,10 @@ function CartAnalyticsPage() {
                 empty="No cart of this period was paid."
               />
             </div>
+            <CartInsightsSections
+              insights={data.insights}
+              timeZone={data.range.timeZone}
+            />
             <p className="text-13 text-ink-subtle">
               Counted with the periods of the settings: a cart is inactive after{" "}
               {minutesText(data.periods.inactiveAfterMinutes)}, abandoned after{" "}

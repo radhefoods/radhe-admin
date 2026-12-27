@@ -319,6 +319,42 @@ export interface AnalyticsDiscounts {
   totalCodes: number;
 }
 
+/** The orders of one postcode area (two digits) or zone (one digit). */
+export interface RegionRow {
+  /** The country code of the delivery address: `DE`. */
+  country: string;
+  /** The first digits of the postcode: two for an area, one for a zone. */
+  postcode: string;
+  orders: number;
+  /** Cents paid for those orders; refunds are not taken off. */
+  revenue: Cents;
+  /** In percent of the revenue of the period. */
+  share: number;
+  /** Different buyers. */
+  customers: number;
+  averageOrderValue: Cents;
+  /** The three towns the most orders went to, as the customers wrote them. */
+  cities: { name: string; orders: number }[];
+}
+
+/**
+ * `GET /analytics/regions` (since 2026-12-27): the orders paid in the period
+ * by the delivery address they were sent to. Nothing is looked up from an IP
+ * address, and the names of the areas are not in the answer.
+ */
+export interface AnalyticsRegions {
+  range: AnalyticsRange;
+  orders: number;
+  revenue: Cents;
+  customers: number;
+  /** How many postcode areas had an order, also beyond `limit`. */
+  areaCount: number;
+  /** By the first two digits, the highest revenue first, `limit` of them. */
+  areas: RegionRow[];
+  /** By the first digit: every zone that had an order. */
+  zones: RegionRow[];
+}
+
 /** A pack size that runs low or is sold out. */
 export interface StockLine {
   productId: Id;

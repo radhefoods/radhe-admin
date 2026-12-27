@@ -14,6 +14,7 @@ import { InventorySection } from "./inventory-section";
 import { formatCount, KpiTile } from "./kpi";
 import { PaymentsSection } from "./payments-section";
 import { ProductsSection } from "./products-section";
+import { RegionsSection } from "./regions-section";
 import { SalesSection } from "./sales-section";
 
 function Tiles({
@@ -93,9 +94,8 @@ function Tiles({
 
 /**
  * The Analytics tab of the start page (21): the KPI tiles, the sales chart,
- * the best sellers, the customers, the discount codes, the payments and the
- * stock, each section
- * loading on its own. The period comes from the page header.
+ * the best sellers, the customers, the discount codes, the payments, the
+ * stock and where the orders go, each section loading on its own. The period comes from the page header.
  */
 export function AnalyticsTab({
   query,
@@ -155,6 +155,7 @@ export function AnalyticsTab({
       <DiscountsSection query={query} enabled={enabled} />
       <PaymentsSection query={query} enabled={enabled} />
       <InventorySection query={query} enabled={enabled} />
+      <RegionsSection query={query} enabled={enabled} />
     </div>
   );
 }

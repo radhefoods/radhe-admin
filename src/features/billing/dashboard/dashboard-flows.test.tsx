@@ -198,4 +198,27 @@ describe("the dashboard of billing", () => {
       screen.getByRole("link", { name: de.dashboard.showUnpaid }),
     ).toHaveAttribute("href", "/billing/documents?kind=invoice&payment=open");
   });
+
+  it("names the VAT on the fees under the figures, as owed and deducted", async () => {
+    const year = (await dashboardOf()).to.slice(0, 4);
+    const query = `?from=${year}-01-01&to=${year}-12-31`;
+    const data = await dashboardOf(query);
+    const feesVat = data.expenses.paymentFeesVat;
+    if (!feesVat || feesVat.vatOwed === 0) {
+      throw new Error("No fee of the payment provider in the demo year");
+    }
+    renderPanel(<BillingDashboardView />, { path: `/billing${query}` });
+
+    const money = (cents: number) => billingMoney(cents, "en");
+    expect(
+      await screen.findByText(
+        en.common.feesVat.line(money(feesVat.vatOwed), money(feesVat.inputVat)),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(en.common.feesVat.note)).toBeInTheDocument();
+    // Owed and deducted: the total of the expenses is the answer's, unchanged.
+    expect(
+      screen.getAllByText(money(data.expenses.total)).length,
+    ).toBeGreaterThan(0);
+  });
 });

@@ -58,6 +58,12 @@ const en = {
   inputTax: "Input VAT",
   payable: "To pay, Kennzahl 83",
   payableHint: "A negative amount comes back.",
+  feesTitle: "Payment provider fees",
+  feesText:
+    "How much of Kennzahl 46 and 67 comes from the fees of the payment provider. Owed and deducted in the same return: the amount payable does not change.",
+  feesBase: "Base",
+  feesVatOwed: "VAT owed (Kennzahl 46)",
+  feesInputVat: "Input VAT (Kennzahl 67)",
   elster: "Copy these figures into ELSTER. Nothing is sent from here.",
   ossTitle: "Sales under the One-Stop-Shop",
   oss: (net: string, vat: string) =>
@@ -141,6 +147,12 @@ const de: typeof en = {
   inputTax: "Vorsteuer",
   payable: "Zahllast, Kennzahl 83",
   payableHint: "Ein negativer Betrag wird erstattet.",
+  feesTitle: "Gebühren des Zahlungsanbieters",
+  feesText:
+    "Wie viel der Kennzahlen 46 und 67 aus den Gebühren des Zahlungsanbieters stammt. In derselben Voranmeldung geschuldet und abgezogen: Die Zahllast ändert sich nicht.",
+  feesBase: "Bemessungsgrundlage",
+  feesVatOwed: "Geschuldete Umsatzsteuer (Kennzahl 46)",
+  feesInputVat: "Vorsteuer (Kennzahl 67)",
   elster:
     "Übertragen Sie diese Zahlen in ELSTER. Von hier wird nichts gesendet.",
   ossTitle: "Umsätze im One-Stop-Shop",

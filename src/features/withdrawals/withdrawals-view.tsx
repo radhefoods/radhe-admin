@@ -10,6 +10,7 @@ import {
 } from "@/components/data/filter-bar";
 import { LoadMore } from "@/components/data/pagination";
 import { RequirePermission } from "@/components/domain/permission";
+import { StatusBadge } from "@/components/domain/status-badge";
 import { DateTime } from "@/components/domain/values";
 import { PageBody, PageHeader } from "@/components/shell/page";
 import { useWithdrawalsWaiting } from "@/components/shell/sidebar";
@@ -17,9 +18,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, EmptyState } from "@/components/ui/surface";
 import { errorMessage } from "@/lib/api/error-text";
-import type { Withdrawal } from "@/lib/api/types";
+import { WITHDRAWAL_STATUSES, type Withdrawal } from "@/lib/api/types";
 import { plural } from "@/lib/format/names";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
+import { WITHDRAWAL_STATUS, statusOptions } from "@/lib/status";
 import { LinkedOrder } from "./parts";
 import { useWithdrawalCount, useWithdrawals } from "./queries";
 import {
@@ -28,6 +30,7 @@ import {
   NO_ORDER_FOUND,
   isEmailAddress,
   linkedOf,
+  statusOf,
 } from "./rules";
 import { WithdrawalDialog } from "./withdrawal-dialog";
 
@@ -81,9 +84,10 @@ function WithdrawalCard({ withdrawal }: { withdrawal: Withdrawal }) {
             {withdrawal.email}
           </span>
         </span>
-        <OrderCell withdrawal={withdrawal} />
+        <StatusBadge kind="withdrawal" value={statusOf(withdrawal)} />
       </span>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13 text-ink-muted">
+        <OrderCell withdrawal={withdrawal} />
         <DateTime value={withdrawal.receivedAt} />
         <span className="break-all">Wrote: {withdrawal.orderNumber}</span>
       </span>
@@ -133,22 +137,30 @@ const columns: Column<Withdrawal>[] = [
     cell: ({ row }) => <OrderCell withdrawal={row.original} />,
     meta: { skeleton: "w-20" },
   },
+  {
+    id: "status",
+    header: "Status",
+    cell: ({ row }) => (
+      <StatusBadge kind="withdrawal" value={statusOf(row.original)} />
+    ),
+    meta: { skeleton: "w-20" },
+  },
 ];
 
 /**
  * The declarations of withdrawal customers sent from the shop
- * (`GET /withdrawals`), newest first. Most find their order by themselves
- * and are read on the page of that order. The ones without an order wait
- * here until an admin links them: they are the count at the menu entry.
- * A row opens the declaration with all its fields. Nothing here changes
- * an order.
+ * (`GET /withdrawals`), newest first, each with its status. The ones that
+ * wait for a decision ("To decide") are the number at the menu entry. Most
+ * find their order by themselves; the ones without an order are linked
+ * here by hand. A row opens the declaration with its dates, where the
+ * shop accepts or rejects it and marks an accepted one as completed.
  */
 export function WithdrawalsView() {
   return (
     <RequirePermission permission="orders.read">
       <PageHeader
         title="Withdrawals"
-        description="Customers declare in the shop that they withdraw from a contract. Every declaration is kept as written, with the moment it arrived, and the customer gets a confirmation of receipt. A declaration that names the order number and the email address of an order is linked to it and shows on the page of that order; the others are linked here by hand. Nothing here changes an order."
+        description="Customers declare in the shop that they withdraw from a contract. Every declaration is kept as written, with the moment it arrived, and the customer gets a confirmation of receipt. Open one to decide it: accept it and choose how it is settled, or reject it with the reason. A declaration that names the order number and the email address of an order is linked to it; the others are linked here by hand."
       />
       <WithdrawalsList />
     </RequirePermission>
@@ -158,6 +170,7 @@ export function WithdrawalsView() {
 /** The list itself: nothing is asked of the API before the page may be opened. */
 function WithdrawalsList() {
   const [state, setState] = useUrlState({
+    status: param.oneOf(WITHDRAWAL_STATUSES),
     order: param.oneOf(LINK_FILTERS),
     email: param.text(254),
     // The declaration whose details are open.
@@ -167,31 +180,61 @@ function WithdrawalsList() {
   // The API takes a whole address and refuses anything less.
   const understood = email === "" || isEmailAddress(email);
   const filters = {
+    status: state.status,
     linked: linkedOf(state.order),
     email: understood && email ? email : undefined,
   };
   const withdrawals = useWithdrawals(filters, understood);
   const total = useWithdrawalCount(filters, understood);
-  const waiting = useWithdrawalsWaiting().data?.total ?? 0;
+  // The number of the menu: the declarations that wait for a decision.
+  const toDecide = useWithdrawalsWaiting().data?.total ?? 0;
+  // Of those, the ones that cannot be accepted before somebody links them.
+  const unlinked =
+    useWithdrawalCount({ status: "received", linked: false }).data?.total ?? 0;
 
   const rows = withdrawals.data?.pages.flatMap((page) => page.items);
-  const filtered = Boolean(state.order || state.email);
-  const clear = () => setState({ order: undefined, email: "" });
+  const filtered = Boolean(state.status || state.order || state.email);
+  const clear = () =>
+    setState({ status: undefined, order: undefined, email: "" });
+  const showingToDecide = state.status === "received";
+  const showingUnlinked = showingToDecide && state.order === "without";
 
   return (
     <PageBody className="gap-3">
-      {waiting > 0 && state.order !== "without" ? (
+      {toDecide > 0 && !showingToDecide ? (
         <Alert
           tone="warning"
-          title={`${plural(waiting, "declaration")} without an order`}
+          title={`${plural(toDecide, "declaration")} to decide`}
           actions={
-            <Button onClick={() => setState({ order: "without", email: "" })}>
-              Show {waiting === 1 ? "it" : "them"}
+            <Button
+              onClick={() =>
+                setState({ status: "received", order: undefined, email: "" })
+              }
+            >
+              Show {toDecide === 1 ? "it" : "them"}
             </Button>
           }
         >
-          {NO_ORDER_FOUND} Open {waiting === 1 ? "it" : "each"} and link it to
-          its order.
+          {toDecide === 1 ? "It waits" : "They wait"} for the decision of the
+          shop: accept the withdrawal, or reject it with the reason.
+        </Alert>
+      ) : null}
+      {unlinked > 0 && !showingUnlinked ? (
+        <Alert
+          tone="warning"
+          title={`${plural(unlinked, "declaration")} to decide without an order`}
+          actions={
+            <Button
+              onClick={() =>
+                setState({ status: "received", order: "without", email: "" })
+              }
+            >
+              Show {unlinked === 1 ? "it" : "them"}
+            </Button>
+          }
+        >
+          {NO_ORDER_FOUND} Open {unlinked === 1 ? "it" : "each"} and link it to
+          its order: an acceptance needs one.
         </Alert>
       ) : null}
 
@@ -205,6 +248,12 @@ function WithdrawalsList() {
           placeholder="Whole email address"
           value={state.email}
           onChange={(text) => setState({ email: text })}
+        />
+        <FilterSelect
+          label="Status"
+          value={state.status}
+          options={statusOptions(WITHDRAWAL_STATUS)}
+          onChange={(status) => setState({ status })}
         />
         <FilterSelect
           label="Order"
@@ -232,11 +281,13 @@ function WithdrawalsList() {
               title={
                 !understood
                   ? "This is not an email address"
-                  : state.order === "without" && !state.email
+                  : showingUnlinked && !state.email
                     ? "No declaration waits for an order"
-                    : filtered
-                      ? "No declaration matches"
-                      : "No withdrawal was declared yet"
+                    : showingToDecide && !state.order && !state.email
+                      ? "No declaration waits for a decision"
+                      : filtered
+                        ? "No declaration matches"
+                        : "No withdrawal was declared yet"
               }
               action={
                 understood && filtered ? (
@@ -246,11 +297,13 @@ function WithdrawalsList() {
             >
               {!understood
                 ? "Declarations are found by the whole address the customer wrote, like anna@example.com."
-                : state.order === "without" && !state.email
-                  ? "Every declaration has its order."
-                  : filtered
-                    ? "Change the filters or clear them."
-                    : "A declaration a customer sends from the shop appears here, with or without an order."}
+                : showingUnlinked && !state.email
+                  ? "Every declaration that waits has its order."
+                  : showingToDecide && !state.order && !state.email
+                    ? "Every declaration is decided."
+                    : filtered
+                      ? "Change the filters or clear them."
+                      : "A declaration a customer sends from the shop appears here, with or without an order."}
             </EmptyState>
           }
           footer={

@@ -1391,6 +1391,32 @@ export function seed(options: SeedOptions): Db {
             documentId: db.legal.find((doc) => doc.type === "privacy")!.id,
           },
         ],
+        // Since 2026-12-26 the order also keeps the version of every other
+        // legal page that was in force. Here: the orders of the last two
+        // weeks; an older one has none, as an order of before that day.
+        applicable:
+          placedAt > now - 14 * DAY
+            ? db.legal
+                .filter(
+                  (doc) =>
+                    doc.type !== "terms" &&
+                    doc.type !== "privacy" &&
+                    doc.publishedAt !== null &&
+                    Date.parse(doc.publishedAt) <= placedAt,
+                )
+                .filter(
+                  (doc, _index, all) =>
+                    !all.some(
+                      (other) =>
+                        other.type === doc.type && other.version > doc.version,
+                    ),
+                )
+                .map((doc) => ({
+                  type: doc.type,
+                  version: doc.version,
+                  documentId: doc.id,
+                }))
+            : [],
         ip: `203.0.113.${rng.int(2, 250)}`,
         userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)",
       },

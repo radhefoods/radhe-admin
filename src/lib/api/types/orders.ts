@@ -240,9 +240,22 @@ export interface OrderCancellation {
   at: IsoDateTime;
 }
 
+/** One version of a legal text, as an order points to it. */
+export interface OrderLegalVersion {
+  type: LegalType;
+  version: number;
+  documentId: Id;
+}
+
 export interface OrderConsent {
   acceptedAt: IsoDateTime;
-  documents: { type: LegalType; version: number; documentId: Id }[];
+  /** The two texts the customer accepted at checkout: terms and privacy policy. */
+  documents: OrderLegalVersion[];
+  /**
+   * The version of every other legal page that was in force at that moment
+   * (since 2026-12-26). An order of before that day has none.
+   */
+  applicable?: OrderLegalVersion[];
   ip: string | null;
   userAgent: string | null;
 }

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { env } from "@/config/env";
+import { formatDate } from "@/lib/format/dates";
 import type {
+  LegalDiffLine,
   LegalDocument,
   LegalDocumentSummary,
   LegalPage,
@@ -127,6 +129,99 @@ export function previousVersion(
     )
     .sort((a, b) => b.version - a.version);
   return earlier[0] ?? null;
+}
+
+/** What "Valid until" says for the version that applies now. */
+export const STILL_IN_FORCE = "Still in force";
+
+/** From when until when a version applies or applied, in one line. */
+export function validityText(
+  version: Pick<LegalDocumentSummary, "state" | "validFrom" | "validUntil">,
+): string {
+  if (version.state === "draft") return "Not published";
+  if (version.state === "active") {
+    return `Valid from ${formatDate(version.validFrom)}, still in force`;
+  }
+  return `Valid from ${formatDate(version.validFrom)} until ${formatDate(version.validUntil)}`;
+}
+
+/** The languages a version has a text in, in words. */
+export function languagesText(languages: readonly Locale[]): string {
+  const en = languages.includes("en");
+  const de = languages.includes("de");
+  if (en && de) return "English and German";
+  if (en) return "English only";
+  if (de) return "German only";
+  return "No text yet";
+}
+
+/**
+ * The name a downloaded version is saved under when the API names none:
+ * `terms-v2-de.md`, as the API names its files.
+ */
+export function downloadName(
+  document: Pick<LegalDocument, "type" | "version">,
+  locale: Locale,
+): string {
+  return `${document.type}-v${document.version}-${locale}.md`;
+}
+
+/** The earlier of two versions first: a comparison reads `from` as the earlier one. */
+export function inOrder<T extends { version: number }>(a: T, b: T): [T, T] {
+  return a.version <= b.version ? [a, b] : [b, a];
+}
+
+/** A stretch of a comparison: lines to show, or unchanged lines folded away. */
+export type DiffStretch =
+  | { kind: "lines"; lines: LegalDiffLine[] }
+  | { kind: "folded"; key: number; lines: LegalDiffLine[] };
+
+/** How many unchanged lines stay visible next to a change. */
+export const DIFF_CONTEXT = 3;
+
+/**
+ * The lines of a comparison with long unchanged passages folded away: the
+ * lines next to a change stay, so that a change is read in its place. A
+ * passage is folded only when that hides more than it costs to say so.
+ */
+export function foldUnchanged(
+  lines: readonly LegalDiffLine[],
+  open: ReadonlySet<number> = new Set(),
+): DiffStretch[] {
+  const stretches: DiffStretch[] = [];
+  const show = (shown: LegalDiffLine[]) => {
+    if (shown.length === 0) return;
+    const last = stretches[stretches.length - 1];
+    if (last?.kind === "lines") last.lines.push(...shown);
+    else stretches.push({ kind: "lines", lines: [...shown] });
+  };
+  let index = 0;
+  while (index < lines.length) {
+    const start = index;
+    if (lines[index]!.op !== "equal") {
+      show([lines[index]!]);
+      index += 1;
+      continue;
+    }
+    while (index < lines.length && lines[index]!.op === "equal") index += 1;
+    const run = lines.slice(start, index);
+    // Context is kept towards a change only: not at the very start or end.
+    const head = start === 0 ? 0 : DIFF_CONTEXT;
+    const tail = index === lines.length ? 0 : DIFF_CONTEXT;
+    const hidden = run.length - head - tail;
+    if (hidden < 4 || open.has(start)) {
+      show(run);
+      continue;
+    }
+    show(run.slice(0, head));
+    stretches.push({
+      kind: "folded",
+      key: start,
+      lines: run.slice(head, run.length - tail),
+    });
+    show(run.slice(run.length - tail));
+  }
+  return stretches;
 }
 
 /** `Terms and conditions, version 3` */

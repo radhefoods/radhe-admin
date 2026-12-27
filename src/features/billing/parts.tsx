@@ -19,6 +19,7 @@ import type {
   BillingDocumentStatus,
   BillingEntryState,
   BillingFile,
+  BillingPaymentFeesVat,
   BillingPaymentState,
 } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
@@ -57,6 +58,43 @@ export function Amount({
     >
       {f.money(value)}
     </span>
+  );
+}
+
+/**
+ * The VAT on the fees of the payment provider under § 13b (rule 11, since
+ * 2026-12-26): what is owed and what is deducted, as the API answered
+ * them, with the note that the two cancel out. Nothing is worked out
+ * here. Nothing shows while the fee is treated without VAT, or where the
+ * answer has no such figures (a return that was filed before).
+ */
+export function PaymentFeesVat({
+  figures,
+  className,
+}: {
+  figures: BillingPaymentFeesVat | null | undefined;
+  className?: string;
+}) {
+  const { t, f } = useBilling();
+  const c = t.common.feesVat;
+  if (!figures || figures.treatment !== "reverse_charge") return null;
+  return (
+    <div
+      className={cn(
+        "glass-inset flex flex-col gap-0.5 rounded-lg px-3 py-2",
+        className,
+      )}
+    >
+      <p className="text-13 text-ink">
+        <span className="font-semibold">
+          {c.line(f.money(figures.vatOwed), f.money(figures.inputVat))}
+        </span>{" "}
+        <span className="text-ink-muted">
+          ({c.base(f.money(figures.base), f.rate(figures.vatRate))})
+        </span>
+      </p>
+      <p className="text-13 text-ink-subtle">{c.note}</p>
+    </div>
   );
 }
 

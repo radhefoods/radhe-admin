@@ -30,6 +30,7 @@ import {
 import { notify } from "@/components/ui/toast";
 import { creditForUnits } from "@/features/orders/bill";
 import { NoteField } from "@/features/orders/order-dialogs";
+import { withdrawalRoute } from "@/features/withdrawals/rules";
 import { api } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/error-text";
 import { hasErrorCode } from "@/lib/api/errors";
@@ -422,7 +423,20 @@ export function ReturnView() {
       <PageHeader
         back={back}
         title={record.returnNumber}
-        badges={<StatusBadge kind="return" value={record.status} />}
+        badges={
+          <>
+            <StatusBadge kind="return" value={record.status} />
+            {/* The return settles a declaration of withdrawal (43.1). */}
+            {record.withdrawalId ? (
+              <Link
+                href={withdrawalRoute(record.withdrawalId)}
+                className="inline-flex items-center rounded-md bg-ink/7 px-2 py-0.5 text-xs font-semibold text-link hover:underline"
+              >
+                From a withdrawal
+              </Link>
+            ) : null}
+          </>
+        }
         description={
           <>
             Order{" "}
@@ -469,6 +483,19 @@ export function ReturnView() {
         }
       />
       <PageBody>
+        {record.withdrawalId ? (
+          <Alert tone="info" title="This return settles a withdrawal">
+            The shop accepted a declaration of withdrawal and opened this return
+            for the goods: approved from the start and not bound to the return
+            window. When it is completed, the withdrawal completes itself.{" "}
+            <Link
+              href={withdrawalRoute(record.withdrawalId)}
+              className="font-medium text-link hover:underline"
+            >
+              Open the declaration
+            </Link>
+          </Alert>
+        ) : null}
         {record.status === "approved" ? (
           <Alert tone="time" title="Waiting for the goods">
             The return is approved. Complete it when the goods are back: only

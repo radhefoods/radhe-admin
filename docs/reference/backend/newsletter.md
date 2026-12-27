@@ -1,56 +1,102 @@
-# Newsletter sign-up for visitors
+# Newsletter and marketing consent
 
-Anyone can sign up for the newsletter in the footer of the shop with an email address. The address is subscribed **at once**: no account, no sign-in, no email that confirms it (the owner's decision of 2026-12-18). It then gets the announcements the admin sends, like a customer who switched the news on in the account, and every such email carries a link that unsubscribes it.
+The yes to news by email, wherever it is given: the field in the footer, the box when an account is made, the box at checkout and the switch in the account. **Nobody gets news before the address is shown to be theirs**: a customer who is signed in to the account of the address is subscribed at once; everybody else gets one email with a link and counts once the link is used (double opt-in). Every yes leaves a proof record, every marketing email carries a link that unsubscribes without a sign-in, and a no stops the news at once, also the ones that wait in the queue.
 
 | | |
 | --- | --- |
 | **Status** | Implemented. On from the start (`enabled`); the admin can switch the sign-up off |
-| **Since** | 2026-12-18; the subscription source and the customers in the admin's list since 2026-12-20 |
-| **Code** | `src/modules/newsletter`; the sending in `src/modules/announcements/announcements.service.ts` |
-| **Collection** | `newsletterSubscribers`; the yes of an account is on `customers`; the emails are records of `notifications` |
+| **Since** | 2026-12-18 (footer sign-up); 2026-12-20 (subscription source, customers in the admin's list); **2026-12-26: confirmation by link for everybody who is not signed in, the box at sign-up and at checkout, the consent records, queued news stopped by a no** |
+| **Code** | `src/modules/newsletter`, `src/modules/marketing-consent`; the sending in `src/modules/announcements/announcements.service.ts` and `src/modules/email-composer` |
+| **Collections** | `newsletterSubscribers`, `marketingConsents`; the switch of an account is on `customers`; the emails are records of `notifications` |
 | **Setting** | `newsletter` |
 | **Permissions** | `notifications.read`, `notifications.manage` |
-| **Admin panel** | The page is built; the column "Subscription source", its filter and the customers in the list (2026-12-20) are not started |
-| **Retail website** | The field in the footer is built; the call of the signed-in customer (2026-12-20) is not started |
-| **Tests** | `test/newsletter.e2e-spec.ts`, `src/modules/newsletter/newsletter-token.spec.ts` |
+| **Admin panel** | The page is built; to follow: the status "Waiting for confirmation", the consent records ([prompt](../integration/prompts/admin-panel-compliance-2026-12-26.md)) |
+| **Retail website** | The footer field is built; to follow: the message "check your inbox", the page of the confirmation link, the three boxes ([prompt](../integration/prompts/retail-website-compliance-2026-12-26.md)) |
+| **Tests** | `test/newsletter.e2e-spec.ts`, `test/marketing-consent.e2e-spec.ts`, `src/modules/newsletter/newsletter-token.spec.ts` |
 
-What an announcement is and how an email is queued, sent and retried is in [notifications](notifications.md); the switch of a signed-in customer is in [customer accounts](customer-accounts.md).
+What an announcement is and how an email is queued, sent and retried is in [notifications](notifications.md); the account is in [customer accounts](customer-accounts.md); the request "Notify me" follows the same confirmation rule and is in [stock alerts](stock-alerts.md).
 
-## 1. Rules
+## 1. The law behind it
 
-**Signing up**
+Read on 2026-12-26 at gesetze-im-internet.de (UWG, BGB) and in the text of the General Data Protection Regulation, Regulation (EU) 2016/679, as the Publications Office of the European Union serves it. Not legal advice.
 
-- `POST /v1/store/newsletter` with `{ email, consent: true, locale? }`. Public, 5 calls per minute per IP address.
-- `consent` must be `true`: the form says what is sent, and the sign-up records when it was agreed to. Anything else is `400 VALIDATION_FAILED`, and so is a text that is not an email address.
-- The address is trimmed and stored in lower case, so `Gita@Example.com` and `gita@example.com` are one subscriber.
-- The answer is `200 { subscribed: true, alreadySubscribed }`. `alreadySubscribed` is `true` when the address was subscribed before this call; nothing is changed then, and the first yes stays on record.
-- An address that unsubscribed earlier is subscribed again, with the new yes in place of the old one and the language of this call.
-- **No email is sent** by a sign-up, and there is no call that confirms one.
-- While the setting is off the call answers `409 NEWSLETTER_DISABLED`.
-- **A signed-in customer** signs up with `POST /v1/store/me/newsletter` and `{ consent: true }`: the address is the one of the account, and the answer is the same. The call needs the session (`401 AUTH_TOKEN_INVALID` without one, which makes the shop renew an expired session and repeat the call), so the yes is known to be given signed in.
+| Rule | What it says | Where the shop does it |
+| --- | --- | --- |
+| § 7 (2) Nr. 2 UWG | Advertising by email needs the **prior express consent** of the recipient | No marketing email without `marketingOptIn` of the account or a `subscribed` address |
+| § 7 (3) UWG | The exception for own similar goods to existing customers, with a notice at collection and in every email | **Not used**: the shop sends marketing only with consent |
+| § 7 (2) Nr. 3 c UWG | Every such message names an address where it can be stopped at no more than the basic cost | The unsubscribe link in the foot and the `List-Unsubscribe` header |
+| Art. 4 Nr. 11, Art. 7 (2) GDPR, recital 32 | Consent is a clear affirmative act, separate from other matters; a pre-ticked box is none | A box of its own, never ticked for the customer, apart from the terms, the privacy notice and the cookies |
+| Art. 7 (1), Art. 5 (2) GDPR | The controller must be able to **demonstrate** the consent | `marketingConsents`: who, when, where, which words, how the address was proven |
+| Art. 7 (3) GDPR | Withdrawing must be as easy as giving, at any time | The link without a sign-in, the switch in the account |
+| Art. 7 (4) GDPR | A contract must not depend on a consent that is not needed for it | An account and an order are possible with the box empty |
+| Art. 17 (3) e, Art. 5 (1) e GDPR; §§ 195, 199 BGB | The proof may be kept while claims can be made: three years from the end of the year (the regular limitation period) | A withdrawn record deletes itself three years after the end of the year of the withdrawal (the owner's rule of 2026-12-26) |
+
+The confirmation by link (double opt-in) is not written into a statute by that name. It is how a shop shows that the yes came from the holder of the address, which is what Art. 7 (1) GDPR and the case law on § 7 UWG ask for.
+
+## 2. Rules
+
+**The box and its words**
+
+- The words beside the box are the same in every place and come from the API: `GET /v1/store/settings` → `marketingConsent { version, text { en, de } }`; the website shows the one of the page's language. Version 1: "Send me news and offers from Radhe Foods by email. I can unsubscribe at any time." / „Ich möchte Neuigkeiten und Angebote von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich.“
+- The box is **never ticked for the customer** and is **never required**. The API has no way to require it.
+- It is separate from the acceptance of the terms, from the privacy notice and from the cookie consent: its own field in every request (`marketingOptIn`, or `consent` of the newsletter calls).
+- A changed text gets a new `version` in `src/modules/marketing-consent/marketing-consent.ts`. Each proof record keeps the version and the words the person saw.
+
+**Where a yes can be given, and when it counts**
+
+| Place | Call | Counts |
+| --- | --- | --- |
+| Footer (and any other form of a visitor) | `POST /v1/store/newsletter` `{ email, consent: true }` | After the link of the confirmation email. At once only with the session of the account the address belongs to |
+| Signed in, own address | `POST /v1/store/me/newsletter` `{ consent: true }` | At once |
+| Creating an account | `marketingOptIn: true` in `POST /v1/store/auth/signup` | When the account is created, which needs the code sent to the address: the address is proven by then |
+| Checkout, signed in | `marketingOptIn: true` in `POST /v1/store/checkout` | At once, for the account |
+| Checkout, guest | `marketingOptIn: true` in `POST /v1/store/guest/checkout` | After the link of the confirmation email to the address of the order |
+| My Account | `PATCH /v1/store/me/communication` `{ marketingOptIn }` | At once; `false` is the no |
+
+- **Signed in to the account of the address** is the one case without an email: the address was confirmed by a code when the account was made, and the session shows who asks.
+- **Everybody else is asked to confirm**, whoever the address belongs to. An address of an account that is typed in without its session gets the email too; the link then switches the news of that account on.
+- The box at checkout is read **only when the order was created by this call**. A repeated checkout call (the same idempotency key) records nothing twice. A yes at checkout never fails the order: if recording it fails, the order stands and `newsletter` in the answer is `null`.
+- A sign-up with `marketingOptIn` never fails because of it either.
+
+**The confirmation email**
+
+- Type `newsletter_confirm`, subject "Please confirm your newsletter subscription" / "Bitte bestätigen Sie Ihre Newsletter-Anmeldung", with a button to `<SHOP_URL>/newsletter/confirm?token=…`. It says that nothing is sent without the confirmation and carries no unsubscribe link: nothing is subscribed yet.
+- The token is the request and its address, encrypted with a key derived from `LINK_HMAC_SECRET` (AES-256-GCM). Only the API can make one; a changed one answers `404 NEWSLETTER_TOKEN_INVALID`.
+- The request waits as `pending` for **7 days** and then deletes itself with its address. A pending address gets **no** announcement.
+- Asking again while a request waits sends another email only after 15 minutes, and at most 3 in all; the answer of the call is the same each time.
+- Using the link twice is fine: the second answer says the same.
+- **The answer to a visitor is always the same**: `{ subscribed: false, alreadySubscribed: false, confirmationRequired: true }`, whether the address is new, waits already, is subscribed already or belongs to an account. Nobody finds out by typing an address whether it gets the news. An address that is subscribed already gets no email.
 
 **One address, one place**
 
-- **An address without an account** gets a record in `newsletterSubscribers`. A guest who only ordered without an account counts as a visitor here: a guest has no switch to look at.
-- **The address of an account** (a customer who signs in) gets no record. The sign-up switches the news of that account on (`communication.marketingOptIn`), exactly as the switch in the profile does, and `alreadySubscribed` says whether it was on already. The account keeps what there is to show for this yes in `communication.marketingConsent` (below).
-- **The admin's list shows both**, each read from where it is kept: the addresses without an account, and the active customers whose news are on or were switched off again. Nothing is copied from one place to the other, so no address is in the list twice.
-- **A visitor who creates an account later** keeps the subscription: when the sign-up is completed, the account starts with the news on (`marketingOptIn: true`, `marketingOptInAt` = the time of the newsletter sign-up) and the record of the address is deleted. An address that had unsubscribed starts with the news off; its record is deleted too. From then on the switch of the profile decides.
-- **Closing an account** deletes whatever is recorded here for its address.
-- Should a record and an account ever exist for one address (two requests at the same moment), **the account decides**: the record is not written to, and the next sign-up of the address removes it.
+- **An address without an account** has a record in `newsletterSubscribers` (`pending`, `subscribed` or `unsubscribed`). A guest who only ordered counts as a visitor.
+- **The address of an account** is kept on the account (`communication.marketingOptIn`), exactly as the switch in the profile sets it. A confirmed link switches the account on and deletes the request.
+- **The admin's list shows both**, each read from where it is kept. While the address of an account waits for a confirmation that was asked for without its session, the list shows the waiting request beside the customer entry, for at most 7 days.
+- **A visitor who creates an account later** keeps a `subscribed` subscription: the account starts with the news on and the record of the address is deleted. A `pending` request is deleted: the account has its own box.
+- **Closing an account** deletes whatever is recorded here for its address, withdraws its consent record (`account_closed`) and stops queued news.
 
-**What is recorded as the yes**
+**The proof of a yes** (`marketingConsents`)
 
-No confirmation proves that the person who typed the address owns it, so the sign-up records what it can:
+One record per yes, written when the yes starts to count, never changed afterwards except to record its end.
 
 | Field | Content |
 | --- | --- |
-| `consent.source` | `footer` |
-| `consent.at` | When the address signed up |
-| `consent.ip` | The IP address of the request |
-| `consent.userAgent` | The browser, at most 300 characters |
-| `consent.signedIn` | Whether the yes was given signed in to the account of the address. Always `false` for an address without an account |
+| `email`, `customerId` | The address, and the account when it has one |
+| `status` | `active`: in force. `withdrawn`: taken back |
+| `place` | Where the box was ticked: `footer`, `checkout`, `registration`, `profile` |
+| `proof` | How the address was shown to be the person's: `account` (signed in to the account of the address), `double_opt_in` (the link of the confirmation email), `recorded_earlier` (a yes of before 2026-12-26, taken over as it was) |
+| `signedIn` | Whether the person was signed in to the account of the address |
+| `wording { version, text }` | The words beside the box, in the language shown. Absent on a yes of before 2026-12-26 |
+| `givenAt`, `ip`, `userAgent`, `locale` | When and from where the box was ticked |
+| `confirmedAt`, `confirmedIp`, `confirmedUserAgent` | When and from where the link was used (`double_opt_in`) |
+| `withdrawnAt`, `withdrawnBy`, `withdrawnByAdmin` | The end: `link` (the unsubscribe link), `profile` (the switch), `admin`, `account_closed` |
+| `purgeAt` (`deleteAfter` in the API) | Set with the withdrawal: when the record deletes itself |
 
-For an address with an account the same values are kept on the customer as `communication.marketingConsent`, for a yes in the footer (`source: "footer"`) and, since 2026-12-20, for a yes in the profile too (`source: "profile"`, `signedIn: true`). They are written when a yes switches the news on, so a yes in force keeps its first record, and the next yes after a no replaces it. Neither is answered by any route of the shop.
+- **Kept as long as the consent is in force, and three years after it ended, counted from the end of that calendar year**: a yes withdrawn on 10 May 2026 is kept until the end of 2029 and deleted on 1 January 2030 (a TTL index).
+- At most one `active` record per address. A new yes after a no is a new record; the withdrawn one stays until its day.
+- The record of a closed account keeps the address for those three years: it is the proof that news were sent with consent.
+- An `unsubscribed` address record in `newsletterSubscribers` deletes itself on the same day as its proof.
+- **Yeses of before 2026-12-26** are taken over by `npm run db:indexes` (`recordEarlierConsents`): one record per customer with the news on and per subscribed address, `proof: "recorded_earlier"`, with the date, IP address and browser that were recorded then. They stay subscribed. An address that subscribed in the footer under the old rule was never confirmed, and the record says so.
 
 **The subscription source**
 
@@ -64,40 +110,42 @@ Every entry of the admin's list says how its yes was given (`subscriptionSource`
 
 A yes from before 2026-12-20 is told where the facts allow it: a customer whose yes left no record gave it in the profile, which needs a sign-in (`signed_in`); an address without an account had no account to sign in to (`guest`). Nothing was written to old records for this.
 
-**Announcements**
+Since 2026-12-26 a `guest` yes counts only after its confirmation; `consent.confirmedAt` of the entry says when.
 
-- An announcement goes to the active customers with `marketingOptIn` **and** to every subscribed address, each once ([notifications](notifications.md#4-announcements)).
-- An address without an account gets it **by email only**, in the language of its sign-up, greeted without a name ("Hello," / "Hallo,"). An announcement that goes by WhatsApp alone reaches none of them.
-- The record of an address that has an account, or that belongs to a customer the announcement already reaches, is left out. Nobody gets the news twice.
-- `recipients.email` of the preview and `recipients` of an announcement count customers and addresses together.
-- Each email is a record of `notifications` with the type `announcement`, the address in `to` and no `customerId`.
+**Announcements and other marketing emails**
+
+- An announcement goes to the active customers with `marketingOptIn` **and** to every `subscribed` address, each once ([notifications](notifications.md#4-announcements)). The [email composer](email-composer.md) follows the same rule for an email marked as marketing.
+- An address without an account gets it **by email only**, in the language of its sign-up, greeted without a name.
+- **Checked again at the moment of sending**: a marketing message to an account whose news were switched off meanwhile is skipped, not sent.
+- **A no stops what is queued**: unsubscribing by link, the switch, the admin and closing the account cancel the marketing messages that wait in the queue for the address.
+- Transactional emails (order, payment, delivery, return, withdrawal, account, the back-in-stock email a customer asked for) need no marketing consent and are not touched by a no.
 
 **Unsubscribing**
 
-- Every announcement to such an address carries the link `<SHOP_URL>/unsubscribe/<token>` at its foot and as the `List-Unsubscribe` header: the same page customers use.
-- `POST /v1/unsubscribe/{token}` serves both kinds of link and answers both the same: `200 { email, marketingOptIn: false }`. The page of the shop needs no change.
-- The token of an address begins with `n.` and is the address itself, encrypted with a key derived from `LINK_HMAC_SECRET` (AES-256-GCM). Only the API can make one, a changed one is refused (`404 CUSTOMER_NOT_FOUND`, "This link is not valid."), and the address stands in no link, browser history or server log.
-- Because the token carries the address and not the id of a record, **a link in an old email keeps working** after the address got an account: it then switches the news of that account off.
-- Using a link twice changes nothing. The record stays, as `unsubscribed`, with the date and `unsubscribedBy: "link"`.
-- The admin can unsubscribe an address for a person who asks another way (`unsubscribedBy: "admin"`), and delete a record for good for a person who asks for their data to be erased.
-- **A customer** who says no is kept the same way on the account: `communication.marketingOptOutAt` and, since 2026-12-20, how (`marketingOptOutBy`: `profile`, `link`, `admin`) and by which admin. The admin can unsubscribe a customer in the list (the news of the account are switched off) but not delete one there: the entry is the account, which the customer closes (`409 NEWSLETTER_SUBSCRIBER_IS_CUSTOMER`).
+- Every marketing email carries the link `<SHOP_URL>/unsubscribe/<token>` at its foot and as the `List-Unsubscribe` header.
+- `POST /v1/unsubscribe/{token}` needs **no sign-in**, serves the links of customers and of addresses and answers both the same: `200 { email, marketingOptIn: false }`.
+- It takes effect at once: the account's switch goes off (and My Account shows it), or the address becomes `unsubscribed`; a pending request of the address is deleted; the consent record is withdrawn (`link`); queued news are cancelled.
+- The token of an address begins with `n.` and is the address itself, encrypted. Because it carries the address and not the id of a record, **a link in an old email keeps working** after the address got an account.
+- Using a link twice changes nothing.
+- The admin can unsubscribe an address or a customer for a person who asks another way (`admin`), and delete an address record for good for a person who asks for erasure. A customer entry is not deleted there (`409 NEWSLETTER_SUBSCRIBER_IS_CUSTOMER`): it is the account.
 
 **The setting** (`newsletter`, replaced as a whole)
 
 | Field | Default | Means |
 | --- | --- | --- |
-| `enabled` | `true` | Whether the shop takes sign-ups. Off: `GET /v1/store/settings` says so, the shop hides the field, and the call answers `409 NEWSLETTER_DISABLED`. Who is subscribed stays subscribed and keeps getting announcements; the unsubscribe links keep working |
+| `enabled` | `true` | Whether the shop takes sign-ups. Off: `GET /v1/store/settings` says so, the shop hides the field, and the newsletter calls answer `409 NEWSLETTER_DISABLED`. Who is subscribed stays subscribed; the unsubscribe links keep working. The box at checkout then records nothing (`newsletter: null`), so the website hides it; the box at sign-up and the switch of the account are not affected |
 
-## 2. Statuses
+## 3. Statuses
 
 | Status | Means | Next |
 | --- | --- | --- |
+| `pending` | A request waits for its confirmation link. Gets nothing | `subscribed` (the link); deleted after 7 days, by an unsubscribe, or when the address gets an account |
 | `subscribed` | Gets the announcements | `unsubscribed` (the link, or the admin); deleted when the address gets an account |
-| `unsubscribed` | Gets nothing. Kept, so that the admin sees it | `subscribed` when the address signs up again |
+| `unsubscribed` | Gets nothing. Kept until its proof is deleted | `pending` when the address signs up again |
 
-A customer in the list is `subscribed` while `communication.marketingOptIn` is on, and `unsubscribed` when it was on once and is off (`marketingOptOutAt`). A customer who never said yes is no entry. An account that is blocked or closed gets no news and is not listed.
+A customer in the list is `subscribed` while `communication.marketingOptIn` is on, and `unsubscribed` when it was on once and is off. A customer who never said yes is no entry.
 
-## 3. API
+## 4. API
 
 **Retail website**
 
@@ -106,16 +154,22 @@ A customer in the list is `subscribed` while `communication.marketingOptIn` is o
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
 | POST | `/v1/store/newsletter` | Public | Sign up for the newsletter with an email address |
+| POST | `/v1/store/newsletter/confirm` | Public | Confirm a newsletter sign-up, with the token of the email |
 
 <!-- docs:end -->
 
 | Call | Body | Answer |
 | --- | --- | --- |
-| `POST /v1/store/newsletter` | `{ email, consent: true, locale? }` | `200 { subscribed: true, alreadySubscribed }`. 5 calls per minute per IP. With the session of the account of the address the yes counts as given signed in |
-| `POST /v1/store/me/newsletter` | `{ consent: true }` | The same answer, for the address of the signed-in customer. `401 AUTH_TOKEN_INVALID` without a session; 5 calls per minute. Listed with [customer accounts](customer-accounts.md#9-api) |
+| `POST /v1/store/newsletter` | `{ email, consent: true, locale? }` | `200 { subscribed, alreadySubscribed, confirmationRequired }`. A visitor: `false, false, true`, always. With the session of the account of the address: `true, <was on before>, false`. 5 calls per minute per IP |
+| `POST /v1/store/newsletter/confirm` | `{ token }` (from the link `/newsletter/confirm?token=…`) | `200 { subscribed: true, email }`, `email` masked (`gi***@example.com`). `404 NEWSLETTER_TOKEN_INVALID` for a link that is not genuine or whose request is gone |
+| `POST /v1/store/me/newsletter` | `{ consent: true }` | `200 { subscribed: true, alreadySubscribed, confirmationRequired: false }`, for the address of the signed-in customer. Listed with [customer accounts](customer-accounts.md#9-api) |
+| `POST /v1/store/auth/signup` | `…, marketingOptIn?: boolean` | Unchanged. The yes is applied when the account is created |
+| `POST /v1/store/checkout`, `POST /v1/store/guest/checkout` | `…, marketingOptIn?: boolean` | The answer gains `newsletter`: the three fields above, or `null` when the box was empty, the order existed already, or nothing could be recorded |
+| `GET /v1/store/settings` | | `marketingConsent { version, text { en, de } }` and `newsletter { enabled }` |
+| `GET /v1/store/me`, `PATCH /v1/store/me/communication` | `communication.marketingOptIn`; `{ marketingOptIn }` | The switch of the account: what is true now, whichever place set it |
 | `POST /v1/unsubscribe/{token}` | | `200 { email, marketingOptIn: false }`. 10 per minute. Listed with [customer accounts](customer-accounts.md#9-api) |
 
-`locale` (`en`, `de`) is the language of the emails; without it the `Accept-Language` header. `GET /v1/store/settings` carries `newsletter { enabled }`: the shop shows the field only while it is `true`.
+`locale` (`en`, `de`) is the language of the emails; without it the `Accept-Language` header.
 
 **Admin panel**
 
@@ -123,6 +177,8 @@ A customer in the list is `subscribed` while `communication.marketingOptIn` is o
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
+| GET | `/v1/admin/newsletter/consents` | Admin: `notifications.read` | The proof of every yes to news, newest first |
+| GET | `/v1/admin/newsletter/consents/{id}` | Admin: `notifications.read` | One consent record |
 | GET | `/v1/admin/newsletter/settings` | Admin: `notifications.read` | Whether the shop takes newsletter sign-ups |
 | PUT | `/v1/admin/newsletter/settings` | Admin: `notifications.manage` | Switch the newsletter sign-up of the shop on or off |
 | GET | `/v1/admin/newsletter/summary` | Admin: `notifications.read` | How many get the news |
@@ -138,78 +194,77 @@ A customer in the list is `subscribed` while `communication.marketingOptIn` is o
 | --- | --- | --- |
 | `GET /v1/admin/newsletter/settings` | | `{ settings: { enabled } }` |
 | `PUT /v1/admin/newsletter/settings` | `{ enabled }` | `{ settings }`; `400 VALIDATION_FAILED` |
-| `GET /v1/admin/newsletter/summary` | | `{ enabled, subscribers: { subscribed, unsubscribed }, customers, recipients, sources: { signed_in, guest, unknown } }`. `subscribers`: the addresses without an account; `customers`: the customers with the news on; `recipients`: how many an announcement by email reaches, `subscribers.subscribed + customers`; `sources`: the same recipients by subscription source |
-| `GET /v1/admin/newsletter/subscribers` | `status?` (`subscribed`, `unsubscribed`), `subscriptionSource?` (`signed_in`, `guest`, `unknown`), `locale?` (`en`, `de`), `q?` (the beginning of the address, at least 2 characters), `limit`, `cursor`, `sort` (`subscribedAt`, `createdAt`, `email`, `status`) | `{ items, nextCursor }`, the latest yes first (`subscribedAt:desc`) unless sorted |
+| `GET /v1/admin/newsletter/summary` | | `{ enabled, subscribers: { pending, subscribed, unsubscribed }, customers, recipients, sources: { signed_in, guest, unknown }, consents: { active, withdrawn } }`. `recipients`: how many an announcement by email reaches, `subscribers.subscribed + customers`; pending addresses are not in it |
+| `GET /v1/admin/newsletter/subscribers` | `status?` (`pending`, `subscribed`, `unsubscribed`), `subscriptionSource?`, `locale?`, `q?`, `limit`, `cursor`, `sort` | `{ items, nextCursor }`. `status=pending` lists addresses only: a customer is never pending |
 | `GET /v1/admin/newsletter/subscribers/count` | the same filters | `{ total }` |
 | `GET /v1/admin/newsletter/subscribers/{id}` | | `{ subscriber }` |
-| `POST /v1/admin/newsletter/subscribers/{id}/unsubscribe` | | `{ subscriber }`. For a customer the news of the account are switched off. Who is unsubscribed already stays as it is |
-| `DELETE /v1/admin/newsletter/subscribers/{id}` | | `204`. The record is gone for good; an email that is queued for the address already still goes out. `409 NEWSLETTER_SUBSCRIBER_IS_CUSTOMER` for a customer |
+| `POST /v1/admin/newsletter/subscribers/{id}/unsubscribe` | | `{ subscriber }`. For a customer the news of the account are switched off. A pending request is deleted. Queued news are cancelled |
+| `DELETE /v1/admin/newsletter/subscribers/{id}` | | `204`. The address record is gone; its consent record is withdrawn (`admin`) and kept for its three years. `409 NEWSLETTER_SUBSCRIBER_IS_CUSTOMER` for a customer |
+| `GET /v1/admin/newsletter/consents` | `status?` (`active`, `withdrawn`), `q?` (the beginning of the address), `customerId?`, `page`, `limit` | `{ items, page, limit, total, totalPages }`, newest first. Read only |
+| `GET /v1/admin/newsletter/consents/{id}` | | `{ consent }`; `404 NEWSLETTER_SUBSCRIBER_NOT_FOUND` |
 
 **A subscriber, for the admin**
 
 | Field | Content |
 | --- | --- |
 | `id` | Of the address record; for a customer, the id of the customer |
-| `email`, `locale` | The address, and the language of the emails (for a customer, the one of the account) |
-| `status` | `subscribed`, `unsubscribed` |
-| `subscriptionSource` | `signed_in`, `guest`, `unknown` (section 1) |
-| `customer` | `{ id, name }` when the entry is a customer account, for a link to the customer; `null` for an address without an account. `name` can be `null` |
-| `source` | Where the yes was given: `footer`, `profile` |
+| `email`, `locale` | The address, and the language of the emails |
+| `status` | `pending`, `subscribed`, `unsubscribed` |
+| `subscriptionSource` | `signed_in`, `guest`, `unknown` |
+| `customer` | `{ id, name }` when the entry is a customer account; `null` for an address without an account |
+| `source` | Where the yes was given: `footer`, `checkout`, `registration`, `profile` |
 | `subscribedAt` | The date of the yes in force, or of the last one |
-| `consent` | `{ source, at, ip, userAgent }`; `ip` and `userAgent` are `null` where they were not kept |
-| `unsubscribedAt` | `null` while subscribed |
-| `unsubscribedBy` | `link`, `admin`, `profile`; `null` while subscribed, and for a customer who said no before 2026-12-20 |
-| `unsubscribedByAdmin` | `{ id, name }` or `null` |
-| `createdAt`, `updatedAt` | Of the record: for an address its first sign-up, for a customer the account |
+| `consent` | `{ source, at, ip, userAgent, confirmedAt }`; `confirmedAt` is when the link was used, `null` for a yes given signed in and for one of before 2026-12-26 |
+| `unsubscribedAt`, `unsubscribedBy`, `unsubscribedByAdmin` | `null` while subscribed. `unsubscribedBy`: `link`, `admin`, `profile` |
+| `createdAt`, `updatedAt` | Of the record |
 
-**The list holds everybody who said yes:** the addresses without an account and the customers, in one order and with one cursor. The `id` of an entry works in every call of the list, whichever kind it is.
+**A consent record, for the admin:** `id`, `email`, `customerId`, `status`, `place`, `proof`, `signedIn`, `locale`, `wording { version, text } | null`, `givenAt`, `ip`, `userAgent`, `confirmedAt`, `confirmedIp`, `confirmedUserAgent`, `withdrawnAt`, `withdrawnBy`, `withdrawnByAdmin { id, name } | null`, `deleteAfter`, `createdAt`.
 
 ### Errors
 
 | Code | Status | When |
 | --- | --- | --- |
 | `NEWSLETTER_DISABLED` | 409 | The shop does not take sign-ups (`enabled: false`) |
-| `NEWSLETTER_SUBSCRIBER_NOT_FOUND` | 404 | No subscriber with this id |
+| `NEWSLETTER_TOKEN_INVALID` | 404 | A confirmation link that is not genuine, or whose request is gone (7 days, or unsubscribed meanwhile) |
+| `NEWSLETTER_SUBSCRIBER_NOT_FOUND` | 404 | No subscriber, or no consent record, with this id |
 | `NEWSLETTER_SUBSCRIBER_IS_CUSTOMER` | 409 | "Delete" on an entry that is a customer account |
 | `AUTH_TOKEN_INVALID` | 401 | `POST /v1/store/me/newsletter` without a session |
 | `CUSTOMER_NOT_FOUND` | 404 | An unsubscribe link that is not genuine ("This link is not valid.") |
-| `VALIDATION_FAILED` | 400 | No valid address, no `consent: true`, an unknown `locale` or `subscriptionSource`, an unknown field |
+| `VALIDATION_FAILED` | 400 | No valid address, no `consent: true`, an unknown `locale`, an unknown field |
 | `RATE_LIMITED` | 429 | More than 5 sign-ups per minute from one IP address |
 
-## 4. Admin panel
+## 5. Admin panel
 
-A page "Newsletter" under Communication, next to the announcements, for `notifications.read`; the actions need `notifications.manage`.
+A page "Newsletter" under Communication, for `notifications.read`; the actions need `notifications.manage`.
 
-- **Summary** from `GET /v1/admin/newsletter/summary`: "`recipients` people get your announcements: `subscribers.subscribed` newsletter subscribers and `customers` customers", and how many unsubscribed.
-- **The switch** "Newsletter sign-up in the shop" from `GET` / `PUT …/settings`, with the note: "Off: the field disappears from the shop. Subscribers stay subscribed."
-- **The list** from `GET …/subscribers`: address, language, status (a badge), date (`subscribedAt`), source ("Footer", "Profile"), and the column **"Subscription source"** with a tag from `subscriptionSource`: "Signed in", "Guest", "Unknown". Filters: status (all by default), subscription source ("All subscribers", "Signed-in subscribers", "Guest subscribers"; "Unknown" where the panel wants it), language, the search by the beginning of the address. The total from `…/count`.
-- **A row** opens the details: the consent (date, IP address, browser; "Not recorded" for `null`), a link to the customer where `customer` is set, and when and how the address unsubscribed (`unsubscribedBy`: "by the link in an email", "in the profile", or "by `unsubscribedByAdmin.name`").
-- **"Unsubscribe"** on a subscribed row (`POST …/{id}/unsubscribe`), after a question. **"Delete"** on a row without an account (`customer: null`; `DELETE …/{id}`), after a question that says it cannot be undone. A customer row has no "Delete".
-- There is no "Add subscriber": only the person can give the yes.
-- **The announcement form** needs no change: its preview counts these addresses in `recipients.email`. A line there can say that newsletter subscribers are included.
-- The emails to an address are in the list of notifications (`to` is the address, `customer` is `null`).
+- **Summary** from `GET …/summary`: "`recipients` people get your announcements", how many wait for their confirmation (`subscribers.pending`), how many unsubscribed.
+- **The list** from `GET …/subscribers`: address, language, status (a badge; `pending` reads "Waiting for confirmation"), date, where the yes was given ("Footer", "Checkout", "Sign-up", "Profile"), the subscription source. Filters: status (now with "Waiting for confirmation"), subscription source, language, the search.
+- **A row** opens the details: the consent (date, IP address, browser, "Confirmed on …" from `consent.confirmedAt`), a link to the customer, and when and how the address unsubscribed.
+- **"Unsubscribe"** on a subscribed or pending row; **"Delete"** on a row without an account. There is no "Add subscriber": only the person can give the yes.
+- **A second tab "Consent records"** from `GET …/consents`: address, status (In force / Withdrawn), where, proof ("Signed in", "Confirmed by email link", "Recorded before 26 Dec 2026"), given on, withdrawn on and how, "Deleted after" (`deleteAfter`). Filter by status, search by address. A row opens everything of the record, with the words of the box. Read only: no button changes a record. On the page of a customer, the same list with `customerId`.
+- The announcement form needs no change.
 
-## 5. Retail website
+## 6. Retail website
 
-- Read `newsletter.enabled` from `GET /v1/store/settings`. While it is `false`, show nothing of this.
-- **In the footer:** a field for the email address and a button "Subscribe", with the text of what is agreed to next to it (what is sent, that it can be stopped with the link in every email, and a link to the privacy page). Pressing the button is the yes: send `consent: true` only then.
-- Send `locale`, the language of the page, so that the emails come in it.
-- `200` with `alreadySubscribed: false`: "Thank you, you are subscribed." With `true`: "You are already subscribed." No email follows either.
-- `400 VALIDATION_FAILED`: "Please enter a valid email address." `409 NEWSLETTER_DISABLED`: hide the field. `429`: "Please try again in a moment."
-- The field is the same for a signed-in customer: with the address of the account it switches the news of the account on, and the switch in the profile shows it.
-- **Signed in, and the address typed is the one of the account:** send `POST /v1/store/me/newsletter` with `{ consent: true }` through the client that renews the session, in place of the public call. Only then is the yes surely recorded as "Signed in": the access cookie lives 15 minutes, and the public call cannot tell a customer whose cookie ran out from a guest. Any other address, and a visitor who is not signed in, use the public call as before.
-- **The page `/unsubscribe/<token>`** exists and needs no change: it passes the token through to `POST /v1/unsubscribe/{token}` and shows `email` from the answer. It should call the API only when the button is pressed: programs that check the links of an email open them.
+- **The words of the box** come from `GET /v1/store/settings` → `marketingConsent.text.en` / `.de`. Do not write them into the website.
+- **Footer**: field, button, the words beside it. On `200` with `confirmationRequired: true`: "Almost done: we sent you an email. Please confirm your address with the link in it." With `subscribed: true`: "You are subscribed" / "You are already subscribed" (`alreadySubscribed`). `409 NEWSLETTER_DISABLED`: hide the field.
+- **Signed in, and the address typed is the one of the account:** `POST /v1/store/me/newsletter` through the client that renews the session.
+- **The page `/newsletter/confirm?token=…`** (and its German path): a button "Confirm subscription" that calls `POST /v1/store/newsletter/confirm` (not on page load: programs that check the links of an email open them), then "Thank you, `email` is subscribed." `404 NEWSLETTER_TOKEN_INVALID`: "This link is not valid any more. Please sign up again." Not indexed, `referrer: no-referrer`.
+- **Create your account**: the box with the words, unticked, optional; send `marketingOptIn: true` with the sign-up call when ticked.
+- **Checkout**: the box below the acknowledgement of the terms and above the button that buys; unticked, optional; send `marketingOptIn: true` with the checkout call when ticked. Hide the box for a signed-in customer whose news are on already, and while `newsletter.enabled` is `false`. After the order, when `newsletter.confirmationRequired` is true (a guest): "We sent you an email to confirm your newsletter subscription."
+- **My Account**: the switch shows `communication.marketingOptIn` of `GET /v1/store/me` and writes it with `PATCH /v1/store/me/communication`. It is the truth for every place: a yes in the footer, at checkout or by a link, and a no by an unsubscribe link, show here.
+- **The page `/unsubscribe/<token>`** exists and needs no change.
 
-## 6. Data and connections
+## 7. Data and connections
 
-- `newsletterSubscribers`: one record per address: `email`, `locale`, `status`, `consent`, `subscribedAt`, and how it was unsubscribed (`unsubscribedAt`, `unsubscribedBy`, `unsubscribedByAdmin`). Indexes in [database-indexes](../architecture/database-indexes.md).
-- `customers.communication.marketingConsent`: the same proof for an account, with `source` (`footer`, `profile`) and `signedIn`; `marketingOptOutBy` and `marketingOptOutByAdmin` say how the news were switched off.
-- The admin's list is one aggregation over `newsletterSubscribers` and `customers` (`newsletter-entries.ts`): each collection is filtered by its own indexes first, then both are put in one order. No new index and no migration.
-- The module reads and writes customers through `CustomersService`. The announcements read their recipients here; the completed sign-up of an account and the closing of an account call it (`adopt`, `forgetAddress`).
-- The unsubscribe route moved here from the customers module, unchanged for customers, because it now serves both kinds of link.
-- Deploying: `npm run db:indexes` creates the indexes of the collection ([deployment](../architecture/deployment.md#5-commands-for-the-server)). Until it has run on the server, one address is kept to one record by the sign-up itself, except for two sign-ups of a new address at the very same moment.
+- `newsletterSubscribers`: one record per address without an account: `email`, `locale`, `status`, `consent` (`source`, `at`, `ip`, `userAgent`, `signedIn`, `confirmedAt`, `confirmedIp`, `confirmedUserAgent`), `subscribedAt`, how it was unsubscribed, `confirmationsSent`, `confirmationSentAt`, and `purgeAt`: 7 days for a pending request, the day of its proof for an unsubscribed one (a TTL index).
+- `marketingConsents`: the proof records of section 2. Indexes in [database-indexes](../architecture/database-indexes.md): one active record per address, the list by status, the TTL on `purgeAt`.
+- `customers.communication`: `marketingOptIn`, `marketingOptInAt`, `marketingConsent` (`source`: `footer`, `profile`, `checkout`, `registration`), `marketingOptOutAt`, `marketingOptOutBy`, `marketingOptOutByAdmin`.
+- **One way in for an account**: `CustomersService.setCommunication` switches the news and writes or withdraws the consent record. Every place calls it.
+- The announcements and the email composer read their recipients here; the completed sign-up and the closing of an account call it (`adopt`, `forgetAddress`); the checkout calls `subscribeAtCheckout`.
+- Deploying: `npm run db:indexes` creates the indexes of both collections, takes the earlier yeses over as consent records and gives unsubscribed address records their deletion day ([deployment](../architecture/deployment.md#5-commands-for-the-server)). It can be run again: it adds only what is missing.
 
-## 7. Code map
+## 8. Code map
 
 <!-- docs:files src/modules/newsletter -->
 
@@ -225,5 +280,16 @@ A page "Newsletter" under Communication, next to the announcements, for `notific
 | `src/modules/newsletter/store-newsletter.controller.ts` | Controller | The newsletter field in the footer of the shop. |
 | `src/modules/newsletter/unsubscribe.controller.ts` | Controller | The link at the foot of marketing emails. |
 | `src/modules/newsletter/dto/newsletter.dto.ts` | Requests | Request bodies and query parameters of the newsletter routes, with their validation. |
+
+<!-- docs:end -->
+
+<!-- docs:files src/modules/marketing-consent -->
+
+| File | Kind | What it holds |
+| --- | --- | --- |
+| `src/modules/marketing-consent/marketing-consent.module.ts` | Module | The proof of every yes to news by email and of the no that ended it. |
+| `src/modules/marketing-consent/marketing-consent.schema.ts` | Schema | The proof of every yes to news by email, and of the no that ended it. |
+| `src/modules/marketing-consent/marketing-consent.service.ts` | Service | The proof of every yes to news by email. |
+| `src/modules/marketing-consent/marketing-consent.ts` | Rules and helpers | The rules of the yes to news by email that need no database. |
 
 <!-- docs:end -->

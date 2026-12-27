@@ -20,7 +20,7 @@ import { cn } from "@/lib/cn";
 import { useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
 import { DayFilter, Tile, dayParam } from "../blocks";
-import { Amount, RecordState } from "../parts";
+import { Amount, PaymentFeesVat, RecordState } from "../parts";
 import { useBilling } from "../use-billing";
 
 export function useBillingDashboard(query: BillingDashboardQuery) {
@@ -239,6 +239,8 @@ function Figures({ data }: { data: BillingDashboard }) {
           }
         />
       </div>
+      {/* Under the fees: owed and deducted, so in neither total above. */}
+      <PaymentFeesVat figures={data.expenses.paymentFeesVat} />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card className="min-w-0">

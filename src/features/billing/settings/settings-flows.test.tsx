@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BillingSettingsResult } from "@/lib/api/types";
 import { installTestApi, type TestApi } from "@/test/api";
@@ -206,5 +206,41 @@ describe("the settings of billing", () => {
       screen.queryByRole("button", { name: "Save changes" }),
     ).not.toBeInTheDocument();
     expect(writes()).toEqual([]);
+  });
+
+  it("asks for the VAT rate of the fee only with the reverse charge, and keeps it without", async () => {
+    const before = (await settingsOf()).settings;
+    expect(before.paymentFees.treatment).toBe("reverse_charge");
+    api.calls.length = 0;
+    const { user } = await renderSettings();
+
+    const treatment = field("paymentFees.treatment");
+    expect(treatment).toHaveValue("reverse_charge");
+    expect(
+      within(treatment)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Reverse charge (§ 13b UStG)", "No VAT"]);
+    expect(field("paymentFees.vatRate")).toBeInTheDocument();
+
+    await user.selectOptions(treatment, "no_vat");
+    await waitFor(() =>
+      expect(
+        document.querySelector('[name="paymentFees.vatRate"]'),
+      ).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    // The rate goes back as it was saved.
+    expect(writes()[0]?.body).toEqual({
+      ...before,
+      paymentFees: { treatment: "no_vat", vatRate: before.paymentFees.vatRate },
+    });
+    await waitFor(async () =>
+      expect((await settingsOf()).settings.paymentFees.treatment).toBe(
+        "no_vat",
+      ),
+    );
   });
 });

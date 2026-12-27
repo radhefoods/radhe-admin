@@ -70,6 +70,8 @@ export const API_ERROR_CODES = [
   // legal (6)
   "LEGAL_DOCUMENT_NOT_FOUND",
   "LEGAL_DOCUMENT_PUBLISHED",
+  "LEGAL_VERSION_SUPERSEDED",
+  "LEGAL_COMPARE_MISMATCH",
   "LEGAL_SLUG_TAKEN",
   // categories (7)
   "CATEGORY_NOT_FOUND",
@@ -114,6 +116,7 @@ export const API_ERROR_CODES = [
   "ORDER_NOT_PACKABLE",
   // returns (10)
   "RETURN_NOT_FOUND",
+  "RETURN_NOT_POSSIBLE",
   "RETURN_QUANTITY_INVALID",
   "RETURN_TRANSITION_NOT_ALLOWED",
   // payments, refunds, invoices (11, 12)
@@ -209,6 +212,9 @@ export const API_ERROR_CODES = [
   // declarations of withdrawal (43)
   "WITHDRAWAL_NOT_FOUND",
   "WITHDRAWAL_LINK_FIXED",
+  "WITHDRAWAL_ALREADY_DECIDED",
+  "WITHDRAWAL_ORDER_MISSING",
+  "WITHDRAWAL_NOT_ACCEPTED",
   // cookie consent (46)
   "COOKIE_CONSENT_NOT_FOUND",
   // shopping carts (47)
@@ -291,6 +297,8 @@ export interface ErrorDetails {
     | undefined;
   /** The address, and the legal page that has it (6). */
   LEGAL_SLUG_TAKEN: { slug: string; type: LegalType };
+  /** The number of the published version, and of the draft it overtook (6). */
+  LEGAL_VERSION_SUPERSEDED: { current: number; version: number };
   CATEGORY_ORDER_INVALID: { expected: Id[] };
   CATEGORY_PRODUCT_ORDER_INVALID: { unknown: Id[]; expected: Id[] };
   PRODUCT_PRICE_INVALID: { regularPrice?: Cents; salePrice?: Cents | null };

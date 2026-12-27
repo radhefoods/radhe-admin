@@ -172,6 +172,22 @@ export const BILLING_PAYMENT_FEE_TREATMENTS = [
 export type BillingPaymentFeeTreatment =
   (typeof BILLING_PAYMENT_FEE_TREATMENTS)[number];
 
+/**
+ * The VAT on the fees of the payment provider under § 13b UStG (reverse
+ * charge, since 2026-12-26): owed and deducted in the same return, so it
+ * changes neither what is payable nor the profit, and is in no total.
+ * With `no_vat` the three amounts are 0. Told in billing only: never a
+ * cost of an order.
+ */
+export interface BillingPaymentFeesVat {
+  treatment: BillingPaymentFeeTreatment;
+  vatRate: VatRate;
+  /** The fees the VAT is worked out on. */
+  base: BillingCents;
+  vatOwed: BillingCents;
+  inputVat: BillingCents;
+}
+
 /** The keys of `settings.texts`; each is a text in both languages, up to 2000 characters. */
 export const BILLING_TEXT_KEYS = [
   "invoiceIntro",
@@ -1250,6 +1266,8 @@ export interface BillingDashboard {
   expenses: {
     entries: BillingCents;
     paymentFees: BillingCents;
+    /** Since 2026-12-26. In no total. */
+    paymentFeesVat?: BillingPaymentFeesVat;
     total: BillingCents;
   };
   profit: BillingCents;
@@ -1336,6 +1354,12 @@ export interface BillingVatFigures {
   payable: BillingCents;
   /** Sales under the One-Stop-Shop: in no line. */
   oss: { net: BillingCents; vat: BillingCents };
+  /**
+   * How much of Kennzahl 46 and 67 comes from the fees of the payment
+   * provider. Since 2026-12-26: the figures of a return that was filed
+   * before have none.
+   */
+  paymentFees?: BillingPaymentFeesVat;
 }
 
 /** `GET /vat-returns/{period}`, and the answer of `file` and `reopen` (200 each). */
@@ -1400,6 +1424,8 @@ export interface BillingEur {
   expenses: {
     byCategory: BillingEurCategoryRow[];
     paymentFees: BillingCents;
+    /** Since 2026-12-26. In no total. */
+    paymentFeesVat?: BillingPaymentFeesVat;
     inputVatPaid: BillingCents;
     vatPaid: BillingCents;
     nonDeductible: BillingCents;
@@ -1578,7 +1604,12 @@ export interface BillingShopOrderRow {
   refundDue: BillingCents;
   /** `null` until the payment provider reported it. */
   fee: BillingCents | null;
-  /** Paid, less refunds and the fee. */
+  /**
+   * The VAT on the fee under § 13b, owed and deducted in the same return
+   * (since 2026-12-26). `null` until the fee is known, `0` with `no_vat`.
+   */
+  feeVat?: BillingCents | null;
+  /** Paid, less refunds and the fee. The VAT on the fee moves no money. */
   payout: BillingCents;
   issues: BillingShopOrderIssue[];
 }
@@ -1597,6 +1628,8 @@ export interface BillingShopSummary {
   payments: BillingMoneyCount;
   refunds: BillingMoneyCount;
   fees: BillingMoneyCount;
+  /** The reverse-charge VAT on those fees (since 2026-12-26). */
+  feesVat?: BillingPaymentFeesVat;
   payout: BillingCents;
   /** Paid orders of all time that need a look. */
   attention: number;

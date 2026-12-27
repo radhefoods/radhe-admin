@@ -1,9 +1,17 @@
 "use client";
 
-import { ExternalLink, Plus, ScrollText, Settings2 } from "lucide-react";
+import {
+  Download,
+  ExternalLink,
+  GitCompareArrows,
+  Plus,
+  ScrollText,
+  Settings2,
+} from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { DataTable, type Column } from "@/components/data/data-table";
+import { FilterBar, FilterSelect } from "@/components/data/filter-bar";
 import {
   ActionButton,
   RequirePermission,
@@ -15,121 +23,221 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, EmptyState, Fact, Skeleton } from "@/components/ui/surface";
 import { describeError } from "@/lib/api/error-text";
-import type {
-  LegalDocumentSummary,
-  LegalPage,
-  LegalType,
-  Locale,
+import {
+  LEGAL_STATES,
+  type LegalDocumentSummary,
+  type LegalPage,
+  type LegalType,
+  type Locale,
 } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
 import { formatDate } from "@/lib/format/dates";
-import { LOCALE_LABEL } from "@/lib/format/names";
+import { LOCALE_LABEL, plural } from "@/lib/format/names";
+import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
+import { LEGAL_STATE, statusOptions } from "@/lib/status";
 import {
   LEGAL_TYPE,
   LEGAL_TYPES,
+  STILL_IN_FORCE,
   groupByType,
   legalPageUrl,
+  previousVersion,
   unpublishedRequiredTypes,
 } from "./legal";
 import { NewVersionDialog } from "./new-version-dialog";
 import { PageSettingsDialog } from "./page-settings-dialog";
-import { useLegalDocuments, useLegalPages } from "./queries";
+import {
+  useDownloadLegalVersion,
+  useLegalDocuments,
+  useLegalPages,
+} from "./queries";
+import { CompareDialog, type ComparePair } from "./version-changes";
 
 const LANGUAGES: readonly Locale[] = ["en", "de"];
 
-const columns: Column<LegalDocumentSummary>[] = [
-  {
-    id: "version",
-    header: "Version",
-    cell: ({ row }) => (
-      <TwoLine
-        primary={
-          <Link
-            href={routes.legalDocument(row.original.id)}
-            className="font-semibold text-link hover:underline"
+const none = <span className="text-ink-subtle">—</span>;
+
+/**
+ * What a row of the history offers: the comparison with the version
+ * before, and the version as a file in each language. The list does not
+ * say which languages a version has a text in, so both are offered and the
+ * API answers when there is none.
+ */
+function HistoryActions({
+  version,
+  previous,
+  onCompare,
+}: {
+  version: LegalDocumentSummary;
+  /** The version before this one; `null` for the first of its type. */
+  previous: LegalDocumentSummary | null;
+  onCompare: (pair: ComparePair) => void;
+}) {
+  const download = useDownloadLegalVersion();
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      {previous ? (
+        <Button
+          size="sm"
+          icon={<GitCompareArrows />}
+          aria-label={`Compare version ${version.version} with the previous version, version ${previous.version}`}
+          onClick={() =>
+            onCompare({
+              type: version.type,
+              from: { id: previous.id, version: previous.version },
+              to: { id: version.id, version: version.version },
+            })
+          }
+        >
+          Compare with version {previous.version}
+        </Button>
+      ) : (
+        <span className="text-13 text-ink-subtle">
+          First version: nothing to compare with
+        </span>
+      )}
+      <span className="flex flex-wrap gap-1.5">
+        {LANGUAGES.map((locale) => (
+          <Button
+            key={locale}
+            size="sm"
+            variant="ghost"
+            icon={<Download />}
+            aria-label={`Download version ${version.version} in ${LOCALE_LABEL[locale]}`}
+            loading={
+              download.isPending && download.variables?.locale === locale
+            }
+            disabled={download.isPending}
+            onClick={() => download.mutate({ document: version, locale })}
           >
-            Version {row.original.version}
-          </Link>
-        }
-        secondary={row.original.title.en}
-      />
-    ),
-    meta: { skeleton: "w-32", className: "w-[22%]" },
-  },
-  {
-    id: "status",
-    header: "Status",
-    cell: ({ row }) => (
-      <span className="flex flex-wrap items-center gap-1.5">
-        <StatusBadge kind="legal" value={row.original.status} />
-        {row.original.isCurrent ? (
-          <Badge tone="planned" dot={false}>
-            Current
-          </Badge>
-        ) : null}
+            {LOCALE_LABEL[locale]}
+          </Button>
+        ))}
       </span>
-    ),
-    meta: { className: "w-[17%]" },
-  },
-  {
-    id: "published",
-    header: "Published",
-    cell: ({ row }) =>
-      row.original.publishedAt ? (
+    </div>
+  );
+}
+
+/** The columns of a history: one version per row, as the API answers it. */
+function historyColumns(
+  /** Every version of the type, whatever the filter shows. */
+  all: readonly LegalDocumentSummary[],
+  onCompare: (pair: ComparePair) => void,
+): Column<LegalDocumentSummary>[] {
+  return [
+    {
+      id: "version",
+      header: "Version",
+      cell: ({ row }) => (
         <TwoLine
-          primary={<DateTime value={row.original.publishedAt} />}
+          primary={
+            <Link
+              href={routes.legalDocument(row.original.id)}
+              className="font-semibold text-link hover:underline"
+            >
+              Version {row.original.version}
+            </Link>
+          }
+          secondary={row.original.title.en}
+        />
+      ),
+      meta: { skeleton: "w-28", className: "w-[14%]" },
+    },
+    {
+      id: "state",
+      header: "State",
+      cell: ({ row }) => (
+        <StatusBadge kind="legalState" value={row.original.state} />
+      ),
+      meta: { className: "w-[9%]" },
+    },
+    {
+      id: "created",
+      header: "Created",
+      cell: ({ row }) => (
+        <TwoLine
+          primary={<DateTime value={row.original.createdAt} short />}
           secondary={
-            row.original.publishedByAdmin
-              ? `by ${row.original.publishedByAdmin.name}`
+            row.original.createdByAdmin
+              ? `by ${row.original.createdByAdmin.name}`
               : undefined
           }
         />
-      ) : (
-        <span className="text-ink-subtle">Not yet</span>
       ),
-    meta: { from: "sm", skeleton: "w-28", className: "w-[19%]" },
-  },
-  {
-    id: "created",
-    header: "Created",
-    cell: ({ row }) => (
-      <TwoLine
-        primary={<DateTime value={row.original.createdAt} short />}
-        secondary={
-          row.original.createdByAdmin
-            ? `by ${row.original.createdByAdmin.name}`
-            : undefined
-        }
-      />
-    ),
-    meta: { from: "lg", skeleton: "w-24", className: "w-[16%]" },
-  },
-  {
-    id: "note",
-    header: "Note",
-    cell: ({ row }) =>
-      row.original.note ? (
-        <span className="line-clamp-2 max-w-md text-ink-muted">
-          {row.original.note}
-        </span>
-      ) : (
-        <span className="text-ink-subtle">—</span>
-      ),
-    meta: { from: "md", skeleton: "w-40" },
-  },
-  {
-    id: "updated",
-    header: "Last change",
-    cell: ({ row }) => <DateTime value={row.original.updatedAt} short />,
-    meta: {
-      from: "xl",
-      align: "right",
-      skeleton: "w-20",
-      className: "w-[12%]",
+      meta: { from: "lg", skeleton: "w-24", className: "w-[12%]" },
     },
-  },
-];
+    {
+      id: "validFrom",
+      header: "Valid from",
+      cell: ({ row }) =>
+        row.original.validFrom ? (
+          <TwoLine
+            primary={<DateTime value={row.original.validFrom} />}
+            secondary={
+              row.original.publishedByAdmin
+                ? `published by ${row.original.publishedByAdmin.name}`
+                : undefined
+            }
+          />
+        ) : (
+          <span className="text-ink-subtle">Not published</span>
+        ),
+      meta: { from: "sm", skeleton: "w-28", className: "w-[14%]" },
+    },
+    {
+      id: "validUntil",
+      header: "Valid until",
+      cell: ({ row }) => {
+        const { state, validUntil, supersededBy } = row.original;
+        if (state === "active") return STILL_IN_FORCE;
+        if (state === "draft") return none;
+        return (
+          <TwoLine
+            primary={<DateTime value={validUntil} />}
+            secondary={
+              supersededBy
+                ? `replaced by version ${supersededBy.version}`
+                : undefined
+            }
+          />
+        );
+      },
+      meta: { from: "sm", skeleton: "w-28", className: "w-[14%]" },
+    },
+    {
+      id: "modifiedBy",
+      header: "Modified by",
+      cell: ({ row }) => row.original.modifiedByAdmin?.name ?? none,
+      meta: { from: "xl", skeleton: "w-20", className: "w-[10%]" },
+    },
+    {
+      id: "note",
+      header: "Summary of changes",
+      cell: ({ row }) =>
+        row.original.note ? (
+          <span className="line-clamp-3 text-ink-muted">
+            {row.original.note}
+          </span>
+        ) : (
+          none
+        ),
+      meta: { from: "md", skeleton: "w-32" },
+    },
+    {
+      id: "actions",
+      header: "Compare and download",
+      cell: ({ row }) => (
+        <HistoryActions
+          version={row.original}
+          previous={previousVersion(all, row.original)}
+          onCompare={onCompare}
+        />
+      ),
+      meta: { skeleton: "w-28", className: "w-[17%]" },
+    },
+  ];
+}
 
 /** The link of a page in the shop, in one language. */
 function PageLink({ page, locale }: { page: LegalPage; locale: Locale }) {
@@ -155,15 +263,29 @@ function PageLink({ page, locale }: { page: LegalPage; locale: Locale }) {
 function TypeSection({
   page,
   versions,
+  all,
+  filter,
+  refreshing,
   onNewVersion,
   onPageSettings,
+  onCompare,
 }: {
   page: LegalPage;
-  /** The versions of the type, newest first: its history. */
+  /** The versions of the type the filter shows, newest first: its history. */
   versions: LegalDocumentSummary[];
+  /** Every version of the type, newest first. */
+  all: LegalDocumentSummary[];
+  /** The state the history is filtered by, in words; `null`: every version. */
+  filter: string | null;
+  refreshing: boolean;
   onNewVersion: () => void;
   onPageSettings: () => void;
+  onCompare: (pair: ComparePair) => void;
 }) {
+  const columns = useMemo(
+    () => historyColumns(all, onCompare),
+    [all, onCompare],
+  );
   const meta = LEGAL_TYPE[page.type];
   const { current, draft } = page;
   const required = page.requiresConsent;
@@ -251,11 +373,18 @@ function TypeSection({
             <span className="text-ink-muted">The title of the text</span>
           )}
         </Fact>
+        <Fact label="Versions">
+          {page.versions === 0 ? (
+            <span className="text-ink-muted">None yet</span>
+          ) : (
+            `${plural(page.versions, "version")}, ${page.archivedVersions} archived`
+          )}
+        </Fact>
         {LANGUAGES.map((locale) => (
           <Fact
             key={locale}
             label={`${LOCALE_LABEL[locale]} link`}
-            className={locale === "de" ? "xl:col-span-2" : undefined}
+            className={locale === "en" ? "xl:col-span-2" : "xl:col-span-3"}
           >
             <PageLink page={page} locale={locale} />
           </Fact>
@@ -266,18 +395,31 @@ function TypeSection({
         caption={`Versions of the ${meta.short}, newest first`}
         columns={columns}
         data={versions}
+        refreshing={refreshing}
         getRowId={(version) => version.id}
         rowHref={(version) => routes.legalDocument(version.id)}
         empty={
-          <EmptyState
-            icon={<ScrollText />}
-            title={`No ${meta.short} yet`}
-            className="py-10"
-          >
-            {required
-              ? "Nobody can check out until a version is published. Start the first version, write the text and publish it."
-              : "Start the first version when the shop needs this page. Until one is published, the shop does not show it."}
-          </EmptyState>
+          filter && page.versions > 0 ? (
+            <EmptyState
+              icon={<ScrollText />}
+              title={`No ${filter.toLowerCase()} version of the ${meta.short}`}
+              className="py-10"
+            >
+              Its {plural(page.versions, "version")}{" "}
+              {page.versions === 1 ? "is" : "are"} in another state. Clear the
+              filter to see the whole history.
+            </EmptyState>
+          ) : (
+            <EmptyState
+              icon={<ScrollText />}
+              title={`No ${meta.short} yet`}
+              className="py-10"
+            >
+              {required
+                ? "Nobody can check out until a version is published. Start the first version, write the text and publish it."
+                : "Start the first version when the shop needs this page. Until one is published, the shop does not show it."}
+            </EmptyState>
+          )
         }
       />
     </section>
@@ -291,13 +433,27 @@ function TypeSection({
 export function LegalView() {
   const can = useCan();
   const overview = useLegalPages();
+  // The whole history: what a new version starts from, and what a version
+  // is compared with, whatever the filter shows.
   const list = useLegalDocuments();
+  const [filters, setFilters] = useUrlState({
+    state: param.oneOf(LEGAL_STATES),
+  });
+  const shown = useLegalDocuments(filters.state);
   const [type, setType] = useState<LegalType>("terms");
   const [starting, setStarting] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [comparing, setComparing] = useState<ComparePair | null>(null);
 
   const pages = overview.data?.items ?? null;
-  const groups = list.data ? groupByType(list.data.items) : null;
+  const groups = useMemo(
+    () => (list.data ? groupByType(list.data.items) : null),
+    [list.data],
+  );
+  const shownGroups = useMemo(
+    () => (shown.data ? groupByType(shown.data.items) : null),
+    [shown.data],
+  );
   const requiredTypes = overview.data?.requiredTypes ?? [];
   const blocking = pages ? unpublishedRequiredTypes(pages, requiredTypes) : [];
   const failed =
@@ -305,7 +461,9 @@ export function LegalView() {
       ? overview
       : list.isError && !list.data
         ? list
-        : null;
+        : shown.isError && !shown.data
+          ? shown
+          : null;
   const notice = failed ? describeError(failed.error) : null;
   const pageOf = (entry: LegalType) =>
     pages?.find((page) => page.type === entry) ?? null;
@@ -315,9 +473,22 @@ export function LegalView() {
     <RequirePermission permission="legal.read">
       <PageHeader
         title="Legal texts"
-        description="The legal pages of the shop, each in versions. Customers accept the terms and the privacy policy at checkout: both must be published before anyone can check out. The other pages inform. A published version never changes: a correction is a new version."
+        description="The legal pages of the shop, each with its version history. Customers accept the terms and the privacy policy at checkout: both must be published before anyone can check out. The other pages inform. Publishing a version archives the one before, which stays readable and never changes: a correction is a new version."
       />
       <PageBody className="gap-8">
+        <FilterBar
+          active={Boolean(filters.state)}
+          onClear={() => setFilters({ state: undefined })}
+          clearLabel="Show every version"
+        >
+          <FilterSelect
+            label="State"
+            value={filters.state}
+            options={statusOptions(LEGAL_STATE)}
+            onChange={(state) => setFilters({ state })}
+          />
+        </FilterBar>
+
         {blocking.length > 0 ? (
           <Alert
             tone="danger"
@@ -373,13 +544,17 @@ export function LegalView() {
               </span>
             ) : null}
           </Alert>
-        ) : pages && groups ? (
+        ) : pages && groups && shownGroups ? (
           // Every page, in the order the API answers them.
           pages.map((page) => (
             <TypeSection
               key={page.type}
               page={page}
-              versions={groups[page.type] ?? []}
+              versions={shownGroups[page.type] ?? []}
+              all={groups[page.type] ?? []}
+              filter={filters.state ? LEGAL_STATE[filters.state].label : null}
+              refreshing={shown.isPlaceholderData}
+              onCompare={setComparing}
               onNewVersion={() => {
                 setType(page.type);
                 setStarting(true);
@@ -417,6 +592,7 @@ export function LegalView() {
         open={settings}
         onOpenChange={setSettings}
       />
+      <CompareDialog pair={comparing} onClose={() => setComparing(null)} />
     </RequirePermission>
   );
 }

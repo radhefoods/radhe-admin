@@ -36,6 +36,11 @@ export const NOTIFICATION_TYPES = [
   // address of the declaration, and the heads-up to the company email.
   "withdrawal_received",
   "withdrawal_received_admin",
+  // The decision of the shop on a declaration (43.1): to the customer.
+  "withdrawal_accepted",
+  "withdrawal_rejected",
+  // The newsletter (41): the email whose link confirms a sign-up.
+  "newsletter_confirm",
   // An email written in the email composer (44): `emailId` is set.
   "composed_email",
 ] as const;

@@ -753,6 +753,20 @@ The eight legal pages of the shop, each in versions. Extended on 2026-11-11 from
 
 `status` ∈ `draft`, `published`. `content` is plain text or Markdown, stored and answered exactly as typed; lists leave it out. `publishedByAdmin` and `createdByAdmin` follow section 0.9.
 
+**Version history (2026-12-26).** Publishing a new version archives the one before without changing it. Every document also has:
+
+| Field | Content |
+| --- | --- |
+| `state` | `draft`, `active` (the published version that applies now) or `archived` (published once, replaced by a later version). `status` is unchanged beside it |
+| `validFrom` | From when the version applies: the moment it was published. `null` on a draft |
+| `validUntil` | Until when it applied: the moment the next version was published. `null` on a draft and on the active version |
+| `supersededBy` | `{ id, version }` of the version that replaced it, or `null` |
+| `modifiedByAdmin` | `{ id, name }`: who changed the version last before it was published, or `null` |
+| `languages` | Where `content` is answered: the languages the version has a text in, for example `["en", "de"]` |
+| `note` | The summary of changes against the version before |
+
+A page object also has `archivedVersions`. An archived version can be read, compared and downloaded for good; it is never changed or deleted. Orders point to the exact versions: `consent.documents` (accepted: `terms`, `privacy`) and `consent.applicable` (the other pages in force at that moment), each `{ type, version, documentId }` (section 9).
+
 **Page object** (one per type):
 
 ```json
@@ -777,7 +791,7 @@ Default addresses (English / German): `imprint` / `impressum`, `shipping` / `ver
 
 **Purpose:** All versions, newest first per type, **without** `content`: the version history.
 
-**Permission:** `legal.read`. **Parameters:** `type` (query, optional, one of the six), `status` (query, optional, `draft` or `published`).
+**Permission:** `legal.read`. **Parameters:** `type` (query, optional, one of the eight), `status` (query, optional, `draft` or `published`), `state` (query, optional, `draft`, `active` or `archived`; since 2026-12-26).
 
 **Success Response (200):**
 
@@ -848,6 +862,46 @@ Default addresses (English / German): `imprint` / `impressum`, `shipping` / `ver
 
 **Success Response (201):** `{ "document": { … } }`. The version number is the next of its type.
 
+### `GET /v1/admin/legal-documents/compare`
+
+Added on 2026-12-26.
+
+**Purpose:** Compare two versions of one legal text, line by line. **Permission:** `legal.read`. **Parameters:** `from`, `to` (query, both required): the ids of two versions of the same type; `from` is read as the earlier one.
+
+**Success Response (200):**
+
+```json
+{
+  "type": "terms",
+  "changed": true,
+  "from": { "…document without content…": "" },
+  "to": { "…document without content…": "" },
+  "title": {
+    "en": { "from": "Terms", "to": "Terms and Conditions", "changed": true },
+    "de": { "from": "AGB", "to": "AGB", "changed": false }
+  },
+  "content": {
+    "en": {
+      "changed": true, "added": 1, "removed": 1, "unchanged": 40,
+      "lines": [
+        { "op": "equal", "text": "## 1. Scope", "fromLine": 1, "toLine": 1 },
+        { "op": "removed", "text": "Delivery within 5 days.", "fromLine": 2, "toLine": null },
+        { "op": "added", "text": "Delivery within 3 days.", "fromLine": null, "toLine": 2 }
+      ]
+    },
+    "de": { "changed": false, "added": 0, "removed": 0, "unchanged": 38, "lines": [ "…" ] }
+  }
+}
+```
+
+`lines` holds every line of both texts in reading order: `equal`, `removed` (only in `from`) or `added` (only in `to`). Spaces at the end of a line and the kind of line ending are no change. **Possible Errors:** `400 LEGAL_COMPARE_MISMATCH` (versions of two different types), `404 LEGAL_DOCUMENT_NOT_FOUND`, `400 VALIDATION_FAILED`.
+
+### `GET /v1/admin/legal-documents/{id}/download`
+
+Added on 2026-12-26.
+
+**Purpose:** One version as a file for the records: a Markdown file (`Content-Disposition: attachment`, `<type>-v<version>-<language>.md`) that begins with the record of the version (document, version, status, language, created, valid from, valid until, replaced by, modified by, published by, summary of changes, id) and carries the text exactly as stored. Works for a draft, the active and every archived version. **Permission:** `legal.read`. **Parameters:** `locale` (query, optional, `en` or `de`): one language; left out, every language the version has. **Possible Errors:** `404 LEGAL_DOCUMENT_NOT_FOUND` (no such version, or no text in the language asked for).
+
 ### `GET /v1/admin/legal-documents/{id}`
 
 **Purpose:** One version with its `content`: a draft to edit or preview, the current version, or any earlier one.
@@ -860,7 +914,7 @@ Default addresses (English / German): `imprint` / `impressum`, `shipping` / `ver
 
 ### `POST /v1/admin/legal-documents/{id}/publish`
 
-**Purpose:** Publish the version: the shop shows it from now on, and for `terms` and `privacy` customers accept it with their next order. Idempotent. **Permission:** `legal.manage`. **Success Response (200):** `{ "document": { …status published… } }`. **Possible Errors:** `404 LEGAL_DOCUMENT_NOT_FOUND`, `400 VALIDATION_FAILED` ("A legal text needs its content, in English or in German, before it is published."). Until 2026-11-11 the English text was required; now one language is enough, and the shop shows it to readers of the other.
+**Purpose:** Publish the version: the shop shows it from now on, and for `terms` and `privacy` customers accept it with their next order. The version that applied until now becomes `archived` with `validUntil` = this moment. Idempotent. A draft whose number is lower than the published version of its type is refused with `409 LEGAL_VERSION_SUPERSEDED` (`details: { current, version }`): start a new draft from its text. **Permission:** `legal.manage`. **Success Response (200):** `{ "document": { …status published… } }`. **Possible Errors:** `404 LEGAL_DOCUMENT_NOT_FOUND`, `400 VALIDATION_FAILED` ("A legal text needs its content, in English or in German, before it is published."). Until 2026-11-11 the English text was required; now one language is enough, and the shop shows it to readers of the other.
 
 ### `DELETE /v1/admin/legal-documents/{id}`
 
@@ -1537,7 +1591,7 @@ Customers can cancel by the rule in `settings.orderPolicy.customerCancellation`:
   "canCancel": true,
   "allowedStatuses": ["processing", "delivered"],
   "cancellation": null,
-  "consent": { "acceptedAt": "…", "documents": [ { "type": "terms", "version": 3, "documentId": "66c0…" }, { "type": "privacy", "version": 2, "documentId": "66c1…" } ], "ip": "203.0.113.5", "userAgent": "Mozilla/5.0 …" },
+  "consent": { "acceptedAt": "…", "documents": [ { "type": "terms", "version": 3, "documentId": "66c0…" }, { "type": "privacy", "version": 2, "documentId": "66c1…" } ], "applicable": [ { "type": "withdrawal", "version": 1, "documentId": "66c2…" } ], "ip": "203.0.113.5", "userAgent": "Mozilla/5.0 …" },
   "statusHistory": [
     { "field": "order", "from": null, "to": "pending_payment", "at": "…", "by": "customer", "adminId": null, "admin": null, "note": null },
     { "field": "payment", "from": "pending", "to": "authorized", "at": "…", "by": "system", "adminId": null, "admin": null, "note": "Stripe pi_…" },
@@ -1718,6 +1772,8 @@ Reasons: `damaged`, `wrong_item`, `quality`, `not_as_described`, `changed_mind`,
   "updatedAt": "…"
 }
 ```
+
+`withdrawalId` (string or `null`, since 2026-12-26; not shown above): the declaration of withdrawal that opened this return (section 43.1). Such a return is `approved` from the start, carries the reason `changed_mind` on every line and is not bound to the return window; show "From a withdrawal" with a link.
 
 `items[]` are per pack size of the order: `variantId` is the `variantId` of the order item (the key of the approve body), `productId` its product; name and pack size are the snapshot of the order. `decisionNote` is what the customer reads; `internalNote` is not shown to the customer. `approvedQuantity` is `null` until approved. `creditAmount` is set on completion (the cents the final bill went down by, delivery fee included when everything came back). `restockedAt` is set when the admin completed the return with `restock: true`, else `null`.
 
@@ -1995,6 +2051,8 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
 | `announcement` | admin news (section 14) | yes (marketing consent) |
 | `composed_email` | an email written in the email composer (section 44). `emailId` is set; `customerId` when the message went to one customer; `from`, `cc` and `bcc` as it left | – |
 | `withdrawal_received` / `withdrawal_received_admin` | withdrawal declarations (section 43): the confirmation of receipt to the address of the declaration, the heads-up to the company email. `orderId` is set when the declaration has an order; `customerId` is `null` | – |
+| `withdrawal_accepted` / `withdrawal_rejected` | the admin decided a withdrawal (section 43.1, since 2026-12-26): what happens next and by when, or the reason of the rejection; both with the link to the status page. `orderId` is set when the declaration has an order | – |
+| `newsletter_confirm` | somebody who is not signed in asked for the news (section 41, since 2026-12-26): the link that confirms the address. `customerId` is `null` | – |
 | `back_in_stock_confirm` / `back_in_stock` | back-in-stock emails (section 35): a visitor confirms the address; the pack size can be ordered again. `productId` is set; `customerId` is `null` for a visitor | – |
 | `quotation_received` / `quotation_request_admin` / `quotation_sent` | wholesale quotations (section 24): the confirmation to the requester, the heads-up to the company email, the quotation with the PDF. To addresses outside the customer base; `customerId` is `null`, `quotationId` is set | – |
 
@@ -2433,6 +2491,7 @@ Every endpoint is a `GET` under `/v1/admin/analytics` with the same query: `rang
 | `GET /v1/admin/analytics/customers?limit=10` | new, buyers, firstTime, returning, repeatRate; `newCustomers` per bucket; `topCustomers`; `byLanguage` |
 | `GET /v1/admin/analytics/payments` | `byType` (card, paypal), `checkouts` funnel (started, paid, pending, failed, abandoned, conversion), `refunds` (created, completed, by status, reason, method), `returns` (requested, completed, by status, reason) |
 | `GET /v1/admin/analytics/discounts?limit=10` | Discount codes (since 2026-12-26): `summary` (orders, orderShare, discountGiven, revenue, averageOrderValue, averageOrderValueWithoutCode, averageDiscount, discountRate, customers, firstTimeBuyers, codesUsed, cancelled, each `{ value, previous, change }`, and `abandonedCheckouts`), `series.current` and `.previous` (`{ period, orders, discountGiven, revenue }` per bucket), `codes` (the ranking, each code with its figures, `share` and `current`: the code today, or null), `totalCodes`. Counted from the paid orders a code took something off |
+| `GET /v1/admin/analytics/regions?limit=10` | Where the orders go (since 2026-12-27), from the delivery addresses of the orders paid in the period: `orders`, `revenue`, `customers`, `areaCount`; `areas` by the first two digits of the postcode, the highest revenue first, `limit` of them; `zones` by the first digit, all of them. A row: `country`, `postcode`, `orders`, `revenue` (cents, refunds not taken off), `share` (percent of the revenue), `customers`, `averageOrderValue`, `cities` (`[{ name, orders }]`, the three towns with the most orders). Nothing is looked up from an IP address |
 | `GET /v1/admin/analytics/inventory?limit=10` | `stock` now (variants, unitsOnHand, stockValue, out of stock, low), `movements` in the period (sold, restocked, returned, released, adjusted), `lowStock`, `outOfStock`, `slowMovers` |
 
 What counts when: an order on the day its money was captured, a cancellation on the day it was cancelled, a refund on the day it was completed, a return on the day it was requested or completed, stock now. **Errors:** `400 ANALYTICS_RANGE_INVALID`, `400 VALIDATION_FAILED`.
@@ -2766,19 +2825,21 @@ Added on 2026-11-25 ([stock-alerts.md](../features/stock-alerts.md) has the long
 | Call | Body / query | Answers |
 | --- | --- | --- |
 | `GET /v1/admin/stock-alerts/settings` | | `{ settings }` |
-| `PUT /v1/admin/stock-alerts/settings` | `{ enabled, automatic, guestConfirmation, minStock, perUnit, expireAfterDays }`, all six | `{ settings }`; `400 VALIDATION_FAILED` |
+| `PUT /v1/admin/stock-alerts/settings` | `{ enabled, automatic, guestConfirmation, minStock, perUnit, expireAfterDays }`, all six | `{ settings }`; `400 VALIDATION_FAILED`. Since 2026-12-26 `guestConfirmation` is answered `true` whatever is sent, and `expireAfterDays` is 1 to 365 |
 | `GET /v1/admin/stock-alerts/summary` | | `{ enabled, automatic, waiting, alerts, emails, confirmations }` |
 | `GET /v1/admin/stock-alerts/demand` | `productId?`, `waitingOnly?` (default `true`), `page?`, `limit?` | `{ items, page, limit, total, totalPages }` |
 | `GET /v1/admin/stock-alerts` | `status?`, `variantId?`, `productId?`, `customerId?`, `source?`, `q?`, `limit?`, `cursor?`, `sort?` | `{ items, nextCursor }` |
 | `GET /v1/admin/stock-alerts/count` | the same filters | `{ total }` |
 | `GET /v1/admin/stock-alerts/{id}` | | `{ alert }`; `404 STOCK_ALERT_NOT_FOUND` |
-| `POST /v1/admin/stock-alerts/{id}/cancel` | `{ reason? }` (up to 200 characters) | `{ alert }` |
-| `POST /v1/admin/stock-alerts/run` | | `{ run: { checked, back, queued, expired, removed, skipped? } }` |
+| `POST /v1/admin/stock-alerts/{id}/cancel` | `{ reason? }` (up to 200 characters) | `{ alert }` with `status: "cancelled"`: the request as it was, which is deleted (2026-12-26). A second call answers `404 STOCK_ALERT_NOT_FOUND` |
+| `POST /v1/admin/stock-alerts/run` | | `{ run: { checked, back, queued, expired, removed, purged, skipped? } }` |
 | `POST /v1/admin/stock-alerts/variants/{variantId}/notify` | | `{ waiting, queued, retried, pending }`; `409 STOCK_ALERT_NOT_IN_STOCK`, `404 PRODUCT_VARIANT_NOT_FOUND` |
 
 **Permissions:** `notifications.read` to look, `notifications.manage` for the rules, the run, "notify now" and cancelling. No new permission.
 
-**The rules.** `enabled`: whether customers can ask and anything is sent. `automatic`: whether the emails go out by themselves (a few seconds after units of a pack size come in, and with a run over the whole catalogue every five minutes) or only by "notify now". `guestConfirmation`: whether a visitor confirms the address by a link first. `minStock` (1 to 10,000): units a pack size must have before anybody is told. `perUnit` (0 to 1000): emails per unit in stock and run, 0 for everybody at once. `expireAfterDays` (0 to 3650): days until a waiting request lapses, 0 for never.
+**Deletion rules (2026-12-26).** A request is kept only while it waits. It is **deleted**: at once when its email was sent (the provider took it); at once when the customer unsubscribes or takes it back, or the admin cancels it; and when it is older than `expireAfterDays` (365 at most) without an email. For a visitor the email address goes with the request; for a customer only the request, the account stays. The list therefore shows `unconfirmed` and `active` requests only; **how many customers were told is `summary.emails.sent`**, and the emails themselves stay in the notifications (section 13). Requests that had ended before the release are deleted by the first run (`run.purged`).
+
+**The rules.** `enabled`: whether customers can ask and anything is sent. `automatic`: whether the emails go out by themselves (a few seconds after units of a pack size come in, and with a run over the whole catalogue every five minutes) or only by "notify now". `guestConfirmation`: always `true` since 2026-12-26 (a visitor confirms the address by a link first); the panel shows it as a fixed fact, not as a switch. `minStock` (1 to 10,000): units a pack size must have before anybody is told. `perUnit` (0 to 1000): emails per unit in stock and run, 0 for everybody at once. `expireAfterDays` (1 to 365 since 2026-12-26; a stored `0` or more than 365 is read as 365): days after which a request that got no email is deleted.
 
 **The summary.** `alerts { unconfirmed, active, notified, cancelled, expired }`: the requests by status; `waiting` repeats `alerts.active`. `emails` and `confirmations`: `{ queued, sending, sent, failed, skipped, cancelled }` for the two kinds of email.
 
@@ -2786,11 +2847,11 @@ Added on 2026-11-25 ([stock-alerts.md](../features/stock-alerts.md) has the long
 
 **A request:** `id`, `status` (`unconfirmed`, `active`, `notified`, `cancelled`, `expired`), `email`, `source` (`account`, `guest`), `customerId`, `customer`, `locale`, `product` (the first eight fields of a demand row), `requestedAt`, `requests`, `consent { at, confirmedAt, ip }`, `notifiedAt`, `trigger` (`automatic`, `manual`), `notifiedBy`, `notification { id, status, sentAt, delivery { status, at, detail } | null, attempts, lastError } | null`, `closedAt`, `closedBy` (`customer`, `admin`, `system`), `closedByAdmin`, `closeReason`, `expiresAt`, `createdAt`. List filters: `q` is the beginning of the address or of the SKU (2 to 100 characters); `sort` is `createdAt`, `requestedAt` or `status`.
 
-**When a request counts as told.** A request stays `active` while its email is in the queue and becomes `notified` only when the email provider has taken the email (`notifiedAt` is that moment). An email that failed for good leaves the request `active`, with `notification.status: "failed"` and `lastError`: nobody is shown as told who was not. `notification.delivery` (section 13.2) says what became of the email after the provider took it, where the server gets delivery reports.
+**When a request counts as told.** A request stays `active` while its email is in the queue; when the email provider has taken the email, the request is deleted (until 2026-12-26 it became `notified`). An email that failed for good leaves the request `active`, with `notification.status: "failed"` and `lastError`: nobody is shown as told who was not. `notification.delivery` (section 13.2) says what became of the email after the provider took it, where the server gets delivery reports.
 
 **"Notify now"** tells the customers who wait for one pack size at once, also while `automatic` is off; one unit that can be ordered is enough. `waiting`: how many requests waited. `queued`: emails this call queued. `retried`: emails that had failed before and were queued again by this call. `pending`: emails of an earlier call that are still on their way. Calling it twice queues nothing the second time (`queued: 0`, and `pending` counts the ones not sent yet).
 
-**"Check now"** (`run`): `checked` pack sizes somebody waits for, `back` of those that can be ordered, `queued` emails, `expired` and `removed` requests closed. `skipped` is present only when no pack size was looked at: `"disabled"` (`enabled` is off) or `"automatic_off"` (`automatic` is off: nothing goes out by itself, use "notify now").
+**"Check now"** (`run`): `checked` pack sizes somebody waits for, `back` of those that can be ordered, `queued` emails, `expired` (waited too long) and `removed` (the pack size left the catalogue) requests deleted, `purged` old ended requests deleted. `skipped` is present only when no pack size was looked at: `"disabled"` (`enabled` is off) or `"automatic_off"` (`automatic` is off: nothing goes out by itself, use "notify now").
 
 **The emails** are notifications (section 13) of the types `back_in_stock` and `back_in_stock_confirm`; the list there also takes `productId`. A failed one is retried there.
 
@@ -2955,6 +3016,8 @@ Added on 2026-12-17. Quotations, delivery notes and invoices written by hand for
 
 Base: `/v1/admin/billing`. Amounts are cents, VAT rates hundredths of a percent (`700` = 7 %), days `YYYY-MM-DD`. **The panel computes nothing**: totals come from `…/documents/preview`.
 
+**The fee of the payment provider as a reverse-charge service (2026-12-26).** Only here, never on an order, in Cost & Profit or in the fee itself. The settings carry `paymentFees { treatment, vatRate }`: `treatment` ∈ `reverse_charge` (the default: the fee is a service of a provider abroad, the shop owes the VAT on it under § 13b UStG and deducts the same amount as input VAT) or `no_vat`; `vatRate` 1900 by default. With `reverse_charge`: the VAT return has `figures.paymentFees { treatment, vatRate, base, vatOwed, inputVat }` and counts the base and the tax under Kennzahl 46 and the same amount as input VAT under Kennzahl 67, so the amount payable does not change; the dashboard and the EÜR carry `expenses.paymentFeesVat`; each row of `shop/orders` has `feeVat` and the `summary` `feesVat`; the expenses CSV shows the VAT of the fee rows. With `no_vat` these are 0. Every field: [billing.md](../features/billing.md).
+
 | Route | Body / query | Answer |
 | --- | --- | --- |
 | `GET /v1/admin/billing/settings` | | `{ settings, archiveEnabled, companyMissing[] }` |
@@ -3022,7 +3085,9 @@ Base: `/v1/admin/billing`. Amounts are cents, VAT rates hundredths of a percent 
 
 ## 41. Newsletter
 
-Added on 2026-12-18 ([newsletter.md](../features/newsletter.md) has the long version, with the rules and the screen of the panel). A visitor of the shop signs up for the newsletter in the footer with an email address and is subscribed at once: no account, no confirmation email. Such an address gets the announcements (section 14) by email.
+Added on 2026-12-18 ([newsletter.md](../features/newsletter.md) has the long version, with the rules and the screen of the panel). A visitor of the shop signs up for the newsletter in the footer with an email address. Such an address gets the announcements (section 14) by email.
+
+**Changed on 2026-12-26: confirmation by link, and consent records.** A yes counts at once only for a customer who is signed in to the account of the address. Everybody else gets one email with a link (`newsletter_confirm`) and is `pending` until the link is used; a pending address gets nothing and deletes itself after 7 days. The yes can also be given with the box at sign-up and at checkout (`source`: `registration`, `checkout`). Every yes leaves a proof record (`…/consents`), kept while it is in force and three years after it ended, counted from the end of that calendar year. A no (the link of an email, the switch of the account, the admin, closing the account) also cancels the news that wait in the queue.
 
 Since 2026-12-20 the list holds **everybody who said yes**: the addresses without an account and the customers whose news are on (or were switched off again), each once, read from where it is kept. Every entry says how its yes was given (`subscriptionSource`).
 
@@ -3030,12 +3095,14 @@ Since 2026-12-20 the list holds **everybody who said yes**: the addresses withou
 | --- | --- | --- |
 | `GET /v1/admin/newsletter/settings` | | `{ settings: { enabled } }` |
 | `PUT /v1/admin/newsletter/settings` | `{ enabled }` | `{ settings }`. Off: the shop hides the field and refuses sign-ups; subscribers stay subscribed |
-| `GET /v1/admin/newsletter/summary` | | `{ enabled, subscribers: { subscribed, unsubscribed }, customers, recipients, sources: { signed_in, guest, unknown } }`. `subscribers`: the addresses without an account; `customers`: customers with the news switched on; `recipients`: how many an announcement by email reaches; `sources`: the same recipients by subscription source |
-| `GET /v1/admin/newsletter/subscribers` | `status?` (`subscribed`, `unsubscribed`), `subscriptionSource?` (`signed_in`, `guest`, `unknown`), `locale?` (`en`, `de`), `q?` (the beginning of the address, at least 2 characters), `limit`, `cursor`, `sort` (`subscribedAt`, `createdAt`, `email`, `status`) | `{ items, nextCursor }`, the latest yes first (`subscribedAt:desc`) unless sorted |
+| `GET /v1/admin/newsletter/consents` | `status?` (`active`, `withdrawn`), `q?` (the beginning of the address), `customerId?`, `page`, `limit` | `{ items, page, limit, total, totalPages }`, newest first: the consent records (below). Read only. Since 2026-12-26 |
+| `GET /v1/admin/newsletter/consents/{id}` | | `{ consent }`; `404 NEWSLETTER_SUBSCRIBER_NOT_FOUND` |
+| `GET /v1/admin/newsletter/summary` | | `{ enabled, subscribers: { pending, subscribed, unsubscribed }, customers, recipients, sources: { signed_in, guest, unknown }, consents: { active, withdrawn } }` (`subscribers.pending` and `consents` since 2026-12-26; pending addresses are not in `recipients`). `subscribers`: the addresses without an account; `customers`: customers with the news switched on; `recipients`: how many an announcement by email reaches; `sources`: the same recipients by subscription source |
+| `GET /v1/admin/newsletter/subscribers` | `status?` (`pending` since 2026-12-26, `subscribed`, `unsubscribed`), `subscriptionSource?` (`signed_in`, `guest`, `unknown`), `locale?` (`en`, `de`), `q?` (the beginning of the address, at least 2 characters), `limit`, `cursor`, `sort` (`subscribedAt`, `createdAt`, `email`, `status`) | `{ items, nextCursor }`, the latest yes first (`subscribedAt:desc`) unless sorted |
 | `GET /v1/admin/newsletter/subscribers/count` | the same filters | `{ total }` |
 | `GET /v1/admin/newsletter/subscribers/{id}` | | `{ subscriber }` |
 | `POST /v1/admin/newsletter/subscribers/{id}/unsubscribe` | | `{ subscriber }`. For a customer the news of the account are switched off. Who is unsubscribed already stays as it is |
-| `DELETE /v1/admin/newsletter/subscribers/{id}` | | `204`. The record and its consent are gone for good. `409 NEWSLETTER_SUBSCRIBER_IS_CUSTOMER` for an entry with `customer`: the entry is the account |
+| `DELETE /v1/admin/newsletter/subscribers/{id}` | | `204`. The address record is gone for good; since 2026-12-26 its consent record is withdrawn (`admin`) and kept for its three years as the proof that news were sent with consent. `409 NEWSLETTER_SUBSCRIBER_IS_CUSTOMER` for an entry with `customer`: the entry is the account |
 
 **A subscriber:**
 
@@ -3068,9 +3135,48 @@ Since 2026-12-20 the list holds **everybody who said yes**: the addresses withou
 | `id` | Of the address record; for a customer, the id of the customer. Works in every call above |
 | `subscriptionSource` | `signed_in`: the customer was signed in to the account of the address. `guest`: without a sign-in. `unknown`: a yes from before 2026-12-20 where it cannot be told any more. Show "Signed in", "Guest", "Unknown" |
 | `customer` | `{ id, name }` when the entry is a customer account (`name` can be `null`), for a link to the customer; `null` for an address without an account |
-| `source` | Where the yes was given: `footer`, `profile` |
+| `status` | `pending` (waits for the confirmation link; addresses only, since 2026-12-26), `subscribed`, `unsubscribed` |
+| `source` | Where the yes was given: `footer`, `profile`, and since 2026-12-26 `checkout`, `registration` |
 | `subscribedAt` | The yes in force, or the last one |
-| `consent` | All there is to show for the yes: no email confirmed the address. `ip` and `userAgent` are `null` where they were not kept |
+| `consent` | What was recorded with the yes: `source`, `at`, `ip`, `userAgent` (`null` where they were not kept) and, since 2026-12-26, `confirmedAt`: when the link of the confirmation email was used; `null` for a yes given signed in and for one of before 2026-12-26, which no email confirmed |
+
+**A consent record** (`GET …/consents`, since 2026-12-26):
+
+```json
+{
+  "id": "676e…",
+  "email": "gita@example.com",
+  "customerId": null,
+  "status": "withdrawn",
+  "place": "footer",
+  "proof": "double_opt_in",
+  "signedIn": false,
+  "locale": "de",
+  "wording": { "version": 1, "text": "Ich möchte Neuigkeiten und Angebote von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich." },
+  "givenAt": "2026-12-27T09:00:00.000Z",
+  "ip": "203.0.113.7",
+  "userAgent": "Mozilla/5.0 …",
+  "confirmedAt": "2026-12-27T09:02:10.000Z",
+  "confirmedIp": "203.0.113.7",
+  "confirmedUserAgent": "Mozilla/5.0 …",
+  "withdrawnAt": "2027-03-01T08:00:00.000Z",
+  "withdrawnBy": "link",
+  "withdrawnByAdmin": null,
+  "deleteAfter": "2031-01-01T00:00:00.000Z",
+  "createdAt": "2026-12-27T09:02:10.000Z"
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `status` | `active`: the yes is in force. `withdrawn`: it was taken back |
+| `place` | Where the box was ticked: `footer`, `checkout`, `registration`, `profile` |
+| `proof` | How the address was shown to be the person's: `account` (signed in to the account of the address), `double_opt_in` (the link of the confirmation email), `recorded_earlier` (a yes of before 2026-12-26, taken over as it was recorded then) |
+| `wording` | The words beside the box, in the language shown, with their version; `null` on a yes of before 2026-12-26 |
+| `withdrawnBy` | `link`, `profile`, `admin` (then `withdrawnByAdmin { id, name }`), `account_closed`; `null` while active |
+| `deleteAfter` | When a withdrawn record deletes itself: 1 January, three years after the end of the year of the withdrawal. `null` while active |
+
+Nothing here can be changed: the records are the proof.
 | `unsubscribedBy` | `link` (the unsubscribe link of an email), `profile` (the customer, in the profile), `admin` (then with `unsubscribedByAdmin { id, name }`); `null` while subscribed, and for a customer who said no before 2026-12-20 |
 | `createdAt` | For an address its first sign-up; for a customer the account |
 
@@ -3195,6 +3301,65 @@ Added on 2026-12-24 ([withdrawals.md](../features/withdrawals.md) has the long v
 
 **In the panel:** a card "Withdrawal declared" in the order view (`GET …?orderId=`), and a list of the declarations with the filter "Without an order" and its count ([prompt](../integration/prompts/admin-panel-youtube-withdrawals-legal-pages.md)). Both new error codes need a text in the panel.
 
+
+### 43.1 Deciding a withdrawal (2026-12-26)
+
+Since 2026-12-26 the shop records what it does with a declaration. The declaration itself (name, order number, goods, email, time of receipt) is never changed; the decision stands beside it. Every single answer (`GET …/{id}`, `PUT …/{id}/order`, and the three calls below) is now the **detail**: the declaration, plus:
+
+```json
+{
+  "status": "accepted",
+  "decision": {
+    "outcome": "accepted",
+    "at": "2026-12-25T09:00:00.000Z",
+    "byAdmin": { "id": "66a0…", "name": "Priya" },
+    "reason": null,
+    "note": "Please use the enclosed return label.",
+    "settlement": "return",
+    "return": { "id": "676c…", "returnNumber": "RF-1084-R1" }
+  },
+  "completedAt": null,
+  "completedByAdmin": null,
+  "internalNote": null,
+  "orderState": { "orderStatus": "delivered", "paymentStatus": "paid", "deliveredAt": "2026-12-20T15:00:00.000Z" },
+  "returnState": { "id": "676c…", "returnNumber": "RF-1084-R1", "status": "approved", "completedAt": null },
+  "assessment": {
+    "deliveredOn": "2026-12-20",
+    "periodEndsOn": "2027-01-04",
+    "longStopOn": null,
+    "inTime": true,
+    "receivedOn": "2026-12-24",
+    "returnDueOn": "2027-01-07",
+    "refundDueOn": "2027-01-07"
+  },
+  "possible": { "cancelOrder": false, "openReturn": true }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `received` (not decided), `accepted`, `rejected`, `completed` (settled). Records of before 2026-12-26 are `received`. Also in every entry of the list |
+| `decision` | `null` while `received`. `outcome` ∈ `accepted`, `rejected`; `reason` only for a rejection; `note` is what the customer reads; `settlement` only for an acceptance; `return` when a return was opened |
+| `orderState`, `returnState` | The order and the return as they are now, `null` without one. Exact fields: [withdrawals.md](../features/withdrawals.md) |
+| `assessment` | The dates of the law for this declaration, as a help for the decision: `deliveredOn`; `periodEndsOn` (14 days from delivery, moved to the next working day from a Saturday or Sunday; `null` before delivery); `inTime` (`true`, `false`, or `null` without an order); `receivedOn`; `returnDueOn` and `refundDueOn` (14 days from the declaration). **The API never decides by itself**: public holidays, a missing instruction (`longStopOn`: 12 months and 14 days) and excluded goods are for the admin to judge |
+| `possible.cancelOrder` | The order can still be cancelled by the admin (not dispatched): "Accept and cancel the order" |
+| `possible.openReturn` | The order is delivered and has units that can come back: "Accept and open a return" |
+
+| Call | Body | Answer |
+| --- | --- | --- |
+| `GET /v1/admin/withdrawals`, `…/count` | new filter `status` (`received`, `accepted`, `rejected`, `completed`) | as before; each entry with `status`, `decision`, `completedAt`, `completedByAdmin`, `internalNote` |
+| `POST /v1/admin/withdrawals/{id}/accept` | `{ settlement, items?, note?, internalNote? }`. `settlement` ∈ `order_cancelled` (the order is cancelled as by the admin, reason "customer request"; a paid order becomes refundable in full as with every cancellation), `return` (a return is opened for the order, approved at once, not bound to the return window; `items: [{ variantId, quantity }]` limits it to some goods, left out: everything that can come back), `manual` (nothing is done to the order: the admin settles it and completes the withdrawal by hand). `note` ≤ 2000: for the customer. `internalNote` ≤ 2000: for admins | `{ withdrawal }`. The customer gets the email `withdrawal_accepted`. `409 WITHDRAWAL_ALREADY_DECIDED`; `409 WITHDRAWAL_ORDER_MISSING` (`order_cancelled` or `return` without a linked order: link it first, or use `manual`); the errors of cancelling an order (section 9) or of a return (section 10) when the order does not allow the settlement, and then nothing is decided |
+| `POST /v1/admin/withdrawals/{id}/reject` | `{ reason, note?, internalNote? }`. `reason` ∈ `period_expired`, `excluded_goods`, `order_not_found`, `not_a_consumer_contract`, `other`; `note` is required for `other` | `{ withdrawal }`. The customer gets the email `withdrawal_rejected` with the reason and the note. `409 WITHDRAWAL_ALREADY_DECIDED`, `400 VALIDATION_FAILED` |
+| `POST /v1/admin/withdrawals/{id}/complete` | `{ internalNote? }` | `{ withdrawal }`, `completed`. For a `manual` settlement, or to close one by hand. Already completed: answered as it is. `409 WITHDRAWAL_NOT_ACCEPTED` for one that is `received` or `rejected` |
+| `PUT /v1/admin/withdrawals/{id}/order` | as before | also `409 WITHDRAWAL_ALREADY_DECIDED`: the link of a decided declaration is fixed |
+
+**A withdrawal completes itself:** settled by a return, when the return is completed (the goods are back, the credit note and the refund follow as for every return); settled by a cancellation, when the order is cancelled and nothing of it is paid or authorised any more (the refund is through, or nothing was charged). The API looks before every list, count and detail. Accepting a withdrawal refunds nothing by itself: the refund is the one of the cancellation or of the return, done where it always is.
+
+**Permissions:** `orders.read` to look; `orders.manage` to accept, reject and complete.
+
+**A return opened by a withdrawal** has `withdrawalId` (section 10.2) and the reason `changed_mind` on every line.
+
+**In the panel** ([prompt](../integration/prompts/admin-panel-compliance-2026-12-26.md)): the status as a badge and filter in the list; in the detail the dates of `assessment`, the buttons "Accept" (with the settlement offered by `possible`), "Reject" (reason and note) and "Mark as completed", and links to the order and the return.
 ---
 
 ## 44. Email composer
@@ -3322,14 +3487,15 @@ Added on 2026-12-26 ([shopping-carts.md](../features/shopping-carts.md) has the 
 
 | Call | Query / body | Answers |
 | --- | --- | --- |
-| `GET /v1/admin/shopping-carts` | `status` (`active`, `inactive`, `abandoned`, `converted`, `recovered`), `customerType` (`registered`, `guest`), `from` + `to` (days of creation), `productId`, `categoryId`, `brand`, `minValue`, `maxValue` (cents), `search` (Cart ID, order number, name, email), `sort` (`lastActivityAt` default, `createdAt`, `value`; `:asc`/`:desc`), `limit`, `cursor` | `{ items, nextCursor, counts }`. An item: `id`, `cartId` (`CRT-7K3M9QX2`), `status`, `recovered`, `customerType`, `customer { id, name, email }` or null, `marketingConsent`, `lines`, `units`, `totals { subtotal, discount, deliveryFee, total }`, `createdAt`, `lastActivityAt`, `abandonedAt`, `convertedAt`, `convertedTotal`, `checkout { status, startedAt, orderId, orderNumber, orderStatus, paymentStatus }`. `counts { total, active, inactive, abandoned, converted, recovered }` on the first page: the numbers of the tabs |
-| `GET /v1/admin/shopping-carts/{id}` | | `{ cart }`: the item above, plus `items[]` (`productId`, `name`, `brand`, `image`, `variantId`, `sku`, `packSize`, `quantity`, `unitPrice`, `lineTotal`), `history[]` (`at`, `type`, and for a product `product`, `quantity`, `previousQuantity`; `orderNumber` at the checkout and the conversion) and `reminder { allowed, reason }`. `404 SHOPPING_CART_NOT_FOUND` |
-| `GET /v1/admin/shopping-carts/analytics` | The ranges of section 21, `customerType`, `limit` | `{ range, periods, counts, value, conversionRate, abandonmentRate, averageCartValue, recoveredRevenue, customerTypes: { registered, guest }, products: { added, removed, abandoned, purchased } }` |
+| `GET /v1/admin/shopping-carts` | `status` (`active`, `inactive`, `abandoned`, `converted`, `recovered`), `customerType` (`registered`, `guest`), `from` + `to` (days of creation), `productId`, `categoryId`, `brand`, `minValue`, `maxValue` (cents), `search` (Cart ID, order number, name, email), and since 2026-12-27 `device`, `os`, `browser`, `source`, `language`, `step`; `sort` (`lastActivityAt` default, `createdAt`, `value`; `:asc`/`:desc`), `limit`, `cursor` | `{ items, nextCursor, counts }`. An item: `id`, `cartId` (`CRT-7K3M9QX2`), `status`, `recovered`, `customerType`, `customer { id, name, email }` or null, `marketingConsent`, `lines`, `units`, `totals { subtotal, discount, deliveryFee, total }`, `createdAt`, `lastActivityAt`, `abandonedAt`, `convertedAt`, `convertedTotal`, `checkout { viewedAt, status, startedAt, orderId, orderNumber, orderStatus, paymentStatus }`, and what is known of the visit: `step`, `client { device, os, browser }`, `language`, `source`, `campaign { source, medium, name }`, `customerKind`, `discount { code, outcome, reason }`, `freeDelivery`, `stockIssueAt` (each null where not known). `counts { total, active, inactive, abandoned, converted, recovered }` on the first page: the numbers of the tabs |
+| `GET /v1/admin/shopping-carts/{id}` | | `{ cart }`: the item above, plus `items[]` (`productId`, `name`, `brand`, `image`, `variantId`, `sku`, `packSize`, `quantity`, `unitPrice`, `lineTotal`), `history[]` (`at`, `type`, and for a product `product`, `quantity`, `previousQuantity`; `orderNumber` at the checkout and the conversion; `code` and `reason` for a discount code) and `reminder { allowed, reason }`. `404 SHOPPING_CART_NOT_FOUND` |
+| `GET /v1/admin/shopping-carts/analytics` | The ranges of section 21, `customerType`, `limit` | `{ range, periods, counts, value, conversionRate, abandonmentRate, averageCartValue, recoveredRevenue, customerTypes: { registered, guest }, products: { added, removed, abandoned, purchased }, insights }`. `insights` (since 2026-12-27): `funnel[] { step, carts, share, fromPrevious }`; rows `{ key, carts, converted, abandoned, value, conversionRate, abandonmentRate }` in `devices`, `operatingSystems`, `browsers`, `languages`, `sources`, `campaigns`, `customers`, `valueBands` (with `from`, `to`), `freeDelivery`, `stockIssue`, `discounts`; `discountCodes[] { code, carts, accepted, refused, converted }`; `weekdays[] { weekday, carts, converted }`; `hours[] { hour, carts, converted }`; `timeToBuy { carts, averageMinutes, bands[] { key, from, to, carts } }` |
 | `GET /v1/admin/shopping-carts/settings` | | `{ shoppingCarts: { enabled, inactiveAfterMinutes, abandonedAfterHours, retentionDays } }` |
 | `PUT /v1/admin/shopping-carts/settings` | Any part of it | The same, as stored. 5 to 1440 minutes, 1 to 720 hours, 7 to 730 days; inactive must come before abandoned, and a record be kept longer than that |
 
 - **The status is worked out when asked:** `active` within the inactivity period (30 minutes), then `inactive`, `abandoned` after the abandonment period (24 hours) with something in it and never paid, `converted` once the order is paid; `recovered` marks a converted cart that had been abandoned. Ask again to refresh a list; there is no push channel.
-- `history[].type`: `created`, `added`, `removed`, `quantity_changed`, `reactivated`, `linked`, `merged`, `checkout_started`, `converted`.
+- `history[].type`: `created`, `added`, `removed`, `quantity_changed`, `reactivated`, `linked`, `merged`, `checkout_started`, `converted`; since 2026-12-27 also `checkout_viewed`, `discount_accepted`, `discount_refused`, `discount_removed`, `out_of_stock`. Show a type the panel does not know as its name, never as an error.
+- **The visit (since 2026-12-27).** `client.device`: `mobile`, `tablet`, `desktop`, `other`. `client.os`: `android`, `ios`, `windows`, `macos`, `linux`, `chromeos`, `other`. `client.browser`: `chrome`, `safari`, `firefox`, `edge`, `samsung`, `opera`, `other`. `language`: `en`, `de`. `source`: `direct`, `search`, `social`, `email`, `ads`, `referral` (null without a yes to analytics). `customerKind`: `new`, `returning` (null for a visitor). `step`: `cart`, `checkout`, `payment`, `paid`. `discount.outcome`: `accepted`, `refused`. Only these kinds are kept: no `User-Agent` text, no IP address, no address of a page. In `insights` the key `unknown` stands for carts whose record does not say; `valueBands` keys are `under_25`, `25_to_50`, `50_to_75`, `75_to_100`, `over_100` (euros; `from` and `to` in cents); `freeDelivery` keys `reached`, `not_reached`, `unknown`; `stockIssue` keys `yes`, `no`; `discounts` keys `accepted`, `refused`, `none`; `customers` keys `new`, `returning`, `guest`; `weekdays` 1 (Monday) to 7; `timeToBuy.bands` keys `within_1_hour`, `within_1_day`, `within_3_days`, `longer` (minutes).
 - `checkout.status`: `not_started`, `started`, `paid`, `given_up`.
 - `customer` is null for a visitor who has not reached the checkout. `marketingConsent` is the switch of the account, the newsletter for a guest, null while nobody is known.
 - `reminder.allowed` is true only for an abandoned cart with a known address and a yes to marketing emails; `reason` otherwise: `not_abandoned`, `no_email`, `no_marketing_consent`. The API sends no reminder.
@@ -3337,4 +3503,4 @@ Added on 2026-12-26 ([shopping-carts.md](../features/shopping-carts.md) has the 
 
 **Permissions:** `carts.read` (new: give it to the roles that may see carts) for everything but `PUT …/settings`, which needs `settings.manage`.
 
-**In the panel:** a menu "Shopping Carts" with All Carts, Active Carts, Abandoned Carts, Converted Carts and Cart Analytics, the cart details page, and a box with the periods in the Shop Settings.
+**In the panel:** a menu "Shopping Carts" with All Carts, Active Carts, Abandoned Carts, Converted Carts and Cart Analytics, the cart details page, and a box with the periods in the Shop Settings. The analysis of the visit adds the funnel and the breakdowns to Cart Analytics, four filters and a "Visit" box to the list and the details ([shopping-carts.md](../features/shopping-carts.md), section 5, point 6).

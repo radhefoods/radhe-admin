@@ -53,8 +53,90 @@ export const CART_EVENT_TYPES = [
   "merged",
   "checkout_started",
   "converted",
+  // Since 2026-12-27.
+  "checkout_viewed",
+  "discount_accepted",
+  "discount_refused",
+  "discount_removed",
+  "out_of_stock",
 ] as const;
 export type CartEventType = (typeof CART_EVENT_TYPES)[number];
+
+// --- What is known of the visit (since 2026-12-27) ----------------------------
+// Only kinds are kept: no `User-Agent` text, no IP address, no address of a
+// page. Each is set once, by the request that began the record.
+
+export const CART_DEVICES = ["mobile", "tablet", "desktop", "other"] as const;
+export type CartDevice = (typeof CART_DEVICES)[number];
+
+export const CART_OPERATING_SYSTEMS = [
+  "android",
+  "ios",
+  "windows",
+  "macos",
+  "linux",
+  "chromeos",
+  "other",
+] as const;
+export type CartOperatingSystem = (typeof CART_OPERATING_SYSTEMS)[number];
+
+export const CART_BROWSERS = [
+  "chrome",
+  "safari",
+  "firefox",
+  "edge",
+  "samsung",
+  "opera",
+  "other",
+] as const;
+export type CartBrowser = (typeof CART_BROWSERS)[number];
+
+/** Where the visit came from. Kept only with a yes to analytics. */
+export const CART_SOURCES = [
+  "direct",
+  "search",
+  "social",
+  "email",
+  "ads",
+  "referral",
+] as const;
+export type CartSource = (typeof CART_SOURCES)[number];
+
+/** The language of the shop the cart was begun in. */
+export const CART_LANGUAGES = ["en", "de"] as const;
+export type CartLanguage = (typeof CART_LANGUAGES)[number];
+
+/**
+ * How far a cart came. Not stored: `paid` for a converted cart, `payment`
+ * once an order waits for its payment, `checkout` once the checkout page
+ * was opened, else `cart`.
+ */
+export const CART_STEPS = ["cart", "checkout", "payment", "paid"] as const;
+export type CartStep = (typeof CART_STEPS)[number];
+
+/** Whether the account had paid for an order when the record began. */
+export type CartCustomerKind = "new" | "returning";
+
+export interface CartClient {
+  device: CartDevice | (string & {});
+  os: CartOperatingSystem | (string & {});
+  browser: CartBrowser | (string & {});
+}
+
+/** The `utm_…` tags of the first address of the visit, cleaned. */
+export interface CartCampaign {
+  source: string | null;
+  medium: string | null;
+  name: string | null;
+}
+
+/** The discount code that applies, or the last one that was refused. */
+export interface CartDiscount {
+  code: string;
+  outcome: "accepted" | "refused" | (string & {});
+  /** Why a code was refused, as the checkout names it (`expired`, `below_minimum`, …). */
+  reason: string | null;
+}
 
 export type CartSortField = "lastActivityAt" | "createdAt" | "value";
 
@@ -71,6 +153,8 @@ export interface CartTotals {
 }
 
 export interface CartCheckout {
+  /** When the checkout page was first opened with the cart; `null` when the record does not say. */
+  viewedAt: IsoDateTime | null;
   status: CartCheckoutStatus | (string & {});
   startedAt: IsoDateTime | null;
   orderId: Id | null;
@@ -112,6 +196,20 @@ export interface ShoppingCart {
   /** What was paid for the order of a converted cart. */
   convertedTotal: Cents | null;
   checkout: CartCheckout;
+  // What is known of the visit. Each is `null` where the record does not
+  // say: a cart from before 2026-12-27, a source without a yes to
+  // analytics, `customerKind` of a visitor.
+  step: CartStep | (string & {}) | null;
+  client: CartClient | null;
+  language: CartLanguage | (string & {}) | null;
+  source: CartSource | (string & {}) | null;
+  campaign: CartCampaign | null;
+  customerKind: CartCustomerKind | (string & {}) | null;
+  discount: CartDiscount | null;
+  /** Whether the goods reached the value from which delivery is free, at the last change. */
+  freeDelivery: boolean | null;
+  /** When a pack size of the cart was first found sold out. */
+  stockIssueAt: IsoDateTime | null;
 }
 
 /** A product of a cart as the catalogue has it today; the names are `null` once it was deleted. */
@@ -136,12 +234,16 @@ export interface CartItem extends CartProduct {
 export interface CartEvent {
   at: IsoDateTime;
   type: CartEventType | (string & {});
-  /** With `added`, `removed` and `quantity_changed`. */
+  /** With `added`, `removed`, `quantity_changed` and `out_of_stock`. */
   product?: CartProduct;
   quantity?: number;
   previousQuantity?: number | null;
   /** With `checkout_started` and `converted`. */
   orderNumber?: string;
+  /** With `discount_accepted`, `discount_refused` and `discount_removed`. */
+  code?: string;
+  /** With `discount_refused`: why, as the checkout names it. */
+  reason?: string;
 }
 
 export type CartReminderReason =
@@ -175,6 +277,13 @@ export interface CartFilters {
   maxValue?: Cents;
   /** A Cart ID or its beginning, an order number, or words of a name or an email address. */
   search?: string;
+  /** The kind of device the cart was begun on. A value the API does not know answers `400`. */
+  device?: CartDevice;
+  os?: CartOperatingSystem;
+  browser?: CartBrowser;
+  source?: CartSource;
+  language?: CartLanguage;
+  step?: CartStep;
 }
 
 export interface CartQuery extends CartFilters, CursorQuery {
@@ -238,6 +347,84 @@ export interface CartAnalytics extends CartAnalyticsFigures {
     abandoned: CartProductRank[];
     purchased: CartProductRank[];
   };
+  /** The same carts by what is known of their visit (since 2026-12-27). */
+  insights: CartInsights;
+}
+
+/**
+ * The carts of one kind. `key` is the kind, or `unknown` for the carts whose
+ * record does not say. Rates are percent of the carts of that key, one decimal.
+ */
+export interface CartInsightRow {
+  key: string;
+  carts: number;
+  converted: number;
+  /** Abandoned now. */
+  abandoned: number;
+  /** Cents: the bill of an open cart, what was paid for a converted one. */
+  value: Cents;
+  conversionRate: number;
+  abandonmentRate: number;
+}
+
+/** `from` included, `to` excluded, cents; `to` is `null` for the last band. */
+export interface CartValueBand extends CartInsightRow {
+  from: Cents;
+  to: Cents | null;
+}
+
+/** Every step counts the carts that reached it: a paid cart is in all four. */
+export interface CartFunnelStep {
+  step: CartStep | (string & {});
+  carts: number;
+  /** In percent of all carts. */
+  share: number;
+  /** In percent of the step before; `null` for the first. */
+  fromPrevious: number | null;
+}
+
+export interface CartDiscountCodeRow {
+  code: string;
+  carts: number;
+  accepted: number;
+  refused: number;
+  converted: number;
+}
+
+/** Minutes: `from` included, `to` excluded; `to` is `null` for the last band. */
+export interface CartTimeBand {
+  key: string;
+  from: number;
+  to: number | null;
+  carts: number;
+}
+
+export interface CartInsights {
+  funnel: CartFunnelStep[];
+  devices: CartInsightRow[];
+  operatingSystems: CartInsightRow[];
+  browsers: CartInsightRow[];
+  languages: CartInsightRow[];
+  sources: CartInsightRow[];
+  /** By the name of the campaign; carts without one are not listed. */
+  campaigns: CartInsightRow[];
+  /** `new`, `returning` for accounts, `guest` for visitors. */
+  customers: CartInsightRow[];
+  valueBands: CartValueBand[];
+  /** `reached`, `not_reached`, `unknown`. */
+  freeDelivery: CartInsightRow[];
+  /** `yes`, `no`. */
+  stockIssue: CartInsightRow[];
+  /** `accepted`, `refused`, `none`. */
+  discounts: CartInsightRow[];
+  /** The most carts first, `limit` of them. */
+  discountCodes: CartDiscountCodeRow[];
+  /** When the carts were begun, in the time of the shop: 1 is Monday, always seven. */
+  weekdays: { weekday: number; carts: number; converted: number }[];
+  /** 0 to 23, always twenty-four. */
+  hours: { hour: number; carts: number; converted: number }[];
+  /** Of the converted carts: the minutes from the first product to the payment. */
+  timeToBuy: { carts: number; averageMinutes: number; bands: CartTimeBand[] };
 }
 
 // --- The periods --------------------------------------------------------------

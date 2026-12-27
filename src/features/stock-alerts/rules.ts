@@ -8,6 +8,7 @@ import type {
   StockAlertSource,
   StockAlertStatus,
   StockAlertSummary,
+  StockAlertWaitingStatus,
 } from "@/lib/api/types";
 import type { Tone } from "@/lib/status";
 
@@ -97,17 +98,44 @@ export const SOURCE_OPTIONS = (
   Object.keys(SOURCE_LABEL) as StockAlertSource[]
 ).map((value) => ({ value, label: SOURCE_LABEL[value] }));
 
-/** What each status means, for the filter and the detail (35). */
+/**
+ * What each status means, for the filter and the detail (35). Since
+ * 2026-12-26 only the first two are on record: a request is deleted when
+ * its email was sent, when it is taken back and when it waited too long.
+ * The last three are ends of requests of before, gone with the next run.
+ */
 export const STATUS_MEANING: Record<StockAlertStatus, string> = {
   unconfirmed:
     "A visitor asked and has not used the confirmation link yet. It deletes itself after 7 days.",
   active:
-    "Waits for the pack size, also while its email is on its way, or after it failed.",
-  notified: "The email provider has taken the email.",
+    "Waits for the pack size, also while its email is on its way, or after it failed. It is deleted as soon as its email was sent.",
+  notified:
+    "The email provider has taken the email. A request of before 26 Dec 2026: the next check deletes it.",
   cancelled:
-    "Taken back by the customer or an admin, or closed because the pack size left the catalogue.",
-  expired: "Waited longer than the rules allow.",
+    "Taken back by the customer or an admin, or closed because the pack size left the catalogue. A request of before 26 Dec 2026: the next check deletes it.",
+  expired:
+    "Waited longer than the rules allow. A request of before 26 Dec 2026: the next check deletes it.",
 };
+
+/** The choices of the status filter: the requests on record are the ones that wait. */
+export const WAITING_STATUS_OPTIONS: {
+  value: StockAlertWaitingStatus;
+  label: string;
+}[] = [
+  { value: "active", label: "Waiting" },
+  { value: "unconfirmed", label: "Not confirmed" },
+];
+
+/**
+ * What cancelling does since 2026-12-26: the request is deleted, and for
+ * a visitor the email address with it (the request is the only place it
+ * is kept). A customer's address belongs to the account and stays.
+ */
+export function cancelText(alert: Pick<StockAlert, "source">): string {
+  return alert.source === "guest"
+    ? "The request is deleted, and the email address with it: it is kept nowhere else. The visitor is not told when the pack size is back, and can ask again in the shop at any time."
+    : "The request is deleted. The account and its email address stay. The customer is not told when the pack size is back, and can ask again in the shop at any time.";
+}
 
 /**
  * A request that still waits although its email was tried: the email failed
@@ -128,7 +156,7 @@ export function emailFailed(
 export const FAILED_EMAIL_HINT =
   "The email failed. “Notify now” on this pack size sends it again.";
 
-/** Only a request that still waits can be taken back (35: cancel). */
+/** Only a request that still waits can be taken back, which deletes it (35: cancel). */
 export function canCancel(status: StockAlertStatus): boolean {
   return status === "unconfirmed" || status === "active";
 }
@@ -161,7 +189,7 @@ export function triggerText(
     : "By hand, with “Notify now”";
 }
 
-/** The five numbers of a run, in the order the API names them. */
+/** The numbers of a run, in the order the API names them. */
 export const RUN_FIGURES: {
   key: Exclude<keyof StockAlertRun, "skipped">;
   label: string;
@@ -180,24 +208,39 @@ export const RUN_FIGURES: {
   },
   {
     key: "expired",
-    label: "Requests lapsed",
-    meaning: "They waited longer than the rules allow.",
+    label: "Deleted: waited too long",
+    meaning: "Requests that waited longer than the rules allow.",
   },
   {
     key: "removed",
-    label: "Requests closed",
-    meaning: "Their pack size left the catalogue.",
+    label: "Deleted: pack size gone",
+    meaning: "Requests whose pack size left the catalogue.",
+  },
+  {
+    key: "purged",
+    label: "Old finished requests deleted",
+    meaning:
+      "Requests that had ended before 26 Dec 2026 and were still on record.",
   },
 ];
 
-/** `{ checked: 4, back: 1, … }` as a sentence: "4 checked, 1 back, …". */
+/** How many requests a run deleted: too old, without a pack size, or ended long ago. */
+export function runDeleted(run: StockAlertRun): number {
+  return run.expired + run.removed + (run.purged ?? 0);
+}
+
+/**
+ * `{ checked: 4, back: 1, … }` as a sentence: "4 checked, 1 back, 12
+ * queued, 2 requests deleted". The three kinds of deleted requests stand
+ * one by one under "The last check".
+ */
 export function runText(run: StockAlertRun): string {
+  const deleted = runDeleted(run);
   return [
     `${run.checked.toLocaleString("en")} checked`,
     `${run.back.toLocaleString("en")} back`,
     `${run.queued.toLocaleString("en")} queued`,
-    `${run.expired.toLocaleString("en")} lapsed`,
-    `${run.removed.toLocaleString("en")} closed`,
+    `${deleted.toLocaleString("en")} ${deleted === 1 ? "request" : "requests"} deleted`,
   ].join(", ");
 }
 

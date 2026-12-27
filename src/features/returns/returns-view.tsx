@@ -20,6 +20,7 @@ import { RequirePermission } from "@/components/domain/permission";
 import { StatusBadge } from "@/components/domain/status-badge";
 import { DateTime, Money, TwoLine } from "@/components/domain/values";
 import { PageBody, PageHeader } from "@/components/shell/page";
+import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/surface";
 import { api } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/query-keys";
@@ -59,7 +60,13 @@ const columns: Column<OrderReturn>[] = [
     id: "status",
     header: "Status",
     cell: ({ row }) => (
-      <StatusBadge kind="return" value={row.original.status} />
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <StatusBadge kind="return" value={row.original.status} />
+        {/* The return settles a declaration of withdrawal (43.1). */}
+        {row.original.withdrawalId ? (
+          <Badge dot={false}>From a withdrawal</Badge>
+        ) : null}
+      </span>
     ),
   },
   {

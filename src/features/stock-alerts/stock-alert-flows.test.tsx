@@ -84,8 +84,19 @@ describe("the summary", () => {
     const sent = db().notifications.filter(
       (entry) => entry.type === "back_in_stock" && entry.status === "sent",
     ).length;
-    expect(screen.getByText("Emails sent").parentElement).toHaveTextContent(
-      String(sent),
+    // A request is deleted when its email was sent: how many customers
+    // were told is the number of emails, not of requests.
+    expect(sent).toBeGreaterThan(0);
+    expect(
+      db().stockAlerts.filter((alert) => alert.status === "notified"),
+    ).toHaveLength(0);
+    const told = screen.getByText("Customers told").parentElement;
+    expect(told).toHaveTextContent(String(sent));
+    expect(
+      screen.getByRole("link", { name: "Show the emails" }),
+    ).toHaveAttribute(
+      "href",
+      "/communication/notifications?type=back_in_stock",
     );
     // The failed ones are sent again in the log of messages.
     expect(
@@ -141,6 +152,13 @@ describe("the demand", () => {
   });
 
   it("adds the pack sizes nobody waits for any more", async () => {
+    // A request that ended before 26 Dec 2026 and is still on record: the
+    // only kind that does not wait any more.
+    const ended = db().stockAlerts.find(
+      (alert) => alert.sku === "RF-GONE-250G",
+    );
+    if (!ended) throw new Error("The demo data lacks the gone pack size");
+    ended.status = "cancelled";
     const { user } = renderPanel(<BackInStockView />, { path: PAGE });
     const table = await screen.findByRole("table", { name: DEMAND });
     await within(table).findAllByRole("link");
@@ -209,18 +227,23 @@ describe("the demand", () => {
       }),
     ).toBe(true);
 
+    const emails = asked.map((alert) => alert.notificationId);
+
     // A few seconds later the page reads again by itself: the emails are
-    // sent, the requests are told, and nobody waits for the pack size.
+    // sent, and the requests are deleted with that. Nobody waits for the
+    // pack size, and nothing of the requests is left but their emails.
     const row = within(table).getByRole("button", {
       name: `Notify now: ${packName(variantId)}`,
     });
     await waitFor(() => expect(row).not.toBeInTheDocument(), {
       timeout: 6000,
     });
-    expect(waiting(variantId)).toHaveLength(0);
     expect(
-      db().stockAlerts.filter(
-        (alert) => alert.variantId === variantId && alert.status === "notified",
+      db().stockAlerts.filter((alert) => alert.variantId === variantId),
+    ).toHaveLength(0);
+    expect(
+      db().notifications.filter(
+        (entry) => emails.includes(entry.id) && entry.status === "sent",
       ),
     ).toHaveLength(before);
   });
@@ -366,41 +389,36 @@ describe("the requests", () => {
     ).toBeInTheDocument();
   });
 
-  it("show the consent and the email of one request", async () => {
-    const told = db().stockAlerts.find(
-      (alert) => alert.status === "notified" && alert.trigger === "manual",
-    );
-    if (!told) throw new Error("No request was told by hand in the demo data");
+  it("show the consent of one request", async () => {
+    const asked = waiting().find((alert) => alert.customerId !== null);
+    if (!asked) throw new Error("No customer waits in the demo data");
     const { user } = renderPanel(<BackInStockView />, {
-      path: `${PAGE}?tab=requests&status=notified`,
+      path: `${PAGE}?tab=requests`,
     });
     const table = await screen.findByRole("table", { name: REQUESTS });
     await user.click(
       await within(table).findByRole("button", {
-        name: `Open the request of ${told.email}`,
+        name: `Open the request of ${asked.email}`,
       }),
     );
     const dialog = await screen.findByRole("dialog");
-    expect(testNavigation.location).toContain(`request=${told.id}`);
+    expect(testNavigation.location).toContain(`request=${asked.id}`);
     await waitFor(() =>
-      expect(paths()).toContain(`/v1/admin/stock-alerts/${told.id}`),
+      expect(paths()).toContain(`/v1/admin/stock-alerts/${asked.id}`),
     );
-    expect(dialog).toHaveTextContent(told.email);
+    expect(dialog).toHaveTextContent(asked.email);
     expect(dialog).toHaveTextContent("Agreed to the email");
     expect(dialog).toHaveTextContent(
       "Not needed: the account proves the address",
     );
-    expect(dialog).toHaveTextContent("By hand");
-    expect(
-      within(dialog).getByRole("link", { name: "Open the message" }),
-    ).toHaveAttribute(
-      "href",
-      `/communication/notifications/${told.notificationId}`,
+    // Said with the status: the request is gone once its email was sent.
+    expect(dialog).toHaveTextContent(
+      "It is deleted as soon as its email was sent.",
     );
-    // A request that was told cannot be taken back.
+    // A request that waits can be taken back.
     expect(
-      within(dialog).queryByRole("button", { name: "Cancel the request" }),
-    ).not.toBeInTheDocument();
+      within(dialog).getByRole("button", { name: "Cancel the request" }),
+    ).toBeEnabled();
   });
 
   it("say that a failed email is sent again with “Notify now”", async () => {
@@ -428,52 +446,43 @@ describe("the requests", () => {
     expect(dialog).toHaveTextContent("No: the email failed");
   });
 
-  it("show what the email provider reported about the email", async () => {
-    const bounced = db().stockAlerts.find(
-      (alert) => emailOf(alert)?.delivery?.status === "bounced",
-    );
-    const silent = db().stockAlerts.find(
-      (alert) =>
-        alert.status === "notified" && emailOf(alert)?.delivery === null,
-    );
-    if (!bounced || !silent) {
-      throw new Error("The demo data lacks a bounced or an unreported email");
-    }
+  it("offer only the requests that wait, also for an old link to the told ones", async () => {
     const { user } = renderPanel(<BackInStockView />, {
       path: `${PAGE}?tab=requests&status=notified`,
     });
     const table = await screen.findByRole("table", { name: REQUESTS });
-    const row = (
-      await within(table).findByRole("button", {
-        name: `Open the request of ${bounced.email}`,
-      })
-    ).closest("tr") as HTMLElement;
-    // Told, and the email came back: two different facts, both shown.
-    expect(row).toHaveTextContent("Sent");
-    expect(row).toHaveTextContent("Bounced");
-    const quiet = within(table)
-      .getByRole("button", { name: `Open the request of ${silent.email}` })
-      .closest("tr") as HTMLElement;
-    expect(quiet).toHaveTextContent("Sent");
-    expect(quiet).not.toHaveTextContent(/Delivered|Bounced|Delayed/);
-
-    await user.click(
-      within(quiet).getByRole("button", {
-        name: `Open the request of ${silent.email}`,
-      }),
+    await within(table).findAllByRole("button", {
+      name: /^Open the request of/,
+    });
+    // `notified` is no status of the list any more: it starts on the
+    // requests that wait.
+    const asked = paths().filter((path) =>
+      path.startsWith("/v1/admin/stock-alerts?"),
     );
-    // No report never reads as "not delivered".
-    expect(await screen.findByRole("dialog")).toHaveTextContent(
-      "No report from the email provider.",
-    );
+    expect(asked.length).toBeGreaterThan(0);
+    for (const path of asked) {
+      expect(new URL(path, "http://x").searchParams.get("status")).toBe(
+        "active",
+      );
+    }
+    await user.click(screen.getByRole("button", { name: /^Status/ }));
+    await screen.findByRole("menuitem", { name: "Waiting" });
+    expect(
+      screen.getByRole("menuitem", { name: "Not confirmed" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "All" })).toBeInTheDocument();
+    for (const name of ["Told", "Cancelled", "Expired"]) {
+      expect(screen.queryByRole("menuitem", { name })).not.toBeInTheDocument();
+    }
   });
 
-  it("take a waiting request back, with a reason", async () => {
+  it("take a waiting request back, which deletes it", async () => {
     const target = waiting().find(
       (alert) =>
+        alert.customerId === null &&
         waiting().filter((other) => other.email === alert.email).length === 1,
     );
-    if (!target) throw new Error("No waiting request with its own address");
+    if (!target) throw new Error("No waiting visitor with their own address");
     const { user } = renderPanel(<BackInStockView />, {
       path: `${PAGE}?tab=requests`,
     });
@@ -484,13 +493,18 @@ describe("the requests", () => {
       }),
     );
     const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Cancel and delete this request?");
     expect(dialog).toHaveTextContent(target.email);
+    // A visitor's address is kept nowhere else: it goes with the request.
+    expect(dialog).toHaveTextContent(
+      "The request is deleted, and the email address with it",
+    );
     await user.type(
       within(dialog).getByRole("textbox", { name: /^Reason/ }),
       "Asked by phone to be taken off",
     );
     await user.click(
-      within(dialog).getByRole("button", { name: "Cancel the request" }),
+      within(dialog).getByRole("button", { name: "Cancel and delete" }),
     );
     await waitFor(() =>
       expect(writes()).toEqual([
@@ -502,14 +516,62 @@ describe("the requests", () => {
       ]),
     );
     expect(
-      await screen.findByText("The request is cancelled"),
+      await screen.findByText("The request is cancelled and deleted"),
     ).toBeInTheDocument();
-    const stored = db().stockAlerts.find((alert) => alert.id === target.id);
-    expect(stored).toMatchObject({
-      status: "cancelled",
-      closedByRole: "admin",
-      closeReason: "Asked by phone to be taken off",
+    // Gone from the records, and from the list.
+    expect(
+      db().stockAlerts.find((alert) => alert.id === target.id),
+    ).toBeUndefined();
+    await waitFor(() =>
+      expect(
+        within(table).queryByRole("button", {
+          name: `Cancel the request of ${target.email}`,
+        }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("say that a customer keeps the account, and treat a request that is gone already as done", async () => {
+    const target = waiting().find(
+      (alert) =>
+        alert.customerId !== null &&
+        waiting().filter((other) => other.email === alert.email).length === 1,
+    );
+    if (!target) throw new Error("No customer with one waiting request");
+    const { user } = renderPanel(<BackInStockView />, {
+      path: `${PAGE}?tab=requests`,
     });
+    const table = await screen.findByRole("table", { name: REQUESTS });
+    await user.click(
+      await within(table).findByRole("button", {
+        name: `Cancel the request of ${target.email}`,
+      }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(
+      "The request is deleted. The account and its email address stay.",
+    );
+    // Its email was sent meanwhile: the request is gone before the click.
+    const stored = db().stockAlerts;
+    stored.splice(stored.indexOf(target), 1);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Cancel and delete" }),
+    );
+
+    // `404 STOCK_ALERT_NOT_FOUND`: no error, the row simply leaves.
+    expect(
+      await screen.findByText("The request was gone already"),
+    ).toBeInTheDocument();
+    expect(writes().map((call) => call.path)).toEqual([
+      `/v1/admin/stock-alerts/${target.id}/cancel`,
+    ]);
+    await waitFor(() =>
+      expect(
+        within(table).queryByRole("button", {
+          name: `Cancel the request of ${target.email}`,
+        }),
+      ).not.toBeInTheDocument(),
+    );
   });
 
   it("offer no action to an admin who may only read", async () => {
@@ -529,7 +591,7 @@ describe("the requests", () => {
 });
 
 describe("the rules", () => {
-  it("save all six at once, and warn when visitors need not confirm", async () => {
+  it("save all six at once, with the confirmation of visitors always on", async () => {
     const { user } = renderPanel(<BackInStockView />, {
       path: `${PAGE}?tab=rules`,
     });
@@ -539,17 +601,22 @@ describe("the rules", () => {
     expect(stock).toHaveValue("1");
     await user.clear(stock);
     await user.type(stock, "3");
+    // A fixed line, not a switch.
     expect(
-      screen.queryByText("Anybody can enter anybody's address"),
-    ).not.toBeInTheDocument();
-    await user.click(
-      screen.getByRole("switch", {
-        name: "Visitors confirm their address first",
-      }),
-    );
-    expect(
-      await screen.findByText("Anybody can enter anybody's address"),
+      screen.getByText("Visitors always confirm their address"),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: /confirm/i }),
+    ).not.toBeInTheDocument();
+    const days = screen.getByLabelText("Days until a request is deleted");
+    expect(days).toHaveValue("180");
+    expect(
+      screen.getByText(
+        "A request is deleted as soon as its email was sent, when the customer unsubscribes, and after this many days at the latest.",
+      ),
+    ).toBeInTheDocument();
+    await user.clear(days);
+    await user.type(days, "365");
 
     await user.click(screen.getByRole("button", { name: "Save the rules" }));
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -559,14 +626,31 @@ describe("the rules", () => {
     const expected: StockAlertSettings = {
       enabled: true,
       automatic: true,
-      guestConfirmation: false,
+      guestConfirmation: true,
       minStock: 3,
       perUnit: 0,
-      expireAfterDays: 180,
+      expireAfterDays: 365,
     };
     expect(call!.body).toEqual(expected);
     expect(db().stockAlertSettings).toEqual(expected);
     expect(await screen.findByText("Rules saved")).toBeInTheDocument();
+  });
+
+  it('take 1 to 365 days, and no "never"', async () => {
+    const { user } = renderPanel(<BackInStockView />, {
+      path: `${PAGE}?tab=rules`,
+    });
+    const days = await screen.findByLabelText(
+      "Days until a request is deleted",
+    );
+    for (const refused of ["0", "366"]) {
+      await user.clear(days);
+      await user.type(days, refused);
+      await user.click(screen.getByRole("button", { name: "Save the rules" }));
+      expect(await screen.findByText("Between 1 and 365.")).toBeInTheDocument();
+      await waitFor(() => expect(days).toHaveAttribute("aria-invalid", "true"));
+    }
+    expect(writes()).toHaveLength(0);
   });
 
   it("refuse a number the API would refuse, at its field", async () => {
@@ -603,7 +687,18 @@ describe("check now", () => {
   const figure = (section: HTMLElement, label: string) =>
     within(section).getByText(label).nextElementSibling;
 
-  it("runs what the shop does every five minutes and shows the five numbers", async () => {
+  it("runs what the shop does every five minutes and shows its numbers", async () => {
+    // A request that ended before 26 Dec 2026 and is still on record.
+    const old = db().stockAlerts.find((alert) => alert.status === "active");
+    if (!old) throw new Error("Nobody waits in the demo data");
+    db().stockAlerts.push({
+      ...old,
+      id: "66ff000000000000000000aa",
+      status: "expired",
+      email: "ended.before@example.com",
+      customerId: null,
+      notificationId: null,
+    });
     const back = cameBack();
     const queued = waiting(back).length;
     const checked = new Set(waiting().map((alert) => alert.variantId)).size;
@@ -628,8 +723,18 @@ describe("check now", () => {
     // A failed email is not sent again by a run, one on its way not twice.
     expect(figure(section, "Back")).toHaveTextContent("2");
     expect(figure(section, "Emails queued")).toHaveTextContent(String(queued));
-    expect(figure(section, "Requests lapsed")).toHaveTextContent("0");
-    expect(figure(section, "Requests closed")).toHaveTextContent("0");
+    // Deleted, each kind by its name: none waited too long, one pack size
+    // left the catalogue, one request had ended long ago.
+    expect(figure(section, "Deleted: waited too long")).toHaveTextContent("0");
+    expect(figure(section, "Deleted: pack size gone")).toHaveTextContent("1");
+    expect(figure(section, "Old finished requests deleted")).toHaveTextContent(
+      "1",
+    );
+    expect(
+      db().stockAlerts.every(
+        (alert) => alert.status === "active" || alert.status === "unconfirmed",
+      ),
+    ).toBe(true);
     expect(
       waiting(back).every((alert) => emailOf(alert)?.status === "queued"),
     ).toBe(true);

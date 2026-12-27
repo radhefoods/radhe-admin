@@ -82,6 +82,11 @@ export interface OrderReturn {
   creditAmount: Cents | null;
   /** Set when the return was completed with `restock: true`. */
   restockedAt: IsoDateTime | null;
+  /**
+   * The declaration of withdrawal this return settles (43.1, since
+   * 2026-12-26); `null` for a return the customer asked for.
+   */
+  withdrawalId?: Id | null;
   statusHistory: ReturnHistoryEntry[];
   updatedAt: IsoDateTime;
 }

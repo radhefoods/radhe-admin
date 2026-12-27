@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { StockAlertSettings } from "@/lib/api/types";
 import {
-  expiryMeaning,
+  DELETION_NOTE,
+  expiryDays,
   perUnitMeaning,
   settingsDefaults,
   stockAlertSettingsSchema,
@@ -36,10 +37,10 @@ function problem(changes: Record<string, unknown>, field: string) {
 describe("the rules of the back-in-stock emails", () => {
   it("holds the saved rules as text and sends all six back as numbers", () => {
     const form = settingsDefaults(DEFAULTS);
+    // The confirmation of a visitor is no field any more: always on.
     expect(form).toEqual({
       enabled: false,
       automatic: true,
-      guestConfirmation: true,
       minStock: "1",
       perUnit: "0",
       expireAfterDays: "180",
@@ -53,16 +54,36 @@ describe("the rules of the back-in-stock emails", () => {
     const result = parse({
       minStock: "10000",
       perUnit: "1000",
-      expireAfterDays: "3650",
+      expireAfterDays: "365",
     });
     expect(result.success).toBe(true);
     if (result.success) {
       expect(toSettings(result.data)).toMatchObject({
         minStock: 10_000,
         perUnit: 1000,
-        expireAfterDays: 3650,
+        expireAfterDays: 365,
       });
     }
+    expect(parse({ expireAfterDays: "1" }).success).toBe(true);
+  });
+
+  it("always sends the confirmation of a visitor as on", () => {
+    const result = stockAlertSettingsSchema.safeParse(
+      settingsDefaults({ ...DEFAULTS, guestConfirmation: false }),
+    );
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(toSettings(result.data).guestConfirmation).toBe(true);
+    }
+  });
+
+  it("reads a stored never, or more than a year, as 365 days", () => {
+    expect(expiryDays(0)).toBe(365);
+    expect(expiryDays(3650)).toBe(365);
+    expect(expiryDays(180)).toBe(180);
+    expect(
+      settingsDefaults({ ...DEFAULTS, expireAfterDays: 0 }).expireAfterDays,
+    ).toBe("365");
   });
 
   it("refuses a stock below one unit", () => {
@@ -78,8 +99,12 @@ describe("the rules of the back-in-stock emails", () => {
     expect(problem({ perUnit: "1001" }, "perUnit")).toBe(
       "Between 0 and 1,000.",
     );
-    expect(problem({ expireAfterDays: "3651" }, "expireAfterDays")).toBe(
-      "Between 0 and 3,650.",
+    expect(problem({ expireAfterDays: "366" }, "expireAfterDays")).toBe(
+      "Between 1 and 365.",
+    );
+    // "Never" is no longer a choice: a request waits twelve months at most.
+    expect(problem({ expireAfterDays: "0" }, "expireAfterDays")).toBe(
+      "Between 1 and 365.",
     );
   });
 
@@ -100,14 +125,13 @@ describe("what the numbers mean", () => {
     expect(perUnitMeaning("5")).toMatch(/one run tells 15 customers/);
   });
 
-  it("reads 0 days as never", () => {
-    expect(expiryMeaning("0")).toBe("Requests never lapse.");
-    expect(expiryMeaning("180")).toMatch(/180 days/);
-    expect(expiryMeaning("1")).toMatch(/1 day /);
+  it("says when a request is deleted", () => {
+    expect(DELETION_NOTE).toBe(
+      "A request is deleted as soon as its email was sent, when the customer unsubscribes, and after this many days at the latest.",
+    );
   });
 
   it("says nothing while the field holds no number", () => {
     expect(perUnitMeaning("")).toBeNull();
-    expect(expiryMeaning("soon")).toBeNull();
   });
 });

@@ -343,6 +343,7 @@ export function BilingualField<T extends FieldValues>({
   maxLength,
   mono = false,
   placeholder,
+  counter = false,
   className,
 }: {
   form: AnyForm<T>;
@@ -358,6 +359,8 @@ export function BilingualField<T extends FieldValues>({
   mono?: boolean;
   /** What an empty field stands for, per language. */
   placeholder?: { en?: string; de?: string };
+  /** Says under each language how many of `maxLength` characters are used. */
+  counter?: boolean;
   className?: string;
 }) {
   const id = useId();
@@ -393,17 +396,19 @@ export function BilingualField<T extends FieldValues>({
           const path = `${name}.${language.key}` as FieldPath<T>;
           const error = messageOf(form, path);
           const controlId = `${id}-${language.key}`;
+          const counted = counter && maxLength !== undefined;
+          const described = [
+            error ? `${controlId}-error` : hint ? `${id}-hint` : null,
+            counted ? `${controlId}-count` : null,
+          ].filter(Boolean);
           const shared = {
             id: controlId,
             lang: language.key,
             maxLength,
             placeholder: placeholder?.[language.key],
             "aria-invalid": error ? (true as const) : undefined,
-            "aria-describedby": error
-              ? `${controlId}-error`
-              : hint
-                ? `${id}-hint`
-                : undefined,
+            "aria-describedby":
+              described.length > 0 ? described.join(" ") : undefined,
             "aria-required":
               requiredEn && language.key === "en" ? (true as const) : undefined,
             ...form.register(path),
@@ -434,6 +439,15 @@ export function BilingualField<T extends FieldValues>({
               {error ? (
                 <p id={`${controlId}-error`} className="text-13 text-danger-fg">
                   {error}
+                </p>
+              ) : null}
+              {counted ? (
+                <p
+                  id={`${controlId}-count`}
+                  className="text-xs text-ink-subtle tabular"
+                >
+                  {(value?.[language.key] ?? "").length.toLocaleString("en")} of{" "}
+                  {maxLength.toLocaleString("en")} characters
                 </p>
               ) : null}
             </div>

@@ -4,15 +4,21 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { NotificationView } from "@/features/notifications/notification-view";
 import { errorMessage } from "@/lib/api/error-text";
 import { ApiError } from "@/lib/api/errors";
-import type { NewsletterSubscriber, NewsletterSummary } from "@/lib/api/types";
+import type {
+  NewsletterStatus,
+  NewsletterSubscriber,
+  NewsletterSummary,
+} from "@/lib/api/types";
 import { installTestApi, type TestApi } from "@/test/api";
 import { renderPanel, testNavigation } from "@/test/render";
+import { CustomerConsentRecords } from "./consent-records";
 import { NewsletterView } from "./newsletter-view";
 
 // Communication → Newsletter (41), against the mock API: the summary, the
 // switch of the sign-up, the list with its filters and its count, the
 // subscription source, the customers in the list, the details of an entry,
-// "Unsubscribe" and "Delete" with their questions, and the page of an
+// "Unsubscribe" and "Delete" with their questions, the addresses that wait
+// for their confirmation, the tab "Consent records", and the page of an
 // admin who may only read.
 
 const PAGE = "/communication/newsletter";
@@ -22,7 +28,8 @@ const LIST = "Newsletter subscribers, newest first";
 let api: TestApi;
 const db = () => api.mock.db();
 const subscribers = () => db().newsletterSubscribers;
-const withStatus = (status: "subscribed" | "unsubscribed") =>
+const consents = () => db().newsletterConsents;
+const withStatus = (status: NewsletterStatus) =>
   subscribers().filter((record) => record.status === status);
 const writes = () => api.calls.filter((call) => call.method !== "GET");
 const paths = () => api.calls.map((call) => decodeURIComponent(call.path));
@@ -48,7 +55,7 @@ const listedCustomers = () =>
 
 /** Everybody the list holds: the addresses without an account and the customers. */
 function listed(
-  filter: { status?: "subscribed" | "unsubscribed"; locale?: "en" | "de" } = {},
+  filter: { status?: NewsletterStatus; locale?: "en" | "de" } = {},
 ) {
   return [
     ...subscribers().map((record) => ({
@@ -105,7 +112,7 @@ async function customerEntry(
   return found;
 }
 
-function one(status: "subscribed" | "unsubscribed", by?: "link" | "admin") {
+function one(status: NewsletterStatus, by?: "link" | "admin") {
   const record = subscribers().find(
     (entry) => entry.status === status && (!by || entry.unsubscribedBy === by),
   );
@@ -317,7 +324,7 @@ describe("the list", () => {
     // What the list holds, under its title.
     expect(
       screen.getByText(
-        "Everybody who said yes to the newsletter, each once: addresses that signed up in the shop without an account, and customers.",
+        "Everybody who said yes to the newsletter, each once: addresses without an account, and customers. An address that waits for its confirmation gets nothing yet and deletes itself after 7 days.",
       ),
     ).toBeInTheDocument();
     // Only the person can give the yes.
@@ -428,11 +435,11 @@ describe("the list", () => {
       "Date, oldest first",
       "Address, A to Z",
       "Address, Z to A",
-      "Subscribed first",
-      "Unsubscribed first",
+      "Status, waiting first",
+      "Status, unsubscribed first",
     ]);
     await user.click(
-      screen.getByRole("menuitem", { name: "Unsubscribed first" }),
+      screen.getByRole("menuitem", { name: "Status, unsubscribed first" }),
     );
     await waitFor(() =>
       expect(paths()).toContain(
@@ -440,7 +447,7 @@ describe("the list", () => {
       ),
     );
     const byStatus = await screen.findByRole("table", {
-      name: "Newsletter subscribers, unsubscribed first",
+      name: "Newsletter subscribers, status, unsubscribed first",
     });
     await waitFor(() =>
       expect(within(byStatus).getAllByRole("row")[1]).toHaveTextContent(
@@ -713,7 +720,10 @@ describe("delete", () => {
     await user.click(await rowButton(`Delete ${target.email}`));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("This cannot be undone.");
-    expect(dialog).toHaveTextContent("the record of its consent");
+    // The proof of the yes is not deleted with the address.
+    expect(dialog).toHaveTextContent(
+      "Its consent record is marked as withdrawn and kept for three years",
+    );
     expect(dialog).toHaveTextContent(target.email);
     expect(writes()).toHaveLength(0);
     const summaryReads = reads(`${BASE}/summary`).length;
@@ -1282,6 +1292,526 @@ describe("the API mock", () => {
         /answered 404.*NEWSLETTER_SUBSCRIBER_NOT_FOUND/,
       );
     }
+  });
+});
+
+describe("an address that waits for its confirmation", () => {
+  it("is counted apart in the summary and listed as “Waiting for confirmation”, with where the box was ticked", async () => {
+    const waiting = withStatus("pending");
+    expect(waiting).toHaveLength(2);
+    renderPanel(<NewsletterView />, { path: `${PAGE}?status=pending` });
+    const summary = await screen.findByRole("region", {
+      name: "Who gets your announcements",
+    });
+    expect(summary).toHaveTextContent(
+      "2 addresses wait for their confirmation and get nothing yet.",
+    );
+    // They are not among the people an announcement reaches.
+    expect(summary).toHaveTextContent(
+      `${withStatus("subscribed").length} newsletter subscribers`,
+    );
+    await waitFor(() =>
+      expect(paths()).toContain(`${BASE}/subscribers?status=pending&limit=25`),
+    );
+    // A customer is never pending: the two addresses alone.
+    const list = await table();
+    await waitFor(() =>
+      expect(within(list).getAllByRole("row")).toHaveLength(3),
+    );
+    const checkout = waiting.find(
+      (record) => record.consent.source === "checkout",
+    )!;
+    const row = rowOf(checkout.email);
+    expect(row).toHaveTextContent("Waiting for confirmation");
+    expect(row).toHaveTextContent("Checkout");
+    expect(
+      within(row).getByRole("button", {
+        name: `Unsubscribe ${checkout.email}`,
+      }),
+    ).toBeEnabled();
+    expect(
+      within(row).getByRole("button", { name: `Delete ${checkout.email}` }),
+    ).toBeEnabled();
+  });
+
+  it("says nothing about waiting while nobody waits", async () => {
+    db().newsletterSubscribers = withStatus("subscribed");
+    renderPanel(<NewsletterView />, { path: PAGE });
+    const summary = await screen.findByRole("region", {
+      name: "Who gets your announcements",
+    });
+    expect(summary).toHaveTextContent("unsubscribed.");
+    expect(summary).not.toHaveTextContent("confirmation");
+  });
+
+  it("is a choice of the status filter", async () => {
+    const { user } = renderPanel(<NewsletterView />, { path: PAGE });
+    await table();
+    await user.click(screen.getByRole("button", { name: "Status" }));
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: "Waiting for confirmation",
+      }),
+    );
+    await waitFor(() =>
+      expect(paths()).toContain(`${BASE}/subscribers/count?status=pending`),
+    );
+  });
+
+  it("says in the details that the link was not used yet", async () => {
+    const target = one("pending");
+    const { user } = renderPanel(<NewsletterView />, { path: PAGE });
+    await user.click(await rowButton(`Open the details of ${target.email}`));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Waiting for confirmation");
+    expect(dialog).toHaveTextContent(
+      "has not used the link of the confirmation email yet",
+    );
+    expect(
+      within(dialog).getByText("Confirmed on").nextElementSibling,
+    ).toHaveTextContent("Not yet: the link was not used");
+    expect(
+      within(dialog).getByRole("button", { name: "Unsubscribe" }),
+    ).toBeEnabled();
+  });
+
+  it("is removed by “Unsubscribe” after a question: the row leaves the list", async () => {
+    const target = one("pending");
+    const records = consents().length;
+    const { user } = renderPanel(<NewsletterView />, { path: PAGE });
+    await user.click(await rowButton(`Unsubscribe ${target.email}`));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Remove this request?");
+    expect(dialog).toHaveTextContent("nothing is subscribed");
+    expect(writes()).toHaveLength(0);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove the request" }),
+    );
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "POST",
+          path: `${BASE}/subscribers/${target.id}/unsubscribe`,
+          body: undefined,
+        },
+      ]),
+    );
+    expect(
+      await screen.findByText("The request is removed"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", {
+          name: `Open the details of ${target.email}`,
+        }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(subscribers().some((record) => record.id === target.id)).toBe(false);
+    // Nothing was subscribed: there is no proof to write or to end.
+    expect(consents()).toHaveLength(records);
+    expect(consents().some((record) => record.email === target.email)).toBe(
+      false,
+    );
+  });
+});
+
+describe("the confirmation of a yes", () => {
+  it("is dated in the details where the link was used", async () => {
+    withoutCustomers();
+    const target = subscribers().find(
+      (record) => record.status === "subscribed" && record.consent.confirmedAt,
+    )!;
+    const { user } = renderPanel(<NewsletterView />, { path: PAGE });
+    await user.click(await rowButton(`Open the details of ${target.email}`));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog)
+        .getByText("Confirmed on")
+        .nextElementSibling?.querySelector("time"),
+    ).toHaveAttribute("datetime", target.consent.confirmedAt);
+  });
+
+  it("is said to be missing on a guest entry of before", async () => {
+    withoutCustomers();
+    const target = subscribers().find(
+      (record) => record.status === "subscribed" && !record.consent.confirmedAt,
+    )!;
+    const { user } = renderPanel(<NewsletterView />, { path: PAGE });
+    await user.click(await rowButton(`Open the details of ${target.email}`));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("Confirmed on").nextElementSibling,
+    ).toHaveTextContent("Not confirmed by email");
+  });
+
+  it("is not asked of a customer who said yes signed in", async () => {
+    const target = await customerEntry(
+      (entry) =>
+        entry.status === "subscribed" &&
+        entry.subscriptionSource === "signed_in",
+    );
+    const { user } = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?q=${target.email.slice(0, 6)}`,
+    });
+    await user.click(await rowButton(`Open the details of ${target.email}`));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("Confirmed on").nextElementSibling,
+    ).toHaveTextContent("Not needed: given while signed in to the account");
+  });
+});
+
+describe("the consent records", () => {
+  const RECORDS = "Consent records of the newsletter, newest first";
+  const records = () => screen.findByRole("table", { name: RECORDS });
+  const recordRow = (list: HTMLElement, email: string) =>
+    within(list)
+      .getByRole("button", { name: `Open the consent record of ${email}` })
+      .closest("tr")!;
+
+  it("are a second tab: one row per yes, newest first, in pages", async () => {
+    const { user } = renderPanel(<NewsletterView />, { path: PAGE });
+    await user.click(
+      await screen.findByRole("tab", { name: "Consent records" }),
+    );
+    const list = await records();
+    await waitFor(() =>
+      expect(paths()).toContain(`${BASE}/consents?page=1&limit=25`),
+    );
+    expect(
+      within(list)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent),
+    ).toEqual([
+      "Email address",
+      "Status",
+      "Where",
+      "Proof",
+      "Given on",
+      "Withdrawn on and how",
+      "Deleted after",
+    ]);
+    const newest = [...consents()].sort((a, b) =>
+      a.createdAt < b.createdAt ? 1 : -1,
+    );
+    await waitFor(() =>
+      expect(within(list).getAllByRole("row")).toHaveLength(
+        rowsOf(newest.length),
+      ),
+    );
+    expect(within(list).getAllByRole("row")[1]).toHaveTextContent(
+      newest[0]!.email,
+    );
+    // Nothing on the tab writes.
+    expect(
+      screen.queryByRole("button", { name: /^(Unsubscribe|Delete|Edit)/ }),
+    ).not.toBeInTheDocument();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("show the status, where, the proof, and when and how a yes ended", async () => {
+    renderPanel(<NewsletterView />, {
+      path: `${PAGE}?tab=consents&consentStatus=withdrawn`,
+    });
+    const list = await records();
+    await waitFor(() =>
+      expect(paths()).toContain(
+        `${BASE}/consents?status=withdrawn&page=1&limit=25`,
+      ),
+    );
+    const withdrawn = consents().filter(
+      (record) => record.status === "withdrawn",
+    );
+    expect(withdrawn.length).toBeGreaterThan(3);
+    await waitFor(() =>
+      expect(within(list).getAllByRole("row")).toHaveLength(
+        withdrawn.length + 1,
+      ),
+    );
+    const owner = db().admins.find(
+      (entry) => entry.email === "owner@radhefoods.de",
+    )!;
+    const byAdmin = withdrawn.find(
+      (record) => record.withdrawnBy === "admin" && !record.customerId,
+    )!;
+    const row = recordRow(list, byAdmin.email);
+    expect(row).toHaveTextContent("Withdrawn");
+    expect(row).toHaveTextContent("Footer");
+    expect(row).toHaveTextContent("Recorded before 26 Dec 2026");
+    expect(row).toHaveTextContent(`By ${owner.name}`);
+    expect(row.querySelectorAll("time")[1]).toHaveAttribute(
+      "datetime",
+      byAdmin.withdrawnAt,
+    );
+    // Three years after the end of the year of the withdrawal.
+    expect(row).toHaveTextContent(
+      `1 Jan ${new Date(byAdmin.withdrawnAt!).getUTCFullYear() + 4}`,
+    );
+    const byLink = withdrawn.find((record) => record.withdrawnBy === "link")!;
+    expect(recordRow(list, byLink.email)).toHaveTextContent(
+      "By the link in an email",
+    );
+  });
+
+  it("show a yes in force as such, with its proof", async () => {
+    renderPanel(<NewsletterView />, {
+      path: `${PAGE}?tab=consents&consentStatus=active&consentQ=gita`,
+    });
+    const list = await records();
+    await waitFor(() =>
+      expect(paths()).toContain(
+        `${BASE}/consents?status=active&q=gita&page=1&limit=25`,
+      ),
+    );
+    await waitFor(() =>
+      expect(within(list).getAllByRole("row")).toHaveLength(2),
+    );
+    const row = recordRow(list, "gita.sharma@example.com");
+    expect(row).toHaveTextContent("In force");
+    expect(row).toHaveTextContent("Confirmed by email link");
+    expect(row).toHaveTextContent("Not withdrawn");
+    expect(row).toHaveTextContent("Kept while in force");
+  });
+
+  it("filter by status and search by the beginning of the address", async () => {
+    const { user } = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?tab=consents`,
+    });
+    await records();
+    await user.click(screen.getByRole("button", { name: "Status" }));
+    await user.click(await screen.findByRole("menuitem", { name: "In force" }));
+    await waitFor(() =>
+      expect(paths()).toContain(
+        `${BASE}/consents?status=active&page=1&limit=25`,
+      ),
+    );
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search the consent records" }),
+      "oliver",
+    );
+    await waitFor(() =>
+      expect(paths()).toContain(
+        `${BASE}/consents?status=active&q=oliver&page=1&limit=25`,
+      ),
+    );
+    const list = await records();
+    await waitFor(() =>
+      expect(within(list).getAllByRole("row")).toHaveLength(2),
+    );
+    expect(recordRow(list, "oliver.klein@example.org")).toHaveTextContent(
+      "Checkout",
+    );
+  });
+
+  it("open the whole record with the words of the box, and offer nothing but “Close”", async () => {
+    const target = consents().find(
+      (record) => record.email === "gita.sharma@example.com",
+    )!;
+    const { user } = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?tab=consents&consentQ=gita`,
+    });
+    const list = await records();
+    await user.click(
+      await within(list).findByRole("button", {
+        name: `Open the consent record of ${target.email}`,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(paths()).toContain(`${BASE}/consents/${target.id}`),
+    );
+    const fact = (label: string, within_: HTMLElement = dialog) =>
+      within(within_).getByText(label).nextElementSibling as HTMLElement;
+    expect(dialog).toHaveTextContent("In force");
+    expect(fact("Email address")).toHaveTextContent(target.email);
+    expect(fact("Customer account")).toHaveTextContent("No account");
+    expect(fact("Where")).toHaveTextContent("Footer");
+    expect(fact("Proof")).toHaveTextContent("Confirmed by email link");
+    expect(fact("Given on").querySelector("time")).toHaveAttribute(
+      "datetime",
+      target.givenAt,
+    );
+    const words = within(dialog).getByRole("region", {
+      name: "The words beside the box",
+    });
+    expect(words).toHaveTextContent(target.wording!.text);
+    expect(words).toHaveTextContent("Version 1");
+    const confirmed = within(dialog).getByRole("region", {
+      name: "Confirmed by email link",
+    });
+    expect(
+      fact("Confirmed on", confirmed).querySelector("time"),
+    ).toHaveAttribute("datetime", target.confirmedAt);
+    expect(fact("IP address", confirmed)).toHaveTextContent(
+      target.confirmedIp!,
+    );
+    // A yes in force has no end.
+    expect(
+      within(dialog).queryByRole("region", { name: "Withdrawn" }),
+    ).not.toBeInTheDocument();
+    // Read only: every button of the dialog closes it.
+    for (const button of within(dialog).getAllByRole("button")) {
+      expect(button).toHaveAccessibleName(/close/i);
+    }
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("say that a yes of before kept no words, and when a withdrawn record deletes itself", async () => {
+    const target = consents().find(
+      (record) => record.email === "sophie.lang@example.org",
+    )!;
+    const { user } = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?tab=consents&consentQ=sophie`,
+    });
+    const list = await records();
+    await user.click(
+      await within(list).findByRole("button", {
+        name: `Open the consent record of ${target.email}`,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(
+      "Not recorded: a yes of before 26 Dec 2026 kept no words.",
+    );
+    const end = within(dialog).getByRole("region", { name: "Withdrawn" });
+    expect(end).toHaveTextContent("By the link in an email");
+    expect(end).toHaveTextContent(
+      `1 Jan ${new Date(target.withdrawnAt!).getUTCFullYear() + 4}`,
+    );
+    expect(
+      within(dialog).queryByRole("region", { name: "Confirmed by email link" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("say that no record matches, with a way back", async () => {
+    const { user } = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?tab=consents&consentQ=nobody-here`,
+    });
+    expect(await screen.findByText("No record matches")).toBeInTheDocument();
+    // In the bar of the filters and in the empty list: the same way back.
+    await user.click(
+      screen.getAllByRole("button", { name: "Clear the filters" })[0]!,
+    );
+    await waitFor(() =>
+      expect(paths()).toContain(`${BASE}/consents?page=1&limit=25`),
+    );
+  });
+
+  it("get the end of a yes when its address is unsubscribed or deleted", async () => {
+    const [kept, gone] = withStatus("subscribed");
+    const owner = db().admins.find(
+      (entry) => entry.email === "owner@radhefoods.de",
+    )!;
+    const proofOf = (email: string) =>
+      consents().filter((record) => record.email === email);
+    expect(proofOf(kept!.email).map((record) => record.status)).toEqual([
+      "active",
+    ]);
+    await api.request("POST", `${BASE}/subscribers/${kept!.id}/unsubscribe`);
+    await api.request("DELETE", `${BASE}/subscribers/${gone!.id}`);
+    for (const email of [kept!.email, gone!.email]) {
+      expect(proofOf(email)).toHaveLength(1);
+      expect(proofOf(email)[0]).toMatchObject({
+        status: "withdrawn",
+        withdrawnBy: "admin",
+        withdrawnByAdmin: owner.id,
+      });
+      expect(proofOf(email)[0]!.deleteAfter).toMatch(/^\d{4}-01-01T/);
+    }
+    // The summary counts the records by status.
+    const summary = await api.request<NewsletterSummary>(
+      "GET",
+      `${BASE}/summary`,
+    );
+    expect(summary.consents).toEqual({
+      active: consents().filter((record) => record.status === "active").length,
+      withdrawn: consents().filter((record) => record.status === "withdrawn")
+        .length,
+    });
+    expect(summary.subscribers.pending).toBe(2);
+  });
+
+  it("answer 404 for a record that does not exist, and refuse an unknown status", async () => {
+    await expect(
+      api.request("GET", `${BASE}/consents/000000000000000000000000`),
+    ).rejects.toThrow(/answered 404.*NEWSLETTER_SUBSCRIBER_NOT_FOUND/);
+    await expect(
+      api.request("GET", `${BASE}/consents?status=pending`),
+    ).rejects.toThrow(/answered 400.*VALIDATION_FAILED/);
+  });
+});
+
+describe("the consent records of a customer", () => {
+  it("are listed on the page of the customer by `customerId`, and open the same record", async () => {
+    const target = consents().find(
+      (record) => record.customerId !== null && record.proof === "account",
+    )!;
+    const { user } = renderPanel(
+      <CustomerConsentRecords customerId={target.customerId!} />,
+      { path: `/customers/${target.customerId}` },
+    );
+    expect(
+      await screen.findByText("Newsletter consent records"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(paths()).toContain(
+        `${BASE}/consents?customerId=${target.customerId}&page=1&limit=25`,
+      ),
+    );
+    const own = consents().filter(
+      (record) => record.customerId === target.customerId,
+    );
+    // Within the card: a notice of an earlier test may still be on the screen.
+    const card = screen
+      .getByText("Newsletter consent records")
+      .closest("section")!;
+    const items = await within(card).findAllByRole("listitem");
+    expect(items).toHaveLength(own.length);
+    expect(items[0]).toHaveTextContent("In force");
+    expect(items[0]).toHaveTextContent("Signed in");
+    await user.click(
+      within(items[0]!).getByRole("button", {
+        name: `Open the consent record of ${target.email}`,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(paths()).toContain(`${BASE}/consents/${target.id}`),
+    );
+    expect(dialog).toHaveTextContent(target.wording!.text);
+    expect(
+      within(dialog).getByRole("link", { name: "Open the customer" }),
+    ).toHaveAttribute("href", `/customers/${target.customerId}`);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("say that nothing is recorded for a customer who never said yes", async () => {
+    const quiet = db().customers.find(
+      (customer) =>
+        !consents().some((record) => record.customerId === customer.id),
+    )!;
+    renderPanel(<CustomerConsentRecords customerId={quiet.id} />, {
+      path: `/customers/${quiet.id}`,
+    });
+    expect(
+      await screen.findByText("No consent is recorded for this customer."),
+    ).toBeInTheDocument();
+  });
+
+  it("are not shown, and not asked for, without `notifications.read`", async () => {
+    const [customer] = db().customers;
+    renderPanel(
+      <>
+        <CustomerConsentRecords customerId={customer!.id} />
+        <p>The rest of the page</p>
+      </>,
+      { path: `/customers/${customer!.id}`, permissions: ["customers.read"] },
+    );
+    expect(await screen.findByText("The rest of the page")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Newsletter consent records"),
+    ).not.toBeInTheDocument();
+    expect(paths().some((path) => path.includes("/consents"))).toBe(false);
   });
 });
 

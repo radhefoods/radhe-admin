@@ -90,6 +90,19 @@ const digitsOf = (text: string) => Number(text.replace(/\D/g, "")) || 0;
 type Item = OrderRecord["items"][number];
 
 /**
+ * What Stripe reported as the fee of a payment, `null` until it did. In
+ * the demo, Stripe has reported the fee of every second paid order.
+ */
+export function reportedPaymentFeeOf(
+  order: Pick<OrderRecord, "orderNumber" | "payment">,
+): number | null {
+  const paid = order.payment.paidAmount > 0;
+  return paid && digitsOf(order.orderNumber) % 2 === 0
+    ? Math.round((order.payment.amount * 1.5) / 100) + 25
+    : null;
+}
+
+/**
  * Every seventh demo order is "from before the margin formula": it was
  * priced by the markup and is worked out as it was then.
  */
@@ -358,10 +371,7 @@ export function orderProfitOf(db: Db, order: OrderRecord): OrderProfit {
             snapshot.paymentFeeFixed,
         )
       : 0;
-  const reported = paid && digitsOf(order.orderNumber) % 2 === 0;
-  const actual = reported
-    ? Math.round((order.payment.amount * 1.5) / 100) + 25
-    : null;
+  const actual = reportedPaymentFeeOf(order);
   const known = actual ?? estimate;
   // Stripe keeps its fee when a payment is refunded. Without a payment,
   // there is none: expected while the order waits, never for one given up.

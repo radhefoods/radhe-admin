@@ -72,14 +72,18 @@ const WIDTHS = [
 ] as const;
 type Width = (typeof WIDTHS)[number]["key"];
 
-/** The types under the headings of their groups, in the order the API gives them. */
+/**
+ * The types under the headings of their groups, in the order the API gives
+ * them. A group has one heading, also when the API names it again later in
+ * its list: "News" stands before and after "Back in stock" there.
+ */
 export function groupTypes(
   types: readonly EmailTestType[],
 ): { group: string; types: EmailTestType[] }[] {
   const groups: { group: string; types: EmailTestType[] }[] = [];
   for (const entry of types) {
-    const last = groups[groups.length - 1];
-    if (last && last.group === entry.group) last.types.push(entry);
+    const known = groups.find((group) => group.group === entry.group);
+    if (known) known.types.push(entry);
     else groups.push({ group: entry.group, types: [entry] });
   }
   return groups;

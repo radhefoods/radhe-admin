@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   BillingInvoiceCheck,
+  BillingSettingsResult,
   BillingShopOrderRow,
   BillingShopOrdersPage,
 } from "@/lib/api/types";
@@ -238,5 +239,60 @@ describe("the webshop in the books", () => {
       }
     }
     expect(writes()).toEqual([]);
+  });
+
+  it("shows the VAT on the fee as a reverse charge, and hides it while the fee has no VAT", async () => {
+    const answered = await ordersOf();
+    // The demo data treats the fee as a reverse charge and knows fees.
+    const feesVat = answered.summary.feesVat;
+    expect(feesVat?.treatment).toBe("reverse_charge");
+    const withFee = answered.items.find(
+      (order) => order.fee !== null && (order.feeVat ?? 0) > 0,
+    );
+    if (!feesVat || !withFee) throw new Error("No order with a fee");
+
+    const first = renderPanel(<BillingWebshopView />, {
+      path: "/billing/webshop",
+    });
+    const shown = await table();
+    await shown.findByRole("columnheader", {
+      name: "VAT on fee (reverse charge)",
+    });
+    const { row } = await rowOf(withFee);
+    expect(
+      row.getAllByText(billingMoney(withFee.feeVat, "en")).length,
+    ).toBeGreaterThan(0);
+    // The sum is the one of the answer, named as a reverse charge.
+    const tile = screen.getByText("VAT on fees (reverse charge)").parentElement;
+    if (!tile) throw new Error("No tile for the VAT on fees");
+    expect(tile).toHaveTextContent(billingMoney(feesVat.vatOwed, "en"));
+    expect(tile).toHaveTextContent(billingMoney(feesVat.inputVat, "en"));
+    // The VAT on the fee moves no money: the payout is the answer's.
+    expect(
+      screen.getAllByText(billingMoney(answered.summary.payout, "en")).length,
+    ).toBeGreaterThan(0);
+    first.unmount();
+
+    const { settings } = await api.request<BillingSettingsResult>(
+      "GET",
+      "/v1/admin/billing/settings",
+    );
+    await api.request("PUT", "/v1/admin/billing/settings", {
+      ...settings,
+      paymentFees: { ...settings.paymentFees, treatment: "no_vat" },
+    });
+    const without = await ordersOf();
+    expect(without.summary.feesVat?.treatment).toBe("no_vat");
+
+    renderPanel(<BillingWebshopView />, { path: "/billing/webshop" });
+    await rowOf(withFee);
+    expect(
+      screen.queryByRole("columnheader", {
+        name: "VAT on fee (reverse charge)",
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("VAT on fees (reverse charge)"),
+    ).not.toBeInTheDocument();
   });
 });

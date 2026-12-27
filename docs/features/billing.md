@@ -98,8 +98,21 @@ The periods of a year with their state and what is payable; one return with its 
 - **Webshop:** the paid orders with their invoice, credit notes and refunds, a summary, the filter "Needs a look", and "Issue cancellation invoice" for an order cancelled before 17 December 2026 that has none. A second tab shows the invoice check against § 14 UStG.
 - **Invoice register:** every invoice of the shop and of billing with the sums of the answer; the numbering check of a year (gaps and duplicates as the API reports them).
 - **Reports:** EÜR, the limits of the year (small business, OSS), EU sales and the OSS return of a quarter, CSV exports by type and period, and the DATEV export with a preview of what the file would hold (bookings counted, what is skipped for a missing account).
-- **Settings:** one form, saved as the whole object (`PUT …/settings`).
+- **Settings:** one form, saved as the whole object (`PUT …/settings`). Since 2026-12-26 it holds the box "Payment provider fees" (next section).
 - **Audit log:** filters by record type, record, action and day; a record links to its page where the panel has one (`auditRecordHref`).
+
+### VAT on the fee of the payment provider (26 December 2026)
+
+The fee of the payment provider is a service from another EU country: the business owes the VAT on it (§ 13b UStG) and deducts the same amount as input VAT in the same return. Brief: `docs/integration/prompts/admin-panel-compliance-2026-12-26.md` in `radhe-api`. **It is told in Billing & Accounting only:** no order, no fee and no cost or profit of an order changes, and the order page shows nothing of it. The panel works no amount out; every figure is the API's.
+
+| Where | What it shows | From |
+| ----- | ------------- | ---- |
+| Settings, box "Payment provider fees" | "VAT treatment" (`no_vat` "No VAT", `reverse_charge` with § 13b in its name) with a sentence on what the choice means for the return, and the VAT rate of the fee, shown only with the reverse charge ("19 % unless the tax adviser says otherwise.") | `paymentFees.treatment`, `paymentFees.vatRate` |
+| VAT return | A section "Payment provider fees": base, VAT owed (Kennzahl 46), input VAT (Kennzahl 67), with the sentence that the amount payable does not change. Left out on a return whose figures have none (filed before) | `figures.paymentFees` |
+| Dashboard and the EÜR report | A line "VAT on fees (§ 13b)": owed and deducted, with the note that it is in no total | `paymentFeesVat` |
+| Webshop | Per order "VAT on fee (reverse charge)" ("—" while `null`: the fee is not known yet); in the summary "VAT on fees (reverse charge)" with the amount deducted and "Moves no money." | `feeVat`, `feesVat` |
+
+The shared piece is `PaymentFeesVat` in `src/features/billing/parts.tsx`; the words are in `text/` in both languages. The lines, the section of the return and the column of the webshop are shown only with the treatment `reverse_charge`: with `no_vat` the amounts are 0 and nothing is drawn.
 
 ### Outside the area
 
@@ -139,5 +152,5 @@ All 55 calls of section 40 are functions of `api.billing` (`src/lib/api/endpoint
 - **"Read e-invoice"** is offered on a new expense only.
 - **Receipts cannot be removed** from a saved entry (the API refuses it during retention).
 - **The shop's invoice PDF in the register** needs `payments.read`; with `billing.read` alone the button is disabled with a hint.
-- **The mock is simpler than the backend:** no payment fees, no email, stand-in PDF and DATEV files, approximate CSV columns; an e-invoice is recognised only as XML.
+- **The mock is simpler than the backend:** the fee of an order is a stand-in rule and its VAT is worked out from it, no email, stand-in PDF and DATEV files, approximate CSV columns; an e-invoice is recognised only as XML.
 - Where the API's answers differ from the documents is listed in `DECISIONS.md` (two sections of 17 December 2026).

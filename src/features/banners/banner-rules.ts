@@ -1,6 +1,6 @@
 import { errorMessage } from "@/lib/api/error-text";
 import { hasErrorCode } from "@/lib/api/errors";
-import { BANNER_RULES, IMAGE_RULES } from "@/lib/api/types";
+import { BANNER_RULES, IMAGE_RULES, type Banner } from "@/lib/api/types";
 import {
   formatBytes,
   hasAcceptedFormat,
@@ -13,6 +13,21 @@ import {
 // checks the same rules before it sends anything.
 
 const { minWidthPx, minHeightPx, recommended } = BANNER_RULES;
+
+/**
+ * What the picture of a banner lacks for a screen reader, or `null` when
+ * it has a description in both languages. The shop gives the description
+ * of the reader's language to the picture: a missing one is silence.
+ */
+export function missingDescription(
+  banner: Pick<Banner, "image">,
+): string | null {
+  const en = Boolean(banner.image.alt?.en?.trim());
+  const de = Boolean(banner.image.alt?.de?.trim());
+  if (en && de) return null;
+  if (!en && !de) return "No description";
+  return en ? "No German description" : "No English description";
+}
 
 /** The rules in one line, for the upload area. */
 export const BANNER_RULES_TEXT = `${recommended.width} × ${recommended.height} px recommended; wider than tall and at least ${minWidthPx} × ${minHeightPx} px. JPEG, PNG or WebP, up to ${IMAGE_RULES.maxBytes / (1024 * 1024)} MB.`;

@@ -48,6 +48,7 @@ import {
   Skeleton,
 } from "@/components/ui/surface";
 import { CustomerEmails } from "@/features/emails/customer-emails";
+import { CustomerConsentRecords } from "@/features/newsletter/consent-records";
 import { useRecordName } from "@/features/notifications/queries";
 import { OrderCard, orderColumns } from "@/features/orders/order-columns";
 import { useReferrals } from "@/features/referrals/queries";
@@ -765,12 +766,14 @@ export function CustomerView() {
             {deleted ? (
               <>
                 <ClosedAccount customer={data} />
+                <CustomerConsentRecords customerId={data.id} />
                 <CustomerEmails customer={data} />
               </>
             ) : (
               <>
                 <Profile customer={data} />
                 <Communication customer={data} />
+                <CustomerConsentRecords customerId={data.id} />
                 <CustomerEmails customer={data} />
                 <Addresses customer={data} />
               </>

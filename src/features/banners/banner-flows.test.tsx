@@ -99,6 +99,11 @@ describe("the list of banners", () => {
     expect(draft).toHaveTextContent("No link");
     expect(draft).toHaveTextContent("Always");
     expect(draft).toHaveTextContent("No description");
+    // A warning for each banner a screen reader has nothing to read for, in
+    // words: none while both languages are there, the missing one otherwise.
+    expect(first).not.toHaveTextContent(/No .*description/);
+    expect(items[1]).toHaveTextContent("No German description");
+    expect(third).not.toHaveTextContent(/No .*description/);
     expect(
       within(draft).getByRole("switch", {
         name: "Fresh produce (draft) is switched on",
@@ -368,6 +373,89 @@ describe("the form of a banner", () => {
       "It has 1000 × 400 px. It needs at least 1200 × 300 px",
     );
     expect(api.mock.db().banners).toHaveLength(4);
+  });
+
+  it("asks for the description for screen readers right under the picture, and counts its characters", async () => {
+    const diwali = banner("Diwali offer");
+    const { user } = renderPanel(<BannersView readSize={okSize} />);
+    await actionsFor(user, "Diwali offer", "Edit");
+    const dialog = await screen.findByRole("dialog");
+
+    expect(
+      within(dialog).getByText("Description for screen readers"),
+    ).toBeInTheDocument();
+    const group = field("alt.en").closest("fieldset");
+    if (!group) throw new Error("The descriptions are not grouped");
+    expect(group).toHaveTextContent(
+      "Say what the picture shows and repeat any text in it.",
+    );
+    // The form shows what the banner carries, in both languages.
+    expect(field("alt.en")).toHaveValue(diwali.image.alt?.en);
+    expect(field("alt.de")).toHaveValue(diwali.image.alt?.de);
+    expect(field("alt.en")).toHaveAttribute("maxlength", "300");
+    expect(group).toHaveTextContent(
+      `${diwali.image.alt?.en?.length} of 300 characters`,
+    );
+    expect(field("alt.en")).toHaveAccessibleDescription(
+      expect.stringContaining("of 300 characters"),
+    );
+    // Before the name and the link: the first thing under the picture.
+    expect(
+      field("alt.en").compareDocumentPosition(field("name")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await user.type(field("alt.de"), " mit Süßem");
+    expect(group).toHaveTextContent(
+      `${(diwali.image.alt?.de?.length ?? 0) + 10} of 300 characters`,
+    );
+  });
+
+  it("leaves the descriptions alone when another field is saved, and saves a banner without one", async () => {
+    const diwali = banner("Diwali offer");
+    const { user } = renderPanel(<BannersView readSize={okSize} />);
+    await actionsFor(user, "Diwali offer", "Edit");
+    let dialog = await screen.findByRole("dialog");
+    await user.clear(field("name"));
+    await user.type(field("name"), "Diwali week");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    // Only what changed is sent: `alt` is not in the body, so nothing of
+    // the descriptions can be emptied.
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "PATCH",
+          path: `/v1/admin/banners/${diwali.id}`,
+          body: { name: "Diwali week" },
+        },
+      ]),
+    );
+    expect(stored(diwali.id)?.image.alt).toEqual(diwali.image.alt);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+
+    // The description is optional: a banner without one is saved all the same.
+    const draft = banner("Fresh produce (draft)");
+    api.calls.length = 0;
+    await actionsFor(user, "Fresh produce (draft)", "Edit");
+    dialog = await screen.findByRole("dialog");
+    expect(field("alt.en")).toHaveValue("");
+    await user.type(field("linkUrl"), "/categories/fresh");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "PATCH",
+          path: `/v1/admin/banners/${draft.id}`,
+          body: { linkUrl: "/categories/fresh" },
+        },
+      ]),
+    );
   });
 
   it("replaces the picture of a banner at once and keeps its description", async () => {

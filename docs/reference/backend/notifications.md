@@ -22,7 +22,7 @@ Setting up the mail provider is in [setup/aws-ses.md](../setup/aws-ses.md); the 
 | `order_confirmed` | The payment is captured. Carries the invoice as a PDF. Names the delivery address, and the billing address when the order has one of its own | email |
 | `order_dispatched` | The admin moves the order to dispatched. Carries the tracking link | email, WhatsApp |
 | `order_delivered` | The admin moves the order to delivered | email |
-| `order_cancelled` | By the customer, the admin, or because a product sold out | email |
+| `order_cancelled` | By the customer, the admin, or because a product sold out. Carries the cancellation invoice as a PDF when the order had an invoice ([invoices](invoices.md)) | email |
 | `payment_failed` | Stripe reports a failed payment | email |
 | `refund_completed` | A refund is complete | email |
 | `return_requested`, `return_approved`, `return_rejected`, `return_completed` | The steps of a [return](returns.md) | email |
@@ -31,6 +31,9 @@ Setting up the mail provider is in [setup/aws-ses.md](../setup/aws-ses.md); the 
 | `composed_email` | The admin sends an email written in the [email composer](email-composer.md). One message per email that leaves: to one address, or to several at once with copies | email |
 | `withdrawal_received` | A [declaration of withdrawal](withdrawals.md) arrived: the confirmation of receipt, to the address the declaration named | email |
 | `withdrawal_received_admin` | To Radhe Foods, when a declaration of withdrawal arrives | email |
+| `withdrawal_accepted` | The admin accepted a declaration of withdrawal: what happens next (the order is cancelled, or the goods are to be sent back by a date), when the money comes back, and the link to the status page | email |
+| `withdrawal_rejected` | The admin did not accept a declaration of withdrawal: the reason and the admin's note, and the link to the status page | email |
+| `newsletter_confirm` | Somebody who is not signed in ticked "news by email": please confirm the address with the link ([newsletter and marketing consent](newsletter.md)). No unsubscribe link: nothing is subscribed yet | email |
 | `back_in_stock_confirm` | A visitor asked to be told when a pack size is back: please confirm the address ([back-in-stock emails](stock-alerts.md)) | email |
 | `back_in_stock` | A pack size a customer waits for can be ordered again. Once per request | email |
 | `quotation_received`, `quotation_sent` | To the business that asked for a [quotation](quotations.md), at the address of the request | email |
@@ -66,6 +69,8 @@ The subjects of returns and problem reports name their own number (`RF-1116-R1`,
 | `announcement` by WhatsApp | `marketingOptIn` **and** `whatsappOptIn`, and a number |
 
 Both consents are set by the customer in the account, dated, and can be taken back at any time ([customer accounts](customer-accounts.md)). A visitor without an account gives the yes to news in the footer of the shop ([newsletter](newsletter.md)). Every marketing message carries an unsubscribe link (`POST /v1/unsubscribe/{token}`), which needs no sign-in and serves customers and newsletter addresses alike. A blocked or closed account gets no news.
+
+Since 2026-12-26 a no also reaches what is queued already: unsubscribing (the link, the switch of the account, the admin, closing the account) sets every queued marketing message to the address to `cancelled` with the reason "The address unsubscribed from news.", and a marketing message to a customer is checked once more at the moment of sending and `skipped` when the news are off by then. Messages about orders, payments, returns, withdrawals and the account are never touched by this.
 
 ## 3. The queue
 
@@ -234,6 +239,7 @@ The unsubscribe route and the consents are listed with [customer accounts](custo
 | `src/mail/templates/layout.ts` | Rules and helpers | Every email of Radhe Foods. |
 | `src/mail/templates/look-checks.ts` | Rules and helpers | What a look must keep, whatever it looks like. |
 | `src/mail/templates/marketing.templates.ts` | Templates | News about products and offers, written by the admin. |
+| `src/mail/templates/newsletter.templates.ts` | Templates | The newsletter. |
 | `src/mail/templates/order.templates.ts` | Templates | What the customer reads about an order. |
 | `src/mail/templates/payment.templates.ts` | Templates | What the customer reads about money that comes back, and about a payment that did not go through. |
 | `src/mail/templates/quotation.templates.ts` | Templates | What a wholesale customer reads about a quotation, and what the company reads about a new request. |

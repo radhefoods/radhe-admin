@@ -11,6 +11,9 @@ import {
   notifyBlocked,
   notifySentSomething,
   runSkipped,
+  RUN_FIGURES,
+  cancelText,
+  runDeleted,
   runText,
   triggerText,
 } from "./rules";
@@ -131,10 +134,47 @@ describe("a request", () => {
 });
 
 describe("a run", () => {
-  it("reads as its five numbers", () => {
+  it("reads as what it checked, queued and deleted", () => {
     expect(
-      runText({ checked: 4, back: 1, queued: 12, expired: 2, removed: 0 }),
-    ).toBe("4 checked, 1 back, 12 queued, 2 lapsed, 0 closed");
+      runText({
+        checked: 4,
+        back: 1,
+        queued: 12,
+        expired: 2,
+        removed: 0,
+        purged: 3,
+      }),
+    ).toBe("4 checked, 1 back, 12 queued, 5 requests deleted");
+    // An answer without `purged` (an older API) deleted none of those.
+    expect(
+      runText({ checked: 0, back: 0, queued: 0, expired: 1, removed: 0 }),
+    ).toBe("0 checked, 0 back, 0 queued, 1 request deleted");
+    expect(
+      runDeleted({ checked: 0, back: 0, queued: 0, expired: 1, removed: 2 }),
+    ).toBe(3);
+  });
+
+  it("names the three kinds of deleted requests", () => {
+    expect(RUN_FIGURES.map((figure) => figure.key)).toEqual([
+      "checked",
+      "back",
+      "queued",
+      "expired",
+      "removed",
+      "purged",
+    ]);
+    expect(RUN_FIGURES.find((figure) => figure.key === "purged")?.label).toBe(
+      "Old finished requests deleted",
+    );
+  });
+
+  it("says what cancelling deletes, for a visitor and for a customer", () => {
+    expect(cancelText({ source: "guest" })).toMatch(
+      /^The request is deleted, and the email address with it/,
+    );
+    expect(cancelText({ source: "account" })).toMatch(
+      /^The request is deleted\. The account and its email address stay/,
+    );
   });
 
   it("says why it looked at nothing, in the words of the run", () => {

@@ -7,13 +7,27 @@ import {
   configure,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { LegalRecord } from "../../../mocks/db.ts";
+import { OrderView } from "@/features/orders/order-view";
+import { errorMessage } from "@/lib/api/error-text";
+import { ApiError } from "@/lib/api/errors";
 import type {
+  LegalComparison,
+  LegalDiffLine,
   LegalDocument,
   LegalDocumentList,
   LegalPageList,
 } from "@/lib/api/types";
-import { installTestApi, type TestApi } from "@/test/api";
+import { formatDateTime } from "@/lib/format/dates";
+import { API_URL, installTestApi, type TestApi } from "@/test/api";
 import { renderPanel, testNavigation } from "@/test/render";
+import {
+  downloadName,
+  foldUnchanged,
+  inOrder,
+  languagesText,
+  validityText,
+} from "./legal";
 import { LegalDocumentView } from "./legal-document-view";
 import { LegalView } from "./legal-view";
 import { MarkdownText } from "./markdown";
@@ -24,10 +38,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 let api: TestApi;
 
-const record = (
-  type: LegalDocument["type"],
-  version: number,
-): LegalDocument => {
+const record = (type: LegalDocument["type"], version: number): LegalRecord => {
   const found = api.mock
     .db()
     .legal.find((entry) => entry.type === type && entry.version === version);
@@ -38,7 +49,10 @@ const record = (
 const EN = "EN English";
 const DE = "DE German";
 const writes = () => api.calls.filter((call) => call.method !== "GET");
-const openDocument = (document: LegalDocument, permissions?: string[]) =>
+const openDocument = (
+  document: Pick<LegalDocument, "id">,
+  permissions?: string[],
+) =>
   renderPanel(<LegalDocumentView />, {
     path: `/settings/legal/${document.id}`,
     params: { id: document.id },
@@ -48,6 +62,9 @@ const openDocument = (document: LegalDocument, permissions?: string[]) =>
 beforeEach(async () => {
   api = installTestApi();
   await api.signIn();
+  // jsdom has no object URLs: a download is saved from one.
+  URL.createObjectURL = vi.fn(() => "blob:test");
+  URL.revokeObjectURL = vi.fn();
 });
 
 describe("the list of legal texts", () => {
@@ -61,10 +78,12 @@ describe("the list of legal texts", () => {
     expect(rows[0]).toHaveTextContent("Version 3");
     expect(rows[0]).toHaveTextContent("Draft");
     expect(rows[1]).toHaveTextContent("Version 2");
-    expect(rows[1]).toHaveTextContent("Published");
-    expect(rows[1]).toHaveTextContent("Current");
+    // The version that applies now is the active one.
+    expect(rows[1]).toHaveTextContent("Active");
+    expect(rows[1]).toHaveTextContent("Still in force");
     expect(rows[1]).toHaveTextContent("Checkout and payment wording");
-    expect(rows[2]).not.toHaveTextContent("Current");
+    expect(rows[2]).toHaveTextContent("Archived");
+    expect(rows[2]).not.toHaveTextContent("Still in force");
     expect(
       within(terms).getByText(/Customers accept version 2\./),
     ).toBeInTheDocument();
@@ -116,7 +135,7 @@ describe("the list of legal texts", () => {
     ).toBeInTheDocument();
     await user.type(
       within(dialog).getByRole("textbox", {
-        name: /What changes in this version/,
+        name: /^Summary of changes/,
       }),
       "Cookie section",
     );
@@ -225,7 +244,8 @@ describe("the eight legal pages", () => {
     // A draft only: the address is shown, but there is nothing to open yet.
     const shipping = await region("Shipping information");
     const draft = record("shipping", 1);
-    expect(within(shipping).getByText("Not published")).toBeInTheDocument();
+    // Said on the page and in the row of its only version.
+    expect(within(shipping).getAllByText("Not published")).toHaveLength(2);
     expect(
       within(shipping).getByText("Not shown in the shop yet"),
     ).toBeInTheDocument();
@@ -339,7 +359,7 @@ describe("the eight legal pages", () => {
   });
 
   it("takes a new page from its first draft to published, with its text in one language", async () => {
-    const draft: LegalDocument = {
+    const draft: LegalRecord = {
       id: "aaaaaaaaaaaaaaaaaaaaaaaa",
       type: "withdrawal",
       version: 1,
@@ -394,8 +414,9 @@ describe("the eight legal pages", () => {
     expect(dialog).toHaveTextContent("The shop shows this version from now on");
     expect(dialog).not.toHaveTextContent("Customers accept");
     expect(within(dialog).getByText("Replaces").nextSibling).toHaveTextContent(
-      "Nothing: the first version",
+      "Nothing: the first published version",
     );
+    expect(dialog).not.toHaveTextContent("will be archived");
     expect(within(dialog).getByText("Languages").nextSibling).toHaveTextContent(
       "German only: readers of the other language will see this text",
     );
@@ -418,7 +439,7 @@ describe("the eight legal pages", () => {
       ).not.toBeInTheDocument(),
     );
     expect(
-      await screen.findByText(/The shop shows this version\./),
+      await screen.findByText(/^The active version: the shop shows it\./),
     ).toBeInTheDocument();
     expect(screen.getByText("Published by").nextSibling).toHaveTextContent(
       "Vrushabh Vasoya",
@@ -856,12 +877,20 @@ describe("a draft", () => {
       "Customers accept this version from now on",
     );
     expect(dialog).toHaveTextContent("A published version can never change");
+    // What happens to the version that applies now.
+    expect(dialog).toHaveTextContent(
+      "The current version 2 will be archived and stays unchanged.",
+    );
     expect(within(dialog).getByText("Replaces").nextSibling).toHaveTextContent(
-      /^Version 2/,
+      /^Version 2, valid since/,
     );
     expect(within(dialog).getByText("Languages").nextSibling).toHaveTextContent(
       "English and German",
     );
+    // The summary of changes is asked for, with what the draft has.
+    expect(
+      within(dialog).getByRole("textbox", { name: /^Summary of changes/ }),
+    ).toHaveValue("Return window wording");
     expect(writes()).toHaveLength(0);
 
     await user.click(
@@ -885,9 +914,10 @@ describe("a draft", () => {
       ).not.toBeInTheDocument(),
     );
     expect(screen.queryByRole("textbox", { name: EN })).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Published", { selector: "span" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Active")).toBeInTheDocument();
+    expect(screen.getByText("Still in force")).toBeInTheDocument();
+    // The version before ended at that moment, and nothing else of it changed.
+    expect(record("terms", 2).endedAt).toBe(record("terms", 3).publishedAt);
   });
 
   it("does not publish over changes that are not saved", async () => {
@@ -1058,7 +1088,7 @@ describe("a published version", () => {
         name: "Terms and conditions, version 2",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Current")).toBeInTheDocument();
+    expect(screen.getByText("Active")).toBeInTheDocument();
     expect(
       screen.getByText(/A published version can never change/),
     ).toBeInTheDocument();
@@ -1069,39 +1099,81 @@ describe("a published version", () => {
     expect(writes()).toHaveLength(0);
   });
 
-  it("compares with the version before, per language, as one text or side by side", async () => {
+  it("compares with the version before, line by line and per language, as the API answers it", async () => {
     const published = record("terms", 2);
+    const before = record("terms", 1);
     const { user } = openDocument(published);
     await user.click(
       await screen.findByRole("tab", { name: "Changes since version 1" }),
     );
 
-    // Version 2 added the clause about the PDF, and counts as "2".
-    expect(await screen.findByText(/words? added/)).toBeInTheDocument();
-    const added = document.querySelectorAll("ins");
-    const removed = document.querySelectorAll("del");
-    expect([...added].map((node) => node.textContent).join("")).toContain(
-      ", as a PDF",
+    // The API compares: the earlier version is `from`.
+    const table = await screen.findByRole("table", {
+      name: "English text of version 1 and version 2, line by line",
+    });
+    expect(api.calls.map((call) => decodeURIComponent(call.path))).toContain(
+      `/v1/admin/legal-documents/compare?from=${before.id}&to=${published.id}`,
     );
-    expect([...removed].map((node) => node.textContent).join("")).toContain(
-      "1",
+    // Version 2 counts as "2" and added the clause about the PDF: two
+    // lines went and two came.
+    expect(screen.getByText("+ 2 lines added")).toBeInTheDocument();
+    expect(screen.getByText("− 2 lines removed")).toBeInTheDocument();
+    expect(screen.getByText("18 lines unchanged")).toBeInTheDocument();
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent),
+    ).toEqual(["Change", "Line in v1", "Line in v2", "Text"]);
+    const lines = within(table).getAllByRole("row").slice(1);
+    const removed = lines.filter((row) => row.querySelector("del"));
+    const added = lines.filter((row) => row.querySelector("ins"));
+    expect(removed).toHaveLength(2);
+    expect(added).toHaveLength(2);
+    // A sign and a word, not the colour alone; and the number of the line
+    // in the version that has it.
+    expect(within(removed[0]!).getAllByRole("cell")[0]).toHaveTextContent(
+      "−Removed",
     );
+    expect(within(removed[0]!).getAllByRole("cell")[1]).toHaveTextContent("3");
+    expect(within(removed[0]!).getAllByRole("cell")[2]).toBeEmptyDOMElement();
+    expect(within(added[0]!).getAllByRole("cell")[0]).toHaveTextContent(
+      "+Added",
+    );
+    expect(added[1]).toHaveTextContent("sent with the confirmation, as a PDF.");
+    expect(removed[1]).not.toHaveTextContent("as a PDF");
+    // Long unchanged passages are folded away until asked for.
+    const more = within(table).getAllByRole("button", {
+      name: /^Show \d+ unchanged lines$/,
+    });
+    const shown = lines.length;
+    await user.click(more[0]!);
+    expect(within(table).getAllByRole("row").length).toBeGreaterThan(shown);
+
+    // The two versions, each with its place in the history.
+    expect(
+      screen.getByText("Earlier version").nextElementSibling,
+    ).toHaveTextContent(/^Version 1Archived/);
+    expect(
+      screen.getByText("Later version").nextElementSibling,
+    ).toHaveTextContent(/^Version 2Active.*still in force$/);
     expect(
       screen.getByRole("combobox", { name: "Compare with" }),
-    ).toHaveDisplayValue(/^Version 1/);
-
-    await user.click(screen.getByRole("button", { name: "Side by side" }));
-    expect(screen.getByText(/^Version 1, published/)).toBeInTheDocument();
-    expect(screen.getByText(/^Version 2, published/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "German" }));
-    await waitFor(() =>
-      expect(
-        [...document.querySelectorAll("ins")]
-          .map((node) => node.textContent)
-          .join(""),
-      ).toContain(", als PDF"),
+    ).toHaveDisplayValue(/^Version 1 · Archived/);
+    // The title did not change.
+    expect(screen.getByText("English title:").parentElement).toHaveTextContent(
+      "Terms and Conditions (unchanged)",
     );
+
+    await user.click(screen.getByRole("button", { name: "German (changed)" }));
+    const german = await screen.findByRole("table", {
+      name: "German text of version 1 and version 2, line by line",
+    });
+    expect(
+      [...german.querySelectorAll("ins")]
+        .map((node) => node.textContent)
+        .join(""),
+    ).toContain(", als PDF");
+    expect(writes()).toHaveLength(0);
   });
 
   it("marks a language that is missing in the comparison", async () => {
@@ -1121,9 +1193,10 @@ describe("a published version", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Version 1 had a German text: all of it shows as removed.",
+        "Version 1 had a German text: every line of it shows as removed.",
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText("+ 0 lines added")).toBeInTheDocument();
   });
 
   it("says that the first version has nothing to compare with", async () => {
@@ -1183,5 +1256,795 @@ describe("the Markdown preview", () => {
     expect(links[0]).toHaveAttribute("rel", "noopener noreferrer nofollow");
     expect(links[0]).toHaveAttribute("target", "_blank");
     expect((window as unknown as { hacked?: boolean }).hacked).toBeUndefined();
+  });
+});
+
+// --- The version history (since 2026-12-26) ----------------------------------
+
+const LEGAL = "/v1/admin/legal-documents";
+const paths = () => api.calls.map((call) => decodeURIComponent(call.path));
+const fact = (label: string) =>
+  screen.getByText(label).nextElementSibling as HTMLElement;
+const termsRows = async () => {
+  const terms = await screen.findByRole("region", {
+    name: "Terms and conditions",
+  });
+  return { terms, rows: within(terms).getAllByRole("row").slice(1) };
+};
+/** Version 4 of the terms, published by a colleague a moment ago. */
+const publishVersionFour = () => {
+  const at = new Date().toISOString();
+  const active = record("terms", 2);
+  const published: LegalRecord = {
+    ...active,
+    id: "bbbbbbbbbbbbbbbbbbbbbbbb",
+    version: 4,
+    note: "Published by a colleague",
+    publishedAt: at,
+    createdAt: at,
+    updatedAt: at,
+  };
+  active.endedAt = at;
+  api.mock.db().legal.push(published);
+  return published;
+};
+
+describe("the version history", () => {
+  it("shows every version with its state, its dates and who changed it", async () => {
+    renderPanel(<LegalView />);
+    const { terms, rows } = await termsRows();
+    const [draft, active, archived] = rows;
+    expect(
+      within(terms)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent),
+    ).toEqual([
+      "Version",
+      "State",
+      "Created",
+      "Valid from",
+      "Valid until",
+      "Modified by",
+      "Summary of changes",
+      "Compare and download",
+    ]);
+
+    const first = record("terms", 1);
+    const second = record("terms", 2);
+    // An archived version: from when it applied until the next was published.
+    expect(archived).toHaveTextContent("Archived");
+    expect(archived).toHaveTextContent(formatDateTime(first.publishedAt));
+    expect(archived).toHaveTextContent(formatDateTime(second.publishedAt));
+    expect(archived).toHaveTextContent("replaced by version 2");
+    expect(archived).toHaveTextContent("published by Vrushabh Vasoya");
+    expect(archived).toHaveTextContent("First version");
+    // The active one has no end.
+    expect(active).toHaveTextContent("Active");
+    expect(active).toHaveTextContent(formatDateTime(second.publishedAt));
+    expect(active).toHaveTextContent("Still in force");
+    expect(active).not.toHaveTextContent("replaced by");
+    // A draft has neither date.
+    expect(draft).toHaveTextContent("Draft");
+    expect(draft).toHaveTextContent("Not published");
+    expect(draft).toHaveTextContent("Return window wording");
+    expect(within(draft!).getAllByRole("cell")[5]).toHaveTextContent(
+      "Vrushabh Vasoya",
+    );
+
+    // The page says how many versions it has, and how many are archived.
+    expect(within(terms).getByText("Versions").nextSibling).toHaveTextContent(
+      "3 versions, 1 archived",
+    );
+    const imprint = screen.getByRole("region", { name: "Imprint" });
+    expect(within(imprint).getByText("Versions").nextSibling).toHaveTextContent(
+      "1 version, 0 archived",
+    );
+    const guarantee = screen.getByRole("region", { name: "Guarantee" });
+    expect(
+      within(guarantee).getByText("Versions").nextSibling,
+    ).toHaveTextContent("None yet");
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("filters the history by state, as the API does", async () => {
+    const { user } = renderPanel(<LegalView />);
+    const { terms } = await termsRows();
+    await user.click(screen.getByRole("button", { name: /^State/ }));
+    expect(
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent),
+    ).toEqual(expect.arrayContaining(["Draft", "Active", "Archived"]));
+    await user.click(screen.getByRole("menuitem", { name: "Archived" }));
+
+    await waitFor(() => expect(paths()).toContain(`${LEGAL}?state=archived`));
+    await waitFor(() =>
+      expect(within(terms).getAllByRole("row")).toHaveLength(2),
+    );
+    expect(within(terms).getAllByRole("row")[1]).toHaveTextContent("Version 1");
+    // A page without such a version says so, and that it has others.
+    const imprint = screen.getByRole("region", { name: "Imprint" });
+    expect(
+      within(imprint).getByText("No archived version of the imprint"),
+    ).toBeInTheDocument();
+    expect(imprint).toHaveTextContent("Its 1 version is in another state");
+    // What the page says about itself does not follow the filter.
+    expect(within(terms).getByText("Versions").nextSibling).toHaveTextContent(
+      "3 versions, 1 archived",
+    );
+    // A new version still starts from the latest one, not from what is shown.
+    await user.click(
+      within(terms).getByRole("button", { name: "New version" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("Version 4, as a draft"),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(
+      screen.getByRole("button", { name: "Show every version" }),
+    );
+    await waitFor(() =>
+      expect(within(terms).getAllByRole("row")).toHaveLength(4),
+    );
+  });
+
+  it("compares a version with the one before from its row, in a dialog that gives the focus back", async () => {
+    const { user } = renderPanel(<LegalView />);
+    const { rows } = await termsRows();
+    // The first version has nothing before it.
+    expect(rows[2]).toHaveTextContent("First version: nothing to compare with");
+    expect(
+      within(rows[0]!).getByRole("button", {
+        name: "Compare version 3 with the previous version, version 2",
+      }),
+    ).toBeInTheDocument();
+    const button = within(rows[1]!).getByRole("button", {
+      name: "Compare version 2 with the previous version, version 1",
+    });
+    expect(button).toHaveTextContent("Compare with version 1");
+    await user.click(button);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("heading", {
+        name: "Terms and conditions: changes from version 1 to version 2",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      await within(dialog).findByRole("table", {
+        name: "English text of version 1 and version 2, line by line",
+      }),
+    ).toBeInTheDocument();
+    expect(paths()).toContain(
+      `${LEGAL}/compare?from=${record("terms", 1).id}&to=${record("terms", 2).id}`,
+    );
+    expect(within(dialog).getByText("+ 2 lines added")).toBeInTheDocument();
+    expect(within(dialog).getByText("− 2 lines removed")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(button).toHaveFocus());
+    // The button did its own work: the row did not open the version.
+    expect(testNavigation.history).not.toContain(
+      `/settings/legal/${record("terms", 2).id}`,
+    );
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("says so when the two versions are the same", async () => {
+    const first = record("terms", 1);
+    const second = record("terms", 2);
+    second.title = { ...first.title };
+    second.content = { ...first.content };
+    const { user } = renderPanel(<LegalView />);
+    const { rows } = await termsRows();
+    await user.click(
+      within(rows[1]!).getByRole("button", {
+        name: "Compare version 2 with the previous version, version 1",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      await within(dialog).findByText("Nothing changed"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "English (no change)" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(dialog).toHaveTextContent(
+      "The English text is the same: 20 lines unchanged",
+    );
+    expect(dialog.querySelector("ins, del")).toBeNull();
+  });
+
+  it("downloads a version as a file, per language", async () => {
+    const { user } = renderPanel(<LegalView />);
+    const { rows } = await termsRows();
+    await user.click(
+      within(rows[1]!).getByRole("button", {
+        name: "Download version 2 in German",
+      }),
+    );
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1));
+    expect(paths()).toContain(
+      `${LEGAL}/${record("terms", 2).id}/download?locale=de`,
+    );
+
+    // The refund policy is written in German only: the list does not say
+    // so, the API does when the English file is asked for.
+    const refund = screen.getByRole("region", { name: "Refund policy" });
+    await user.click(
+      within(refund).getByRole("button", {
+        name: "Download version 1 in English",
+      }),
+    );
+    expect(
+      await screen.findByText("Refund policy, version 1 has no English text"),
+    ).toBeInTheDocument();
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("shows an archived version read-only, with its dates, what replaced it and its files", async () => {
+    const archived = record("terms", 1);
+    const next = record("terms", 2);
+    const { user } = openDocument(archived);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Terms and conditions, version 1",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Archived")).toBeInTheDocument();
+    expect(screen.getByText(/^An archived version:/)).toHaveTextContent(
+      "It can be read, compared and downloaded, and never changes.",
+    );
+    expect(fact("Valid from")).toHaveTextContent(
+      formatDateTime(archived.publishedAt),
+    );
+    expect(fact("Valid until")).toHaveTextContent(
+      `${formatDateTime(next.publishedAt)}, replaced by version 2`,
+    );
+    expect(screen.getByRole("link", { name: "version 2" })).toHaveAttribute(
+      "href",
+      `/settings/legal/${next.id}`,
+    );
+    expect(fact("Created by")).toHaveTextContent("Vrushabh Vasoya");
+    expect(fact("Modified by")).toHaveTextContent("Vrushabh Vasoya");
+    expect(fact("Published by")).toHaveTextContent("Vrushabh Vasoya");
+    expect(fact("Languages")).toHaveTextContent("English and German");
+    expect(fact("Summary of changes")).toHaveTextContent("First version");
+    // Nothing of it can be changed or deleted.
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Publish|Delete|Save/ }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Download version 1 in English" }),
+    );
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1));
+    expect(paths()).toContain(`${LEGAL}/${archived.id}/download?locale=en`);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("offers the file only in the languages a version is written in", async () => {
+    openDocument(record("refund", 1));
+    await screen.findByRole("heading", { name: "Refund policy, version 1" });
+    expect(fact("Languages")).toHaveTextContent("German only");
+    expect(fact("Valid until")).toHaveTextContent("Still in force");
+    expect(
+      screen.getByRole("button", { name: "Download version 1 in German" }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Download version 1 in English" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("saves the summary of changes written at the confirmation, then publishes", async () => {
+    const draft = record("terms", 3);
+    const { user } = openDocument(draft);
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    const dialog = await screen.findByRole("alertdialog");
+    const summary = within(dialog).getByRole("textbox", {
+      name: /^Summary of changes/,
+    });
+    expect(summary).toHaveAccessibleDescription(
+      /^What changed against version 2\./,
+    );
+    await user.clear(summary);
+    await user.type(summary, "Returns within 30 days");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Publish version 3" }),
+    );
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "PATCH",
+          path: `${LEGAL}/${draft.id}`,
+          body: { note: "Returns within 30 days" },
+        },
+        {
+          method: "POST",
+          path: `${LEGAL}/${draft.id}/publish`,
+          body: undefined,
+        },
+      ]),
+    );
+    expect(record("terms", 3)).toMatchObject({
+      status: "published",
+      note: "Returns within 30 days",
+    });
+    expect(
+      await screen.findByText("Version 3 of the terms is published"),
+    ).toBeInTheDocument();
+  });
+
+  it("offers a new draft from this text when a newer version is already published", async () => {
+    const draft = record("terms", 3);
+    publishVersionFour();
+    const { user } = openDocument(draft);
+    const notice = (
+      await screen.findByText("A newer version is already published")
+    ).closest("[role=status]") as HTMLElement;
+    expect(notice).toHaveTextContent(
+      "Version 4 of the terms is published, so version 3 cannot be published any more",
+    );
+    // Publishing is not offered: the API would refuse it.
+    expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
+    await user.click(
+      within(notice).getByRole("button", {
+        name: "Create a new draft from this text",
+      }),
+    );
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "POST",
+          path: LEGAL,
+          body: {
+            type: "terms",
+            title: draft.title,
+            content: draft.content,
+            note: "Return window wording",
+          },
+        },
+      ]),
+    );
+    const created = api.mock
+      .db()
+      .legal.find((entry) => entry.type === "terms" && entry.version === 5)!;
+    expect(created.status).toBe("draft");
+    await waitFor(() =>
+      expect(testNavigation.history).toContain(`/settings/legal/${created.id}`),
+    );
+    // The overtaken draft stays as it is.
+    expect(record("terms", 3).status).toBe("draft");
+  });
+
+  it("says so when a newer version is published while the confirmation is open", async () => {
+    const draft = record("terms", 3);
+    const { user } = openDocument(draft);
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    const dialog = await screen.findByRole("alertdialog");
+    publishVersionFour();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Publish version 3" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByText("A newer version is already published"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Create a new draft from this text" }),
+    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
+    expect(record("terms", 3).status).toBe("draft");
+  });
+
+  it("has a sentence for the errors of the history", () => {
+    const text = (status: number, code: string) =>
+      errorMessage(new ApiError({ status, code, message: "" }));
+    expect(text(409, "LEGAL_VERSION_SUPERSEDED")).toBe(
+      "A newer version is already published. Create a new draft from this text.",
+    );
+    expect(text(400, "LEGAL_COMPARE_MISMATCH")).toBe(
+      "Only two versions of the same legal text can be compared.",
+    );
+  });
+});
+
+describe("the legal texts of an order", () => {
+  const openOrder = async (id: string, permissions?: string[]) => {
+    renderPanel(<OrderView />, { params: { id }, permissions });
+    await screen.findByText("Legal texts of this order");
+  };
+
+  it("lists what the customer accepted and what else was in force, each leading to its version", async () => {
+    const order = api.mock
+      .db()
+      .orders.find((entry) => (entry.consent.applicable?.length ?? 0) > 0);
+    if (!order) throw new Error("The demo data has no recent order");
+    await openOrder(order.id);
+
+    const accepted = fact("Accepted at checkout");
+    expect(
+      within(accepted)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual(
+      order.consent.documents.map((entry) => [
+        `${entry.type === "terms" ? "Terms and conditions" : "Privacy policy"}, version ${entry.version}`,
+        `/settings/legal/${entry.documentId}`,
+      ]),
+    );
+    expect(accepted).toHaveTextContent(
+      formatDateTime(order.consent.acceptedAt),
+    );
+
+    // The other pages: published before the order, not accepted by anyone.
+    const inForce = fact("In force at that moment");
+    expect(
+      within(inForce)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual([
+      ["Imprint, version 1", `/settings/legal/${record("imprint", 1).id}`],
+      ["Refund policy, version 1", `/settings/legal/${record("refund", 1).id}`],
+    ]);
+  });
+
+  it("says that an older order has no record of the other pages", async () => {
+    const order = api.mock
+      .db()
+      .orders.find((entry) => entry.consent.applicable?.length === 0);
+    if (!order) throw new Error("The demo data has no older order");
+    await openOrder(order.id);
+    expect(fact("In force at that moment")).toHaveTextContent(
+      "None recorded. An order placed before 26 Dec 2026 has no record",
+    );
+    expect(
+      within(fact("In force at that moment")).queryByRole("link"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(fact("Accepted at checkout")).getAllByRole("link"),
+    ).toHaveLength(2);
+  });
+
+  it("names the versions without a link for a role that cannot read legal texts", async () => {
+    const order = api.mock
+      .db()
+      .orders.find((entry) => (entry.consent.applicable?.length ?? 0) > 0);
+    if (!order) throw new Error("The demo data has no recent order");
+    await openOrder(order.id, ["orders.read"]);
+    const inForce = fact("In force at that moment");
+    expect(inForce).toHaveTextContent("Imprint, version 1");
+    expect(within(inForce).queryByRole("link")).not.toBeInTheDocument();
+  });
+});
+
+describe("the rules of the history", () => {
+  const line = (
+    op: LegalDiffLine["op"],
+    number: number,
+    text = `line ${number}`,
+  ): LegalDiffLine => ({
+    op,
+    text,
+    fromLine: op === "added" ? null : number,
+    toLine: op === "removed" ? null : number,
+  });
+
+  it("folds long unchanged passages and keeps the lines next to a change", () => {
+    const lines = [
+      ...Array.from({ length: 10 }, (_, index) => line("equal", index + 1)),
+      line("removed", 11),
+      line("added", 11),
+      ...Array.from({ length: 12 }, (_, index) => line("equal", index + 12)),
+      line("added", 24),
+      line("equal", 25),
+    ];
+    const folded = foldUnchanged(lines);
+    expect(
+      folded.map((stretch) => [stretch.kind, stretch.lines.length]),
+    ).toEqual([
+      // The start: no change before it, three lines kept towards the change.
+      ["folded", 7],
+      // Three lines, the change, three lines.
+      ["lines", 8],
+      ["folded", 6],
+      // Three lines, the added line and the single line after it.
+      ["lines", 5],
+    ]);
+    // Every line is still there, in its order.
+    expect(folded.flatMap((stretch) => stretch.lines)).toEqual(lines);
+    // An opened passage is shown whole.
+    const [first] = folded;
+    const opened = foldUnchanged(
+      lines,
+      new Set([first!.kind === "folded" ? first!.key : -1]),
+    );
+    expect(opened[0]).toMatchObject({ kind: "lines" });
+    // The ten lines of the start, the change and the three lines after it.
+    expect(opened[0]!.lines).toHaveLength(15);
+    // A short passage is not worth a button.
+    expect(
+      foldUnchanged([
+        line("added", 1),
+        ...Array.from({ length: 9 }, (_, index) => line("equal", index + 2)),
+        line("added", 11),
+      ]),
+    ).toHaveLength(1);
+    expect(foldUnchanged([])).toEqual([]);
+  });
+
+  it("says the languages, the dates and the name of a file in words", () => {
+    expect(languagesText(["en", "de"])).toBe("English and German");
+    expect(languagesText(["de"])).toBe("German only");
+    expect(languagesText(["en"])).toBe("English only");
+    expect(languagesText([])).toBe("No text yet");
+    expect(
+      validityText({ state: "draft", validFrom: null, validUntil: null }),
+    ).toBe("Not published");
+    expect(
+      validityText({
+        state: "active",
+        validFrom: "2026-11-16T09:00:00.000Z",
+        validUntil: null,
+      }),
+    ).toBe("Valid from 16 Nov 2026, still in force");
+    expect(
+      validityText({
+        state: "archived",
+        validFrom: "2026-08-01T09:00:00.000Z",
+        validUntil: "2026-11-16T09:00:00.000Z",
+      }),
+    ).toBe("Valid from 1 Aug 2026 until 16 Nov 2026");
+    expect(downloadName({ type: "terms", version: 2 }, "de")).toBe(
+      "terms-v2-de.md",
+    );
+    // The earlier version is always the one before, whichever was opened.
+    const two = { id: "b", version: 2 };
+    const five = { id: "e", version: 5 };
+    expect(inOrder(five, two)).toEqual([two, five]);
+    expect(inOrder(two, five)).toEqual([two, five]);
+  });
+});
+
+describe("the mock of the legal history", () => {
+  const refusal = async (method: string, path: string, body?: unknown) => {
+    try {
+      await api.request(method, path, body);
+    } catch (error) {
+      return String(error);
+    }
+    throw new Error("The call was not refused");
+  };
+  const history = (query = "") =>
+    api.request<LegalDocumentList>("GET", `${LEGAL}${query}`);
+
+  it("answers the state of every version, its dates and what replaced it", async () => {
+    const { items } = await history("?type=terms");
+    expect(
+      items.map((item) => [item.version, item.state, item.isCurrent]),
+    ).toEqual([
+      [3, "draft", false],
+      [2, "active", true],
+      [1, "archived", false],
+    ]);
+    const [draft, active, archived] = items;
+    expect(archived).toMatchObject({
+      status: "published",
+      validFrom: archived!.publishedAt,
+      validUntil: active!.publishedAt,
+      supersededBy: { id: active!.id, version: 2 },
+      modifiedByAdmin: { name: "Vrushabh Vasoya" },
+    });
+    expect(active).toMatchObject({
+      validFrom: active!.publishedAt,
+      validUntil: null,
+      supersededBy: null,
+    });
+    expect(draft).toMatchObject({
+      validFrom: null,
+      validUntil: null,
+      supersededBy: null,
+    });
+    // The lists never carry the text, nor the languages it is written in.
+    expect("content" in archived!).toBe(false);
+    expect("languages" in archived!).toBe(false);
+
+    expect(
+      (await history("?state=archived")).items.map((item) => item.id),
+    ).toEqual([archived!.id]);
+    expect(
+      (await history("?state=draft")).items.map((item) => item.type),
+    ).toEqual(["shipping", "terms"]);
+    expect(await refusal("GET", `${LEGAL}?state=old`)).toMatch(
+      /answered 400.*VALIDATION_FAILED/,
+    );
+
+    const { items: pages } = await api.request<LegalPageList>(
+      "GET",
+      `${LEGAL}/pages`,
+    );
+    const page = (type: string) => pages.find((entry) => entry.type === type)!;
+    expect(page("terms")).toMatchObject({ versions: 3, archivedVersions: 1 });
+    expect(page("terms").current).toMatchObject({ state: "active" });
+    expect(page("imprint")).toMatchObject({ versions: 1, archivedVersions: 0 });
+
+    const one = await api.request<{ document: LegalDocument }>(
+      "GET",
+      `${LEGAL}/${record("refund", 1).id}`,
+    );
+    expect(one.document.languages).toEqual(["de"]);
+    expect(one.document.state).toBe("active");
+  });
+
+  it("compares two versions of one text, line by line and per language", async () => {
+    const first = record("terms", 1);
+    const second = record("terms", 2);
+    const compared = await api.request<LegalComparison>(
+      "GET",
+      `${LEGAL}/compare?from=${first.id}&to=${second.id}`,
+    );
+    expect(compared).toMatchObject({
+      type: "terms",
+      changed: true,
+      from: {
+        id: first.id,
+        version: 1,
+        state: "archived",
+        languages: ["en", "de"],
+      },
+      to: { id: second.id, version: 2, state: "active" },
+      title: {
+        en: {
+          from: "Terms and Conditions",
+          to: "Terms and Conditions",
+          changed: false,
+        },
+      },
+    });
+    expect("content" in compared.from).toBe(false);
+    const { en } = compared.content;
+    expect([en.changed, en.added, en.removed, en.unchanged]).toEqual([
+      true,
+      2,
+      2,
+      18,
+    ]);
+    expect(en.lines.slice(2, 4)).toEqual([
+      {
+        op: "removed",
+        text: "Version 1. These terms apply to every order placed at Radhe Foods.",
+        fromLine: 3,
+        toLine: null,
+      },
+      {
+        op: "added",
+        text: "Version 2. These terms apply to every order placed at Radhe Foods.",
+        fromLine: null,
+        toLine: 3,
+      },
+    ]);
+    // Line endings and spaces at the end of a line are no change.
+    second.content = {
+      en: first.content.en!.replace(/\n/g, "  \r\n"),
+      de: first.content.de,
+    };
+    const same = await api.request<LegalComparison>(
+      "GET",
+      `${LEGAL}/compare?from=${first.id}&to=${second.id}`,
+    );
+    expect(same.changed).toBe(false);
+    expect(same.content.en).toMatchObject({ changed: false, added: 0 });
+
+    expect(
+      await refusal(
+        "GET",
+        `${LEGAL}/compare?from=${first.id}&to=${record("privacy", 1).id}`,
+      ),
+    ).toMatch(/answered 400.*LEGAL_COMPARE_MISMATCH/);
+    expect(
+      await refusal(
+        "GET",
+        `${LEGAL}/compare?from=${first.id}&to=${"f".repeat(24)}`,
+      ),
+    ).toMatch(/answered 404.*LEGAL_DOCUMENT_NOT_FOUND/);
+    expect(await refusal("GET", `${LEGAL}/compare?from=${first.id}`)).toMatch(
+      /answered 400.*VALIDATION_FAILED/,
+    );
+  });
+
+  it("archives the version before on publishing, and refuses a draft that was overtaken", async () => {
+    const draft = record("terms", 3);
+    const { document: fourth } = await api.request<{ document: LegalDocument }>(
+      "POST",
+      LEGAL,
+      { type: "terms", title: { en: "Terms" }, content: { en: "New terms." } },
+    );
+    expect(fourth).toMatchObject({
+      version: 4,
+      state: "draft",
+      languages: ["en"],
+      modifiedByAdmin: { name: "Vrushabh Vasoya" },
+    });
+    const { document: published } = await api.request<{
+      document: LegalDocument;
+    }>("POST", `${LEGAL}/${fourth.id}/publish`);
+    expect(published).toMatchObject({
+      state: "active",
+      validFrom: published.publishedAt,
+      validUntil: null,
+    });
+    // What applied before ended at that moment; its text is untouched.
+    const { document: second } = await api.request<{ document: LegalDocument }>(
+      "GET",
+      `${LEGAL}/${record("terms", 2).id}`,
+    );
+    expect(second).toMatchObject({
+      state: "archived",
+      validUntil: published.publishedAt,
+      supersededBy: { id: fourth.id, version: 4 },
+      note: "Checkout and payment wording",
+    });
+    // Version 3 must not become active after version 4 was.
+    expect(await refusal("POST", `${LEGAL}/${draft.id}/publish`)).toMatch(
+      /answered 409.*LEGAL_VERSION_SUPERSEDED.*"current":4.*"version":3/,
+    );
+    // An archived version is never changed and never deleted.
+    expect(
+      await refusal("PATCH", `${LEGAL}/${second.id}`, { note: "Other" }),
+    ).toMatch(/answered 409.*LEGAL_DOCUMENT_PUBLISHED/);
+    expect(await refusal("DELETE", `${LEGAL}/${second.id}`)).toMatch(
+      /answered 409.*LEGAL_DOCUMENT_PUBLISHED/,
+    );
+  });
+
+  it("answers a version as a file with its record at the top", async () => {
+    const archived = record("terms", 1);
+    const response = await fetch(
+      `${API_URL}${LEGAL}/${archived.id}/download?locale=de`,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe(
+      "text/markdown; charset=utf-8",
+    );
+    expect(response.headers.get("content-disposition")).toContain(
+      'attachment; filename="terms-v1-de.md"',
+    );
+    const text = await response.text();
+    const header = text.slice(0, text.indexOf("-->")).split("\n");
+    expect(header.slice(0, 5)).toEqual([
+      "<!--",
+      "Document: Allgemeine Geschäftsbedingungen (terms)",
+      "Version: 1",
+      "Status: Archived",
+      "Language: Deutsch",
+    ]);
+    expect(header).toContain("Replaced by: version 2");
+    expect(header).toContain("Published by: Vrushabh Vasoya");
+    expect(header).toContain("Summary of changes: First version");
+    expect(header).toContain(`Record: ${archived.id}`);
+    // Below it, the text exactly as it was stored.
+    expect(text.endsWith(`-->\n\n${archived.content.de}\n`)).toBe(true);
+
+    // Without a language: every language the version has.
+    const both = await fetch(`${API_URL}${LEGAL}/${archived.id}/download`);
+    expect(both.headers.get("content-disposition")).toContain(
+      "terms-v1-en-de.md",
+    );
+    expect(await both.text()).toContain(
+      "===== Deutsch: Allgemeine Geschäftsbedingungen =====",
+    );
+    expect(
+      await refusal(
+        "GET",
+        `${LEGAL}/${record("refund", 1).id}/download?locale=en`,
+      ),
+    ).toMatch(/answered 404.*LEGAL_DOCUMENT_NOT_FOUND/);
   });
 });

@@ -51,7 +51,15 @@ const failedEmails = withQuery(routes.notifications, {
   status: "failed",
 });
 
-/** Customers waiting, emails sent, emails failed (`GET /stock-alerts/summary`). */
+/** Every back-in-stock email: what is kept of the requests that were answered. */
+const toldEmails = withQuery(routes.notifications, { type: "back_in_stock" });
+
+/**
+ * Customers waiting, customers told, emails failed (`GET
+ * /stock-alerts/summary`). A request is deleted when its email was sent,
+ * so how many customers were told is `emails.sent`, never a count of
+ * requests.
+ */
 function SummaryTiles({ summary }: { summary: StockAlertSummary | undefined }) {
   if (!summary) {
     return (
@@ -76,12 +84,20 @@ function SummaryTiles({ summary }: { summary: StockAlertSummary | undefined }) {
         }
       />
       <FigureTile
-        label="Emails sent"
+        label="Customers told"
         value={count(emails.sent)}
         detail={
-          onTheirWay > 0
-            ? `${count(onTheirWay)} more on their way`
-            : "One per customer and pack size"
+          <>
+            {onTheirWay > 0
+              ? `${count(onTheirWay)} more on their way. `
+              : "Emails sent; their requests are deleted. "}
+            <Link
+              href={toldEmails}
+              className="font-medium text-link hover:underline"
+            >
+              Show the emails
+            </Link>
+          </>
         }
       />
       <FigureTile
@@ -106,8 +122,9 @@ function SummaryTiles({ summary }: { summary: StockAlertSummary | undefined }) {
 }
 
 /**
- * The run that was started by hand: its five numbers, or, when it looked
- * at no pack size, why (`run.skipped`).
+ * The run that was started by hand: its numbers, or, when it looked at
+ * no pack size, why (`run.skipped`). A run that looked at nothing still
+ * deletes what is too old.
  */
 function LastRun({
   run,
@@ -133,7 +150,13 @@ function LastRun({
         {run.expired > 0 ? (
           <p className="text-13 text-ink-muted">
             {plural(run.expired, "request")} that waited longer than the rules
-            allow {run.expired === 1 ? "was" : "were"} closed.
+            allow {run.expired === 1 ? "was" : "were"} deleted.
+          </p>
+        ) : null}
+        {(run.purged ?? 0) > 0 ? (
+          <p className="text-13 text-ink-muted">
+            {plural(run.purged ?? 0, "old finished request")}{" "}
+            {run.purged === 1 ? "was" : "were"} deleted.
           </p>
         ) : null}
       </section>
@@ -148,7 +171,7 @@ function LastRun({
       <p className="text-13 font-medium text-ink">
         Checked at {formatTime(at)}
       </p>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
         {RUN_FIGURES.map((figure) => (
           <div key={figure.key} className="flex min-w-0 flex-col gap-0.5">
             <dt className="text-xs font-medium text-ink-subtle">
@@ -158,7 +181,8 @@ function LastRun({
               className="font-display text-xl leading-none text-ink tabular"
               title={figure.meaning}
             >
-              {count(run[figure.key])}
+              {/* An answer without `purged` (an older API) deleted none. */}
+              {count(run[figure.key] ?? 0)}
             </dd>
           </div>
         ))}

@@ -29,7 +29,7 @@ The target the automatic test checks against is WCAG 2.1 levels A and AA (`e2e/a
 | -------- | ----- |
 | One visible focus ring everywhere. | `:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }` in `globals.css`; `--accent-text` in the dark theme. Inputs add a glow (`shadow-focus`). |
 | Skip to the content. | The first tab stop of `AppShell` is a link to `#main`, visible while focused. |
-| Dialogs trap and return the focus, and close with Esc. | Radix Dialog and AlertDialog behind `DialogContent` and `ConfirmDialog`. |
+| Dialogs trap and return the focus, and close with Esc. | Radix Dialog and AlertDialog behind `DialogContent` and `ConfirmDialog`. The panel opens its dialogs by a state, without a Radix trigger, so Radix has nothing to return the focus to: `useReturnFocus` in `src/components/ui/dialog.tsx` remembers what had the focus when a dialog opened and gives it back on close, when it is still on the page (since 2026-12-27). A caller's own `onCloseAutoFocus` that prevents the default wins (the rich text editor). |
 | A confirmation never confirms by accident. | `ConfirmDialog` is an alert dialog; the focus starts on cancel. |
 | Dialogs have a title and a description. | `DialogHeader` renders both; without a description it adds a hidden one. The navigation drawer and the search have hidden titles. |
 | A disabled action still explains itself. | `ActionButton` wraps the disabled button in a focusable `role="group"` whose `aria-label` is the hint, with a tooltip. |

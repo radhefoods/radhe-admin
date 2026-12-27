@@ -14,11 +14,17 @@ import { renderPanel } from "@/test/render";
 import { CartAnalyticsView } from "./cart-analytics-view";
 import { CartView } from "./cart-view";
 import {
+  DEVICE_LABEL,
   cartEventText,
   cartFilterProblem,
   cartFiltersOf,
+  durationText,
+  hourLabel,
+  kindLabel,
   minutesText,
   reminderText,
+  valueBandLabel,
+  weekdayLabel,
   type CartFilterState,
 } from "./carts";
 import { CartsView } from "./carts-view";
@@ -52,6 +58,12 @@ const empty: CartFilterState = {
   brand: "",
   min: "",
   max: "",
+  device: undefined,
+  os: undefined,
+  browser: undefined,
+  source: undefined,
+  language: undefined,
+  step: undefined,
 };
 
 beforeEach(async () => {
@@ -156,6 +168,95 @@ describe("the rules of the cart pages", () => {
     expect(minutesText(60)).toBe("1 hour");
     expect(minutesText(150)).toBe("2 hours 30 minutes");
   });
+
+  it("puts the visit into words, and shows what it does not know as the API names it", () => {
+    const at = "2026-12-27T10:00:00.000Z";
+    expect(cartEventText({ at, type: "checkout_viewed" }).title).toBe(
+      "Checkout page opened",
+    );
+    expect(
+      cartEventText({ at, type: "discount_accepted", code: "WELCOME10" }).title,
+    ).toBe("Discount code WELCOME10 accepted");
+    expect(
+      cartEventText({
+        at,
+        type: "discount_refused",
+        code: "OLD5",
+        reason: "expired",
+      }).title,
+    ).toBe("Discount code OLD5 refused: the code has expired");
+    // A reason that came later is shown as it is.
+    expect(
+      cartEventText({
+        at,
+        type: "discount_refused",
+        code: "OLD5",
+        reason: "region_blocked",
+      }).title,
+    ).toBe("Discount code OLD5 refused: region_blocked");
+    expect(
+      cartEventText({ at, type: "discount_removed", code: "OLD5" }).title,
+    ).toBe("Discount code OLD5 removed");
+    expect(
+      cartEventText({
+        at,
+        type: "out_of_stock",
+        product: {
+          productId: "p",
+          name: { en: "Basmati Rice", de: "Basmatireis" },
+          brand: "TRS",
+          image: null,
+          variantId: "v",
+          sku: "RICE-5",
+          packSize: { value: 5, unit: "kg" },
+        },
+        quantity: 2,
+      }).title,
+    ).toBe("Basmati Rice · 5 kg was sold out");
+
+    expect(kindLabel(DEVICE_LABEL, "mobile")).toBe("Mobile");
+    expect(kindLabel(DEVICE_LABEL, "unknown")).toBe("Not known");
+    expect(kindLabel(DEVICE_LABEL, "watch")).toBe("watch");
+    // The borders of a band are the API's, in cents.
+    expect(valueBandLabel({ key: "under_25", from: 0, to: 2500 })).toBe(
+      "Under €25",
+    );
+    expect(valueBandLabel({ key: "25_to_50", from: 2500, to: 5000 })).toBe(
+      "€25 to €50",
+    );
+    expect(valueBandLabel({ key: "over_100", from: 10_000, to: null })).toBe(
+      "€100 and more",
+    );
+    expect(durationText(45)).toBe("45 minutes");
+    expect(durationText(95)).toBe("1 hour 35 minutes");
+    expect(durationText(3 * 1440 + 125)).toBe("3 days 2 hours");
+    expect(durationText(1440 + 23 * 60 + 40)).toBe("2 days");
+    expect(weekdayLabel(1)).toBe("Mon");
+    expect(weekdayLabel(7)).toBe("Sun");
+    expect(hourLabel(9)).toBe("09:00");
+
+    expect(
+      cartFiltersOf(
+        {
+          ...empty,
+          device: "mobile",
+          os: "android",
+          browser: "chrome",
+          source: "email",
+          language: "de",
+          step: "checkout",
+        },
+        undefined,
+      ),
+    ).toMatchObject({
+      device: "mobile",
+      os: "android",
+      browser: "chrome",
+      source: "email",
+      language: "de",
+      step: "checkout",
+    });
+  });
 });
 
 describe("the carts of the mock", () => {
@@ -248,6 +349,185 @@ describe("the carts of the mock", () => {
     )!;
     expect(guest.customer!.id).toBeNull();
     expect(guest.checkout.orderNumber).not.toBeNull();
+  });
+
+  it("says what is known of the visit, and null where the record does not say", async () => {
+    const { items } = await list("?limit=100");
+    for (const cart of items) {
+      expect(["cart", "checkout", "payment", "paid"]).toContain(cart.step);
+      expect(cart.checkout).toHaveProperty("viewedAt");
+    }
+    expect(
+      items
+        .filter((cart) => cart.status === "converted")
+        .every((cart) => cart.step === "paid"),
+    ).toBe(true);
+    // A record from before 27 December 2026 says nothing about its visit.
+    const old = items.find((cart) => cart.client === null)!;
+    expect(old).toMatchObject({
+      language: null,
+      source: null,
+      campaign: null,
+      customerKind: null,
+      discount: null,
+      freeDelivery: null,
+      stockIssueAt: null,
+    });
+    // Without a yes to analytics the device is known and the source is not.
+    expect(
+      items.some((cart) => cart.client !== null && cart.source === null),
+    ).toBe(true);
+    const tagged = items.find((cart) => cart.campaign?.name === "diwali 2026")!;
+    expect(tagged.source).toBe("email");
+    expect(tagged.campaign).toEqual({
+      source: "newsletter",
+      medium: "email",
+      name: "diwali 2026",
+    });
+    // A visitor is neither a new nor a returning customer.
+    expect(
+      items
+        .filter((cart) => cart.customer === null)
+        .every((cart) => cart.customerKind === null),
+    ).toBe(true);
+
+    const refused = items.find((cart) => cart.discount?.reason === "expired")!;
+    expect(refused.discount).toEqual({
+      code: "OLD5",
+      outcome: "refused",
+      reason: "expired",
+    });
+    const history = (await detail(refused.id)).history;
+    expect(history.find((event) => event.type === "discount_refused")).toEqual(
+      expect.objectContaining({ code: "OLD5", reason: "expired" }),
+    );
+    const soldOut = items.find((cart) => cart.stockIssueAt !== null)!;
+    expect(
+      (await detail(soldOut.id)).history.find(
+        (event) => event.type === "out_of_stock",
+      ),
+    ).toHaveProperty("product");
+  });
+
+  it("filters by device, source, language, step, system and browser, and refuses a value it does not know", async () => {
+    const all = (await list("?limit=100")).items;
+    const checks: [string, (cart: (typeof all)[number]) => boolean][] = [
+      ["device=mobile", (cart) => cart.client?.device === "mobile"],
+      ["source=email", (cart) => cart.source === "email"],
+      ["language=de", (cart) => cart.language === "de"],
+      ["step=checkout", (cart) => cart.step === "checkout"],
+      ["os=ios", (cart) => cart.client?.os === "ios"],
+      ["browser=safari", (cart) => cart.client?.browser === "safari"],
+    ];
+    for (const [query, matches] of checks) {
+      const found = await list(`?${query}&limit=100`);
+      expect(found.items.length).toBeGreaterThan(0);
+      expect(found.items.map((cart) => cart.id).sort()).toEqual(
+        all
+          .filter(matches)
+          .map((cart) => cart.id)
+          .sort(),
+      );
+      // The numbers of the tabs follow the filter.
+      expect(found.counts!.total).toBe(found.items.length);
+    }
+    for (const query of ["device=watch", "step=basket", "source=tv"]) {
+      await expect(list(`?${query}`)).rejects.toThrow(/VALIDATION_FAILED/);
+    }
+  });
+
+  it("counts the same carts by what is known of their visit", async () => {
+    const figures = await api.request<CartAnalytics>(
+      "GET",
+      `${BASE}/analytics?${WIDE}`,
+    );
+    const { insights, counts } = figures;
+    // Every step counts the carts that reached it.
+    expect(insights.funnel.map((step) => step.step)).toEqual([
+      "cart",
+      "checkout",
+      "payment",
+      "paid",
+    ]);
+    expect(insights.funnel[0]).toMatchObject({
+      carts: counts.total,
+      share: 100,
+      fromPrevious: null,
+    });
+    expect(insights.funnel[3]!.carts).toBe(counts.converted);
+    const reached = insights.funnel.map((step) => step.carts);
+    expect(reached).toEqual([...reached].sort((a, b) => b - a));
+
+    const sum = (rows: { carts: number }[]) =>
+      rows.reduce((total, row) => total + row.carts, 0);
+    for (const rows of [
+      insights.devices,
+      insights.operatingSystems,
+      insights.browsers,
+      insights.languages,
+      insights.sources,
+      insights.customers,
+      insights.valueBands,
+      insights.freeDelivery,
+      insights.stockIssue,
+      insights.discounts,
+    ]) {
+      expect(sum(rows)).toBe(counts.total);
+    }
+    // A record that does not say counts as `unknown`.
+    expect(insights.devices.some((row) => row.key === "unknown")).toBe(true);
+    expect(insights.sources.some((row) => row.key === "unknown")).toBe(true);
+    // Only carts of a tagged link have a campaign.
+    expect(insights.campaigns.map((row) => row.key)).toContain("diwali 2026");
+    expect(sum(insights.campaigns)).toBeLessThan(counts.total);
+    // The fixed lists name a key with no carts too.
+    expect(insights.valueBands.map((band) => [band.from, band.to])).toEqual([
+      [0, 2500],
+      [2500, 5000],
+      [5000, 7500],
+      [7500, 10_000],
+      [10_000, null],
+    ]);
+    expect(insights.freeDelivery.map((row) => row.key)).toEqual([
+      "reached",
+      "not_reached",
+      "unknown",
+    ]);
+    expect(insights.stockIssue.map((row) => row.key)).toEqual(["yes", "no"]);
+    expect(insights.discounts.map((row) => row.key)).toEqual([
+      "accepted",
+      "refused",
+      "none",
+    ]);
+    expect(insights.discountCodes.find((row) => row.code === "OLD5")).toEqual({
+      code: "OLD5",
+      carts: 1,
+      accepted: 0,
+      refused: 1,
+      converted: 0,
+    });
+    expect(insights.weekdays.map((row) => row.weekday)).toEqual([
+      1, 2, 3, 4, 5, 6, 7,
+    ]);
+    expect(insights.hours).toHaveLength(24);
+    expect(sum(insights.weekdays)).toBe(counts.total);
+    expect(sum(insights.hours)).toBe(counts.total);
+    expect(insights.timeToBuy.carts).toBe(counts.converted);
+    expect(sum(insights.timeToBuy.bands)).toBe(counts.converted);
+    expect(insights.timeToBuy.bands.map((band) => band.key)).toEqual([
+      "within_1_hour",
+      "within_1_day",
+      "within_3_days",
+      "longer",
+    ]);
+
+    // `customerType` narrows the insights like the other figures.
+    const guests = await api.request<CartAnalytics>(
+      "GET",
+      `${BASE}/analytics?${WIDE}&customerType=guest`,
+    );
+    expect(guests.insights.funnel[0]!.carts).toBe(guests.counts.total);
+    expect(guests.insights.customers.map((row) => row.key)).toEqual(["guest"]);
   });
 
   it("answers one cart with its products, its history from the oldest, and the reminder", async () => {
@@ -432,6 +712,78 @@ describe("the list of the carts", () => {
     );
   });
 
+  it("shows the device, the source and the step of a cart, and a dash where the record does not say", async () => {
+    const { items } = await list();
+    renderPanel(<CartsView />, { path: "/shopping-carts" });
+    const table = await screen.findByRole("table", {
+      name: "All Carts, the last changed first",
+    });
+    const tagged = items.find(
+      (cart) => cart.source === "email" && cart.step === "checkout",
+    )!;
+    expect(tagged.client?.device).toBe("mobile");
+    const row = (
+      await within(table).findByRole("link", { name: tagged.cartId })
+    ).closest("tr")!;
+    expect(within(row).getByText("Mobile")).toBeInTheDocument();
+    expect(within(row).getByText("Email")).toBeInTheDocument();
+    expect(within(row).getByText("Checkout")).toBeInTheDocument();
+
+    // A record from before the visit was kept: a dash, never an error.
+    const old = items.find((cart) => cart.client === null)!;
+    const oldRow = within(table)
+      .getByRole("link", { name: old.cartId })
+      .closest("tr")!;
+    expect(
+      within(oldRow).getByText("Device and source not known"),
+    ).toBeInTheDocument();
+    expect(
+      within(table).getByRole("columnheader", {
+        name: "Customer, device and source",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(table).getByRole("columnheader", { name: "Status and step" }),
+    ).toBeInTheDocument();
+  });
+
+  it("sends the filters of the visit, and only the values the API lists", async () => {
+    api.calls.length = 0;
+    // `source=tv` is no value of the API: it is not sent.
+    const { user } = renderPanel(<CartsView />, {
+      path: "/shopping-carts?device=mobile&step=checkout&source=tv",
+    });
+    await waitFor(() =>
+      expect(api.calls.map((call) => call.path)).toContain(
+        `${BASE}?device=mobile&step=checkout&limit=25`,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Source" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Email" }));
+    await waitFor(() =>
+      expect(api.calls.map((call) => call.path)).toContain(
+        `${BASE}?device=mobile&source=email&step=checkout&limit=25`,
+      ),
+    );
+    // The operating system and the browser sit behind "More filters".
+    await user.click(screen.getByRole("button", { name: "More filters" }));
+    await user.selectOptions(
+      await screen.findByLabelText("Operating system"),
+      "Android",
+    );
+    await waitFor(() =>
+      expect(api.calls.map((call) => call.path)).toContain(
+        `${BASE}?device=mobile&os=android&source=email&step=checkout&limit=25`,
+      ),
+    );
+    expect(
+      (screen.getByLabelText("Browser") as HTMLSelectElement).querySelectorAll(
+        "option",
+      ),
+    ).toHaveLength(8);
+    expect(writes()).toEqual([]);
+  });
+
   it("does not ask the API while the days are half chosen", async () => {
     api.calls.length = 0;
     renderPanel(<CartsView />, { path: "/shopping-carts?from=2026-12-01" });
@@ -492,6 +844,84 @@ describe("the page of a cart", () => {
     expect(writes()).toEqual([]);
   });
 
+  it("shows the box Visit and the new entries of the history", async () => {
+    const { items } = await list("?limit=100");
+    const tagged = items.find(
+      (cart) => cart.source === "email" && cart.step === "checkout",
+    )!;
+    renderPanel(<CartView />, { params: { id: tagged.id } });
+    const visit = (
+      await screen.findByRole("heading", { name: "Visit" })
+    ).closest("section")!;
+    const fact = (label: string) =>
+      within(visit).getByText(label, { selector: "dt" }).parentElement!;
+    expect(fact("Device")).toHaveTextContent("Mobile");
+    expect(fact("Operating system")).toHaveTextContent("Android");
+    expect(fact("Browser")).toHaveTextContent("Chrome");
+    expect(fact("Language")).toHaveTextContent("German");
+    expect(fact("Source")).toHaveTextContent("Email");
+    expect(fact("Customer")).toHaveTextContent("Returning");
+    expect(fact("Campaign")).toHaveTextContent("diwali 2026");
+    expect(fact("Campaign")).toHaveTextContent("newsletter / email");
+    expect(fact("Step")).toHaveTextContent("Checkout");
+    expect(fact("Free delivery reached")).toHaveTextContent("No");
+    expect(fact("Sold-out contact")).toHaveTextContent("None recorded");
+    expect(fact("Discount code")).toHaveTextContent(tagged.discount!.code);
+    expect(fact("Discount code")).toHaveTextContent("Accepted");
+    // The code opens the list of codes, searched for it.
+    expect(
+      within(visit).getByRole("link", { name: tagged.discount!.code }),
+    ).toHaveAttribute(
+      "href",
+      `/catalogue/discounts?q=${encodeURIComponent(tagged.discount!.code)}`,
+    );
+    // In the box as a fact, and in the history as an entry.
+    expect(
+      screen.getByText("Checkout page opened", { selector: "p" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(`Discount code ${tagged.discount!.code} accepted`),
+    ).toBeInTheDocument();
+    expect(writes()).toEqual([]);
+  });
+
+  it("says why a code was refused, and shows a dash for what an older record does not say", async () => {
+    const { items } = await list("?limit=100");
+    const refused = items.find((cart) => cart.discount?.reason === "expired")!;
+    const first = renderPanel(<CartView />, { params: { id: refused.id } });
+    const visit = (
+      await screen.findByRole("heading", { name: "Visit" })
+    ).closest("section")!;
+    expect(within(visit).getByText("Refused")).toBeInTheDocument();
+    expect(
+      within(visit).getByText("Refused because the code has expired."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Discount code OLD5 refused: the code has expired"),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    const old = items.find((cart) => cart.client === null)!;
+    renderPanel(<CartView />, { params: { id: old.id } });
+    const box = (await screen.findByRole("heading", { name: "Visit" })).closest(
+      "section",
+    )!;
+    for (const label of [
+      "Device",
+      "Operating system",
+      "Browser",
+      "Language",
+      "Source",
+      "Customer",
+      "Free delivery reached",
+    ]) {
+      expect(
+        within(box).getByText(label, { selector: "dt" }).parentElement,
+      ).toHaveTextContent("—");
+    }
+    expect(within(box).queryByText("Campaign")).not.toBeInTheDocument();
+  });
+
   it("says when a reminder email would be allowed, without sending one", async () => {
     const carts = await Promise.all(
       (await list("?status=abandoned")).items.map((cart) => detail(cart.id)),
@@ -550,6 +980,156 @@ describe("the figures of the carts", () => {
     expect(
       screen.getByText(/a cart is inactive after 30 minutes, abandoned after/),
     ).toBeInTheDocument();
+  });
+
+  it("shows the analysis of the visit: the funnel, the breakdowns, the codes, the times", async () => {
+    const figures = await api.request<CartAnalytics>(
+      "GET",
+      `${BASE}/analytics?${WIDE}`,
+    );
+    const { insights } = figures;
+    renderPanel(<CartAnalyticsView />, {
+      path: `/shopping-carts/analytics?${WIDE}`,
+    });
+
+    // The funnel: four steps, and the loss between two of them.
+    const funnel = within(
+      await screen.findByRole("list", {
+        name: "The carts by the step they reached",
+      }),
+    );
+    const steps = funnel.getAllByRole("listitem");
+    expect(steps).toHaveLength(4);
+    expect(steps[0]).toHaveTextContent(
+      `Cart${insights.funnel[0]!.carts} carts · 100 %`,
+    );
+    const checkout = insights.funnel[1]!;
+    const lost = Math.round((100 - checkout.fromPrevious!) * 10) / 10;
+    expect(steps[1]).toHaveTextContent(`−${lost.toLocaleString("en")} %`);
+    expect(steps[1]).toHaveTextContent(
+      `${checkout.share.toLocaleString("en")} %`,
+    );
+
+    // Every breakdown is a table with the same columns.
+    for (const name of [
+      "Carts by device",
+      "Carts by operating system",
+      "Carts by browser",
+      "Carts by language",
+      "Carts by source",
+      "Carts by campaign",
+      "Carts by customer",
+      "Carts by cart value",
+      "Carts by free delivery",
+      "Carts by sold-out contact",
+      "Carts by discount code",
+    ]) {
+      const table = within(screen.getByRole("table", { name }));
+      expect(
+        table
+          .getAllByRole("columnheader")
+          .slice(1)
+          .map((header) => header.textContent),
+      ).toEqual(["Carts", "Conversion", "Abandonment", "Value"]);
+    }
+    const devices = within(
+      screen.getByRole("table", { name: "Carts by device" }),
+    );
+    const mobile = insights.devices.find((row) => row.key === "mobile")!;
+    expect(devices.getByRole("row", { name: /^Mobile/ })).toHaveTextContent(
+      `Mobile${mobile.carts}${mobile.conversionRate.toLocaleString("en")} %${mobile.abandonmentRate.toLocaleString("en")} %${formatMoney(mobile.value)}`,
+    );
+    // "Not known" stands last, and is explained once.
+    const deviceRows = devices.getAllByRole("row");
+    expect(deviceRows.at(-1)).toHaveTextContent(/^Not known/);
+    const sources = within(
+      screen.getByRole("table", { name: "Carts by source" }),
+    );
+    expect(sources.getAllByRole("row").at(-1)).toHaveTextContent(/^Not known/);
+    expect(
+      screen.getAllByText(
+        /carts recorded before 27 December 2026, and for the source: visitors who did not allow analytics/,
+      ),
+    ).toHaveLength(1);
+    // The borders of the value bands are the API's.
+    const bands = within(
+      screen.getByRole("table", { name: "Carts by cart value" }),
+    );
+    expect(
+      bands.getAllByRole("rowheader").map((header) => header.textContent),
+    ).toEqual([
+      "Under €25",
+      "€25 to €50",
+      "€50 to €75",
+      "€75 to €100",
+      "€100 and more",
+    ]);
+
+    // The codes, each with a link to the list of codes.
+    const codes = within(
+      screen.getByRole("table", {
+        name: "The discount codes tried in the carts of the period",
+      }),
+    );
+    expect(codes.getByRole("link", { name: "OLD5" })).toHaveAttribute(
+      "href",
+      "/catalogue/discounts?q=OLD5",
+    );
+    expect(codes.getByRole("row", { name: /^OLD5/ })).toHaveTextContent(
+      "OLD51010",
+    );
+
+    // When the carts are begun: seven weekdays, twenty-four hours, with the converted ones.
+    const weekdays = within(
+      screen.getByRole("table", { name: "Carts begun per weekday" }),
+    );
+    expect(weekdays.getAllByRole("row")).toHaveLength(8);
+    const monday = insights.weekdays[0]!;
+    expect(weekdays.getByRole("row", { name: /^Mon/ })).toHaveTextContent(
+      `Mon${monday.carts}${monday.converted}`,
+    );
+    expect(
+      within(
+        screen.getByRole("table", { name: "Carts begun per hour of the day" }),
+      ).getAllByRole("row"),
+    ).toHaveLength(25);
+    expect(
+      screen.getByText("The hours are the time of the shop (Europe/Berlin)."),
+    ).toBeInTheDocument();
+
+    // The time to buy.
+    expect(
+      screen.getByText("Average time to buy").parentElement,
+    ).toHaveTextContent(`Of ${insights.timeToBuy.carts} converted cart`);
+    const took = within(
+      screen.getByRole("list", {
+        name: "Converted carts by the time they took",
+      }),
+    );
+    expect(
+      took.getAllByRole("listitem").map((item) => item.textContent),
+    ).toEqual(
+      insights.timeToBuy.bands.map(
+        (band, index) =>
+          `${["Within 1 hour", "Within 1 day", "Within 3 days", "Longer"][index]}${band.carts} cart${band.carts === 1 ? "" : "s"}`,
+      ),
+    );
+  });
+
+  it("shows the empty state for a period without a cart, and no error", async () => {
+    renderPanel(<CartAnalyticsView />, {
+      path: "/shopping-carts/analytics?range=custom&from=2020-01-01&to=2020-01-31",
+    });
+    expect(
+      await screen.findByText("No cart in this period"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Total carts").parentElement).toHaveTextContent(
+      "Total carts0",
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("table", { name: "Carts by device" }),
+    ).not.toBeInTheDocument();
   });
 
   it("asks for one kind of customer when it is chosen", async () => {

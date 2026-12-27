@@ -51,9 +51,9 @@ import type { Tone } from "@/lib/status";
 
 /**
  * A count the attention overview does not carry, read by a call of its
- * own: the declarations of withdrawal without an order (43).
+ * own: the declarations of withdrawal that wait for a decision (43.1).
  */
-export type OwnCount = "withdrawalsWithoutOrder";
+export type OwnCount = "withdrawalsToDecide";
 
 export interface NavItem {
   label: string;
@@ -135,9 +135,9 @@ export const NAVIGATION: NavGroup[] = [
         href: routes.withdrawals,
         icon: FileX,
         requires: "orders.read",
-        ownCount: "withdrawalsWithoutOrder",
+        ownCount: "withdrawalsToDecide",
         keywords:
-          "withdrawal declaration widerruf vertrag widerrufen revoke cancel contract link order",
+          "withdrawal declaration widerruf vertrag widerrufen revoke cancel contract link order decide accept reject",
       },
     ],
   },

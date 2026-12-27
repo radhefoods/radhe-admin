@@ -105,10 +105,11 @@ const SEND_AFTER_MS = 2000;
 const settingsBody = z.strictObject({
   enabled: z.boolean(),
   automatic: z.boolean(),
+  // Answered `true` whatever is sent since 2026-12-26.
   guestConfirmation: z.boolean(),
   minStock: z.number().int().min(1).max(10_000),
   perUnit: z.number().int().min(0).max(1000),
-  expireAfterDays: z.number().int().min(0).max(3650),
+  expireAfterDays: z.number().int().min(1).max(365),
 });
 
 const cancelBody = z.strictObject({
@@ -404,11 +405,11 @@ function emailOf(db: Db, alert: StockAlertRecord) {
  * What the queue reports back: a queued back-in-stock email that is due is
  * taken by the stand-in for the provider, and a request whose email was
  * taken (here, by "Run the queue now" or by a retry in the list of
- * messages) becomes `notified`, with the moment of sending. Called before
- * anything of the feature is read.
+ * messages) is deleted at once (2026-12-26): the email stays in the list
+ * of messages. Called before anything of the feature is read.
  */
 export function settleStockAlerts(db: Db, now: number): void {
-  for (const alert of db.stockAlerts) {
+  for (const alert of [...db.stockAlerts]) {
     if (alert.status !== "active") continue;
     const email = emailOf(db, alert);
     if (!email) continue;
@@ -419,12 +420,18 @@ export function settleStockAlerts(db: Db, now: number): void {
     ) {
       takenByProvider(email, now);
     }
-    if (email.status === "sent") {
-      alert.status = "notified";
-      alert.notifiedAt = email.sentAt;
-    }
+    if (email.status === "sent") remove(db, alert);
   }
 }
+
+/** Deletes a request: for a visitor, the only place the address was kept. */
+function remove(db: Db, alert: StockAlertRecord): void {
+  const index = db.stockAlerts.indexOf(alert);
+  if (index >= 0) db.stockAlerts.splice(index, 1);
+}
+
+/** The ends of requests of before 2026-12-26, which the next run deletes. */
+const ENDED: StockAlertStatus[] = ["notified", "cancelled", "expired"];
 
 type Told = Pick<StockAlertNotifyResult, "queued" | "retried" | "pending">;
 
@@ -498,7 +505,8 @@ function close(
 /**
  * What the scheduled run does every five minutes. With the feature or the
  * rule "automatic" off it looks at no pack size and says why (`skipped`);
- * requests that waited too long are closed all the same.
+ * requests that waited too long are deleted all the same, and so are the
+ * requests that had ended before 2026-12-26 (`purged`).
  */
 export function runStockAlerts(db: Db, now: number): StockAlertRun {
   settleStockAlerts(db, now);
@@ -509,14 +517,24 @@ export function runStockAlerts(db: Db, now: number): StockAlertRun {
     queued: 0,
     expired: 0,
     removed: 0,
+    purged: 0,
   };
-  if (settings.expireAfterDays > 0) {
-    const cutoff = iso(now - settings.expireAfterDays * DAY);
-    for (const alert of db.stockAlerts) {
-      if (alert.status === "active" && alert.requestedAt < cutoff) {
-        close(alert, { by: "system", status: "expired" }, now);
-        run.expired += 1;
-      }
+  for (const alert of [...db.stockAlerts]) {
+    if (ENDED.includes(alert.status)) {
+      remove(db, alert);
+      run.purged = (run.purged ?? 0) + 1;
+    }
+  }
+  // A stored 0 ("never") or more than a year is read as 365 days.
+  const days =
+    settings.expireAfterDays < 1 || settings.expireAfterDays > 365
+      ? 365
+      : settings.expireAfterDays;
+  const cutoff = iso(now - days * DAY);
+  for (const alert of [...db.stockAlerts]) {
+    if (alert.status === "active" && alert.requestedAt < cutoff) {
+      remove(db, alert);
+      run.expired += 1;
     }
   }
   if (!settings.enabled) return { ...run, skipped: "disabled" };
@@ -533,16 +551,9 @@ export function runStockAlerts(db: Db, now: number): StockAlertRun {
     run.checked += 1;
     const article = articleOf(db, variantId);
     if (!article) {
-      for (const alert of db.stockAlerts) {
+      for (const alert of [...db.stockAlerts]) {
         if (alert.variantId === variantId && WAITING.includes(alert.status)) {
-          close(
-            alert,
-            {
-              by: "system",
-              reason: "The pack size is no longer in the catalogue",
-            },
-            now,
-          );
+          remove(db, alert);
           run.removed += 1;
         }
       }
@@ -669,12 +680,8 @@ export function seedStockAlerts(db: Db, now: number, adminId: string): void {
     });
     unconfirmed.consent.confirmedAt = null;
     unconfirmed.purgeAt = iso(Date.parse(unconfirmed.requestedAt) + 7 * DAY);
-    // Taken back by the customer in the account.
-    const withdrawn = customers[4];
-    if (withdrawn) {
-      const record = ask(soldOut, { customerId: withdrawn.id }, now - 12 * DAY);
-      close(record, { by: "customer" }, now - 10 * DAY);
-    }
+    // A request the customer took back in the account is deleted at once:
+    // nothing of it is on record.
   }
 
   if (back) {
@@ -700,11 +707,9 @@ export function seedStockAlerts(db: Db, now: number, adminId: string): void {
       record.trigger = how.trigger;
       record.notifiedBy = how.trigger === "manual" ? adminId : null;
       record.notificationId = email.id;
-      // Told only when the provider has taken the email.
-      if (outcome === "sent") {
-        record.status = "notified";
-        record.notifiedAt = iso(sent);
-      }
+      // Told when the provider has taken the email: the request is deleted
+      // at once, and the email stays in the list of messages.
+      if (outcome === "sent") remove(db, record);
       return email;
     };
     const [a, b, c] = [customers[6], customers[7], customers[8]];
@@ -761,13 +766,11 @@ export function seedStockAlerts(db: Db, now: number, adminId: string): void {
       { at: iso(now - 20 * 60_000), ok: false, error: timeout },
       { at: iso(now - 19 * 60_000), ok: false, error: timeout },
     ];
-    // A request that waited longer than the rules allow.
-    const lapsed = ask(told, { email: "lapsed@example.com" }, now - 260 * DAY);
-    close(lapsed, { by: "system", status: "expired" }, now - 80 * DAY);
   }
 
-  // A pack size that left the catalogue: the request remembers its SKU.
-  const gone = ask(
+  // A pack size that left the catalogue: the request remembers its SKU
+  // until the next run deletes it.
+  ask(
     {
       productId: "66aa00000000000000000001",
       variantId: "66aa00000000000000000002",
@@ -775,11 +778,6 @@ export function seedStockAlerts(db: Db, now: number, adminId: string): void {
     },
     { email: "anita.rao@example.com" },
     now - 40 * DAY,
-  );
-  close(
-    gone,
-    { by: "system", reason: "The pack size is no longer in the catalogue" },
-    now - 25 * DAY,
   );
 }
 
@@ -795,7 +793,10 @@ export function registerStockAlerts(router: Router): void {
   );
 
   router.put(`${base}/settings`, manage, async (ctx) => {
-    ctx.db.stockAlertSettings = await ctx.body(settingsBody);
+    ctx.db.stockAlertSettings = {
+      ...(await ctx.body(settingsBody)),
+      guestConfirmation: true,
+    };
     return json({ settings: ctx.db.stockAlertSettings });
   });
 
@@ -928,11 +929,13 @@ export function registerStockAlerts(router: Router): void {
 
   router.post(`${base}/:id/cancel`, manage, async (ctx) => {
     const { reason } = await ctx.body(cancelBody);
+    // A request that is gone already answers `404 STOCK_ALERT_NOT_FOUND`.
     const alert = alertById(ctx.db, ctx.params.id ?? "");
-    // Only a request that waits is changed; any other stays as it is.
-    if (WAITING.includes(alert.status)) {
-      close(alert, { by: "admin", reason, adminId: ctx.admin.id }, ctx.now);
-    }
-    return json({ alert: alertView(ctx.db, alert) });
+    // The answer is the request as it was, `cancelled`; the request itself
+    // is deleted (2026-12-26).
+    close(alert, { by: "admin", reason, adminId: ctx.admin.id }, ctx.now);
+    const answered = alertView(ctx.db, alert);
+    remove(ctx.db, alert);
+    return json({ alert: answered });
   });
 }

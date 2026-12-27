@@ -2,9 +2,16 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   useFieldArray,
+  useWatch,
   type FieldPath,
   type FieldValues,
   type UseFormReturn,
@@ -60,6 +67,12 @@ type SettingsForm = UseFormReturn<SettingsInput, unknown, SettingsOutput>;
 type Name = FieldPath<SettingsInput>;
 
 const SYSTEM_CATEGORIES: readonly string[] = BILLING_SYSTEM_CATEGORIES;
+
+/** The default first, as the API has it since 2026-12-26. */
+const FEE_TREATMENTS = [
+  "reverse_charge",
+  "no_vat",
+] as const satisfies readonly (typeof BILLING_PAYMENT_FEE_TREATMENTS)[number][];
 
 // --- Pieces of the form ---------------------------------------------------------
 
@@ -635,9 +648,23 @@ function OssSection({ form, manage }: { form: SettingsForm; manage: boolean }) {
   );
 }
 
+/**
+ * How the fee of the payment provider is treated for VAT (rule 11). The
+ * rate belongs to the reverse charge only: with "No VAT" it is not shown,
+ * and goes back to the API as it was saved.
+ */
 function FeesSection({ form }: { form: SettingsForm }) {
   const { t } = useBilling();
   const s = t.settings;
+  const treatment = useWatch({
+    control: form.control,
+    name: "paymentFees.treatment",
+  });
+  const reverseCharge = treatment === "reverse_charge";
+  // A rate typed and then hidden must not block the save unseen.
+  useEffect(() => {
+    if (!reverseCharge) form.resetField("paymentFees.vatRate");
+  }, [reverseCharge, form]);
   return (
     <Section title={s.feesTitle} description={s.feesText}>
       <Grid>
@@ -645,18 +672,22 @@ function FeesSection({ form }: { form: SettingsForm }) {
           form={form}
           name="paymentFees.treatment"
           label={s.treatment}
+          hint={s.treatmentHint[treatment] ?? undefined}
         >
-          {BILLING_PAYMENT_FEE_TREATMENTS.map((treatment) => (
-            <option key={treatment} value={treatment}>
-              {s.treatmentName[treatment]}
+          {FEE_TREATMENTS.map((option) => (
+            <option key={option} value={option}>
+              {s.treatmentName[option]}
             </option>
           ))}
         </SelectField>
-        <RateField
-          form={form}
-          name="paymentFees.vatRate"
-          label={s.feeVatRate}
-        />
+        {reverseCharge ? (
+          <RateField
+            form={form}
+            name="paymentFees.vatRate"
+            label={s.feeVatRate}
+            hint={s.feeVatRateHint}
+          />
+        ) : null}
       </Grid>
     </Section>
   );

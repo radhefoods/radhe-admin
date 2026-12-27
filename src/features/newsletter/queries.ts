@@ -15,6 +15,8 @@ import { invalidation, queryKeys } from "@/lib/api/query-keys";
 import type {
   CursorResult,
   Id,
+  NewsletterConsent,
+  NewsletterConsentQuery,
   NewsletterSettings,
   NewsletterSubscriber,
   NewsletterSubscriberFilters,
@@ -129,14 +131,27 @@ export function reloadIfGone(client: QueryClient, error: unknown): void {
 /**
  * Unsubscribes an address. The answer is the address as it is now, and the
  * row of the list takes it over at once; an address that was unsubscribed
- * already stays as it is.
+ * already stays as it is. A request that waited for its confirmation
+ * (`pending`) is deleted by the same call: its row leaves the list.
  */
 export function useUnsubscribe() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (id: Id) =>
-      (await api.newsletter.unsubscribe(id)).subscriber,
-    onSuccess: (subscriber) => {
+    mutationFn: async (input: { id: Id; pending: boolean }) => ({
+      subscriber: (await api.newsletter.unsubscribe(input.id)).subscriber,
+      pending: input.pending,
+    }),
+    onSuccess: ({ subscriber, pending }) => {
+      if (pending) {
+        // Nothing was subscribed yet: the request is gone for good.
+        changeRows(client, (rows) =>
+          rows.filter((row) => row.id !== subscriber.id),
+        );
+        client.removeQueries({
+          queryKey: queryKeys.newsletter.detail(subscriber.id),
+        });
+        return;
+      }
       client.setQueryData(
         queryKeys.newsletter.detail(subscriber.id),
         subscriber,
@@ -164,5 +179,41 @@ export function useDeleteSubscriber() {
     },
     onError: (error) => reloadIfGone(client, error),
     meta: { invalidates: invalidation.newsletterSubscriber, silent: true },
+  });
+}
+
+// --- Consent records (read only) -------------------------------------------------
+
+/** How many records one page of the consent records shows. */
+export const CONSENT_PAGE_SIZE = 25;
+
+/**
+ * The proof of every yes to news (`GET /newsletter/consents`), newest
+ * first, in pages. With `customerId`: the records of one account. There
+ * is no call that changes a record.
+ */
+export function useNewsletterConsents(
+  query: NewsletterConsentQuery,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: queryKeys.newsletter.consents(query),
+    queryFn: ({ signal }) => api.newsletter.consents(query, signal),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** One record with everything of it; `row` is what the list already has. */
+export function useNewsletterConsent(
+  id: Id | undefined,
+  row?: NewsletterConsent,
+) {
+  return useQuery({
+    queryKey: queryKeys.newsletter.consent(id ?? ""),
+    queryFn: async ({ signal }) =>
+      (await api.newsletter.consent(id as Id, signal)).consent,
+    enabled: Boolean(id),
+    placeholderData: row,
   });
 }

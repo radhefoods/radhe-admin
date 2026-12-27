@@ -4,20 +4,28 @@ import { useId } from "react";
 import { RequirePermission } from "@/components/domain/permission";
 import { PageBody, PageHeader } from "@/components/shell/page";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/controls";
+import {
+  Switch,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/controls";
 import { Alert, Card, Skeleton } from "@/components/ui/surface";
 import { notify } from "@/components/ui/toast";
 import { errorMessage } from "@/lib/api/error-text";
 import type { NewsletterSettings, NewsletterSummary } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
 import { plural } from "@/lib/format/names";
+import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { pageFailed } from "@/lib/query/page-state";
+import { ConsentRecords } from "./consent-records";
 import {
   useNewsletterSettings,
   useNewsletterSummary,
   useSaveNewsletterSettings,
 } from "./queries";
-import { sourcesText, summaryText } from "./rules";
+import { pendingText, sourcesText, summaryText } from "./rules";
 import { SubscribersList } from "./subscribers-list";
 
 const count = (value: number) => value.toLocaleString("en");
@@ -25,13 +33,17 @@ const count = (value: number) => value.toLocaleString("en");
 const tile =
   "flex min-h-[5.25rem] flex-col justify-center gap-1.5 px-4 py-3.5 sm:px-5";
 
+const TABS = ["subscribers", "consents"] as const;
+
 /**
  * Who gets the announcements (`GET /newsletter/summary`): the sentence, and
- * under it, quieter, the same people by subscription source and how many
- * addresses unsubscribed. Every number is the API's.
+ * under it, quieter, the same people by subscription source, how many
+ * addresses wait for their confirmation and how many unsubscribed. Every
+ * number is the API's.
  */
 function Summary({ summary }: { summary: NewsletterSummary }) {
   const text = summaryText(summary);
+  const pending = pendingText(summary);
   return (
     <Card aria-label="Who gets your announcements" className={tile}>
       <p className="text-sm text-ink-muted">
@@ -48,6 +60,9 @@ function Summary({ summary }: { summary: NewsletterSummary }) {
         {plural(summary.subscribers.unsubscribed, "address", "addresses")}{" "}
         without an account unsubscribed.
       </p>
+      {pending ? (
+        <p className="text-13 text-ink-subtle tabular">{pending}</p>
+      ) : null}
     </Card>
   );
 }
@@ -102,11 +117,15 @@ function SignUpSwitch({ settings }: { settings: NewsletterSettings }) {
 
 /**
  * The newsletter (41): how many get the announcements, the switch of the
- * sign-up in the shop, and everybody who said yes: the addresses that
- * signed up without an account, and the customers. Reading needs `notifications.read`, the switch, "Unsubscribe"
- * and "Delete" need `notifications.manage`.
+ * sign-up in the shop, everybody who said yes (the addresses without an
+ * account, and the customers), and in a second tab the proof of every yes.
+ * Reading needs `notifications.read`; the switch, "Unsubscribe" and
+ * "Delete" need `notifications.manage`. The consent records are read only.
  */
 export function NewsletterView() {
+  const [state, setState] = useUrlState({
+    tab: param.oneOfOr(TABS, "subscribers"),
+  });
   const settings = useNewsletterSettings();
   const summary = useNewsletterSummary();
   // The switch is the setting itself; the summary repeats it.
@@ -116,7 +135,7 @@ export function NewsletterView() {
     <RequirePermission permission="notifications.read">
       <PageHeader
         title="Newsletter"
-        description="A visitor signs up in the footer of the shop with an email address and is subscribed at once: no account, no confirmation email. These addresses get your announcements, as the customers do who switched the news on. The list holds both."
+        description="A yes to news counts at once only for a customer who is signed in. Everybody else gets one email with a link and is subscribed when the link is used. Confirmed addresses get your announcements, as the customers do who switched the news on. The list holds both."
       />
       <PageBody className="gap-4">
         {enabled === false ? (
@@ -164,7 +183,23 @@ export function NewsletterView() {
           )}
         </div>
 
-        <SubscribersList />
+        <Tabs
+          value={state.tab}
+          onValueChange={(value) =>
+            setState({ tab: value as (typeof TABS)[number] })
+          }
+        >
+          <TabsList aria-label="Subscribers and consent records">
+            <TabsTrigger value="subscribers">Subscribers</TabsTrigger>
+            <TabsTrigger value="consents">Consent records</TabsTrigger>
+          </TabsList>
+          <TabsContent value="subscribers" className="mt-4">
+            {state.tab === "subscribers" ? <SubscribersList /> : null}
+          </TabsContent>
+          <TabsContent value="consents" className="mt-4">
+            {state.tab === "consents" ? <ConsentRecords /> : null}
+          </TabsContent>
+        </Tabs>
       </PageBody>
     </RequirePermission>
   );

@@ -31,7 +31,7 @@ An order is a **snapshot**. Nothing in it changes when a product, a price, an ad
 | `delivery` | Method (`radhe_delivery`, `dhl`, `hermes`), tracking number, `dispatchedAt`, `deliveredAt` |
 | `payment` | Amount, paid, credited and refunded amounts, the Stripe references, the invoice number |
 | `discount`, `rewards`, `shipping`, `costs` | The discount code, the redeemed coins, the boxes, and the cost settings of that moment |
-| `consent` | Which versions of the legal texts were accepted, when, from which IP address |
+| `consent` | Which versions of the legal texts were accepted (`terms`, `privacy`), when, from which IP address, and since 2026-12-26 `applicable[]`: the version of every other published legal page that was in force at that moment (`type`, `version`, `documentId`). The customer's order shows them as `acceptedTerms.applicable[{ type, version }]`, the admin's as `consent.applicable[{ type, version, documentId }]`; an order of before that day has an empty list ([legal pages](legal-pages.md)) |
 | `statusHistory[]`, `adjustments[]`, `cancellation` | The record of every change, with who and when |
 
 Every field is in [database.md](../architecture/database.md) and in section 9 of both API references.
@@ -157,6 +157,8 @@ The list filters by status, payment status, customer, order number, delivery met
 | GET | `/v1/store/orders` | Customer | Own orders, newest first |
 | GET | `/v1/store/orders/{orderNumber}` | Customer | One order with the full bill |
 | POST | `/v1/store/orders/{orderNumber}/cancel` | Customer | Cancel an order |
+| GET | `/v1/store/orders/{orderNumber}/withdrawals` | Customer | The withdrawals of an own order, and whether the period runs |
+| POST | `/v1/store/orders/{orderNumber}/withdrawals` | Customer | Withdraw from the contract of an own order |
 
 <!-- docs:end -->
 

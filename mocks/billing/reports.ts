@@ -17,6 +17,7 @@ import type {
   BillingNumberSeries,
   BillingNumberSeriesKey,
   BillingOss,
+  BillingPaymentFeesVat,
   BillingRegisterRow,
   BillingRegisterSource,
   BillingRegisterType,
@@ -36,6 +37,7 @@ import type {
 } from "../../src/lib/api/types/index.ts";
 import type { Db, OrderRecord } from "../db.ts";
 import { billingAddressOf, companyMissing } from "../domain.ts";
+import { reportedPaymentFeeOf } from "../modules/finance.ts";
 import { fail, newId } from "../http.ts";
 import { addDays, berlinDay, iso } from "../time.ts";
 import { audit, todayOf, type Scope } from "./common.ts";
@@ -233,7 +235,44 @@ const sums = (parts: RatePart[]) => ({
 /** The categories that only move VAT between the business and the tax office. */
 const VAT_TRANSFERS = ["vat_payment", "vat_refund"];
 
-/** What the entries cost and brought in a range, without VAT. The mock knows no fees of the payment provider. */
+/**
+ * What the payment provider kept in a range: the fees it reported, on the
+ * day of the payment (in the demo, the day the fee was reported).
+ */
+function providerFeesIn(db: Db, range: DayRange) {
+  let amount = 0;
+  let count = 0;
+  for (const order of db.orders) {
+    const fee = reportedPaymentFeeOf(order);
+    if (fee === null || !order.payment.paidAt) continue;
+    if (!within(dayOf(order.payment.paidAt), range)) continue;
+    amount += fee;
+    count += 1;
+  }
+  return { amount, count };
+}
+
+/**
+ * The VAT on fees under § 13b (rule 11): owed and deducted in the same
+ * return. Nothing with `no_vat`.
+ */
+function feesVatOf(
+  settings: Pick<BillingSettings, "paymentFees">,
+  fees: number,
+): BillingPaymentFeesVat {
+  const { treatment, vatRate } = settings.paymentFees;
+  const tax =
+    treatment === "reverse_charge" && fees !== 0 ? vatOnNet(fees, vatRate) : 0;
+  return {
+    treatment,
+    vatRate,
+    base: tax !== 0 ? fees : 0,
+    vatOwed: tax,
+    inputVat: tax,
+  };
+}
+
+/** What the entries and the payment provider cost, and what the entries brought in a range, without VAT. */
 function cashOf(db: Db, range: DayRange) {
   let expenses = 0;
   let otherIncome = 0;
@@ -243,7 +282,7 @@ function cashOf(db: Db, range: DayRange) {
     if (entry.type === "expense") expenses += cash.net;
     else otherIncome += cash.net;
   }
-  return { expenses, otherIncome, fees: 0 };
+  return { expenses, otherIncome, fees: providerFeesIn(db, range).amount };
 }
 
 // --- The VAT return ----------------------------------------------------------------------
@@ -362,11 +401,9 @@ function vatReturnOf(
   }
   // The fee of the payment provider, when the settings say that the VAT on
   // it is owed here (§ 13b): owed and deducted in the same return.
-  const feeTax =
-    settings.paymentFees.treatment === "reverse_charge" && providerFees !== 0
-      ? vatOnNet(providerFees, settings.paymentFees.vatRate)
-      : 0;
-  const feeBase = feeTax !== 0 ? providerFees : 0;
+  const paymentFees = feesVatOf(settings, providerFees);
+  const feeTax = paymentFees.vatOwed;
+  const feeBase = paymentFees.base;
 
   const acquisitionTax = totalOf(purchases.acquisition, (part) => part.vat);
   const euBase =
@@ -429,7 +466,15 @@ function vatReturnOf(
   const inputTax = input66 + acquisitionTax + purchases.importVat + input67;
   const payable = outputTax + selfAssessedTax - inputTax;
   lines.push(vatLine("83", undefined, payable));
-  return { lines, outputTax, selfAssessedTax, inputTax, payable, oss };
+  return {
+    lines,
+    outputTax,
+    selfAssessedTax,
+    inputTax,
+    payable,
+    oss,
+    paymentFees,
+  };
 }
 
 function figuresOf(
@@ -443,7 +488,7 @@ function figuresOf(
     addEntryVat(
       db.billing.entries.map((entry) => entryVatIn(entry, settings, range)),
     ),
-    0,
+    providerFeesIn(db, range).amount,
     settings,
   );
 }
@@ -806,6 +851,7 @@ export function dashboard(
     expenses: {
       entries: money.entries,
       paymentFees: money.fees,
+      paymentFeesVat: feesVatOf(settings, money.fees),
       total: money.expenses,
     },
     profit: money.income - money.expenses,
@@ -901,7 +947,7 @@ export function eur(db: Db, range: DayRange): BillingEur {
     sum([...perCategory.values()], (value) => value.vat) + importVat;
   const vatPaid = perCategory.get("vat_payment")?.paid ?? 0;
   const vatRefunded = perCategory.get("vat_refund")?.paid ?? 0;
-  const paymentFees = 0;
+  const paymentFees = providerFeesIn(db, range).amount;
   const incomeTotal =
     salesNet +
     vatReceived +
@@ -932,6 +978,7 @@ export function eur(db: Db, range: DayRange): BillingEur {
     expenses: {
       byCategory: expenses,
       paymentFees,
+      paymentFeesVat: feesVatOf(settings, paymentFees),
       inputVatPaid,
       vatPaid,
       nonDeductible: sum(expenses, (row) => row.nonDeductible),
@@ -1139,8 +1186,13 @@ function issuesOf(order: OrderRecord): BillingShopOrderIssue[] {
   return issues;
 }
 
-function shopOrderRow(order: OrderRecord): BillingShopOrderRow {
+function shopOrderRow(
+  order: OrderRecord,
+  settings: Pick<BillingSettings, "paymentFees">,
+): BillingShopOrderRow {
   const payment = order.payment;
+  // `null` until the provider reported it.
+  const fee = reportedPaymentFeeOf(order);
   const cancelled = order.status === "cancelled";
   const owedBack = cancelled ? payment.paidAmount : payment.creditedAmount;
   // The name on the invoice is the name of the billing address (45); the
@@ -1160,9 +1212,10 @@ function shopOrderRow(order: OrderRecord): BillingShopOrderRow {
     credited: payment.creditedAmount,
     refunded: payment.refundedAmount,
     refundDue: Math.max(0, owedBack - payment.refundedAmount),
-    // The mock's payment provider reports no fee.
-    fee: null,
-    payout: payment.paidAmount - payment.refundedAmount,
+    fee,
+    // Owed and deducted in the same return: it moves no money.
+    feeVat: fee === null ? null : feesVatOf(settings, fee).vatOwed,
+    payout: payment.paidAmount - payment.refundedAmount - (fee ?? 0),
     issues: issuesOf(order),
   };
 }
@@ -1197,7 +1250,12 @@ export function shopOrders(
     .sort((a, b) =>
       (a.payment.paidAt ?? "") < (b.payment.paidAt ?? "") ? 1 : -1,
     )
-    .map(shopOrderRow);
+    .map((order) => shopOrderRow(order, db.billing.settings));
+  const fees = {
+    amount: sum(inRange, (order) => reportedPaymentFeeOf(order) ?? 0),
+    count: inRange.filter((order) => reportedPaymentFeeOf(order) !== null)
+      .length,
+  };
   const refunds = db.refunds.filter(
     (refund) =>
       refund.status === "completed" &&
@@ -1220,8 +1278,9 @@ export function shopOrders(
       to: ranged ? range.to : null,
       payments,
       refunds: refunded,
-      fees: { amount: 0, count: 0 },
-      payout: payments.amount - refunded.amount,
+      fees,
+      feesVat: feesVatOf(db.billing.settings, fees.amount),
+      payout: payments.amount - refunded.amount - fees.amount,
       attention: paid.filter((order) => issuesOf(order).length > 0).length,
     },
   };

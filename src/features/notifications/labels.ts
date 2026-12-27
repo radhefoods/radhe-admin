@@ -28,6 +28,10 @@ const TYPE_LABELS: Partial<Record<NotificationType, string>> = {
   // Declarations of withdrawal (43).
   withdrawal_received: "Withdrawal: confirmation of receipt",
   withdrawal_received_admin: "Withdrawal: heads-up to the company",
+  withdrawal_accepted: "Withdrawal accepted",
+  withdrawal_rejected: "Withdrawal not accepted",
+  // The newsletter (41): the link that confirms a sign-up.
+  newsletter_confirm: "Newsletter: confirm the address",
   // An email an admin wrote in the email composer (44).
   composed_email: "Email written by an admin",
 };

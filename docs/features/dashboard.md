@@ -68,6 +68,7 @@ Above both tabs, `ShopBlocked` warns when `settings.integrations.stripeConnected
 | Discount codes (`DiscountsSection`, since 2026-12-26) | `GET /analytics/discounts` | Tiles Orders with a code (with the share of all paid orders), Discount given, Revenue with a code, Discount rate, Average order with and without a code, Customers (with first-time buyers), Cancelled after payment, and the plain count "Abandoned checkouts with a code"; `LineChart` of `series` (Discount given, Revenue or Orders; the previous period dashed); the table of `codes`, the most used first: the code as a link to its page (with `discounts.read`, and only while it exists), "Today" from `current` (Active, Switched off, Expired, Used up, or "Deleted" for `null`), orders, discount given with its share, revenue, average order, discount rate, customers, last used. Free-delivery codes are not counted by the API |
 | Payments, refunds and returns (`PaymentsSection`) | `GET /analytics/payments` | `Donut` "How customers paid" (card, PayPal, Klarna, or as the API names the type; wallets count as cards); `Funnel` of the checkouts (Started, Paid, Still open, Failed, Abandoned) with the conversion; refunds by status, reason and method; returns by status and reason |
 | Inventory (`InventorySection`) | `GET /analytics/inventory` | The stock now (pack sizes on sale, units on hand, stock value at selling prices, running low, sold out, products sold out); units moved in the period (sold, restocked, returned, released, adjusted); lists Running low, Sold out and Slow movers |
+| Where the orders go (`RegionsSection`, since 2026-12-27) | `GET /analytics/regions?limit=` | Tiles Orders, Revenue, Customers, Postcode areas with an order (`areaCount`); the table of `areas` as the API sorted them: the postcode area as its two digits with "xxx" ("60xxx", with the country in front when it is not `DE`), the towns of `cities` with their orders, orders, revenue with `share` as a bar, customers, average order value; `BarChart` of the revenue of `zones` (the first digit, "6xxxx"). "Show more" asks for 50 areas instead of 10 (the API's most), "Show the first 10" goes back. One line says that the figures are the delivery addresses of paid orders and that no IP address is behind them |
 
 Every compared figure is a `Kpi` (`{ value, previous, change }`) and is drawn by `KpiTile` with `Change`: an arrow and the percent, green for good news and red for bad (`invert` for cancellations, refunds, credits and abandoned checkouts), "nothing before" when `change` is `null`.
 
@@ -77,6 +78,7 @@ Every compared figure is a `Kpi` (`{ value, previous, change }`) and is drawn by
 
 ## Rules and calculations
 
+- **Where the orders go shows the digits and the towns the API answers, nothing else.** The panel adds no name of a region and no map: the answer has neither (`postcodeLabel` in `regions-section.tsx`). The bar of a row is as long as its `share`.
 - The period lives in the address (`RANGE_PARAMS` in `range.ts`); nothing is sent for the defaults (`queryOf`). Days are calendar days in German time (Europe/Berlin), resolved by the API.
 - A custom range is checked before any request (`customProblem`): both days chosen, the first not after the last, at most 731 days (`ANALYTICS_MAX_DAYS`). Until then the tab shows "Choose the period" and asks nothing. `ANALYTICS_RANGE_INVALID` from the API is shown as "The API refused this period".
 - Amounts are whole cents with VAT, printed with `formatMoney`; chart axes use `compactMoney` (whole euros, `€1.8k` from 10,000 euros).
@@ -96,8 +98,9 @@ Every compared figure is a `Kpi` (`{ value, previous, change }`) and is drawn by
 | `GET /v1/admin/analytics/discounts` | Discount codes | `api.analytics.discounts` |
 | `GET /v1/admin/analytics/payments` | Payments, refunds, returns | `api.analytics.payments` |
 | `GET /v1/admin/analytics/inventory` | Inventory | `api.analytics.inventory` |
+| `GET /v1/admin/analytics/regions` | Where the orders go | `api.analytics.regions` |
 
-Query keys: `queryKeys.attention` (read again every 60 seconds, stale after 30) and `queryKeys.analytics.part(part, query)` (kept for 60 seconds, the previous answer stays as placeholder). The page writes nothing. `queryKeys.attention` is made stale by almost every write of the panel (`invalidation` in `src/lib/api/query-keys.ts`). `limit` is never sent, so the lists have the API's default length.
+Query keys: `queryKeys.attention` (read again every 60 seconds, stale after 30) and `queryKeys.analytics.part(part, query)` (kept for 60 seconds, the previous answer stays as placeholder). The page writes nothing. `queryKeys.attention` is made stale by almost every write of the panel (`invalidation` in `src/lib/api/query-keys.ts`). `limit` is sent by "Where the orders go" only (10, or 50 after "Show more"); the other lists have the API's default length.
 
 ## Source files
 
@@ -107,8 +110,8 @@ Query keys: `queryKeys.attention` (read again every 60 seconds, stale after 30) 
 | `src/features/analytics/analytics-tab.tsx` | The Analytics tab and the KPI tiles |
 | `src/features/analytics/range.ts`, `range-picker.tsx` | The period: address parameters, checks, wording, the picker |
 | `src/features/analytics/kpi.tsx` | `KpiTile`, `FigureTile`, `Change`, `Section`, number formats |
-| `src/features/analytics/{sales,products,customers,payments,inventory}-section.tsx` | One section each |
-| `src/features/analytics/queries.ts` | The six queries |
+| `src/features/analytics/{sales,products,customers,discounts,payments,inventory,regions}-section.tsx` | One section each |
+| `src/features/analytics/queries.ts` | The queries, one per endpoint |
 | `src/components/data/charts.tsx` | `LineChart`, `BarChart`, `Donut`, `ShareBars`, `Funnel` |
 | `src/lib/api/endpoints/analytics.ts`, `src/lib/api/types/analytics.ts`, `src/lib/api/types/attention.ts` | Endpoint functions and types |
 | `src/features/analytics/analytics-flows.test.tsx` | Component tests of both tabs and of the mock's analytics |
@@ -119,5 +122,6 @@ Query keys: `queryKeys.attention` (read again every 60 seconds, stale after 30) 
 
 - `summary` also answers `revenue.goods`, `deliveryFees`, `vat`, `netOfVat`, `orders.dispatched`, `returns` and `refunds`; `sales` answers `averageOrderValue` per bucket. The panel shows none of these (the backend's panel workflow does not ask for them).
 - The lengths of the best-seller, top-customer and stock lists cannot be chosen (`limit` is not sent).
+- "Where the orders go" (2026-12-27) has met only the mock API and no browser. Its area label assumes the German shape of a postcode (two digits and "xxx"), as the brief asks; a postcode of another country is shown the same way with its country in front.
 - No export of the figures and no profit figures on this page; profit is per order, see [`order-costs-and-profit.md`](order-costs-and-profit.md).
 - `src/features/today/` has no test file of its own; the Decisions tab is exercised by `analytics-flows.test.tsx` and the browser tests.

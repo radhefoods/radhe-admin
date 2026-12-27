@@ -8,7 +8,7 @@ import {
   chipRemoveClass,
   chipTriggerClass,
 } from "@/components/data/filter-bar";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
 import { Spinner } from "@/components/ui/spinner";
 import { useProductChoices } from "@/features/announcements/queries";
@@ -19,6 +19,8 @@ import { formatDay } from "@/lib/format/dates";
 import { formatMoney, parseEuros } from "@/lib/format/money";
 import { translated } from "@/lib/format/names";
 import { useSearchText } from "@/lib/hooks/use-search-text";
+import type { CartBrowser, CartOperatingSystem } from "@/lib/api/types";
+import { BROWSER_LABEL, BROWSER_OPTIONS, OS_LABEL, OS_OPTIONS } from "./carts";
 
 /**
  * A filter chip that opens a small panel with fields. Set, it names the
@@ -213,6 +215,84 @@ export function ValueFilter({
       </label>
       <p className="text-xs text-ink-subtle">
         The total of the cart, delivery included.
+      </p>
+    </PopoverChip>
+  );
+}
+
+/**
+ * The two finer filters of the visit: the operating system and the browser
+ * the cart was begun with. Only the values the API lists are offered; a
+ * value it does not know would be answered with an error.
+ */
+export function MoreCartFilters({
+  os,
+  browser,
+  onChange,
+}: {
+  os: CartOperatingSystem | undefined;
+  browser: CartBrowser | undefined;
+  onChange: (value: {
+    os?: CartOperatingSystem | undefined;
+    browser?: CartBrowser | undefined;
+  }) => void;
+}) {
+  const id = useId();
+  const shown =
+    [os ? OS_LABEL[os] : null, browser ? BROWSER_LABEL[browser] : null]
+      .filter(Boolean)
+      .join(", ") || null;
+  return (
+    <PopoverChip
+      label="More filters"
+      value={shown}
+      onClear={() => onChange({ os: undefined, browser: undefined })}
+    >
+      <label htmlFor={`${id}-os`} className={labelClass}>
+        Operating system
+        <Select
+          id={`${id}-os`}
+          value={os ?? ""}
+          onChange={(event) =>
+            onChange({
+              os: (event.target.value || undefined) as
+                CartOperatingSystem | undefined,
+            })
+          }
+          className="text-13"
+        >
+          <option value="">Any</option>
+          {OS_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
+      </label>
+      <label htmlFor={`${id}-browser`} className={labelClass}>
+        Browser
+        <Select
+          id={`${id}-browser`}
+          value={browser ?? ""}
+          onChange={(event) =>
+            onChange({
+              browser: (event.target.value || undefined) as
+                CartBrowser | undefined,
+            })
+          }
+          className="text-13"
+        >
+          <option value="">Any</option>
+          {BROWSER_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
+      </label>
+      <p className="text-xs text-ink-subtle">
+        What the cart was begun with. Carts recorded before 27 December 2026 do
+        not say.
       </p>
     </PopoverChip>
   );

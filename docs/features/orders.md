@@ -114,7 +114,7 @@ The card reads the payment block of the order and, with `payments.read`, documen
 
 ### Layout of the order page (9 December 2026)
 
-- **Wide page (`xl`):** two columns. Left: Items, Payment, then returns, review, problem reports and messages. Right: Customer, Delivery, History, What the customer accepted.
+- **Wide page (`xl`):** two columns. Left: Items, Payment, then returns, review, problem reports and messages. Right: Customer, Delivery, History, Legal texts of this order.
 - **Narrower:** one column; the four cards of the right column stand two by two from `sm` on.
 - **Cost & profit** stands under both, as wide as the page: thirteen figures a product need the room.
 - The cards are 1rem apart. The facts of Customer, Delivery and consent stand two in a row (`facts` in `order-view.tsx`); the email address, the customer's note and "From" take the whole row, so nothing is cut off. The two addresses of the Delivery card are a row of their own above its facts. The eight facts of the payment stand four in a row from `sm` on.
@@ -122,7 +122,7 @@ The card reads the payment block of the order and, with `payments.read`, documen
 
 ### Withdrawal declared (`order-withdrawals.tsx`, 24 December 2026)
 
-With every order the page asks `GET /withdrawals?orderId=` for what the customer declared in the shop ("Vertrag widerrufen"). Without a declaration nothing is shown. With one, the card "Withdrawal declared" stands first on the page, in the warning tone: per declaration the moment of receipt to the second, the name, the order number as written, the email address, the goods, and how it was linked to the order. Under it: "The customer was sent a confirmation of receipt. Nothing about this order was changed." The card has no button that cancels or refunds; a link made by hand can be removed by an admin with `orders.manage`. See [`withdrawals.md`](withdrawals.md).
+With every order the page asks `GET /withdrawals?orderId=` for what the customer declared in the shop ("Vertrag widerrufen"). Without a declaration nothing is shown. With one, the card "Withdrawal declared" stands first on the page, in the warning tone: per declaration its status badge (to decide, accepted, not accepted, completed; since 2026-12-26), the moment of receipt to the second, the name, the order number as written, the email address, the goods, how it was linked to the order, and "Open the declaration", which leads to its details, where it is decided. Under it stands what receiving a declaration does and does not. The card itself has no button that cancels or refunds; a link made by hand can be removed by an admin with `orders.manage` while the declaration is not decided. See [`withdrawals.md`](withdrawals.md).
 
 ### Related records, history, consent
 
@@ -133,7 +133,7 @@ With every order the page asks `GET /withdrawals?orderId=` for what the customer
 - **Messages to the customer:** the last 8 notifications of the order with type, channel and status ([`notifications.md`](notifications.md)).
 - **Customer:** name, email, phone, language; a note for a guest order and for a closed account ([`customers.md`](customers.md)).
 - **History:** `orderTimeline` turns `statusHistory` into a timeline, newest first: order statuses, payment events (approved, captured, failed, credit note, refund) and delivery method changes, each with the actor (admin name, "The customer", "The system") and the note.
-- **What the customer accepted:** time, the legal texts with their versions, IP address and user agent.
+- **Legal texts of this order** (the card was "What the customer accepted" until 2026-12-26): "Accepted at checkout" (`consent.documents`: terms and privacy policy, each as "Type, version N", with the time), "In force at that moment" (`consent.applicable`: the versions of the other legal pages that applied when the order was placed), then IP address and user agent. Each version is a link to that version for a role with `legal.read` (`LegalVersions`). An order of before 26 Dec 2026 has no `applicable`: the card says "None recorded" and that the history of the legal texts shows which version was valid on that day. See [legal texts](legal-texts.md).
 
 ## Rules and calculations
 

@@ -66,6 +66,10 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   LEGAL_DOCUMENT_NOT_FOUND: "This legal text does not exist (any more).",
   LEGAL_DOCUMENT_PUBLISHED:
     "A published version can never change. Create a new version instead.",
+  LEGAL_VERSION_SUPERSEDED:
+    "A newer version is already published. Create a new draft from this text.",
+  LEGAL_COMPARE_MISMATCH:
+    "Only two versions of the same legal text can be compared.",
   LEGAL_SLUG_TAKEN: "This address belongs to another legal page.",
   // categories
   CATEGORY_NOT_FOUND: "This category does not exist (any more).",
@@ -131,6 +135,8 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
     "This order has nothing to pack: it waits for its payment or was cancelled.",
   // returns
   RETURN_NOT_FOUND: "This return does not exist.",
+  RETURN_NOT_POSSIBLE:
+    "A return is not possible for this order: it is not delivered.",
   RETURN_QUANTITY_INVALID: "The return quantities are not possible.",
   RETURN_TRANSITION_NOT_ALLOWED:
     "The return cannot take this step from where it is now.",
@@ -271,6 +277,12 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   WITHDRAWAL_NOT_FOUND: "This withdrawal declaration does not exist any more.",
   WITHDRAWAL_LINK_FIXED:
     "This declaration was linked by the order number and email address the customer gave. That link cannot be changed.",
+  WITHDRAWAL_ALREADY_DECIDED:
+    "This withdrawal was decided already. The page shows it as it is now.",
+  WITHDRAWAL_ORDER_MISSING:
+    "This declaration belongs to no order. Link the order first, or settle by hand.",
+  WITHDRAWAL_NOT_ACCEPTED:
+    "Only an accepted withdrawal can be marked as completed.",
   // cookie consent (46)
   COOKIE_CONSENT_NOT_FOUND:
     "No cookie choice is recorded under this consent ID. It may have been deleted when its time was up.",

@@ -92,7 +92,16 @@ describe("the section", () => {
   it("offers the emails by group and the designs with what differs", async () => {
     const { user } = show();
     const type = await select(/^Email type/);
-    expect(within(type).getAllByRole("option")).toHaveLength(28);
+    // With the two emails of a decided withdrawal and the newsletter's
+    // confirmation link (since 2026-12-26).
+    expect(within(type).getAllByRole("option")).toHaveLength(31);
+    for (const name of [
+      "Withdrawal accepted",
+      "Withdrawal not accepted",
+      "Newsletter: confirm the address",
+    ]) {
+      expect(within(type).getByRole("option", { name })).toBeInTheDocument();
+    }
     expect(
       within(type)
         .getAllByRole("group")
@@ -105,8 +114,9 @@ describe("the section", () => {
       "Problem reports",
       // The API lists the group; the page shows it by itself (43).
       "Withdrawals",
-      "Back in stock",
+      // The API names "News" before and after "Back in stock": one heading.
       "News",
+      "Back in stock",
       "Wholesale",
     ]);
     expect(type).toHaveValue("order_confirmed");
@@ -383,11 +393,15 @@ describe("the words of the form", () => {
       locales: ["en" as const],
     });
     expect(
-      groupTypes([type("A", "a1"), type("A", "a2"), type("B", "b1")]).map(
-        (entry) => [entry.group, entry.types.length],
-      ),
+      groupTypes([
+        type("A", "a1"),
+        type("A", "a2"),
+        type("B", "b1"),
+        // Named again later: no second heading.
+        type("A", "a3"),
+      ]).map((entry) => [entry.group, entry.types.length]),
     ).toEqual([
-      ["A", 2],
+      ["A", 3],
       ["B", 1],
     ]);
   });

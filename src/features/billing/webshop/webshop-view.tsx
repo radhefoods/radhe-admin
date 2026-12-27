@@ -102,9 +102,17 @@ function OrderState({ row }: { row: BillingShopOrderRow }) {
   );
 }
 
+/**
+ * Whether the fee of the payment provider is a reverse charge (rule 11):
+ * only then the list has the VAT on the fee, and its sum.
+ */
+const hasFeesVat = (summary: BillingShopSummary | undefined) =>
+  summary?.feesVat?.treatment === "reverse_charge";
+
 function Summary({ summary }: { summary: BillingShopSummary }) {
   const { t, f } = useBilling();
   const w = t.webshop;
+  const feesVat = hasFeesVat(summary) ? summary.feesVat : undefined;
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-13 font-semibold text-ink-muted">
@@ -112,7 +120,9 @@ function Summary({ summary }: { summary: BillingShopSummary }) {
           ? w.summaryRange(f.day(summary.from), f.day(summary.to))
           : w.summaryAll}
       </h2>
-      <Tiles className="lg:grid-cols-5">
+      <Tiles
+        className={feesVat ? "lg:grid-cols-3 xl:grid-cols-6" : "lg:grid-cols-5"}
+      >
         <Tile
           label={w.payments}
           value={f.money(summary.payments.amount)}
@@ -128,6 +138,13 @@ function Summary({ summary }: { summary: BillingShopSummary }) {
           value={f.money(summary.fees.amount)}
           detail={w.count(summary.fees.count)}
         />
+        {feesVat ? (
+          <Tile
+            label={w.feesVat}
+            value={f.money(feesVat.vatOwed)}
+            detail={w.feesVatHint(f.money(feesVat.inputVat))}
+          />
+        ) : null}
         <Tile
           label={w.payout}
           value={f.money(summary.payout)}
@@ -167,6 +184,8 @@ function OrdersTab() {
   const filtered = Boolean(
     state.from || state.to || state.state || state.orderNumber,
   );
+  // Hidden while the fee is treated without VAT.
+  const feeVat = hasFeesVat(orders.data?.summary);
 
   const columns = useMemo<Column<BillingShopOrderRow>[]>(() => {
     const canIssue = (row: BillingShopOrderRow) =>
@@ -243,6 +262,25 @@ function OrdersTab() {
           ),
         meta: { align: "right", from: "xl", skeleton: "w-16" },
       },
+      ...(feeVat
+        ? [
+            {
+              id: "feeVat",
+              header: w.feeVat,
+              // `null`: no fee is known yet, so no VAT on it either.
+              cell: ({ row }) =>
+                row.original.feeVat === null ||
+                row.original.feeVat === undefined ? (
+                  <span className="text-13 text-ink-subtle">
+                    {w.feeUnknown}
+                  </span>
+                ) : (
+                  <Amount value={row.original.feeVat} />
+                ),
+              meta: { align: "right", from: "xl", skeleton: "w-16" },
+            } satisfies Column<BillingShopOrderRow>,
+          ]
+        : []),
       {
         id: "payout",
         header: w.rowPayout,
@@ -271,11 +309,14 @@ function OrdersTab() {
         meta: { skeleton: "w-32" },
       },
     ];
-  }, [w, f]);
+  }, [w, f, feeVat]);
 
   return (
     <div className="flex flex-col gap-3">
       {orders.data ? <Summary summary={orders.data.summary} /> : null}
+      {feeVat ? (
+        <p className="text-13 text-ink-subtle">{t.common.feesVat.note}</p>
+      ) : null}
       <FilterBar active={filtered} onClear={clear}>
         <SearchField
           label={w.orderNumberSearch}
@@ -347,6 +388,18 @@ function OrdersTab() {
               <dd className="text-right">
                 {row.fee === null ? w.feeUnknown : <Amount value={row.fee} />}
               </dd>
+              {feeVat ? (
+                <>
+                  <dt className="text-ink-subtle">{w.feeVat}</dt>
+                  <dd className="text-right">
+                    {row.feeVat === null || row.feeVat === undefined ? (
+                      w.feeUnknown
+                    ) : (
+                      <Amount value={row.feeVat} />
+                    )}
+                  </dd>
+                </>
+              ) : null}
               <dt className="text-ink-subtle">{w.rowPayout}</dt>
               <dd className="text-right">
                 <Amount value={row.payout} strong />

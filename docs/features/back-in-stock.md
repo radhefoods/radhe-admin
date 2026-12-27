@@ -5,6 +5,8 @@
 
 Back-in-stock emails ("Notify me"). A customer who finds a pack size sold out asks in the shop to be told when it can be ordered again, and gets one email when it can; a visitor confirms the address first. In the panel an admin sees who waits for which pack size (which is also what customers want that the shop does not have), reads the requests one by one, takes a request back, sets the rules, and tells the customers of a pack size by hand. The feature is **off in the API until an admin switches it on**; the page works while it is off, so that the rules can be set first. The brief is [`archive/prompts/2026-11-stock-alerts-and-trustpilot.md`](../archive/prompts/2026-11-stock-alerts-and-trustpilot.md).
 
+**Since 2026-12-26 a request is kept only while it waits** (brief: `docs/integration/prompts/admin-panel-compliance-2026-12-26.md` in `radhe-api`). It is deleted as soon as its email was sent, when it is taken back, and after the days of the rules at the latest (1 to 365). A visitor always confirms the address first. So the records are `unconfirmed` and `active` only; `notified`, `cancelled` and `expired` are ends of requests of before that date, deleted by the next run (`purged`). How many customers were told is the count of sent `back_in_stock` emails, which stay in the log of messages.
+
 ## Pages
 
 | Address | Page file | View | What it shows |
@@ -30,20 +32,20 @@ The page is wrapped in `RequirePermission permission="notifications.read"`. With
 
 Above the tabs, from `GET /stock-alerts/summary`:
 
-- three tiles: **Customers waiting** (with the visitors who still have to confirm), **Emails sent**, **Emails failed** (red when above 0, with a link to the log of messages filtered to `type=back_in_stock&status=failed`);
+- three tiles: **Customers waiting** (with the visitors who still have to confirm), **Customers told** (`emails.sent`, with "Show the emails": the log of messages filtered to `type=back_in_stock`; the requests themselves are deleted), **Emails failed** (red when above 0, with a link to the log of messages filtered to `type=back_in_stock&status=failed`);
 - the notice **"Switched off: customers cannot ask"** while `enabled` is `false`, with a button to the Rules tab;
 - the notice **"Automatic sending is off"** while `enabled` is `true` and `automatic` is `false`: "Customers are told only when you press “Notify now”.", with the button "Open the rules". It stands there without anything being pressed.
 
-**"Check now"** in the page header calls `POST /stock-alerts/run`, which does at once what the API does by itself: a few seconds after stock comes in, and for the whole catalogue every five minutes. The five numbers of the answer are shown under the tiles ("Pack sizes checked", "Back", "Emails queued", "Requests lapsed", "Requests closed") with the time.
+**"Check now"** in the page header calls `POST /stock-alerts/run`, which does at once what the API does by itself: a few seconds after stock comes in, and for the whole catalogue every five minutes. The numbers of the answer are shown under the tiles ("Pack sizes checked", "Back", "Emails queued", "Deleted: waited too long", "Deleted: pack size gone", "Old finished requests deleted" for `purged`) with the time.
 
-When the run looked at nothing, the answer says why (`skipped`), and that sentence stands **in place of the five numbers** under "Nothing was checked at …" (`RUN_SKIPPED`, `runSkipped`), and in the toast:
+When the run looked at nothing, the answer says why (`skipped`), and that sentence stands **in place of the numbers** under "Nothing was checked at …" (`RUN_SKIPPED`, `runSkipped`), and in the toast:
 
 | `skipped` | Sentence |
 | --------- | -------- |
 | `disabled` | "Back-in-stock emails are switched off." |
 | `automatic_off` | "The emails are not sent automatically, so nothing was checked. Switch on “Send by themselves when a pack size is back” in the rules, or use “Notify now”." |
 
-Requests that waited longer than the rules allow are closed by such a run all the same; their number is said in a line under the sentence.
+Requests that waited longer than the rules allow are deleted by such a run all the same, and so are old finished ones; their numbers are said in lines under the sentence.
 
 ### Demand
 
@@ -64,26 +66,26 @@ Requests that waited longer than the rules allow are closed by such a run all th
 
 `RequestsTab` lists `GET /stock-alerts`, by cursor (50 per request) with the total of `GET /stock-alerts/count`.
 
-- Filters: status (**starts on "Waiting"**, the API's `active`; "All" shows every status), "Asked as" (signed in or visitor), the pack size a row of the demand led to (a chip that can be removed), and a search for the beginning of the email address or of the SKU (sent from two characters on). Sorts: newest, oldest, asked first, asked last, by status.
+- Filters: status ("Waiting", "Not confirmed" and "All"; it **starts on "Waiting"**, the API's `active`. The ended statuses are not offered any more: such requests are deleted), "Asked as" (signed in or visitor), the pack size a row of the demand led to (a chip that can be removed), and a search for the beginning of the email address or of the SKU (sent from two characters on). Sorts: newest, oldest, asked first, asked last, by status.
 - Columns: email address, customer (a link) or "Guest", pack size, asked, status, and how the email went: its status, the **delivery** the provider reported as a second badge (`notification.delivery`; nothing while it is `null`, see [notifications](notifications.md)), a link to the message, and the error of a failed one.
 - **A request whose email failed keeps waiting** (`active` with a `failed` email, `emailFailed`). Its row and its detail say: "The email failed. “Notify now” on this pack size sends it again."
 - **The address opens the detail** (`RequestDialog`, `GET /stock-alerts/{id}`): the request, the consent (how it was given, when it was agreed to, when the address was confirmed, when an unconfirmed request deletes itself), how often the address asked, how the customer was told and by whom ("Not yet: the email is on its way" or "No: the email failed" while it was not), the email with its delivery ("No report from the email provider." for a sent email without one), and how the request ended. The IP address the API answers with the consent is not shown.
-- **"Cancel"** is offered for a request that waits (`unconfirmed`, `active`), on the row and in the detail. A confirmation restates the address and the pack size and takes an optional reason (at most 200 characters). The API changes only a request that still waits; if it was told or closed meanwhile the panel says so instead of "cancelled".
+- **"Cancel"** is offered for a request that waits (`unconfirmed`, `active`), on the row and in the detail. Cancelling **deletes** the request. The confirmation "Cancel and delete this request?" restates the address and the pack size and says what goes with it (`cancelText`): for a visitor the email address too, because the request is the only place it is kept; for a customer the account and its address stay. It takes an optional reason (at most 200 characters), which is sent with the call and not kept on a record. When the request was gone already (told, taken back or deleted meanwhile) the panel says so instead of "cancelled and deleted".
 
-Statuses as the panel names them (`STOCK_ALERT_STATUS` in `src/lib/status/index.ts`): `unconfirmed` "Not confirmed", `active` "Waiting", `notified` "Told", `cancelled` "Cancelled", `expired` "Expired". What two of them mean since 2026-12-09 (`STATUS_MEANING` in `rules.ts`): **`active`** waits for the pack size, also while its email is on its way, or after it failed; **`notified`** says that the email provider has taken the email, not that it arrived (that is the delivery).
+Statuses as the panel names them (`STOCK_ALERT_STATUS` in `src/lib/status/index.ts`): `unconfirmed` "Not confirmed", `active` "Waiting", `notified` "Told", `cancelled` "Cancelled", `expired` "Expired" (the last three only on requests of before 2026-12-26, until the next run deletes them). What two of them mean since 2026-12-09 (`STATUS_MEANING` in `rules.ts`): **`active`** waits for the pack size, also while its email is on its way, or after it failed; **`notified`** says that the email provider has taken the email, not that it arrived (that is the delivery).
 
 ### Rules
 
-`RulesTab` is one form for the six rules; saving sends all six (`PUT /stock-alerts/settings`), because the API replaces them as a whole.
+`RulesTab` is one form for the rules; saving sends all six fields (`PUT /stock-alerts/settings`), because the API replaces them as a whole.
 
 | Field | Rule |
 | ----- | ---- |
 | Customers can ask to be told (`enabled`) | Off: the shop offers no "Notify me" and nothing is sent; requests that wait are kept. |
 | Send by themselves when a pack size is back (`automatic`) | Off: only "Notify now" sends. |
-| Visitors confirm their address first (`guestConfirmation`) | Off: a warning "Anybody can enter anybody's address" appears in the form. |
+| Visitors always confirm their address (`guestConfirmation`) | A fixed fact since 2026-12-26, shown as a line with "Always on: this cannot be switched off." and no switch. The panel sends `true`, as the API answers it. |
 | Stock from which customers are told (`minStock`) | 1 to 10,000 units. |
 | Emails per unit in stock (`perUnit`) | 0 to 1,000; 0 reads "Everybody who waits is told at once". |
-| A waiting request lapses after (`expireAfterDays`) | 0 to 3,650 days; 0 reads "Requests never lapse". |
+| Days until a request is deleted (`expireAfterDays`) | 1 to 365 days. A stored `0` or more than 365 is shown as 365, as the API reads it (`expiryDays`). The note under the field: "A request is deleted as soon as its email was sent, when the customer unsubscribes, and after this many days at the latest." |
 
 ### In the log of messages
 
@@ -91,11 +93,11 @@ The types `back_in_stock` and `back_in_stock_confirm` have labels ("Back in stoc
 
 ## Rules and calculations
 
-The panel calculates nothing here. Whether a pack size is back, who is told, how many per run, when a request counts as told and when it lapses are decided by the API ([backend rules](../reference/backend/stock-alerts.md)); the panel reads `canOrder` and `isBack` and names them.
+The panel calculates nothing here. Whether a pack size is back, who is told, how many per run, when a request counts as told and when it is deleted are decided by the API ([backend rules](../reference/backend/stock-alerts.md)); the panel reads `canOrder` and `isBack` and names them.
 
 Checked before sending (`settings-schema.ts`, `STOCK_ALERT_RULES` in `src/lib/api/types/stock-alerts.ts`): the three numbers are whole numbers inside the limits above; the reason of a cancellation stops at 200 characters; the search is sent from 2 characters on and cut at 100. The names of the form fields are those of the API, so a `VALIDATION_FAILED` answer lands on its field.
 
-The two sentences next to "per unit" and "lapses after" (`perUnitMeaning`, `expiryMeaning`) only restate the rule; the example "3 units and 5 per unit tell 15 customers" is the one of the backend document.
+The sentence next to "per unit" (`perUnitMeaning`) and the note of the days (`DELETION_NOTE`) only restate the rule; the example "3 units and 5 per unit tell 15 customers" is the one of the backend document.
 
 ## API calls
 
@@ -136,6 +138,9 @@ Errors: `STOCK_ALERT_NOT_IN_STOCK` and `PRODUCT_VARIANT_NOT_FOUND` are shown in 
 | `mocks/modules/stock-alerts.ts` | The mock API: the rules, the run with `skipped`, "Notify now" with its four numbers, demo requests in every status (one waiting with a failed email, one with an email in the queue, told ones with and without a delivery report). A queued email is taken by the stand-in provider two seconds after it is due, and only then is its request told (`settleStockAlerts`). |
 
 ## Not built, limits and known gaps
+
+- **The Demand tab still shows "Told"** (`notified` of a row) and the switch "Show pack sizes nobody waits for any more" (`waitingOnly=false`). With requests deleted once they are told, both show what the API still answers and may be empty; they were left as they are.
+- **The reason of a cancellation is kept nowhere the panel can read:** the request is deleted.
 
 - **The line per pack size on the product page** (`GET …/demand?productId=…&waitingOnly=false`) is not built; the API reference calls it optional. The Demand tab shows the same figures.
 - **The panel was never run against the real API** for this feature: everything above was tested against the mock.

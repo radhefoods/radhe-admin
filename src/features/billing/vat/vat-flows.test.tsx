@@ -225,4 +225,45 @@ describe("one VAT return", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(writes()).toEqual([]);
   });
+
+  it("says how much of Kennzahl 46 and 67 comes from the fees of the payment provider", async () => {
+    const { year } = await periodsOf();
+    const periods = [
+      ...(await periodsOf(year - 1)).periods,
+      ...(await periodsOf(year)).periods,
+    ];
+    let found: BillingVatReturn | undefined;
+    for (const { period } of periods.reverse()) {
+      const answered = await returnOf(period);
+      if ((answered.figures.paymentFees?.vatOwed ?? 0) > 0) {
+        found = answered;
+        break;
+      }
+    }
+    if (!found?.figures.paymentFees) {
+      throw new Error("No period with a fee of the payment provider");
+    }
+    const fees = found.figures.paymentFees;
+    api.calls.length = 0;
+    renderReturn(found.period);
+
+    await linesOf(found.period);
+    const info = within(
+      screen.getByRole("region", { name: "Payment provider fees" }),
+    );
+    expect(info.getByText(/Reverse charge/)).toBeInTheDocument();
+    for (const [label, cents] of [
+      ["Base", fees.base],
+      ["VAT owed (Kennzahl 46)", fees.vatOwed],
+      ["Input VAT (Kennzahl 67)", fees.inputVat],
+    ] as const) {
+      const value = info.getByText(label).nextElementSibling;
+      expect(value).toHaveTextContent(billingMoney(cents, "en"));
+    }
+    // What is payable is the figure of the answer: nothing is added here.
+    expect(
+      screen.getAllByText(billingMoney(found.figures.payable, "en")).length,
+    ).toBeGreaterThan(0);
+    expect(writes()).toEqual([]);
+  });
 });

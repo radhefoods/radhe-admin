@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  TriangleAlert,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
@@ -46,6 +47,7 @@ import {
   useSortableEntry,
 } from "@/features/catalogue/sortable";
 import { BannerDialog, bannerLabel, type BannerEdit } from "./banner-dialog";
+import { missingDescription } from "./banner-rules";
 import { periodText } from "./banner-schema";
 import {
   useBanners,
@@ -100,7 +102,7 @@ function Row({
   const movable = manage && ids.length > 1;
   const name = bannerLabel(banner, index);
   const period = periodText(banner, formatDateTime);
-  const alt = banner.image.alt?.en?.trim() || banner.image.alt?.de?.trim();
+  const missing = missingDescription(banner);
 
   return (
     <li
@@ -153,7 +155,17 @@ function Row({
                 value={banner.status}
                 className="sm:hidden"
               />
-              {alt ? null : <Badge tone="attention">No description</Badge>}
+              {/* A warning mark with its words, not a colour alone. */}
+              {missing ? (
+                <Badge
+                  tone="attention"
+                  dot={false}
+                  title="Screen readers have nothing to read for this picture. Open the banner to describe it."
+                >
+                  <TriangleAlert aria-hidden="true" className="size-3" />
+                  {missing}
+                </Badge>
+              ) : null}
             </span>
             <span className="flex min-w-0 flex-col text-13 text-ink-subtle">
               <LinkText linkUrl={banner.linkUrl} />

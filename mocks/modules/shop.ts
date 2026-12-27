@@ -4,16 +4,24 @@ import { z } from "zod";
 import type {
   Customer,
   FooterText,
+  LegalComparison,
+  LegalDiffLine,
+  LegalDiffOp,
   LegalDocument,
+  LegalDocumentSummary,
   LegalPage,
   LegalSlugs,
+  LegalTextDiff,
   LegalType,
+  Locale,
 } from "../../src/lib/api/types/index.ts";
-import type { Db } from "../db.ts";
+import { sendFile } from "../billing/common.ts";
+import type { Db, LegalRecord } from "../db.ts";
 import { companyMissing } from "../domain.ts";
 import {
   enumParam,
   fail,
+  idParam,
   json,
   newId,
   noContent,
@@ -141,6 +149,8 @@ const LEGAL_TYPES = [
 /** Accepted at checkout; the others inform and never hold an order up. */
 const REQUIRED_LEGAL_TYPES: readonly LegalType[] = ["terms", "privacy"];
 const LEGAL_STATUSES = ["draft", "published"] as const;
+const LEGAL_STATES = ["draft", "active", "archived"] as const;
+const LEGAL_LOCALES: readonly Locale[] = ["en", "de"];
 /** The address of each page until the admin sets another one. */
 const DEFAULT_LEGAL_SLUGS: Record<LegalType, LegalSlugs> = {
   imprint: { en: "imprint", de: "impressum" },
@@ -190,7 +200,7 @@ const updateLegal = z.strictObject({
   note: z.string().max(1000).nullable().optional(),
 });
 
-function legalById(db: Db, id: string): LegalDocument {
+function legalById(db: Db, id: string): LegalRecord {
   const document = db.legal.find((entry) => entry.id === id);
   if (!document) {
     throw fail(
@@ -202,12 +212,200 @@ function legalById(db: Db, id: string): LegalDocument {
   return document;
 }
 
-/** The published version with the highest number is the one that applies now. */
-function currentLegalId(db: Db, type: string): string | null {
+type LegalValidity = Pick<
+  LegalDocument,
+  "state" | "validFrom" | "validUntil" | "supersededBy"
+>;
+
+/**
+ * Where a version stands in the history of its text. The published
+ * version with the highest number applies now; every other published one
+ * is archived, from the moment the next one was published. A version
+ * archived before that moment was stored ended when the next one began.
+ */
+function legalValidity(db: Db, record: LegalRecord): LegalValidity {
+  if (record.status !== "published") {
+    return {
+      state: "draft",
+      validFrom: null,
+      validUntil: null,
+      supersededBy: null,
+    };
+  }
   const published = db.legal
-    .filter((entry) => entry.type === type && entry.status === "published")
-    .sort((a, b) => b.version - a.version);
-  return published[0]?.id ?? null;
+    .filter(
+      (entry) => entry.type === record.type && entry.status === "published",
+    )
+    .sort((a, b) => a.version - b.version);
+  const next = published[published.indexOf(record) + 1];
+  return {
+    state: next ? "archived" : "active",
+    validFrom: record.publishedAt,
+    validUntil: next ? (record.endedAt ?? next.publishedAt) : null,
+    supersededBy: next ? { id: next.id, version: next.version } : null,
+  };
+}
+
+/** A version as the lists and the pages answer it: without its text. */
+function legalSummary(
+  db: Db,
+  record: LegalRecord,
+): Omit<LegalDocumentSummary, "isCurrent"> {
+  const { content: _content, endedAt: _endedAt, ...stored } = record;
+  return {
+    ...stored,
+    ...legalValidity(db, record),
+    // Whoever started a version changed it last, until somebody else does.
+    modifiedByAdmin: record.modifiedByAdmin ?? record.createdByAdmin,
+  };
+}
+
+/** A version with its text, and the languages it has a text in. */
+function legalDetail(db: Db, record: LegalRecord): LegalDocument {
+  return {
+    ...legalSummary(db, record),
+    content: record.content,
+    languages: LEGAL_LOCALES.filter((locale) => record.content[locale]?.trim()),
+  };
+}
+
+/**
+ * The lines of two texts side by side, in reading order: what stayed, what
+ * was taken out, what was put in. The kind of line ending and spaces at
+ * the end of a line are no change.
+ */
+function legalDiff(
+  from: string | null | undefined,
+  to: string | null | undefined,
+): LegalTextDiff {
+  const linesOf = (text: string | null | undefined) =>
+    text ? text.replace(/\r\n?/g, "\n").split("\n") : [];
+  const a = linesOf(from);
+  const b = linesOf(to);
+  const same = (i: number, j: number) => a[i]!.trimEnd() === b[j]!.trimEnd();
+  // run[i][j]: the longest common run of the lines from i and from j on.
+  const run = Array.from({ length: a.length + 1 }, () =>
+    new Array<number>(b.length + 1).fill(0),
+  );
+  for (let i = a.length - 1; i >= 0; i -= 1) {
+    for (let j = b.length - 1; j >= 0; j -= 1) {
+      run[i]![j] = same(i, j)
+        ? run[i + 1]![j + 1]! + 1
+        : Math.max(run[i + 1]![j]!, run[i]![j + 1]!);
+    }
+  }
+  const lines: LegalDiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && same(i, j)) {
+      lines.push({ op: "equal", text: b[j]!, fromLine: i + 1, toLine: j + 1 });
+      i += 1;
+      j += 1;
+    } else if (
+      i < a.length &&
+      (j >= b.length || run[i + 1]![j]! >= run[i]![j + 1]!)
+    ) {
+      lines.push({ op: "removed", text: a[i]!, fromLine: i + 1, toLine: null });
+      i += 1;
+    } else {
+      lines.push({ op: "added", text: b[j]!, fromLine: null, toLine: j + 1 });
+      j += 1;
+    }
+  }
+  const count = (op: LegalDiffOp) =>
+    lines.filter((line) => line.op === op).length;
+  return {
+    changed: count("added") + count("removed") > 0,
+    added: count("added"),
+    removed: count("removed"),
+    unchanged: count("equal"),
+    lines,
+  };
+}
+
+const LEGAL_LANGUAGE: Record<Locale, string> = { en: "English", de: "Deutsch" };
+const LEGAL_STATE_NAME = {
+  draft: "Draft",
+  active: "Active",
+  archived: "Archived",
+} as const;
+
+/** Date and time in the calendar of the shop, with the zone named. */
+function legalMoment(value: string | null): string {
+  if (!value) return "-";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Berlin",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const part = (type: string) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")} (Europe/Berlin)`;
+}
+
+/**
+ * One version as a file for the records: what the version is, when it
+ * applied and who changed it, in a comment, and below it the text exactly
+ * as it was stored. `null`: no text in the language asked for.
+ */
+function legalFile(
+  db: Db,
+  record: LegalRecord,
+  locale: Locale | undefined,
+): { name: string; text: string } | null {
+  const languages = (locale ? [locale] : LEGAL_LOCALES).filter((language) =>
+    record.content[language]?.trim(),
+  );
+  const [first] = languages;
+  if (!first) return null;
+  const view = legalSummary(db, record);
+  const title = (language: Locale) =>
+    record.title[language]?.trim() || record.title.en;
+  const header = [
+    `Document: ${title(first)} (${record.type})`,
+    `Version: ${record.version}`,
+    `Status: ${LEGAL_STATE_NAME[view.state]}`,
+    `Language: ${languages.map((language) => LEGAL_LANGUAGE[language]).join(", ")}`,
+    `Created: ${legalMoment(record.createdAt)}`,
+    `Valid from: ${legalMoment(view.validFrom)}`,
+    `Valid until: ${
+      view.validUntil
+        ? legalMoment(view.validUntil)
+        : view.state === "active"
+          ? "still in force"
+          : "-"
+    }`,
+    ...(view.supersededBy
+      ? [`Replaced by: version ${view.supersededBy.version}`]
+      : []),
+    `Modified by: ${view.modifiedByAdmin?.name ?? "-"}`,
+    `Published by: ${view.publishedByAdmin?.name ?? "-"}`,
+    `Summary of changes: ${record.note?.trim() || "-"}`,
+    `Record: ${record.id}`,
+  ];
+  const sections = languages.map((language) => {
+    const text = (record.content[language] ?? "").replace(/\r\n?/g, "\n");
+    return languages.length > 1
+      ? `===== ${LEGAL_LANGUAGE[language]}: ${title(language)} =====\n\n${text}`
+      : text;
+  });
+  return {
+    name: `${record.type}-v${record.version}-${locale ?? languages.join("-")}.md`,
+    text: [
+      "<!--",
+      // Nothing a name or a summary holds may end the comment early.
+      ...header.map((line) => line.replace(/-->/g, "-- >")),
+      "-->",
+      "",
+      sections.join("\n\n\n"),
+      "",
+    ].join("\n"),
+  };
 }
 
 /** The languages of a text that have one, or undefined when none has. */
@@ -232,11 +430,8 @@ function legalPage(db: Db, type: LegalType): LegalPage {
   const versions = db.legal
     .filter((entry) => entry.type === type)
     .sort((a, b) => b.version - a.version);
-  const summary = (document: LegalDocument | undefined) => {
-    if (!document) return null;
-    const { content: _content, ...rest } = document;
-    return rest;
-  };
+  const summary = (document: LegalRecord | undefined) =>
+    document ? legalSummary(db, document) : null;
   const record = db.legalPages[type];
   return {
     type,
@@ -250,6 +445,9 @@ function legalPage(db: Db, type: LegalType): LegalPage {
     current: summary(versions.find((entry) => entry.status === "published")),
     draft: summary(versions.find((entry) => entry.status === "draft")),
     versions: versions.length,
+    archivedVersions: versions.filter(
+      (entry) => legalValidity(db, entry).state === "archived",
+    ).length,
     updatedAt: record?.updatedAt ?? null,
   };
 }
@@ -500,6 +698,7 @@ export function registerShop(router: Router): void {
   router.get(legal, { permission: "legal.read" }, (ctx) => {
     const type = enumParam(ctx.query, "type", LEGAL_TYPES);
     const status = enumParam(ctx.query, "status", LEGAL_STATUSES);
+    const state = enumParam(ctx.query, "state", LEGAL_STATES);
     const items = ctx.db.legal
       .filter((entry) => !type || entry.type === type)
       .filter((entry) => !status || entry.status === status)
@@ -508,10 +707,11 @@ export function registerShop(router: Router): void {
           LEGAL_TYPES.indexOf(a.type) - LEGAL_TYPES.indexOf(b.type) ||
           b.version - a.version,
       )
-      .map(({ content: _content, ...summary }) => ({
-        ...summary,
-        isCurrent: currentLegalId(ctx.db, summary.type) === summary.id,
-      }));
+      .map((entry) => {
+        const summary = legalSummary(ctx.db, entry);
+        return { ...summary, isCurrent: summary.state === "active" };
+      })
+      .filter((entry) => !state || entry.state === state);
     return json({
       items,
       types: LEGAL_TYPES,
@@ -589,7 +789,8 @@ export function registerShop(router: Router): void {
           .filter((entry) => entry.type === input.type)
           .map((entry) => entry.version),
       ) + 1;
-    const document: LegalDocument = {
+    const by = { id: ctx.admin.id, name: ctx.admin.name };
+    const document: LegalRecord = {
       id: newId(ctx.now),
       type: input.type,
       version,
@@ -599,17 +800,93 @@ export function registerShop(router: Router): void {
       note: input.note ?? null,
       publishedAt: null,
       publishedByAdmin: null,
-      createdByAdmin: { id: ctx.admin.id, name: ctx.admin.name },
+      createdByAdmin: by,
+      modifiedByAdmin: by,
       createdAt: iso(ctx.now),
       updatedAt: iso(ctx.now),
     };
     ctx.db.legal.push(document);
-    return json({ document }, 201);
+    return json({ document: legalDetail(ctx.db, document) }, 201);
+  });
+
+  // Two versions of one text side by side; `from` is read as the earlier.
+  router.get(`${legal}/compare`, { permission: "legal.read" }, (ctx) => {
+    const fromId = idParam(ctx.query, "from");
+    const toId = idParam(ctx.query, "to");
+    const missing = (["from", "to"] as const).filter(
+      (field) => !(field === "from" ? fromId : toId),
+    );
+    if (!fromId || !toId) {
+      throw validationFailed(
+        missing.map((field) => ({
+          field,
+          problems: [`${field} must be the id of a version`],
+        })),
+      );
+    }
+    const from = legalById(ctx.db, fromId);
+    const to = legalById(ctx.db, toId);
+    if (from.type !== to.type) {
+      throw fail(
+        400,
+        "LEGAL_COMPARE_MISMATCH",
+        "Only two versions of the same legal text can be compared.",
+        { from: from.type, to: to.type },
+      );
+    }
+    const title = {} as LegalComparison["title"];
+    const content = {} as LegalComparison["content"];
+    for (const locale of LEGAL_LOCALES) {
+      const before = from.title[locale]?.trim() || null;
+      const after = to.title[locale]?.trim() || null;
+      title[locale] = { from: before, to: after, changed: before !== after };
+      content[locale] = legalDiff(from.content[locale], to.content[locale]);
+    }
+    const bare = (record: LegalRecord) => {
+      const { content: _content, ...rest } = legalDetail(ctx.db, record);
+      return rest;
+    };
+    const comparison: LegalComparison = {
+      type: from.type,
+      changed: LEGAL_LOCALES.some(
+        (locale) => title[locale].changed || content[locale].changed,
+      ),
+      from: bare(from),
+      to: bare(to),
+      title,
+      content,
+    };
+    return json(comparison);
   });
 
   router.get(`${legal}/:id`, { permission: "legal.read" }, (ctx) =>
-    json({ document: legalById(ctx.db, ctx.params.id ?? "") }),
+    json({
+      document: legalDetail(ctx.db, legalById(ctx.db, ctx.params.id ?? "")),
+    }),
   );
+
+  // One version as a Markdown file for the records.
+  router.get(`${legal}/:id/download`, { permission: "legal.read" }, (ctx) => {
+    const locale = enumParam(ctx.query, "locale", LEGAL_LOCALES);
+    const file = legalFile(
+      ctx.db,
+      legalById(ctx.db, ctx.params.id ?? ""),
+      locale,
+    );
+    if (!file) {
+      throw fail(
+        404,
+        "LEGAL_DOCUMENT_NOT_FOUND",
+        "This version has no text in the language asked for.",
+      );
+    }
+    return sendFile(
+      file.text,
+      file.name,
+      "text/markdown; charset=utf-8",
+      "attachment",
+    );
+  });
 
   router.patch(`${legal}/:id`, { permission: "legal.manage" }, async (ctx) => {
     const input = await ctx.body(updateLegal);
@@ -625,13 +902,30 @@ export function registerShop(router: Router): void {
     if (input.content !== undefined)
       document.content = filledPair(input.content) ?? {};
     if (input.note !== undefined) document.note = input.note;
+    document.modifiedByAdmin = { id: ctx.admin.id, name: ctx.admin.name };
     document.updatedAt = iso(ctx.now);
-    return json({ document });
+    return json({ document: legalDetail(ctx.db, document) });
   });
 
   router.post(`${legal}/:id/publish`, { permission: "legal.manage" }, (ctx) => {
     const document = legalById(ctx.db, ctx.params.id ?? "");
     if (document.status !== "published") {
+      // A draft a later version overtook would be archived in the same
+      // breath: a new version is started from its text instead.
+      const current = ctx.db.legal
+        .filter(
+          (entry) =>
+            entry.type === document.type && entry.status === "published",
+        )
+        .sort((a, b) => b.version - a.version)[0];
+      if (current && current.version > document.version) {
+        throw fail(
+          409,
+          "LEGAL_VERSION_SUPERSEDED",
+          `Version ${current.version} of this legal text is published already. Create a new version instead of publishing an older draft.`,
+          { current: current.version, version: document.version },
+        );
+      }
       // One language is enough: the shop shows it to readers of the other.
       if (!filledPair(document.content)) {
         throw fail(
@@ -644,8 +938,19 @@ export function registerShop(router: Router): void {
       document.publishedAt = iso(ctx.now);
       document.publishedByAdmin = { id: ctx.admin.id, name: ctx.admin.name };
       document.updatedAt = iso(ctx.now);
+      // The end of what applied before. Nothing else of it is touched.
+      for (const earlier of ctx.db.legal) {
+        if (
+          earlier.type === document.type &&
+          earlier.status === "published" &&
+          earlier.version < document.version &&
+          earlier.endedAt === undefined
+        ) {
+          earlier.endedAt = iso(ctx.now);
+        }
+      }
     }
-    return json({ document });
+    return json({ document: legalDetail(ctx.db, document) });
   });
 
   router.delete(`${legal}/:id`, { permission: "legal.manage" }, (ctx) => {

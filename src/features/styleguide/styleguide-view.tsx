@@ -92,6 +92,7 @@ const STATUS_TITLES: Record<StatusKind, string> = {
   customer: "Customer",
   admin: "Admin",
   legal: "Legal text",
+  legalState: "Legal text, place in the history",
   invoiceType: "Invoice type",
   banner: "Banner",
   homepageSection: "Homepage section",
@@ -104,9 +105,12 @@ const STATUS_TITLES: Record<StatusKind, string> = {
   rewardUse: "Coins redeemed on an order",
   stockAlert: "Back-in-stock request",
   newsletter: "Newsletter subscriber",
+  newsletterConsent: "Consent record of the newsletter",
+  withdrawal: "Withdrawal declaration",
   trustpilotInvitation: "Trustpilot invitation",
   cart: "Shopping cart",
   cartCheckout: "Checkout of a cart",
+  cartStep: "Step of a cart",
 };
 
 const demoSchema = z.object({

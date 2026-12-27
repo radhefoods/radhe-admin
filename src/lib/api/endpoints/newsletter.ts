@@ -6,11 +6,14 @@ import type {
   CountResult,
   CursorResult,
   Id,
+  NewsletterConsent,
+  NewsletterConsentQuery,
   NewsletterSettings,
   NewsletterSubscriber,
   NewsletterSubscriberFilters,
   NewsletterSubscriberQuery,
   NewsletterSummary,
+  PageResult,
 } from "../types";
 
 export function newsletterApi({ request }: SessionTransport) {
@@ -52,8 +55,10 @@ export function newsletterApi({ request }: SessionTransport) {
         { signal },
       ),
     /**
-     * For a customer the news of the account are switched off. Who is
-     * unsubscribed already stays as it is.
+     * For a customer the news of the account are switched off. A pending
+     * request is deleted (the answer still says `unsubscribed`). Who is
+     * unsubscribed already stays as it is. News that wait in the queue for
+     * the address are cancelled.
      */
     unsubscribe: (id: Id) =>
       request<{ subscriber: NewsletterSubscriber }>(
@@ -61,10 +66,25 @@ export function newsletterApi({ request }: SessionTransport) {
         { method: "POST" },
       ),
     /**
-     * `204`: the record and its consent are gone for good.
+     * `204`: the address record is gone for good. Its consent record is
+     * withdrawn (`admin`) and kept for its three years.
      * `409 NEWSLETTER_SUBSCRIBER_IS_CUSTOMER` for a customer entry.
      */
     remove: (id: Id) =>
       request<void>(`${base}/subscribers/${id}`, { method: "DELETE" }),
+    /**
+     * The proof of every yes to news, newest first, in pages. Read only.
+     * `customerId` narrows it to one account.
+     */
+    consents: (query: NewsletterConsentQuery = {}, signal?: AbortSignal) =>
+      request<PageResult<NewsletterConsent>>(`${base}/consents`, {
+        query: query as Query,
+        signal,
+      }),
+    /** `404 NEWSLETTER_SUBSCRIBER_NOT_FOUND`. */
+    consent: (id: Id, signal?: AbortSignal) =>
+      request<{ consent: NewsletterConsent }>(`${base}/consents/${id}`, {
+        signal,
+      }),
   };
 }

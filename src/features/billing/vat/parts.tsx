@@ -30,6 +30,55 @@ export function PeriodStateBadge({
 type Line = BillingVatFigures["lines"][number];
 
 /**
+ * How much of Kennzahl 46 and 67 comes from the fees of the payment
+ * provider (rule 11): the three figures of the API, read only. The lines
+ * above carry them already; nothing is added here.
+ */
+function PaymentFeesInfo({
+  figures,
+}: {
+  figures: BillingVatFigures["paymentFees"];
+}) {
+  const { t, f } = useBilling();
+  const v = t.vat;
+  if (!figures || figures.treatment !== "reverse_charge") return null;
+  const values: [string, number][] = [
+    [v.feesBase, figures.base],
+    [v.feesVatOwed, figures.vatOwed],
+    [v.feesInputVat, figures.inputVat],
+  ];
+  return (
+    <section
+      aria-label={v.feesTitle}
+      className="glass-inset flex flex-col gap-2 rounded-lg px-3 py-2.5"
+    >
+      <div className="flex flex-col">
+        <h3 className="text-13 font-semibold text-ink">
+          {v.feesTitle}{" "}
+          <span className="font-normal text-ink-muted">
+            ({t.common.feesVat.kind}, {f.rate(figures.vatRate)})
+          </span>
+        </h3>
+        <p className="text-13 text-ink-subtle">{v.feesText}</p>
+      </div>
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-3">
+        {values.map(([label, value]) => (
+          <div key={label} className="flex flex-col">
+            <dt className="text-13 text-ink-muted">{label}</dt>
+            <dd>
+              <Amount
+                value={value}
+                className="text-sm font-semibold text-ink"
+              />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+/**
  * The figures of a return as the form asks for them: the lines by
  * Kennzahl with the base in whole euros and the tax, then the three sums
  * and what is to be paid. A value the API leaves out stays empty.
@@ -91,6 +140,7 @@ export function VatFigures({
         rowKey={(line, index) => `${line.code}-${index}`}
         empty={v.noLines}
       />
+      <PaymentFeesInfo figures={figures.paymentFees} />
       <div className="glass-inset rounded-lg">
         <dl className="divide-y divide-line">
           {sums.map(([label, value]) => (

@@ -6,7 +6,7 @@ import { queryKeys } from "@/lib/api/query-keys";
 import type { AnalyticsProductSort, AnalyticsQuery } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
 
-// The six endpoints of the Analytics tab (21), each loaded on its own and
+// The endpoints of the Analytics tab (21), each loaded on its own and
 // in parallel. The API caches nothing; the panel keeps an answer for a
 // minute per range, so switching sections and back asks nothing twice.
 const KEEP_FOR = 60_000;
@@ -95,6 +95,21 @@ export function useAnalyticsDiscounts(query: AnalyticsQuery, enabled = true) {
     "discounts",
     plain(query),
     (signal) => api.analytics.discounts(query, signal),
+    enabled,
+  );
+}
+
+/** Where the orders go, by the delivery addresses of the paid orders (since 2026-12-27). */
+export function useAnalyticsRegions(
+  query: AnalyticsQuery,
+  limit: number,
+  enabled = true,
+) {
+  const full = { ...query, limit };
+  return useAnalytics(
+    "regions",
+    full,
+    (signal) => api.analytics.regions(full, signal),
     enabled,
   );
 }

@@ -24,7 +24,9 @@ export const STOCK_ALERT_RULES = {
   minStockMin: 1,
   minStockMax: 10_000,
   perUnitMax: 1000,
-  expireAfterDaysMax: 3650,
+  /** 1 to 365 since 2026-12-26: a request waits twelve months at most. */
+  expireAfterDaysMin: 1,
+  expireAfterDaysMax: 365,
   reasonMax: 200,
   /** `q` of the list: the beginning of the address or of the SKU. */
   searchMin: 2,
@@ -37,13 +39,19 @@ export interface StockAlertSettings {
   enabled: boolean;
   /** Whether the emails go out by themselves when a pack size is back. */
   automatic: boolean;
-  /** Whether a visitor confirms the address by a link first. */
+  /**
+   * A visitor confirms the address by a link first. Always `true` since
+   * 2026-12-26, whatever is sent: a fixed fact, not a switch.
+   */
   guestConfirmation: boolean;
   /** Units a pack size must have before anybody is told (1 to 10,000). */
   minStock: number;
   /** Emails per unit in stock and run; 0: everybody at once (0 to 1000). */
   perUnit: number;
-  /** Days after which a waiting request lapses; 0: never (0 to 3650). */
+  /**
+   * Days after which a request that got no email is deleted: 1 to 365
+   * since 2026-12-26. A stored `0` or more than 365 is read as 365.
+   */
   expireAfterDays: number;
 }
 
@@ -55,6 +63,20 @@ export const STOCK_ALERT_STATUSES = [
   "expired",
 ] as const;
 export type StockAlertStatus = (typeof STOCK_ALERT_STATUSES)[number];
+
+/**
+ * The statuses on record since 2026-12-26: a request is kept only while
+ * it waits, and deleted when its email was sent, when it is taken back
+ * and when it waited too long. `notified`, `cancelled` and `expired` are
+ * ends of requests of before, gone with the first run; `cancelled` is
+ * also what the answer of a cancellation says.
+ */
+export const STOCK_ALERT_WAITING_STATUSES = [
+  "unconfirmed",
+  "active",
+] as const satisfies readonly StockAlertStatus[];
+export type StockAlertWaitingStatus =
+  (typeof STOCK_ALERT_WAITING_STATUSES)[number];
 
 export const STOCK_ALERT_SOURCES = ["account", "guest"] as const;
 export type StockAlertSource = (typeof STOCK_ALERT_SOURCES)[number];
@@ -68,8 +90,9 @@ export interface StockAlertSummary {
   automatic: boolean;
   /** Customers who wait now; repeats `alerts.active`. */
   waiting: number;
+  /** `notified`, `cancelled` and `expired` are 0 once the old records are gone. */
   alerts: Record<StockAlertStatus, number>;
-  /** The `back_in_stock` emails by status. */
+  /** The `back_in_stock` emails by status. How many customers were told is `sent`. */
   emails: NotificationCounts;
   /** The emails that ask a visitor to confirm, by status. */
   confirmations: NotificationCounts;
@@ -193,10 +216,12 @@ export interface StockAlertRun {
   back: number;
   /** Emails queued. */
   queued: number;
-  /** Requests that waited too long and lapsed. */
+  /** Requests deleted because they waited too long. */
   expired: number;
-  /** Requests closed because their pack size left the catalogue. */
+  /** Requests deleted because their pack size left the catalogue. */
   removed: number;
+  /** Old ended requests deleted (since 2026-12-26). */
+  purged?: number;
   /** Only when no pack size was looked at: why. */
   skipped?: StockAlertRunSkipped;
 }

@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
+import { hasErrorCode } from "@/lib/api/errors";
 import { invalidation, queryKeys } from "@/lib/api/query-keys";
 import type {
   Id,
@@ -109,14 +110,27 @@ export function useStockAlert(id: Id | undefined, row?: StockAlert) {
   });
 }
 
-/** Takes back a request that waits. The answer is the request as it is now. */
+/**
+ * Takes back a request that waits, which deletes it (35, since
+ * 2026-12-26). `gone`: the API answered `404 STOCK_ALERT_NOT_FOUND`: the
+ * request was deleted already (its email was sent, it was taken back, or
+ * it waited too long), which leaves the list in the same state. Either
+ * way the request is dropped here and the lists are read again.
+ */
 export function useCancelStockAlert() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { id: Id; reason?: string }) =>
-      (await api.stockAlerts.cancel(input.id, input.reason)).alert,
-    onSuccess: (alert) => {
-      client.setQueryData(queryKeys.stockAlerts.detail(alert.id), alert);
+    mutationFn: async (input: { id: Id; reason?: string }) => {
+      try {
+        await api.stockAlerts.cancel(input.id, input.reason);
+        return { id: input.id, gone: false };
+      } catch (error) {
+        if (!hasErrorCode(error, "STOCK_ALERT_NOT_FOUND")) throw error;
+        return { id: input.id, gone: true };
+      }
+    },
+    onSuccess: ({ id }) => {
+      client.removeQueries({ queryKey: queryKeys.stockAlerts.detail(id) });
     },
     meta: { invalidates: invalidation.stockAlert, silent: true },
   });

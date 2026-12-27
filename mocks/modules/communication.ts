@@ -68,6 +68,10 @@ const TYPES = [
   // A declaration of withdrawal (43): to the customer, and to the company.
   "withdrawal_received",
   "withdrawal_received_admin",
+  "withdrawal_accepted",
+  "withdrawal_rejected",
+  // The newsletter (41): the link that confirms a sign-up.
+  "newsletter_confirm",
   // An email written in the email composer (44).
   "composed_email",
 ] as const;

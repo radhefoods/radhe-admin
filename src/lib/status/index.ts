@@ -4,6 +4,7 @@ import type {
   BlogVisibility,
   CartCheckoutStatus,
   CartStatus,
+  CartStep,
   CustomerStatus,
   AutomaticDiscountState,
   DiscountState,
@@ -13,7 +14,9 @@ import type {
   SectionStatus,
   InvoiceType,
   IssueStatus,
+  LegalState,
   LegalStatus,
+  NewsletterConsentStatus,
   NewsletterStatus,
   NotificationDeliveryStatus,
   NotificationStatus,
@@ -29,6 +32,7 @@ import type {
   RewardTransactionState,
   StockAlertStatus,
   TrustpilotInvitationStatus,
+  WithdrawalStatus,
 } from "@/lib/api/types";
 
 /**
@@ -199,6 +203,16 @@ export const LEGAL_STATUS = table<LegalStatus>({
   published: "success",
 });
 
+/**
+ * Where a version stands in the history of its text: the active one
+ * applies now, an archived one was replaced and never changes.
+ */
+export const LEGAL_STATE = table<LegalState>({
+  draft: "attention",
+  active: "success",
+  archived: "neutral",
+});
+
 /** A live banner is in the shop; a scheduled one waits for its start. */
 export const BANNER_STATUS = table<BannerStatus>({
   live: "success",
@@ -321,10 +335,35 @@ export const STOCK_ALERT_STATUS = table<StockAlertStatus>(
 );
 
 /** An address of the newsletter (41): it gets the announcements, or nothing. */
-export const NEWSLETTER_STATUS = table<NewsletterStatus>({
-  subscribed: "success",
-  unsubscribed: "neutral",
-});
+export const NEWSLETTER_STATUS = table<NewsletterStatus>(
+  {
+    // Waits for the link of the confirmation email: gets nothing yet.
+    pending: "attention",
+    subscribed: "success",
+    unsubscribed: "neutral",
+  },
+  { pending: "Waiting for confirmation" },
+);
+
+/**
+ * A declaration of withdrawal (43.1). `received` waits for the decision of
+ * the shop: it is the one that asks for something.
+ */
+export const WITHDRAWAL_STATUS = table<WithdrawalStatus>(
+  {
+    received: "attention",
+    accepted: "moving",
+    rejected: "neutral",
+    completed: "success",
+  },
+  { received: "To decide", rejected: "Not accepted" },
+);
+
+/** The proof of a yes to news (41): in force, or taken back. */
+export const NEWSLETTER_CONSENT_STATUS = table<NewsletterConsentStatus>(
+  { active: "success", withdrawn: "neutral" },
+  { active: "In force", withdrawn: "Withdrawn" },
+);
 
 /** An invitation to review the shop on Trustpilot (36). */
 export const TRUSTPILOT_INVITATION_STATUS = table<TrustpilotInvitationStatus>(
@@ -362,6 +401,17 @@ export const CART_CHECKOUT_STATUS = table<CartCheckoutStatus>(
   { started: "Waiting for payment" },
 );
 
+/**
+ * How far a cart came (47, since 2026-12-27): the cart itself, the checkout
+ * page, an order that waits for its payment, the paid order.
+ */
+export const CART_STEP = table<CartStep>({
+  cart: "neutral",
+  checkout: "moving",
+  payment: "attention",
+  paid: "success",
+});
+
 export const STATUS_TABLES = {
   order: ORDER_STATUS,
   payment: PAYMENT_STATUS,
@@ -375,6 +425,7 @@ export const STATUS_TABLES = {
   customer: CUSTOMER_STATUS,
   admin: ADMIN_STATUS,
   legal: LEGAL_STATUS,
+  legalState: LEGAL_STATE,
   invoiceType: INVOICE_TYPE,
   banner: BANNER_STATUS,
   homepageSection: HOMEPAGE_SECTION_STATUS,
@@ -390,9 +441,12 @@ export const STATUS_TABLES = {
   rewardUse: REWARD_USE_STATE,
   stockAlert: STOCK_ALERT_STATUS,
   newsletter: NEWSLETTER_STATUS,
+  newsletterConsent: NEWSLETTER_CONSENT_STATUS,
+  withdrawal: WITHDRAWAL_STATUS,
   trustpilotInvitation: TRUSTPILOT_INVITATION_STATUS,
   cart: CART_STATUS,
   cartCheckout: CART_CHECKOUT_STATUS,
+  cartStep: CART_STEP,
 } as const;
 
 export type StatusKind = keyof typeof STATUS_TABLES;

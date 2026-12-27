@@ -164,7 +164,8 @@ export function defaultBillingSettings(): BillingSettings {
       ossWarnPercent: 80,
     },
     oss: { active: false, since: null, rates: [] },
-    paymentFees: { treatment: "no_vat", vatRate: 1900 },
+    // Reverse charge is the default since 2026-12-26 (rule 11).
+    paymentFees: { treatment: "reverse_charge", vatRate: 1900 },
     datev: {
       consultantNumber: "",
       clientNumber: "",

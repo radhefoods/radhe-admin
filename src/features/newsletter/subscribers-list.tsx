@@ -86,16 +86,18 @@ function customerNameOf(subscriber: NewsletterSubscriber): string | null {
 }
 
 /**
- * "Unsubscribe" on a subscribed entry, "Delete" on an address without an
- * account: with `notifications.manage`. A customer has no "Delete": the
- * entry is the account, which the customer closes.
+ * "Unsubscribe" on a subscribed entry and on one that waits for its
+ * confirmation (there it removes the request), "Delete" on an address
+ * without an account: with `notifications.manage`. A customer has no
+ * "Delete": the entry is the account, which the customer closes.
  */
 function RowButtons({ subscriber }: { subscriber: NewsletterSubscriber }) {
   const { unsubscribe, remove } = useContext(RowActions);
   return (
     <Can permission="notifications.manage">
       <span className="inline-flex items-center justify-end gap-1.5">
-        {subscriber.status === "subscribed" ? (
+        {subscriber.status === "subscribed" ||
+        subscriber.status === "pending" ? (
           <Button
             size="sm"
             aria-label={`Unsubscribe ${subscriber.email}`}
@@ -280,7 +282,7 @@ export function SubscribersList() {
   return (
     <RowActions.Provider value={actions}>
       <section className="flex flex-col gap-3">
-        <SectionTitle description="Everybody who said yes to the newsletter, each once: addresses that signed up in the shop without an account, and customers.">
+        <SectionTitle description="Everybody who said yes to the newsletter, each once: addresses without an account, and customers. An address that waits for its confirmation gets nothing yet and deletes itself after 7 days.">
           Subscribers
         </SectionTitle>
 
@@ -350,7 +352,7 @@ export function SubscribersList() {
             >
               {filtered
                 ? "Change the filters or clear them."
-                : "A visitor who signs up for the newsletter in the footer of the shop appears here, and so does a customer who switches the news on."}
+                : "A visitor who ticks the newsletter box in the shop appears here, waiting until the link of the confirmation email is used, and so does a customer who switches the news on."}
             </EmptyState>
           }
           footer={
@@ -394,14 +396,18 @@ export function SubscribersList() {
             if (!next) setUnsubscribing(null);
           }}
           title={
-            unsubscribing?.customer
-              ? "Unsubscribe this customer?"
-              : "Unsubscribe this address?"
+            unsubscribing?.status === "pending"
+              ? "Remove this request?"
+              : unsubscribing?.customer
+                ? "Unsubscribe this customer?"
+                : "Unsubscribe this address?"
           }
           description={
-            unsubscribing?.customer
-              ? "The news of this customer account are switched off: it will get no more announcements. It stays in the list as unsubscribed, and the customer can switch the news on again in the profile."
-              : "This address will get no more announcements. It stays in the list as unsubscribed, and the person can sign up again in the shop."
+            unsubscribing?.status === "pending"
+              ? "This address has not confirmed yet, so nothing is subscribed. The request is removed and leaves the list; the link of its confirmation email stops working. The person can sign up again in the shop."
+              : unsubscribing?.customer
+                ? "The news of this customer account are switched off: it will get no more announcements. It stays in the list as unsubscribed, and the customer can switch the news on again in the profile."
+                : "This address will get no more announcements. It stays in the list as unsubscribed, and the person can sign up again in the shop."
           }
           facts={
             unsubscribing
@@ -424,15 +430,26 @@ export function SubscribersList() {
               : []
           }
           tone="danger"
-          confirmLabel="Unsubscribe"
-          cancelLabel="Keep it subscribed"
+          confirmLabel={
+            unsubscribing?.status === "pending"
+              ? "Remove the request"
+              : "Unsubscribe"
+          }
+          cancelLabel={
+            unsubscribing?.status === "pending"
+              ? "Keep it waiting"
+              : "Keep it subscribed"
+          }
           onConfirm={async () => {
             if (!unsubscribing) return;
-            await unsubscribe.mutateAsync(unsubscribing.id);
+            const pending = unsubscribing.status === "pending";
+            await unsubscribe.mutateAsync({ id: unsubscribing.id, pending });
             notify.success(
-              unsubscribing.customer
-                ? "The customer is unsubscribed"
-                : "The address is unsubscribed",
+              pending
+                ? "The request is removed"
+                : unsubscribing.customer
+                  ? "The customer is unsubscribed"
+                  : "The address is unsubscribed",
               unsubscribing.email,
             );
           }}
@@ -444,7 +461,11 @@ export function SubscribersList() {
             if (!next) setDeleting(null);
           }}
           title="Delete this address for good?"
-          description="This cannot be undone. The address is removed together with the record of its consent: when and from where it signed up. An email that is already queued for it still goes out."
+          description={
+            deleting?.status === "pending"
+              ? "This cannot be undone. The address and its request are removed; nothing was subscribed yet."
+              : "This cannot be undone. The address is removed from the list and gets no more news; news that wait in the queue for it are cancelled. Its consent record is marked as withdrawn and kept for three years, as the proof that news were sent with consent."
+          }
           facts={
             deleting
               ? [

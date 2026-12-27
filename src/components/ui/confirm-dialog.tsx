@@ -6,6 +6,7 @@ import { useUiText } from "@/components/ui/text";
 import { isSessionError } from "@/lib/api/errors";
 import { cn } from "@/lib/cn";
 import { Button } from "./button";
+import { useReturnFocus } from "./dialog";
 import { Input } from "./input";
 import { Alert, FactRows } from "./surface";
 
@@ -64,6 +65,7 @@ export function ConfirmDialog({
   const [typed, setTyped] = useState("");
   const typedId = useId();
   const ui = useUiText();
+  const focus = useReturnFocus();
 
   const typedMatches =
     !requireText || typed.trim().toUpperCase() === requireText.toUpperCase();
@@ -104,6 +106,9 @@ export function ConfirmDialog({
             "inset-x-0 bottom-0 rounded-t-2xl pb-safe sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:pb-5",
             "data-[state=closed]:animate-pop-out data-[state=open]:animate-pop-in",
           )}
+          // The question was asked by a button: the focus goes back to it.
+          onOpenAutoFocus={focus.onOpenAutoFocus}
+          onCloseAutoFocus={focus.onCloseAutoFocus}
         >
           <div className="flex flex-col gap-1.5">
             <AlertPrimitive.Title className="font-display text-base leading-snug text-ink">

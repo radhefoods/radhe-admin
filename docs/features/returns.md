@@ -32,6 +32,7 @@ Without `orders.manage` the three buttons stay visible and disabled with a hint.
 - **Status** filter (all five statuses) and **sort**: newest first, oldest first, by status.
 - The address keeps `status`, `q`, `orderNumber`, `customerId` and `sort`. "Load more" shows the total of `GET /returns/count`. Pages of 25.
 - Columns: return number and date, status, the first product with "and N more" plus units and reason, order number and customer, value (`creditAmount`, or `requestedAmount` until completion).
+- **A return that settles a withdrawal** (`withdrawalId`, since 2026-12-26) carries the tag "From a withdrawal" in the status column. On its page the tag is a link to the declaration, and a notice "This return settles a withdrawal" offers "Open the declaration". Such a return was opened by the shop when it accepted the withdrawal: approved from the start and not bound to the return window. Completing it completes the withdrawal. See [withdrawals](withdrawals.md).
 
 ### Approve (`requested` to `approved`)
 

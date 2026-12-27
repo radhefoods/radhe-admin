@@ -15,7 +15,7 @@ import { STOCK_ALERT_RULES, type StockAlertSettings } from "@/lib/api/types";
 import { pageFailed } from "@/lib/query/page-state";
 import { useSaveStockAlertSettings, useStockAlertSettings } from "./queries";
 import {
-  expiryMeaning,
+  DELETION_NOTE,
   perUnitMeaning,
   settingsDefaults,
   stockAlertSettingsSchema,
@@ -46,7 +46,7 @@ function RulesForm({ saved }: { saved: StockAlertSettings }) {
   return (
     <SettingsFormCard
       title="Rules of the back-in-stock emails"
-      description="When customers can ask, and when and to how many the email goes out. All six rules are saved at once."
+      description="When customers can ask, when and to how many the email goes out, and how long a request is kept. The rules are saved at once."
       onSubmit={onSubmit}
       state={state}
       pending={pending}
@@ -55,7 +55,7 @@ function RulesForm({ saved }: { saved: StockAlertSettings }) {
       permission="notifications.manage"
       className="max-w-4xl"
     >
-      <SettingRow explanation="Off: the shop offers no “Notify me”, and nothing is sent. Requests that wait are kept and go on when it is switched on again.">
+      <SettingRow explanation="Off: the shop offers no “Notify me”, and nothing is sent. Requests that wait are kept and go on when it is switched on again, unless they are deleted for their age first.">
         <SwitchField
           form={form}
           name="enabled"
@@ -72,19 +72,15 @@ function RulesForm({ saved }: { saved: StockAlertSettings }) {
         />
       </SettingRow>
 
+      {/* Always on since 2026-12-26: a fixed fact, not a switch. */}
       <SettingRow explanation="A visitor gets one email with a link, and the request counts once the link is used. Signed-in customers never confirm: their account proves the address.">
-        <div className="flex flex-col gap-3">
-          <SwitchField
-            form={form}
-            name="guestConfirmation"
-            label="Visitors confirm their address first"
-          />
-          {values.guestConfirmation ? null : (
-            <Alert tone="warning" title="Anybody can enter anybody's address">
-              Without the confirmation a visitor&apos;s request counts at once,
-              and the email goes to an address nobody proved to be theirs.
-            </Alert>
-          )}
+        <div className="flex flex-col gap-0.5">
+          <p className="text-sm font-medium text-ink">
+            Visitors always confirm their address
+          </p>
+          <p className="text-13 text-ink-muted">
+            Always on: this cannot be switched off.
+          </p>
         </div>
       </SettingRow>
 
@@ -113,18 +109,13 @@ function RulesForm({ saved }: { saved: StockAlertSettings }) {
         />
       </SettingRow>
 
-      <SettingRow
-        explanation={
-          expiryMeaning(values.expireAfterDays) ??
-          "A request that waited this long is closed as expired."
-        }
-      >
+      <SettingRow explanation={DELETION_NOTE}>
         <UnitField
           form={form}
           name="expireAfterDays"
-          label="A waiting request lapses after"
+          label="Days until a request is deleted"
           unit="days"
-          hint={`0 to ${max(STOCK_ALERT_RULES.expireAfterDaysMax)}. 0: never.`}
+          hint={`${STOCK_ALERT_RULES.expireAfterDaysMin} to ${max(STOCK_ALERT_RULES.expireAfterDaysMax)}.`}
         />
       </SettingRow>
     </SettingsFormCard>

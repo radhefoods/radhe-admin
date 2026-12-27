@@ -3,19 +3,33 @@
 // and every amount come from the API.
 
 import type { Route } from "next";
-import type {
-  CartCustomerType,
-  CartEvent,
-  CartFigures,
-  CartFilters,
-  CartReminder,
-  CartSortField,
-  CartStatusFilter,
-  ShoppingCart,
-  SortParam,
+import {
+  CART_BROWSERS,
+  CART_DEVICES,
+  CART_LANGUAGES,
+  CART_OPERATING_SYSTEMS,
+  CART_SOURCES,
+  CART_STEPS,
+  type CartBrowser,
+  type CartCustomerType,
+  type CartDevice,
+  type CartEvent,
+  type CartFigures,
+  type CartFilters,
+  type CartLanguage,
+  type CartOperatingSystem,
+  type CartReminder,
+  type CartSortField,
+  type CartSource,
+  type CartStatusFilter,
+  type CartStep,
+  type CartTimeBand,
+  type CartValueBand,
+  type ShoppingCart,
+  type SortParam,
 } from "@/lib/api/types";
-import { parseEuros } from "@/lib/format/money";
-import { translated } from "@/lib/format/names";
+import { formatMoney, parseEuros } from "@/lib/format/money";
+import { LOCALE_LABEL, translated } from "@/lib/format/names";
 import { routes } from "@/lib/routes";
 
 /** One view of the list: a page of its own with a preset `status`. */
@@ -104,6 +118,163 @@ export function customerTypeLabel(type: string): string {
   return CUSTOMER_TYPE_LABEL[type as CartCustomerType] ?? type;
 }
 
+// --- What is known of the visit (since 2026-12-27) ----------------------------
+// The API keeps kinds only. A kind the panel does not know is shown as the
+// API names it; `unknown` stands for the carts whose record does not say.
+
+export const DEVICE_LABEL: Record<CartDevice, string> = {
+  mobile: "Mobile",
+  tablet: "Tablet",
+  desktop: "Desktop",
+  other: "Other",
+};
+
+export const OS_LABEL: Record<CartOperatingSystem, string> = {
+  android: "Android",
+  ios: "iOS",
+  windows: "Windows",
+  macos: "macOS",
+  linux: "Linux",
+  chromeos: "ChromeOS",
+  other: "Other",
+};
+
+export const BROWSER_LABEL: Record<CartBrowser, string> = {
+  chrome: "Chrome",
+  safari: "Safari",
+  firefox: "Firefox",
+  edge: "Edge",
+  samsung: "Samsung Internet",
+  opera: "Opera",
+  other: "Other",
+};
+
+export const SOURCE_LABEL: Record<CartSource, string> = {
+  direct: "Direct",
+  search: "Search",
+  social: "Social",
+  email: "Email",
+  ads: "Ads",
+  referral: "Referral",
+};
+
+export const STEP_LABEL: Record<CartStep, string> = {
+  cart: "Cart",
+  checkout: "Checkout",
+  payment: "Payment",
+  paid: "Paid",
+};
+
+export const CART_LANGUAGE_LABEL: Record<CartLanguage, string> = LOCALE_LABEL;
+
+/** New or returning accounts, and the visitors. */
+export const CUSTOMER_KIND_LABEL: Record<string, string> = {
+  new: "New",
+  returning: "Returning",
+  guest: "Guest",
+};
+
+export const FREE_DELIVERY_LABEL: Record<string, string> = {
+  reached: "Reached",
+  not_reached: "Not reached",
+};
+
+export const YES_NO_LABEL: Record<string, string> = { yes: "Yes", no: "No" };
+
+export const DISCOUNT_OUTCOME_LABEL: Record<string, string> = {
+  accepted: "Accepted",
+  refused: "Refused",
+  none: "None",
+};
+
+/** What stands for the carts whose record does not say. */
+export const NOT_KNOWN = "Not known";
+
+/**
+ * The word for a kind: the panel's when it knows the kind, "Not known" for
+ * `unknown`, and the API's own name for one that came later.
+ */
+export function kindLabel(labels: Record<string, string>, key: string): string {
+  return labels[key] ?? (key === "unknown" ? NOT_KNOWN : key);
+}
+
+const optionsOf = <T extends string>(
+  values: readonly T[],
+  labels: Record<T, string>,
+) => values.map((value) => ({ value, label: labels[value] }));
+
+export const DEVICE_OPTIONS = optionsOf(CART_DEVICES, DEVICE_LABEL);
+export const OS_OPTIONS = optionsOf(CART_OPERATING_SYSTEMS, OS_LABEL);
+export const BROWSER_OPTIONS = optionsOf(CART_BROWSERS, BROWSER_LABEL);
+export const SOURCE_OPTIONS = optionsOf(CART_SOURCES, SOURCE_LABEL);
+export const LANGUAGE_OPTIONS = optionsOf(CART_LANGUAGES, CART_LANGUAGE_LABEL);
+export const STEP_OPTIONS = optionsOf(CART_STEPS, STEP_LABEL);
+
+/**
+ * Why the checkout refused a discount code, in the words of the panel. The
+ * reasons are the ones of the checkout (docs/reference/backend/discount-codes.md);
+ * one the panel does not know is shown as it is.
+ */
+const DISCOUNT_REASON_TEXT: Record<string, string> = {
+  not_found: "the code does not exist",
+  inactive: "the code is switched off",
+  not_started: "the code is not valid yet",
+  expired: "the code has expired",
+  exhausted: "the code is used up",
+  already_used: "the customer has used it already",
+  below_minimum: "the goods are worth less than the code requires",
+  nothing_eligible: "every product it is for is on sale already",
+  no_matching_products: "the cart has none of the products the code is for",
+  sign_in_required: "the code is for customers with an account",
+  email_required:
+    "the code is for certain email addresses, and none was given yet",
+  email_verification_required: "the email address was not confirmed",
+  email_not_eligible: "the code is not for this email address",
+};
+
+export function discountReasonText(reason: string): string {
+  return DISCOUNT_REASON_TEXT[reason] ?? reason;
+}
+
+/** "€25" for whole euros, the full amount otherwise. */
+function euroBorder(cents: number): string {
+  const money = formatMoney(cents);
+  return money.endsWith(".00") ? money.slice(0, -3) : money;
+}
+
+/** "Under €25", "€25 to €50", "€100 and more": the borders are the API's. */
+export function valueBandLabel(
+  band: Pick<CartValueBand, "key" | "from" | "to">,
+): string {
+  if (band.key === "unknown") return NOT_KNOWN;
+  if (band.to === null) return `${euroBorder(band.from)} and more`;
+  if (band.from === 0) return `Under ${euroBorder(band.to)}`;
+  return `${euroBorder(band.from)} to ${euroBorder(band.to)}`;
+}
+
+const TIME_BAND_LABEL: Record<string, string> = {
+  within_1_hour: "Within 1 hour",
+  within_1_day: "Within 1 day",
+  within_3_days: "Within 3 days",
+  longer: "Longer",
+};
+
+export function timeBandLabel(band: Pick<CartTimeBand, "key">): string {
+  return kindLabel(TIME_BAND_LABEL, band.key);
+}
+
+/** 1 is Monday, 7 Sunday. */
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export function weekdayLabel(weekday: number): string {
+  return WEEKDAYS[weekday - 1] ?? String(weekday);
+}
+
+/** "09:00" for the hour 9. */
+export function hourLabel(hour: number): string {
+  return `${String(hour).padStart(2, "0")}:00`;
+}
+
 /** The orders of the list. Nothing chosen: the last changed first, as the API sorts. */
 export const CART_SORTS = [
   "lastActivityAt:asc",
@@ -134,6 +305,13 @@ export interface CartFilterState {
   /** Euros as typed. */
   min: string;
   max: string;
+  // What is known of the visit: exactly the values the API lists.
+  device: CartDevice | undefined;
+  os: CartOperatingSystem | undefined;
+  browser: CartBrowser | undefined;
+  source: CartSource | undefined;
+  language: CartLanguage | undefined;
+  step: CartStep | undefined;
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -180,6 +358,12 @@ export function cartFiltersOf(
     minValue: state.min ? (parseEuros(state.min) ?? undefined) : undefined,
     maxValue: state.max ? (parseEuros(state.max) ?? undefined) : undefined,
     search: state.search || undefined,
+    device: state.device,
+    os: state.os,
+    browser: state.browser,
+    source: state.source,
+    language: state.language,
+    step: state.step,
   };
 }
 
@@ -193,7 +377,13 @@ export function hasCartFilters(state: CartFilterState): boolean {
     state.categoryId ||
     state.brand ||
     state.min ||
-    state.max,
+    state.max ||
+    state.device ||
+    state.os ||
+    state.browser ||
+    state.source ||
+    state.language ||
+    state.step,
   );
 }
 
@@ -278,6 +468,20 @@ export function cartEventText(event: CartEvent): {
         title: "Order paid",
         note: event.orderNumber ? `Order ${event.orderNumber}` : undefined,
       };
+    case "checkout_viewed":
+      return { title: "Checkout page opened" };
+    case "discount_accepted":
+      return { title: `Discount code ${event.code ?? "—"} accepted` };
+    case "discount_refused":
+      return {
+        title: event.reason
+          ? `Discount code ${event.code ?? "—"} refused: ${discountReasonText(event.reason)}`
+          : `Discount code ${event.code ?? "—"} refused`,
+      };
+    case "discount_removed":
+      return { title: `Discount code ${event.code ?? "—"} removed` };
+    case "out_of_stock":
+      return { title: `${product} was sold out` };
     default:
       // A newer API may name more: show its word, made readable.
       return {
@@ -312,6 +516,25 @@ export function reminderText(reminder: CartReminder): {
             ? `The API says: ${reminder.reason}.`
             : "The API gave no reason.";
   return { allowed: false, title: "No reminder email allowed", text };
+}
+
+/**
+ * A length of time in the unit that reads best: "45 minutes",
+ * "1 hour 35 minutes", "2 days 3 hours".
+ */
+export function durationText(minutes: number): string {
+  const whole = Math.round(minutes);
+  if (whole < 24 * 60) return minutesText(whole);
+  const days = Math.floor(whole / (24 * 60));
+  const hours = Math.round((whole - days * 24 * 60) / 60);
+  // 23 hours and 40 minutes round up to the next day.
+  const [d, h] = hours === 24 ? [days + 1, 0] : [days, hours];
+  return [
+    `${d} day${d === 1 ? "" : "s"}`,
+    h > 0 ? `${h} hour${h === 1 ? "" : "s"}` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** "30 minutes", "1 hour", "2 hours 30 minutes". */

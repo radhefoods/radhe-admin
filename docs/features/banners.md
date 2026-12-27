@@ -26,7 +26,7 @@ Without `catalog.manage`: the row menu is not rendered, the switch and the drag 
 
 ### Read the list
 
-A row shows the small picture, the name (or "Banner N" by its place when it has none, `bannerLabel`), a badge "No description" while the picture has no alt text in either language, the link (an `https://` link is marked as opening in a new tab), the status badge, the period ("Always", "From …", "Until …", "From … until …" in German time, `periodText`) and the switch. The line under the list counts the banners against the maximum and the live ones.
+A row shows the small picture, the name (or "Banner N" by its place when it has none, `bannerLabel`), a warning badge while the picture lacks its description for screen readers ("No description", "No German description" or "No English description", `missingDescription`; a warning mark with the words, since 2026-12-26), the link (an `https://` link is marked as opening in a new tab), the status badge, the period ("Always", "From …", "Until …", "From … until …" in German time, `periodText`) and the switch. The line under the list counts the banners against the maximum and the live ones.
 
 ### Create
 
@@ -45,7 +45,7 @@ A click on the picture, the name or "Edit" opens the form (`BannerForm`).
 | Link | Optional. A path of the shop with one leading slash, or an `https://` address; no spaces; 2,000 characters. |
 | Switched on / off | `isActive`. |
 | Start, End | Optional, typed as German time (`BerlinDateTimeField`), sent as ISO instants. |
-| Picture description (alt text) | English and German, 300 characters each. |
+| Description for screen readers | The alt text, English and German, 300 characters each with a counter. It stands right under the picture, with the note that the shop gives it to the picture in each language. Optional: it never keeps a banner from being saved. |
 
 "Save changes" sends one `PATCH /banners/{id}` with only what changed (`toBannerPatch`): an emptied name as `""`, an emptied link or date as `null`, the description with both languages and an empty one as `null`. Nothing changed closes the dialog with "Nothing changed". The toast says what the saved status means for the shop. A click outside does not close the dialog while something is unsaved. When the banner changes underneath (the switch of the list, another admin), untouched fields follow (`useFollowRecord`).
 

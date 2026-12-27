@@ -62,6 +62,7 @@ import type {
 import {
   DEFAULT_NEWSLETTER_SETTINGS,
   type CustomerNewsRecord,
+  type NewsletterConsentRecord,
   type NewsletterSubscriberRecord,
 } from "./modules/newsletter.ts";
 import type { WithdrawalRecord } from "./modules/withdrawals.ts";
@@ -302,6 +303,26 @@ export interface MockConfig {
   mailIdentities: boolean;
 }
 
+/**
+ * One version of a legal text as it is stored (6). Its state, the dates it
+ * applied, what replaced it and its languages are worked out each time it
+ * is answered, as the API does.
+ */
+export type LegalRecord = Omit<
+  LegalDocument,
+  | "state"
+  | "validFrom"
+  | "validUntil"
+  | "supersededBy"
+  | "languages"
+  | "modifiedByAdmin"
+> & {
+  /** Who changed it last before it was published; absent: who created it. */
+  modifiedByAdmin?: LegalDocument["modifiedByAdmin"];
+  /** Written once, at the moment the next version was published. */
+  endedAt?: string;
+};
+
 /** The address and the search-engine texts an admin set for a legal page (6). */
 export interface LegalPageRecord {
   slug?: { en?: string; de?: string };
@@ -327,7 +348,7 @@ export interface Db {
   customers: Customer[];
   /** The groups of `GET /settings`; the shipping rules (34) and the footer are always there. */
   settings: Settings & { shipping: ShippingSettings; footer: FooterSettings };
-  legal: LegalDocument[];
+  legal: LegalRecord[];
   /** What the admin set for the page of a legal text (6): one record per type, at most. */
   legalPages: Partial<Record<LegalType, LegalPageRecord>>;
   categories: CategoryRecord[];
@@ -392,6 +413,8 @@ export interface Db {
   newsletterSettings: NewsletterSettings;
   newsletterSubscribers: NewsletterSubscriberRecord[];
   newsletterCustomerNews: Map<string, CustomerNewsRecord>;
+  /** The proof of every yes to news; only its end is ever added. */
+  newsletterConsents: NewsletterConsentRecord[];
   /** Declarations of withdrawal from the shop (43), as the customers wrote them. */
   withdrawals: WithdrawalRecord[];
   /** Cookie consent (46): what the banner asks, and every decision of a visitor. */
@@ -583,6 +606,7 @@ export function emptyDb(config: MockConfig): Db {
     newsletterSettings: { ...DEFAULT_NEWSLETTER_SETTINGS },
     newsletterSubscribers: [],
     newsletterCustomerNews: new Map(),
+    newsletterConsents: [],
     withdrawals: [],
     cookieConsent: structuredClone(DEFAULT_COOKIE_CONSENT),
     cookieConsents: [],

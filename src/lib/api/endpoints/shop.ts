@@ -1,5 +1,6 @@
 // Sections 4 (customers), 5 (settings) and 6 (legal pages).
 
+import { fileFrom, type ApiFile } from "../files";
 import type { Query } from "../http";
 import type { SessionTransport } from "../session";
 import type {
@@ -17,6 +18,7 @@ import type {
   FooterInput,
   FooterResult,
   Id,
+  LegalComparison,
   LegalDocument,
   LegalDocumentList,
   LegalDocumentQuery,
@@ -24,6 +26,7 @@ import type {
   LegalPageInput,
   LegalPageList,
   LegalType,
+  Locale,
   PaymentSettings,
   PaymentsInput,
   ReturnPolicyInput,
@@ -108,15 +111,36 @@ export function settingsApi({ request }: SessionTransport) {
   };
 }
 
-export function legalApi({ request }: SessionTransport) {
+export function legalApi({ request, raw }: SessionTransport) {
   const base = "/v1/admin/legal-documents";
   return {
     /** Every version without its text: the history. */
     list: (query?: LegalDocumentQuery, signal?: AbortSignal) =>
       request<LegalDocumentList>(base, {
-        query: { type: query?.type, status: query?.status },
+        query: {
+          type: query?.type,
+          status: query?.status,
+          state: query?.state,
+        },
         signal,
       }),
+    /**
+     * Two versions of one type, line by line and per language. `from` is
+     * read as the earlier one. `400 LEGAL_COMPARE_MISMATCH` for two types.
+     */
+    compare: (from: Id, to: Id, signal?: AbortSignal) =>
+      request<LegalComparison>(`${base}/compare`, {
+        query: { from, to },
+        signal,
+      }),
+    /**
+     * One version as a Markdown file for the records, with its record at
+     * the top. Without `locale` the file has every language the version
+     * has. `404 LEGAL_DOCUMENT_NOT_FOUND` when it has no text in the
+     * language asked for.
+     */
+    download: async (id: Id, locale?: Locale): Promise<ApiFile> =>
+      fileFrom(await raw(`${base}/${id}/download`, { query: { locale } })),
     /** One page per type, also for a type nobody has written yet. */
     pages: (signal?: AbortSignal) =>
       request<LegalPageList>(`${base}/pages`, { signal }),

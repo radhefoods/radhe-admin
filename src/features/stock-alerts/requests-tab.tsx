@@ -26,7 +26,7 @@ import { errorMessage } from "@/lib/api/error-text";
 import {
   STOCK_ALERT_RULES,
   STOCK_ALERT_SOURCES,
-  STOCK_ALERT_STATUSES,
+  STOCK_ALERT_WAITING_STATUSES,
   type SortParam,
   type StockAlert,
   type StockAlertSortField,
@@ -34,7 +34,7 @@ import {
 import { shortId } from "@/lib/format/names";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
-import { STOCK_ALERT_STATUS, statusOptions } from "@/lib/status";
+import { STOCK_ALERT_STATUS } from "@/lib/status";
 import {
   useCancelStockAlert,
   useStockAlertCount,
@@ -44,7 +44,9 @@ import { RequestDialog, Requester } from "./request-dialog";
 import {
   FAILED_EMAIL_HINT,
   SOURCE_OPTIONS,
+  WAITING_STATUS_OPTIONS,
   canCancel,
+  cancelText,
   emailFailed,
   packName,
 } from "./rules";
@@ -59,8 +61,13 @@ const SORTS: readonly SortOption<SortParam<StockAlertSortField>>[] = [
 ];
 const SORT_VALUES = SORTS.map((option) => option.value);
 
-/** The status filter starts on the requests that wait; "all" shows every one. */
-const STATUS_CHOICES = [...STOCK_ALERT_STATUSES, "all"] as const;
+/**
+ * The status filter: only requests that wait are on record (a request is
+ * deleted when its email was sent, when it is taken back and when it
+ * waited too long). It starts on the confirmed ones; "all" adds the
+ * visitors who have not confirmed yet.
+ */
+const STATUS_CHOICES = [...STOCK_ALERT_WAITING_STATUSES, "all"] as const;
 
 /**
  * How the email of a request went: its status, what became of it where the
@@ -254,8 +261,9 @@ const columns: Column<StockAlert>[] = [
 
 /**
  * The requests (`GET /stock-alerts`): who asked for which pack size, how
- * the request stands and how its email went. The list starts on the
- * requests that wait. A request that still waits can be taken back.
+ * the request stands and how its email went. Only requests that wait are
+ * on record; the list starts on the confirmed ones. Taking a request back
+ * deletes it.
  */
 export function RequestsTab() {
   const [state, setState] = useUrlState({
@@ -330,7 +338,7 @@ export function RequestsTab() {
             label="Status"
             value={state.status}
             options={[
-              ...statusOptions(STOCK_ALERT_STATUS),
+              ...WAITING_STATUS_OPTIONS,
               { value: "all" as const, label: "All" },
             ]}
             onChange={(next) => setState({ status: next ?? "all" })}
@@ -432,8 +440,8 @@ export function RequestsTab() {
           onOpenChange={(next) => {
             if (!next) setCancelling(null);
           }}
-          title="Cancel this request?"
-          description="The customer is not told when the pack size is back. They can ask again in the shop at any time."
+          title="Cancel and delete this request?"
+          description={cancelling ? cancelText(cancelling) : undefined}
           facts={
             cancelling
               ? [
@@ -448,21 +456,24 @@ export function RequestsTab() {
               : []
           }
           tone="danger"
-          confirmLabel="Cancel the request"
+          confirmLabel="Cancel and delete"
           cancelLabel="Keep it waiting"
           onConfirm={async () => {
             if (!cancelling) return;
-            const result = await cancel.mutateAsync({
+            const { gone } = await cancel.mutateAsync({
               id: cancelling.id,
               reason: reason.trim() || undefined,
             });
-            // A request that was told or closed meanwhile stays as it is (35).
-            if (result.status === "cancelled") {
-              notify.success("The request is cancelled", cancelling.email);
-            } else {
+            // The row leaves the list either way: the lists are read again.
+            if (gone) {
               notify.info(
-                "The request was no longer waiting",
-                `It is ${STOCK_ALERT_STATUS[result.status].label.toLowerCase()} and stays as it is.`,
+                "The request was gone already",
+                "Its email was sent, or it was taken back or deleted meanwhile.",
+              );
+            } else {
+              notify.success(
+                "The request is cancelled and deleted",
+                cancelling.email,
               );
             }
           }}
@@ -473,7 +484,7 @@ export function RequestsTab() {
             onChange={setReason}
             maxLength={STOCK_ALERT_RULES.reasonMax}
             rows={2}
-            hint="Kept on the request, for the record."
+            hint="Sent with the cancellation. The request itself is deleted."
           />
         </ConfirmDialog>
       </div>

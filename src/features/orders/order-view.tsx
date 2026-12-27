@@ -49,6 +49,7 @@ import type {
   BillingAddress,
   OrderDetail,
   OrderHistoryEntry,
+  OrderLegalVersion,
   SettableOrderStatus,
 } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
@@ -86,6 +87,7 @@ import {
 import { OrderItemsCard } from "./order-items";
 import { PackingListButton } from "./packing-list";
 import { useOrderIssues } from "@/features/issues/queries";
+import { versionName } from "@/features/legal/legal";
 import { useOrderReview } from "@/features/reviews/queries";
 import { OrderTrustpilotLine } from "@/features/trustpilot/order-line";
 import { OrderWithdrawalsCard } from "@/features/withdrawals/order-withdrawals";
@@ -101,6 +103,32 @@ import {
 
 /** The facts of a card of the order page: two in a row, close together. */
 const facts = "grid grid-cols-2 gap-x-4 gap-y-3";
+
+/**
+ * Versions of legal texts as an order points to them: "Type, version N",
+ * each leading to that version for whoever may read legal texts.
+ */
+function LegalVersions({ versions }: { versions: OrderLegalVersion[] }) {
+  const can = useCan();
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {versions.map((entry) => (
+        <li key={entry.documentId}>
+          {can("legal.read") ? (
+            <Link
+              href={routes.legalDocument(entry.documentId)}
+              className="font-medium text-link hover:underline"
+            >
+              {versionName(entry)}
+            </Link>
+          ) : (
+            versionName(entry)
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** The payment events of the history that are not a payment status (9.2). */
 const PAYMENT_EVENT: Record<string, { label: string; tone: Tone }> = {
@@ -756,32 +784,27 @@ export function OrderView() {
 
             <Card>
               <CardHeader
-                title="What the customer accepted"
-                description="Recorded at checkout."
+                title="Legal texts of this order"
+                description="Recorded at checkout: the versions the customer accepted, and the versions of the other legal pages that were in force. A published version never changes."
               />
               <CardBody>
                 <dl className={facts}>
-                  <Fact label="Accepted">
-                    <DateTime value={data.consent.acceptedAt} />
-                  </Fact>
-                  <Fact label="Legal texts">
-                    <span className="flex flex-wrap gap-x-3 gap-y-1">
-                      {data.consent.documents.map((document) =>
-                        can("legal.read") ? (
-                          <Link
-                            key={document.documentId}
-                            href={routes.legalDocument(document.documentId)}
-                            className="font-medium text-link hover:underline"
-                          >
-                            {humanize(document.type)} v{document.version}
-                          </Link>
-                        ) : (
-                          <span key={document.documentId}>
-                            {humanize(document.type)} v{document.version}
-                          </span>
-                        ),
-                      )}
+                  <Fact label="Accepted at checkout" className="col-span-2">
+                    <LegalVersions versions={data.consent.documents} />
+                    <span className="mt-0.5 block text-13 text-ink-muted">
+                      on <DateTime value={data.consent.acceptedAt} />
                     </span>
+                  </Fact>
+                  <Fact label="In force at that moment" className="col-span-2">
+                    {data.consent.applicable?.length ? (
+                      <LegalVersions versions={data.consent.applicable} />
+                    ) : (
+                      <span className="text-ink-muted">
+                        None recorded. An order placed before 26 Dec 2026 has no
+                        record: the history of a legal text shows which version
+                        was valid on that day.
+                      </span>
+                    )}
                   </Fact>
                   {data.consent.ip ? (
                     <Fact label="From" className="col-span-2">

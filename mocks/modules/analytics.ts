@@ -16,6 +16,8 @@ import type {
   DiscountCodeFigures,
   DiscountPoint,
   Kpi,
+  RegionRow,
+  AnalyticsRegions,
   SalesPoint,
   StockLine,
 } from "../../src/lib/api/types/index.ts";
@@ -1117,6 +1119,90 @@ function discountsOf(
   };
 }
 
+// --- Where the orders go ------------------------------------------------------
+
+/**
+ * The orders paid in the period by the delivery address they were sent to:
+ * areas by the first two digits of the postcode, zones by the first digit.
+ * Nothing is looked up from an IP address.
+ */
+function regionsOf(
+  db: Db,
+  range: AnalyticsRange,
+  limit: number,
+): AnalyticsRegions {
+  interface Area {
+    country: string;
+    orders: number;
+    revenue: number;
+    buyers: Set<string>;
+    cities: Map<string, { name: string; orders: number }>;
+  }
+  const empty = (country: string): Area => ({
+    country,
+    orders: 0,
+    revenue: 0,
+    buyers: new Set(),
+    cities: new Map(),
+  });
+  const areas = new Map<string, Area>();
+  const zones = new Map<string, Area>();
+  const total = empty("");
+  for (const order of paidOrders(db, range)) {
+    const country = order.deliveryAddress.countryCode ?? "";
+    const code = (order.deliveryAddress.postalCode ?? "").trim().slice(0, 2);
+    const city = (order.deliveryAddress.city ?? "").trim();
+    const places: [Map<string, Area> | null, string][] = [
+      [areas, `${country}:${code}`],
+      [zones, `${country}:${code.slice(0, 1)}`],
+      [null, ""],
+    ];
+    for (const [map, key] of places) {
+      const entry = map ? (map.get(key) ?? empty(country)) : total;
+      entry.orders += 1;
+      entry.revenue += order.totals.total;
+      entry.buyers.add(order.customer.id);
+      // One town under its spellings: "berlin" and "Berlin".
+      const name = city.toLowerCase();
+      const place = entry.cities.get(name) ?? { name: city, orders: 0 };
+      place.orders += 1;
+      entry.cities.set(name, place);
+      map?.set(key, entry);
+    }
+  }
+  const view = (key: string, entry: Area): RegionRow => ({
+    country: entry.country,
+    postcode: key.slice(key.indexOf(":") + 1),
+    orders: entry.orders,
+    revenue: entry.revenue,
+    share: percent(entry.revenue, total.revenue),
+    customers: entry.buyers.size,
+    averageOrderValue:
+      entry.orders === 0 ? 0 : Math.round(entry.revenue / entry.orders),
+    cities: [...entry.cities.values()]
+      .sort((a, b) => b.orders - a.orders || a.name.localeCompare(b.name))
+      .slice(0, 3),
+  });
+  const sorted = (map: Map<string, Area>) =>
+    [...map.entries()]
+      .map(([key, entry]) => view(key, entry))
+      .sort(
+        (a, b) =>
+          b.revenue - a.revenue ||
+          b.orders - a.orders ||
+          a.postcode.localeCompare(b.postcode),
+      );
+  return {
+    range,
+    orders: total.orders,
+    revenue: total.revenue,
+    customers: total.buyers.size,
+    areaCount: areas.size,
+    areas: sorted(areas).slice(0, limit),
+    zones: sorted(zones),
+  };
+}
+
 // --- Routes -----------------------------------------------------------------
 
 export function registerAnalytics(router: Router): void {
@@ -1158,6 +1244,11 @@ export function registerAnalytics(router: Router): void {
   router.get(`${base}/discounts`, { permission }, (ctx) =>
     json(
       discountsOf(ctx.db, resolveRange(ctx.query, ctx.now), limitOf(ctx.query)),
+    ),
+  );
+  router.get(`${base}/regions`, { permission }, (ctx) =>
+    json(
+      regionsOf(ctx.db, resolveRange(ctx.query, ctx.now), limitOf(ctx.query)),
     ),
   );
   router.get(`${base}/inventory`, { permission }, (ctx) =>

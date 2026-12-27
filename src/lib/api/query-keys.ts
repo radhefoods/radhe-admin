@@ -29,8 +29,9 @@ import type {
   Id,
   InvoiceQuery,
   IssueQuery,
-  LegalType,
+  LegalState,
   NewsletterSubscriberFilters,
+  NewsletterConsentQuery,
   NewsletterSubscriberQuery,
   NotificationQuery,
   OrderQuery,
@@ -89,9 +90,13 @@ export const queryKeys = {
   paymentMethods: ["payment-methods"] as const,
   legal: {
     all: ["legal"] as const,
-    list: (type?: LegalType) => ["legal", "list", type ?? "all"] as const,
+    /** Every list of versions, whatever its filter. */
+    lists: ["legal", "list"] as const,
+    list: (state?: LegalState) => ["legal", "list", state ?? "all"] as const,
     pages: () => ["legal", "pages"] as const,
     detail: (id: Id) => ["legal", "detail", id] as const,
+    /** A comparison of two versions: `from` is the earlier one. */
+    compare: (from: Id, to: Id) => ["legal", "compare", from, to] as const,
   },
   categories: {
     all: ["categories"] as const,
@@ -284,6 +289,11 @@ export const queryKeys = {
     count: (query: NewsletterSubscriberFilters = {}) =>
       ["newsletter", "subscribers", "count", query] as const,
     detail: (id: Id) => ["newsletter", "subscribers", "detail", id] as const,
+    /** The consent records: the proof of every yes (read only). */
+    consentsAll: ["newsletter", "consents"] as const,
+    consents: (query: NewsletterConsentQuery = {}) =>
+      ["newsletter", "consents", "list", query] as const,
+    consent: (id: Id) => ["newsletter", "consents", "detail", id] as const,
   },
   /**
    * Trustpilot (36): the setting, how the account stands, its templates,
@@ -329,9 +339,9 @@ export const queryKeys = {
     detail: (id: Id) => ["issues", "detail", id] as const,
   },
   /**
-   * Declarations of withdrawal (43): the list, its counts (the one without
-   * an order is the badge of the menu), one declaration, and the ones of
-   * an order for its page.
+   * Declarations of withdrawal (43): the list, its counts (the one of the
+   * declarations to decide is the number of the menu), one declaration,
+   * and the ones of an order for its page.
    */
   /**
    * Shopping Carts (47): the one list with its counts, one cart, the
@@ -484,6 +494,19 @@ export const invalidation = {
     queryKeys.notifications.all,
     ...loyalty,
   ],
+  /**
+   * A withdrawal decided or completed (43.1): the declarations with their
+   * counts, and what an acceptance touches: the order it cancels, the
+   * return it opens, the stock, the email to the customer.
+   */
+  withdrawalDecided: [
+    queryKeys.withdrawals.all,
+    queryKeys.orders.all,
+    queryKeys.returns.all,
+    queryKeys.products.all,
+    queryKeys.attention,
+    queryKeys.notifications.all,
+  ],
   /** A correction, a refund: documents and money move. */
   payment: [
     queryKeys.orders.all,
@@ -556,6 +579,8 @@ export const invalidation = {
     queryKeys.newsletter.lists,
     queryKeys.newsletter.counts,
     queryKeys.newsletter.summary,
+    // An unsubscribe or a deletion withdraws the consent record.
+    queryKeys.newsletter.consentsAll,
   ],
   /**
    * A draft written, discarded or sent, a file attached (44): the lists

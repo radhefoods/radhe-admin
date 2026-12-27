@@ -1,9 +1,11 @@
 // Section 41: the newsletter. The long version is
-// `docs/features/newsletter.md` of the API. A visitor signs up in the
-// footer of the shop with an email address and is subscribed at once: no
-// account, no confirmation email. The list holds everybody who said yes,
-// each once: these addresses, and the customers whose news are on or were
-// switched off again (4).
+// `docs/features/newsletter.md` of the API. Since 2026-12-26 a yes counts
+// at once only for a customer who is signed in to the account of the
+// address; everybody else gets one email with a link and is `pending`
+// until the link is used. The list holds everybody who said yes, each
+// once: the addresses without an account, and the customers whose news
+// are on or were switched off again (4). Every yes leaves a proof record
+// (`…/consents`), which nothing can change.
 
 import type {
   AdminRef,
@@ -11,6 +13,7 @@ import type {
   Id,
   IsoDateTime,
   Locale,
+  PageQuery,
   SortParam,
 } from "./common";
 
@@ -18,6 +21,10 @@ import type {
 export const NEWSLETTER_RULES = {
   searchMin: 2,
   searchMax: 100,
+  /** `q` of the consent records: the beginning of the address. */
+  consentSearchMax: 254,
+  /** How long a `pending` request waits before it deletes itself. */
+  pendingDays: 7,
 } as const;
 
 /** The setting, replaced as a whole. On from the start. */
@@ -26,11 +33,24 @@ export interface NewsletterSettings {
   enabled: boolean;
 }
 
-export const NEWSLETTER_STATUSES = ["subscribed", "unsubscribed"] as const;
+/**
+ * `pending` (since 2026-12-26): the address waits for its confirmation
+ * link. Addresses only: a customer is never pending. It gets nothing and
+ * deletes itself after 7 days.
+ */
+export const NEWSLETTER_STATUSES = [
+  "pending",
+  "subscribed",
+  "unsubscribed",
+] as const;
 export type NewsletterStatus = (typeof NEWSLETTER_STATUSES)[number];
 
-/** Where the yes was given: the footer of the shop, or the profile of an account. */
-export type NewsletterSource = "footer" | "profile";
+/**
+ * Where the yes was given: the footer of the shop, the profile of an
+ * account, and since 2026-12-26 the box at checkout and at sign-up.
+ */
+export type NewsletterSource =
+  "footer" | "profile" | "checkout" | "registration";
 
 /**
  * How the yes was given, recorded with it. `signed_in`: by a customer who
@@ -49,14 +69,21 @@ export type NewsletterUnsubscribedBy = "link" | "admin" | "profile";
 /** `GET /newsletter/summary`. */
 export interface NewsletterSummary {
   enabled: boolean;
-  /** The addresses without an account, by status. */
-  subscribers: Record<NewsletterStatus, number>;
+  /**
+   * The addresses without an account, by status. `pending` since
+   * 2026-12-26: they are not in `recipients`.
+   */
+  subscribers: Record<"subscribed" | "unsubscribed", number> & {
+    pending?: number;
+  };
   /** The customers who switched the news on in their account. */
   customers: number;
   /** How many an announcement by email reaches: both together. */
   recipients: number;
   /** The same recipients by subscription source. */
   sources: Record<SubscriptionSource, number>;
+  /** The consent records by status (since 2026-12-26). */
+  consents?: Record<NewsletterConsentStatus, number>;
 }
 
 /**
@@ -81,14 +108,17 @@ export interface NewsletterSubscriber {
   /** The yes in force, or the last one. */
   subscribedAt: IsoDateTime;
   /**
-   * All there is to show for the yes. `ip` and `userAgent` are `null`
-   * where they were not kept.
+   * What was recorded with the yes. `ip` and `userAgent` are `null` where
+   * they were not kept. `confirmedAt` (since 2026-12-26): when the link of
+   * the confirmation email was used; `null` for a yes given signed in and
+   * for one of before 2026-12-26, which no email confirmed.
    */
   consent: {
     source: NewsletterSource;
     at: IsoDateTime;
     ip: string | null;
     userAgent: string | null;
+    confirmedAt?: IsoDateTime | null;
   };
   unsubscribedAt: IsoDateTime | null;
   /** `null` while subscribed, and for a customer who said no before 2026-12-20. */
@@ -117,3 +147,80 @@ export interface NewsletterSubscriberQuery
   /** The latest yes first (`subscribedAt:desc`) without it. */
   sort?: SortParam<NewsletterSortField>;
 }
+
+// --- Consent records (since 2026-12-26) ---------------------------------------
+
+/** `active`: the yes is in force. `withdrawn`: it was taken back. */
+export const NEWSLETTER_CONSENT_STATUSES = ["active", "withdrawn"] as const;
+export type NewsletterConsentStatus =
+  (typeof NEWSLETTER_CONSENT_STATUSES)[number];
+
+/** Where the box was ticked. */
+export type NewsletterConsentPlace =
+  "footer" | "checkout" | "registration" | "profile";
+
+/**
+ * How the address was shown to be the person's: `account` (signed in to
+ * the account of the address), `double_opt_in` (the link of the
+ * confirmation email), `recorded_earlier` (a yes of before 2026-12-26,
+ * taken over as it was recorded then).
+ */
+export type NewsletterConsentProof =
+  "account" | "double_opt_in" | "recorded_earlier";
+
+/** How a yes ended; `null` while it is in force. */
+export type NewsletterConsentWithdrawnBy =
+  "link" | "profile" | "admin" | "account_closed";
+
+/**
+ * The proof of one yes to news (`GET /newsletter/consents`). Read only:
+ * nothing here can be changed, the records are the proof. Kept while the
+ * yes is in force and three years after it ended, counted from the end of
+ * that calendar year.
+ */
+export interface NewsletterConsent {
+  id: Id;
+  email: string;
+  /** The account, when the address has one. */
+  customerId: Id | null;
+  status: NewsletterConsentStatus;
+  place: NewsletterConsentPlace;
+  proof: NewsletterConsentProof;
+  /** Whether the person was signed in to the account of the address. */
+  signedIn: boolean;
+  locale: Locale;
+  /**
+   * The words beside the box, in the language shown, with their version;
+   * `null` on a yes of before 2026-12-26.
+   */
+  wording: { version: number; text: string } | null;
+  givenAt: IsoDateTime;
+  ip: string | null;
+  userAgent: string | null;
+  /** When and from where the link was used (`double_opt_in`). */
+  confirmedAt: IsoDateTime | null;
+  confirmedIp: string | null;
+  confirmedUserAgent: string | null;
+  withdrawnAt: IsoDateTime | null;
+  withdrawnBy: NewsletterConsentWithdrawnBy | null;
+  /** Set with `withdrawnBy: "admin"`. */
+  withdrawnByAdmin: AdminRef | null;
+  /**
+   * When a withdrawn record deletes itself: 1 January, three years after
+   * the end of the year of the withdrawal. `null` while active.
+   */
+  deleteAfter: IsoDateTime | null;
+  createdAt: IsoDateTime;
+}
+
+/** The filters of the consent records. */
+export interface NewsletterConsentFilters {
+  status?: NewsletterConsentStatus;
+  /** The beginning of the address; up to 254 characters. */
+  q?: string;
+  /** The records of one customer account. */
+  customerId?: Id;
+}
+
+export interface NewsletterConsentQuery
+  extends NewsletterConsentFilters, PageQuery {}

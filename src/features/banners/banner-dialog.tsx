@@ -421,6 +421,27 @@ function BannerForm({
 
         <fieldset disabled={!manage} className="flex min-w-0 flex-col gap-4">
           <legend className="sr-only">Banner</legend>
+          {/* Right under the picture it describes: a banner without a
+              description is silent for a screen reader. Optional all the
+              same: it never keeps a banner from being saved. */}
+          <div className="glass-inset flex flex-col gap-2 rounded-lg p-3">
+            <BilingualField
+              form={form}
+              name="alt"
+              label="Description for screen readers"
+              multiline
+              rows={3}
+              maxLength={BANNER_RULES.altMaxLength}
+              counter
+              hint="Say what the picture shows and repeat any text in it."
+            />
+            <p className="text-13 text-ink-muted">
+              The shop gives it to the picture in each language: it is read out
+              by screen readers and shown when the picture cannot load.
+              Optional, but a banner without one says nothing to a customer who
+              cannot see it.
+            </p>
+          </div>
           <TextField
             form={form}
             name="name"
@@ -462,15 +483,6 @@ function BannerForm({
               hint="German time. Empty: no end. The end must come after the start."
             />
           </div>
-          <BilingualField
-            form={form}
-            name="alt"
-            label="Picture description (alt text)"
-            multiline
-            rows={2}
-            maxLength={BANNER_RULES.altMaxLength}
-            hint="Read out by screen readers and shown when the picture cannot load: say what the banner offers. At most 300 characters each."
-          />
         </fieldset>
         <FormError state={state} />
       </DialogBody>

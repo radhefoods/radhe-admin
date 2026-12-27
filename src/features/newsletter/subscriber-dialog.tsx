@@ -22,7 +22,12 @@ import { useCan } from "@/lib/auth/auth-provider";
 import { LOCALE_LABEL } from "@/lib/format/names";
 import { routes } from "@/lib/routes";
 import { reloadIfGone, useSubscriber } from "./queries";
-import { SOURCE_LABEL, SUBSCRIPTION_SOURCE, unsubscribedHow } from "./rules";
+import {
+  SOURCE_LABEL,
+  SUBSCRIPTION_SOURCE,
+  unconfirmedText,
+  unsubscribedHow,
+} from "./rules";
 import { SubscriptionSourceTag } from "./subscription-source-tag";
 
 function Group({
@@ -89,7 +94,9 @@ function Details({ subscriber }: { subscriber: NewsletterSubscriber }) {
         <Fact label="Language of the emails">
           {LOCALE_LABEL[subscriber.locale] ?? subscriber.locale}
         </Fact>
-        <Fact label="Signed up">
+        <Fact
+          label={subscriber.status === "pending" ? "Asked on" : "Signed up"}
+        >
           <DateTime value={subscriber.subscribedAt} />
         </Fact>
         {/* For an address its first sign-up; for a customer the account. */}
@@ -101,9 +108,9 @@ function Details({ subscriber }: { subscriber: NewsletterSubscriber }) {
       <Group
         title="Consent"
         note={
-          customer
-            ? "This is all that was recorded with the yes."
-            : "This is all there is to show for the yes: no email confirmed the address."
+          subscriber.status === "pending"
+            ? "The yes counts when the link of the confirmation email is used. Until then this address gets nothing."
+            : "This is what was recorded with the yes. The whole proof, with the words of the box, is in the tab Consent records."
         }
       >
         <Fact label="Subscription source">
@@ -120,6 +127,18 @@ function Details({ subscriber }: { subscriber: NewsletterSubscriber }) {
         <Fact label="Agreed to the newsletter">
           <DateTime value={consent.at} />
         </Fact>
+        {/* `undefined`: an API that does not send the field yet. */}
+        {consent.confirmedAt !== undefined ? (
+          <Fact label="Confirmed on">
+            {consent.confirmedAt ? (
+              <DateTime value={consent.confirmedAt} />
+            ) : (
+              <span className="text-ink-muted">
+                {unconfirmedText(subscriber)}
+              </span>
+            )}
+          </Fact>
+        ) : null}
         <Fact label="IP address">
           {consent.ip ? (
             <span className="break-all tabular">{consent.ip}</span>
@@ -153,6 +172,9 @@ function Details({ subscriber }: { subscriber: NewsletterSubscriber }) {
  * gets.
  */
 function describe(subscriber: NewsletterSubscriber | undefined): string {
+  if (subscriber?.status === "pending") {
+    return "This address ticked the box but has not used the link of the confirmation email yet. It gets nothing; the request deletes itself after 7 days.";
+  }
   if (subscriber?.customer) {
     return subscriber.status === "unsubscribed"
       ? "The news of this customer account are switched off: it gets no announcements. The customer can switch them on again in the profile."
@@ -160,7 +182,7 @@ function describe(subscriber: NewsletterSubscriber | undefined): string {
   }
   return subscriber?.status === "unsubscribed"
     ? "This address gets no announcements. The record is kept; the person can sign up again in the shop."
-    : "An address that signed up in the shop without an account. It gets your announcements by email.";
+    : "An address without an account that said yes to news. It gets your announcements by email.";
 }
 
 /**
@@ -250,7 +272,8 @@ export function SubscriberDialog({
                   Delete
                 </ActionButton>
               )}
-              {subscriber.status === "subscribed" ? (
+              {subscriber.status === "subscribed" ||
+              subscriber.status === "pending" ? (
                 <ActionButton
                   permission="notifications.manage"
                   size="lg"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { SearchField } from "@/components/data/filter-bar";
 import { ActionButton } from "@/components/domain/permission";
@@ -22,15 +23,33 @@ import { api } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/error-text";
 import { hasErrorCode } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/api/query-keys";
-import type { Id, OrderSummary, Withdrawal } from "@/lib/api/types";
+import type {
+  Id,
+  OrderSummary,
+  Withdrawal,
+  WithdrawalDetail,
+} from "@/lib/api/types";
+import { formatDay } from "@/lib/format/dates";
 import { LOCALE_LABEL, personEmail, personName } from "@/lib/format/names";
+import { routes } from "@/lib/routes";
+import {
+  AcceptWithdrawal,
+  CompleteWithdrawalDialog,
+  RejectWithdrawalDialog,
+} from "./decision";
 import { LinkedOrder, ReceivedAt, RemoveLinkDialog } from "./parts";
 import { useLinkWithdrawal, useWithdrawal } from "./queries";
 import {
+  ASSESSMENT_NOTE,
   LINK_CHANGES_NOTHING,
   NO_ORDER_FOUND,
+  REJECTION_REASON_LABEL,
+  SETTLED_BY,
   declarationOf,
+  inTimeOf,
   linkActions,
+  statusOf,
+  waitsFor,
 } from "./rules";
 
 /** How many orders the search of the dialog shows. */
@@ -49,9 +68,166 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 const factGrid = "grid gap-x-6 gap-y-3 sm:grid-cols-2";
 
-/** Every field of a declaration, and the order it belongs to. */
-function Details({ withdrawal }: { withdrawal: Withdrawal }) {
-  const { order } = withdrawal;
+const NOT_YET = <span className="text-ink-subtle">Not yet</span>;
+
+/** A day of the assessment, or what stands for a day that is not known. */
+function Day({ value, missing }: { value: string | null; missing: string }) {
+  return value ? (
+    <time dateTime={value} className="tabular">
+      {formatDay(value, { weekday: true })}
+    </time>
+  ) : (
+    <span className="text-ink-subtle">{missing}</span>
+  );
+}
+
+/**
+ * The dates the law attaches to the withdrawal (`assessment`): an aid for
+ * the decision. "In time" is said in words, never by its colour alone.
+ */
+function Dates({ withdrawal }: { withdrawal: WithdrawalDetail }) {
+  const { assessment } = withdrawal;
+  if (!assessment) return null;
+  const inTime = inTimeOf(assessment);
+  const waiting = withdrawal.order ? "Not delivered yet" : "No order";
+  return (
+    <Group title="The dates">
+      <dl className={factGrid}>
+        <Fact label="Delivered on">
+          <Day value={assessment.deliveredOn} missing={waiting} />
+        </Fact>
+        <Fact label="Withdrawal period ends on">
+          <Day
+            value={assessment.periodEndsOn}
+            missing={
+              withdrawal.order ? "Not begun: not delivered yet" : "No order"
+            }
+          />
+        </Fact>
+        <Fact label="Received on">
+          <Day value={assessment.receivedOn} missing="—" />
+        </Fact>
+        <Fact label="In time">
+          <span className="flex flex-col items-start gap-1">
+            <Badge tone={inTime.tone}>{inTime.label}</Badge>
+            <span className="text-13 text-ink-muted">{inTime.text}</span>
+          </span>
+        </Fact>
+        <Fact label="Goods back by">
+          <Day value={assessment.returnDueOn} missing="—" />
+        </Fact>
+        <Fact label="Refund by">
+          <Day value={assessment.refundDueOn} missing="—" />
+        </Fact>
+      </dl>
+      <p className="text-13 text-ink-muted">{ASSESSMENT_NOTE}</p>
+    </Group>
+  );
+}
+
+/** What the shop decided, who and when, and what it waits for. */
+function Decision({ withdrawal }: { withdrawal: WithdrawalDetail }) {
+  const { decision } = withdrawal;
+  const status = statusOf(withdrawal);
+  if (!decision) {
+    return (
+      <Group title="The decision">
+        <p className="text-sm text-ink-muted">
+          Not decided yet. Accept the withdrawal and choose how it is settled,
+          or reject it with the reason. The customer is told by email either
+          way.
+        </p>
+      </Group>
+    );
+  }
+  const hint = status === "accepted" ? waitsFor(withdrawal) : null;
+  return (
+    <Group title="The decision">
+      <dl className={factGrid}>
+        <Fact label={decision.outcome === "accepted" ? "Accepted" : "Rejected"}>
+          <DateTime value={decision.at} />
+        </Fact>
+        <Fact label="Decided by">
+          {decision.byAdmin?.name ?? (
+            <span className="text-ink-subtle">An admin who is gone</span>
+          )}
+        </Fact>
+        {decision.outcome === "rejected" ? (
+          <Fact label="Reason">
+            {decision.reason
+              ? (REJECTION_REASON_LABEL[decision.reason] ?? decision.reason)
+              : NOT_YET}
+          </Fact>
+        ) : (
+          <Fact label="Settled by">
+            {decision.settlement
+              ? (SETTLED_BY[decision.settlement] ?? decision.settlement)
+              : NOT_YET}
+          </Fact>
+        )}
+        {withdrawal.returnState || decision.return ? (
+          <Fact label="Return">
+            <ReturnOf withdrawal={withdrawal} />
+          </Fact>
+        ) : null}
+        <Fact label="Note to the customer" className="sm:col-span-2">
+          {decision.note ? (
+            <span className="whitespace-pre-line">{decision.note}</span>
+          ) : (
+            <span className="text-ink-subtle">None</span>
+          )}
+        </Fact>
+        {withdrawal.internalNote ? (
+          <Fact label="Internal note" className="sm:col-span-2">
+            <span className="whitespace-pre-line">
+              {withdrawal.internalNote}
+            </span>
+          </Fact>
+        ) : null}
+        {status === "completed" ? (
+          <>
+            <Fact label="Completed">
+              <DateTime value={withdrawal.completedAt} />
+            </Fact>
+            <Fact label="Completed by">
+              {withdrawal.completedByAdmin?.name ?? "By itself"}
+            </Fact>
+          </>
+        ) : null}
+      </dl>
+      {hint ? (
+        <Alert tone="info" title="Not completed yet">
+          {hint}
+        </Alert>
+      ) : null}
+    </Group>
+  );
+}
+
+/** The return of the withdrawal, as a link to its page with its status. */
+function ReturnOf({ withdrawal }: { withdrawal: WithdrawalDetail }) {
+  const state = withdrawal.returnState;
+  const id = state?.id ?? withdrawal.decision?.return?.id;
+  const number =
+    state?.returnNumber ?? withdrawal.decision?.return?.returnNumber;
+  if (!id) return NOT_YET;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <Link
+        href={routes.return(id)}
+        className="font-semibold text-link hover:underline"
+      >
+        {number ?? "Open the return"}
+      </Link>
+      {state ? <StatusBadge kind="return" value={state.status} /> : null}
+    </span>
+  );
+}
+
+/** Every field of a declaration, the order it belongs to, the dates and the decision. */
+function Details({ withdrawal }: { withdrawal: WithdrawalDetail }) {
+  const { order, orderState } = withdrawal;
+  const decided = statusOf(withdrawal) !== "received";
   return (
     <>
       <Group title="The declaration">
@@ -98,22 +274,52 @@ function Details({ withdrawal }: { withdrawal: Withdrawal }) {
               <Fact label="Linked">
                 <DateTime value={order.linkedAt} />
               </Fact>
+              {orderState ? (
+                <>
+                  <Fact label="Order status">
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <StatusBadge
+                        kind="order"
+                        value={orderState.orderStatus}
+                      />
+                      <StatusBadge
+                        kind="payment"
+                        value={orderState.paymentStatus}
+                      />
+                    </span>
+                  </Fact>
+                  <Fact label="Delivered">
+                    {orderState.deliveredAt ? (
+                      <DateTime value={orderState.deliveredAt} />
+                    ) : (
+                      <span className="text-ink-subtle">Not delivered</span>
+                    )}
+                  </Fact>
+                </>
+              ) : null}
             </dl>
             <p className="text-13 text-ink-muted">
-              {order.how === "automatic"
-                ? "This link cannot be changed: the customer named this order. "
-                : "A link made by hand can be changed or removed. "}
-              Nothing about the order was changed; cancelling, returning and
-              refunding are done on the page of the order.
+              {decided
+                ? "The declaration is decided: its link cannot be changed any more."
+                : order.how === "automatic"
+                  ? "This link cannot be changed: the customer named this order."
+                  : "A link made by hand can be changed or removed until the declaration is decided."}
             </p>
           </>
+        ) : decided ? (
+          <p className="text-sm text-ink-muted">
+            No order. The declaration is decided: it cannot be linked any more.
+          </p>
         ) : (
           <Alert tone="warning" title="No order">
             {NO_ORDER_FOUND} Find the order and link the declaration to it by
-            hand.
+            hand: an acceptance needs an order.
           </Alert>
         )}
       </Group>
+
+      <Dates withdrawal={withdrawal} />
+      <Decision withdrawal={withdrawal} />
     </>
   );
 }
@@ -299,16 +505,42 @@ function Content({
   error,
   onRetry,
 }: {
-  withdrawal: Withdrawal | undefined;
+  withdrawal: WithdrawalDetail | undefined;
   loading: boolean;
   error: unknown;
   onRetry: () => void;
 }) {
   const [linking, setLinking] = useState(false);
   const [removing, setRemoving] = useState(false);
-  // Why the last attempt to link was refused, said on the details.
-  const [refused, setRefused] = useState<unknown>(null);
+  const [accepting, setAccepting] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  // Why the last attempt to link or to decide was refused, said on the details.
+  const [refused, setRefused] = useState<{
+    title: string;
+    error: unknown;
+  } | null>(null);
   const actions = withdrawal ? linkActions(withdrawal) : "fixed";
+  const status = withdrawal ? statusOf(withdrawal) : undefined;
+  const changed = (error: unknown) =>
+    setRefused({ title: "The withdrawal changed in the meantime", error });
+
+  if (withdrawal && accepting && status === "received") {
+    return (
+      <AcceptWithdrawal
+        withdrawal={withdrawal}
+        onDone={() => {
+          setRefused(null);
+          setAccepting(false);
+        }}
+        onChanged={(error) => {
+          changed(error);
+          setAccepting(false);
+        }}
+        onBack={() => setAccepting(false)}
+      />
+    );
+  }
 
   if (withdrawal && linking && actions !== "fixed") {
     return (
@@ -329,7 +561,7 @@ function Content({
               setLinking(false);
             }}
             onRefused={(error) => {
-              setRefused(error);
+              setRefused({ title: "The declaration was not linked", error });
               setLinking(false);
             }}
           />
@@ -349,6 +581,7 @@ function Content({
         title={
           <span className="flex flex-wrap items-center gap-2.5">
             Withdrawal declaration
+            {status ? <StatusBadge kind="withdrawal" value={status} /> : null}
             {withdrawal && !withdrawal.order ? (
               <Badge tone="attention">No order</Badge>
             ) : null}
@@ -358,8 +591,8 @@ function Content({
       />
       <DialogBody className="gap-5">
         {refused ? (
-          <Alert tone="danger" title="The declaration was not linked">
-            {errorMessage(refused)}
+          <Alert tone="danger" title={refused.title}>
+            {errorMessage(refused.error)}
           </Alert>
         ) : null}
         {error && !withdrawal ? (
@@ -417,21 +650,73 @@ function Content({
             </ActionButton>
           </>
         ) : null}
+        {withdrawal && status === "received" ? (
+          <>
+            <ActionButton
+              permission="orders.manage"
+              variant="danger-outline"
+              size="lg"
+              onClick={() => setRejecting(true)}
+            >
+              Reject
+            </ActionButton>
+            <ActionButton
+              permission="orders.manage"
+              variant={withdrawal.order ? "primary" : undefined}
+              size="lg"
+              blocked={
+                withdrawal.order
+                  ? undefined
+                  : "Link the order first: an acceptance needs an order."
+              }
+              onClick={() => setAccepting(true)}
+            >
+              Accept
+            </ActionButton>
+          </>
+        ) : null}
+        {withdrawal && status === "accepted" ? (
+          <ActionButton
+            permission="orders.manage"
+            variant={
+              withdrawal.decision?.settlement === "manual"
+                ? "primary"
+                : undefined
+            }
+            size="lg"
+            onClick={() => setCompleting(true)}
+          >
+            Mark as completed
+          </ActionButton>
+        ) : null}
       </DialogFooter>
       <RemoveLinkDialog
         withdrawal={removing && withdrawal ? withdrawal : null}
         onClose={() => setRemoving(false)}
+      />
+      <RejectWithdrawalDialog
+        withdrawal={rejecting && withdrawal ? withdrawal : null}
+        onClose={() => setRejecting(false)}
+        onChanged={changed}
+      />
+      <CompleteWithdrawalDialog
+        withdrawal={completing && withdrawal ? withdrawal : null}
+        onClose={() => setCompleting(false)}
+        onChanged={changed}
       />
     </>
   );
 }
 
 /**
- * One declaration (`GET /withdrawals/{id}`) with all its fields, opened
- * from the list, which hands over what it already has while the
- * declaration loads. An admin with "Orders: manage" links a declaration
- * without an order to its order, and changes or removes a link made by
- * hand. A link the API made by what the customer wrote offers neither.
+ * One declaration (`GET /withdrawals/{id}`) with all its fields, its
+ * order, the dates of the law and the decision, opened from the list,
+ * which hands over what it already has while the declaration loads. An
+ * admin with "Orders: manage" links a declaration without an order to its
+ * order and changes or removes a link made by hand (until it is decided;
+ * a link the API made by what the customer wrote offers neither), accepts
+ * or rejects a declaration that waits, and marks an accepted one as
+ * completed.
  */
 export function WithdrawalDialog({
   id,

@@ -171,6 +171,17 @@ const en = {
   contactRole: { customer: "Customer", supplier: "Supplier" },
   documentLanguage: { de: "German", en: "English" },
   source: { shop: "Webshop", billing: "Billing" },
+
+  // The VAT on the fees of the payment provider (rule 11): a reverse
+  // charge, owed and deducted in the same return. Never a cost of an order.
+  feesVat: {
+    title: "VAT on fees (§ 13b)",
+    kind: "Reverse charge",
+    line: (owed: string, deducted: string) =>
+      `VAT on fees (§ 13b): owed ${owed}, deducted ${deducted}`,
+    base: (base: string, rate: string) => `${rate} on ${base} of fees`,
+    note: "Reverse charge: the business owes this VAT and deducts the same amount as input VAT in the same return. It does not change what is payable, and it is in no total.",
+  },
 };
 
 const de: typeof en = {
@@ -342,6 +353,15 @@ const de: typeof en = {
   contactRole: { customer: "Kunde", supplier: "Lieferant" },
   documentLanguage: { de: "Deutsch", en: "Englisch" },
   source: { shop: "Webshop", billing: "Rechnungen" },
+
+  feesVat: {
+    title: "Umsatzsteuer auf Gebühren (§ 13b)",
+    kind: "Steuerschuldnerschaft des Leistungsempfängers",
+    line: (owed, deducted) =>
+      `Umsatzsteuer auf Gebühren (§ 13b): geschuldet ${owed}, abgezogen ${deducted}`,
+    base: (base, rate) => `${rate} auf ${base} Gebühren`,
+    note: "Steuerschuldnerschaft des Leistungsempfängers: Das Unternehmen schuldet diese Umsatzsteuer und zieht denselben Betrag in derselben Voranmeldung als Vorsteuer ab. Die Zahllast ändert sich dadurch nicht, und der Betrag steht in keiner Summe.",
+  },
 };
 
 export const commonText = { en, de };

@@ -4,6 +4,7 @@ import type {
   AdminRef,
   Id,
   IsoDateTime,
+  Locale,
   Translated,
   TranslatedOptional,
 } from "./common";
@@ -23,18 +24,42 @@ export type LegalType =
   | "accessibility";
 export type LegalStatus = "draft" | "published";
 
+/**
+ * Where a version stands in the history of its text (since 2026-12-26):
+ * a `draft`, the `active` version that applies now (one per type at most),
+ * or `archived`: published once and replaced by a later version, never
+ * changed and never deleted. The API works it out from the history each
+ * time, also for versions published before the field existed.
+ */
+export const LEGAL_STATES = ["draft", "active", "archived"] as const;
+export type LegalState = (typeof LEGAL_STATES)[number];
+
 export interface LegalDocumentSummary {
   id: Id;
   type: LegalType;
   version: number;
+  /** As stored. `state` says more: which published version applies. */
   status: LegalStatus;
+  state: LegalState;
   title: Translated;
+  /** The summary of changes against the version before; internal. */
   note: string | null;
   publishedAt: IsoDateTime | null;
+  /** From when the version applies: the moment it was published. `null` on a draft. */
+  validFrom: IsoDateTime | null;
+  /**
+   * Until when it applied: the moment the next version was published.
+   * `null` on a draft and on the active version.
+   */
+  validUntil: IsoDateTime | null;
+  /** The version that replaced this one; `null` unless archived. */
+  supersededBy: { id: Id; version: number } | null;
   /** Who published the version; `null` on a draft, or when the admin no longer exists. */
   publishedByAdmin: AdminRef | null;
   /** Who started the version; `null` when the admin no longer exists. */
   createdByAdmin: AdminRef | null;
+  /** Who changed it last before it was published; `null`: nobody, or the admin is gone. */
+  modifiedByAdmin: AdminRef | null;
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
   /** The published version that applies now. */
@@ -44,6 +69,53 @@ export interface LegalDocumentSummary {
 export interface LegalDocument extends Omit<LegalDocumentSummary, "isCurrent"> {
   /** Plain text or Markdown. One language is enough to publish. */
   content: TranslatedOptional;
+  /** The languages the version has a text in. Only where `content` is answered. */
+  languages: Locale[];
+}
+
+/** One line of a comparison: in both texts, only in the earlier, only in the later. */
+export type LegalDiffOp = "equal" | "removed" | "added";
+
+export interface LegalDiffLine {
+  op: LegalDiffOp;
+  text: string;
+  /** The number of the line in the earlier text; `null` for an added line. */
+  fromLine: number | null;
+  /** The number of the line in the later text; `null` for a removed line. */
+  toLine: number | null;
+}
+
+/** The text of one language, compared line by line. */
+export interface LegalTextDiff {
+  changed: boolean;
+  added: number;
+  removed: number;
+  unchanged: number;
+  /** Every line of both texts in reading order; empty when neither has a text. */
+  lines: LegalDiffLine[];
+}
+
+/** A version as a comparison names it: without its text, with its languages. */
+export type LegalComparedVersion = Omit<LegalDocumentSummary, "isCurrent"> & {
+  languages: Locale[];
+};
+
+/**
+ * `GET …/compare?from=&to=`: two versions of one type. `from` is read as
+ * the earlier one. Line endings and spaces at the end of a line are no
+ * change.
+ */
+export interface LegalComparison {
+  type: LegalType;
+  /** False: titles and texts are the same in both languages. */
+  changed: boolean;
+  from: LegalComparedVersion;
+  to: LegalComparedVersion;
+  title: Record<
+    Locale,
+    { from: string | null; to: string | null; changed: boolean }
+  >;
+  content: Record<Locale, LegalTextDiff>;
 }
 
 export interface LegalDocumentList {
@@ -57,6 +129,7 @@ export interface LegalDocumentList {
 export interface LegalDocumentQuery {
   type?: LegalType;
   status?: LegalStatus;
+  state?: LegalState;
 }
 
 export interface CreateLegalDocumentInput {
@@ -106,6 +179,8 @@ export interface LegalPage {
   draft: LegalPageVersion | null;
   /** How many versions the type has, drafts included. */
   versions: number;
+  /** How many of them are archived: published once and replaced since. */
+  archivedVersions: number;
   /** When address or search-engine texts were last changed; `null`: never. */
   updatedAt: IsoDateTime | null;
 }

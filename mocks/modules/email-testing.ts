@@ -59,6 +59,9 @@ const TYPES: EmailTestType[] = [
     "Withdrawal, to the company",
     ENGLISH,
   ),
+  type("Withdrawals", "withdrawal_accepted", "Withdrawal accepted"),
+  type("Withdrawals", "withdrawal_rejected", "Withdrawal not accepted"),
+  type("News", "newsletter_confirm", "Newsletter: confirm the address"),
   type(
     "Back in stock",
     "back_in_stock_confirm",

@@ -232,4 +232,24 @@ describe("the reports", () => {
     expectShown(money(answered.turnover.value));
     expect(writes()).toEqual([]);
   });
+
+  it("names the VAT on the fees in the EÜR without adding it to a total", async () => {
+    const { from, to } = range();
+    const answered = await api.request<BillingEur>(
+      "GET",
+      `${BASE}/reports/eur?from=${from}&to=${to}`,
+    );
+    const feesVat = answered.expenses.paymentFeesVat;
+    if (!feesVat || feesVat.vatOwed === 0) {
+      throw new Error("No fee of the payment provider in the demo year");
+    }
+    renderPanel(<BillingReportsView />, { path: "/billing/reports" });
+
+    await screen.findByText("Total income");
+    expectShown(
+      `VAT on fees (§ 13b): owed ${money(feesVat.vatOwed)}, deducted ${money(feesVat.inputVat)}`,
+    );
+    expectShown(money(answered.expenses.total));
+    expect(writes()).toEqual([]);
+  });
 });
