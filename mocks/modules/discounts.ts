@@ -11,6 +11,7 @@ import type {
   DiscountUse,
   DiscountUseState,
   OrderItem,
+  StripeCodeBlocker,
 } from "../../src/lib/api/types/index.ts";
 import type { AdminRecord, Db, OrderRecord } from "../db.ts";
 import {
@@ -24,7 +25,7 @@ import {
   zId,
 } from "../http.ts";
 import type { Router } from "../router.ts";
-import { DAY, iso } from "../time.ts";
+import { DAY, HOUR, iso } from "../time.ts";
 import {
   MAX_SCOPE_ENTRIES,
   cleanBrands,
@@ -56,6 +57,17 @@ export interface DiscountCodeRecord {
   isActive: boolean;
   usedCount: number;
   reservedCount: number;
+  /**
+   * What Stripe knows of the code (26, "The code at Stripe"): whether it
+   * has the code as it stands (`told`, with what it was made of), when it
+   * was last told and why it could not be told. Absent: never told.
+   */
+  stripe?: {
+    told: boolean;
+    signature: string;
+    syncedAt: string | null;
+    error: string | null;
+  };
   /** The admin who created it. */
   createdBy: string;
   createdAt: string;
@@ -102,6 +114,87 @@ export function discountState(
   return "active";
 }
 
+// --- The code at Stripe -------------------------------------------------------------
+
+/** The rules of a code that Stripe cannot check; empty: Stripe can take it. */
+export function stripeBlockers(
+  record: DiscountCodeRecord,
+): StripeCodeBlocker[] {
+  const blockers: StripeCodeBlocker[] = [];
+  if (record.type === "free_delivery") blockers.push("free_delivery");
+  if ((record.categoryIds ?? []).length + (record.brands ?? []).length > 0) {
+    blockers.push("scope");
+  }
+  if (record.type !== "free_delivery" && !record.appliesToSaleItems) {
+    blockers.push("sale_items");
+  }
+  if ((record.customerEligibility ?? "all") !== "all") {
+    blockers.push("customers");
+  }
+  if (record.oncePerCustomer) blockers.push("once_per_customer");
+  return blockers;
+}
+
+/**
+ * What Stripe is to know of the code at this moment, as one text; empty
+ * when Stripe is to refuse it: a rule it cannot check, switched off, not
+ * begun, over or used up. The uses left count the paid orders only.
+ */
+function stripeSignature(record: DiscountCodeRecord, now: number): string {
+  if (stripeBlockers(record).length > 0 || !record.isActive) return "";
+  if (record.startsAt && Date.parse(record.startsAt) > now) return "";
+  if (record.expiresAt && Date.parse(record.expiresAt) <= now) return "";
+  const left =
+    record.maxUses === null ? null : record.maxUses - record.usedCount;
+  if (left !== null && left <= 0) return "";
+  return [
+    record.code,
+    record.type,
+    record.value,
+    record.minOrderValue ?? "",
+    record.expiresAt ?? "",
+    left ?? "",
+  ].join("|");
+}
+
+/**
+ * Tells Stripe about one code, as the API does when a code is saved and
+ * with its job. Nothing happens while Stripe knows the code as it stands.
+ * `db.stripeCodesRefused` plays a Stripe that refuses: the reason is kept
+ * and the save itself goes through. `patient` is the run over all codes,
+ * which leaves a refused code alone (30 minutes at the API; here until
+ * the code is saved again, so that the demo keeps its refused code).
+ */
+export function syncStripeCode(
+  db: Db,
+  record: DiscountCodeRecord,
+  now: number,
+  patient = false,
+): void {
+  const signature = stripeSignature(record, now);
+  const known = record.stripe;
+  const inLine =
+    (known?.signature ?? "") === signature &&
+    Boolean(known?.told) === (signature !== "") &&
+    !known?.error;
+  if (inLine || (patient && known?.error)) return;
+  if (db.stripeCodesRefused) {
+    record.stripe = {
+      told: known?.told ?? false,
+      signature: "",
+      syncedAt: iso(now),
+      error: db.stripeCodesRefused.slice(0, 300),
+    };
+    return;
+  }
+  record.stripe = {
+    told: signature !== "",
+    signature,
+    syncedAt: iso(now),
+    error: null,
+  };
+}
+
 export function discountView(
   db: Db,
   record: DiscountCodeRecord,
@@ -134,6 +227,13 @@ export function discountView(
         ? null
         : Math.max(0, record.maxUses - record.usedCount - record.reservedCount),
     state: discountState(record, now),
+    stripe: {
+      eligible: stripeBlockers(record).length === 0,
+      blockers: stripeBlockers(record),
+      active: Boolean(record.stripe?.told) && !record.stripe?.error,
+      syncedAt: record.stripe?.syncedAt ?? null,
+      error: record.stripe?.error ?? null,
+    },
     createdBy: admin ? { id: admin.id, name: admin.name } : null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -489,7 +589,11 @@ export function registerDiscounts(router: Router): void {
           entry.code.toLowerCase().includes(q) ||
           (entry.note ?? "").toLowerCase().includes(q),
       )
-      .map((entry) => discountView(ctx.db, entry, ctx.now))
+      .map((entry) => {
+        // The job of the API: a code that ended meanwhile is off at Stripe.
+        syncStripeCode(ctx.db, entry, ctx.now, true);
+        return discountView(ctx.db, entry, ctx.now);
+      })
       .filter((entry) => !status || entry.state === status);
     return json(page(rows, ctx.query, 24));
   });
@@ -529,18 +633,15 @@ export function registerDiscounts(router: Router): void {
       updatedAt: iso(ctx.now),
     };
     ctx.db.discountCodes.push(record);
+    syncStripeCode(ctx.db, record, ctx.now);
     return json({ discount: discountView(ctx.db, record, ctx.now) }, 201);
   });
 
-  router.get(`${base}/:id`, { permission: "discounts.read" }, (ctx) =>
-    json({
-      discount: discountView(
-        ctx.db,
-        discountById(ctx.db, ctx.params.id ?? ""),
-        ctx.now,
-      ),
-    }),
-  );
+  router.get(`${base}/:id`, { permission: "discounts.read" }, (ctx) => {
+    const record = discountById(ctx.db, ctx.params.id ?? "");
+    syncStripeCode(ctx.db, record, ctx.now, true);
+    return json({ discount: discountView(ctx.db, record, ctx.now) });
+  });
 
   router.patch(
     `${base}/:id`,
@@ -612,6 +713,8 @@ export function registerDiscounts(router: Router): void {
       if (scope && input.brands !== undefined) record.brands = scope.brands;
       if (eligibility) Object.assign(record, eligibility);
       record.updatedAt = iso(ctx.now);
+      // Saving tries Stripe at once, also for a code Stripe refused before.
+      syncStripeCode(ctx.db, record, ctx.now);
       return json({ discount: discountView(ctx.db, record, ctx.now) });
     },
   );
@@ -648,6 +751,32 @@ export interface DemoDiscountCodes {
   diwali: DiscountCodeRecord;
   staff: DiscountCodeRecord;
   xmas: DiscountCodeRecord;
+  thanks: DiscountCodeRecord;
+  newYear: DiscountCodeRecord;
+}
+
+/** Why Stripe refused the one code of the demo that it could not be told. */
+export const DEMO_STRIPE_REFUSAL =
+  "The provided key does not have the required permissions for this endpoint.";
+
+/**
+ * What Stripe knows of the demo codes, once the orders of the demo have
+ * counted their uses: every code was told two hours ago, and one of them
+ * was refused.
+ */
+export function seedStripeCodes(db: Db, now: number): void {
+  const at = now - 2 * HOUR;
+  for (const record of db.discountCodes) {
+    syncStripeCode(db, record, at);
+    if (record.code === "NEWYEAR10") {
+      record.stripe = {
+        told: false,
+        signature: "",
+        syncedAt: iso(at),
+        error: DEMO_STRIPE_REFUSAL,
+      };
+    }
+  }
 }
 
 export function seedDiscountCodes(
@@ -740,6 +869,20 @@ export function seedDiscountCodes(
       startsAt: iso(now + 30 * DAY),
       expiresAt: iso(now + 60 * DAY),
       maxUses: 50,
+    }),
+    // The two codes without a rule Stripe cannot check (26, "The code at
+    // Stripe"): one that Stripe has, and one that Stripe refused.
+    thanks: make("THANKS5", {
+      type: "percent",
+      value: 5,
+      note: "Thank-you card in every parcel",
+    }),
+    newYear: make("NEWYEAR10", {
+      type: "percent",
+      value: 10,
+      note: "New Year newsletter",
+      maxUses: 200,
+      expiresAt: iso(now + 25 * DAY),
     }),
   };
 }

@@ -92,6 +92,7 @@ import {
   CategoriesField,
   scopeText,
 } from "./scope-fields";
+import { FORM_HINT, StripeCheckoutCard, formBlockers } from "./stripe";
 
 const back = { href: routes.discounts, label: "Discount codes" };
 
@@ -184,8 +185,21 @@ function DiscountForm({
   const saleItems = form.watch("appliesToSaleItems");
   const once = form.watch("oncePerCustomer");
   const scopeMode = form.watch("scopeMode");
-  const scopedBoth =
-    form.watch("categoryIds").length > 0 && form.watch("brands").length > 0;
+  const categoryIds = form.watch("categoryIds");
+  const brands = form.watch("brands");
+  const scopedBoth = categoryIds.length > 0 && brands.length > 0;
+  // A hint, not a check: what the rules chosen so far mean for the code
+  // field of Stripe's payment page (26, "The code at Stripe").
+  const cartOnly =
+    formBlockers({
+      type,
+      scopeMode,
+      categoryIds,
+      brands,
+      appliesToSaleItems: saleItems,
+      customerEligibility: form.watch("customerEligibility"),
+      oncePerCustomer: once,
+    }).length > 0;
   const scopeId = useId();
 
   return (
@@ -445,6 +459,12 @@ function DiscountForm({
               hint="Off: the shop does not take the code, whatever else. Orders that used it are not affected."
             />
           </fieldset>
+          <p
+            aria-live="polite"
+            className="glass-inset rounded-lg px-3 py-2 text-13 text-ink-muted"
+          >
+            {cartOnly ? FORM_HINT.cartOnly : FORM_HINT.both}
+          </p>
           <FormError state={state} />
         </CardBody>
       </Card>
@@ -828,6 +848,7 @@ export function DiscountView() {
           <DiscountForm key={data.id} code={data} />
           <div className="flex min-w-0 flex-col gap-6">
             <FactsCard code={data} />
+            <StripeCheckoutCard code={data} />
             <UsesCard code={data} paused={gone} />
           </div>
         </div>

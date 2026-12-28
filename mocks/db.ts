@@ -392,6 +392,11 @@ export interface Db {
   /** Discount codes of the retail shop (26) and their uses by orders. */
   discountCodes: DiscountCodeRecord[];
   discountUses: DiscountUseRecord[];
+  /**
+   * Set in a test: Stripe refuses every discount code it is told about,
+   * with this reason (26, "The code at Stripe"). `null`: Stripe takes them.
+   */
+  stripeCodesRefused: string | null;
   /** Automatic discounts of the retail shop (39): the rules; what they give stands on the pack sizes. */
   automaticDiscounts: AutomaticDiscountRecord[];
   /** Referrals (27), order reviews (28) and problem reports (29). */
@@ -576,6 +581,7 @@ export function emptyDb(config: MockConfig): Db {
     wholesaleProducts: [],
     wholesaleStockMovements: [],
     discountCodes: [],
+    stripeCodesRefused: null,
     automaticDiscounts: [],
     discountUses: [],
     referrals: [],

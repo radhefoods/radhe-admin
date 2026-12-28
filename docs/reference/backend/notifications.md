@@ -24,6 +24,7 @@ Setting up the mail provider is in [setup/aws-ses.md](../setup/aws-ses.md); the 
 | `order_delivered` | The admin moves the order to delivered | email |
 | `order_cancelled` | By the customer, the admin, or because a product sold out. Carries the cancellation invoice as a PDF when the order had an invoice ([invoices](invoices.md)) | email |
 | `payment_failed` | Stripe reports a failed payment | email |
+| `checkout_not_accepted` | A [checkout on Stripe's page](stripe-checkout.md#6-a-payment-the-shop-cannot-accept) was paid and the shop could not accept the order (a code or coins gone meanwhile, an address the shop does not deliver to, ...). Says that nothing was charged, why, and links the cart. To the email given at Stripe | email |
 | `refund_completed` | A refund is complete | email |
 | `return_requested`, `return_approved`, `return_rejected`, `return_completed` | The steps of a [return](returns.md) | email |
 | `issue_received`, `issue_resolved`, `issue_rejected` | The steps of a [problem report](problem-reports.md) | email |
@@ -55,6 +56,7 @@ A step back in the way of an order (a corrected mistake) sends nothing.
 | `order_delivered` | Radhe Order RF-1116 delivered | Radhe Bestellung RF-1116 geliefert |
 | `order_cancelled` | Radhe Order RF-1116 cancelled | Radhe Bestellung RF-1116 storniert |
 | `payment_failed` | Payment for Radhe Order RF-1116 did not go through | Zahlung für Radhe Bestellung RF-1116 nicht erfolgreich |
+| `checkout_not_accepted` | Your order could not be accepted | Ihre Bestellung konnte nicht angenommen werden |
 | `refund_completed` | Refund for Radhe Order RF-1116 | Erstattung für Radhe Bestellung RF-1116 |
 
 The subjects of returns and problem reports name their own number (`RF-1116-R1`, `RF-1116-P1`) and are unchanged, as is the message to Radhe Foods about a withdrawal. The text inside an email keeps "your order".

@@ -1298,3 +1298,392 @@ describe("who a code is for", () => {
     expect(stored(diwali.id)?.eligibleEmails).toEqual(["gita@example.com"]);
   });
 });
+
+describe("the code at Stripe", () => {
+  const HELP =
+    "On Stripe's payment page a code field appears only when the cart has no code and no coins. A code typed there does not change the delivery fee.";
+  const CART_ONLY_HINT =
+    "With these rules the code works in the cart only. Customers cannot type it on Stripe's payment page.";
+  const BOTH_HINT =
+    "Customers can also type this code on Stripe's payment page.";
+
+  /** The box "Stripe checkout" on the page of a code. */
+  const box = async () =>
+    within(await screen.findByRole("region", { name: "Stripe checkout" }));
+
+  it("says in the list where each code can be entered, with the four labels", async () => {
+    renderPanel(<DiscountsView />, { path: "/catalogue/discounts" });
+    // Stripe has the code as it stands.
+    const thanks = await rowOf("THANKS5");
+    expect(thanks.getByText("Active")).toBeInTheDocument();
+    expect(thanks.getByText("Cart and Stripe page")).toBeInTheDocument();
+    // Stripe could take it, but it is over or used up.
+    expect(
+      (await rowOf("SPRING15")).getByText(
+        "Cart and Stripe page (not active now)",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      (await rowOf("EARLYBIRD")).getByText(
+        "Cart and Stripe page (not active now)",
+      ),
+    ).toBeInTheDocument();
+    // A rule Stripe cannot check.
+    for (const text of ["WELCOME5", "DIWALI10", "STAFF50", "XMAS20"]) {
+      expect((await rowOf(text)).getByText("Cart only")).toBeInTheDocument();
+    }
+    // Stripe refused: the error comes before everything else.
+    const newYear = await rowOf("NEWYEAR10");
+    expect(newYear.getByText("Active")).toBeInTheDocument();
+    expect(newYear.getByText("Stripe: not synced")).toBeInTheDocument();
+    expect(newYear.queryByText(/Cart and Stripe page/)).not.toBeInTheDocument();
+  });
+
+  it("explains a code that Stripe has, with the help text and the time", async () => {
+    const thanks = code("THANKS5");
+    expect(thanks.stripe).toEqual({
+      eligible: true,
+      blockers: [],
+      active: true,
+      syncedAt: expect.any(String),
+      error: null,
+    });
+    renderCode(thanks.id);
+    const stripe = await box();
+    expect(
+      stripe.getByRole("heading", { name: "Stripe checkout" }),
+    ).toBeVisible();
+    expect(stripe.getByText(HELP)).toBeInTheDocument();
+    expect(stripe.getByText("Cart and Stripe page")).toBeInTheDocument();
+    expect(
+      stripe.getByText(
+        "Customers can enter this code in the cart or on Stripe's payment page.",
+      ),
+    ).toBeInTheDocument();
+    expect(stripe.getByText(/^Last updated at Stripe:/)).toBeInTheDocument();
+    expect(stripe.queryByRole("list")).not.toBeInTheDocument();
+    // Nothing to press: the API tells Stripe by itself.
+    expect(stripe.queryByRole("button")).not.toBeInTheDocument();
+    expect(stripe.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("explains a code that waits: over, used up, switched off or not begun", async () => {
+    const spring = code("SPRING15");
+    expect(spring.stripe).toMatchObject({
+      eligible: true,
+      blockers: [],
+      active: false,
+      error: null,
+    });
+    renderCode(spring.id);
+    const stripe = await box();
+    expect(
+      stripe.getByText("Cart and Stripe page (not active now)"),
+    ).toBeInTheDocument();
+    expect(
+      stripe.getByText(
+        "Customers can enter this code on Stripe's payment page once it is active, has begun and has uses left.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("names every rule that keeps a code to the cart", async () => {
+    const welcome = code("WELCOME5");
+    expect(welcome.stripe).toEqual({
+      eligible: false,
+      blockers: ["customers", "once_per_customer"],
+      active: false,
+      syncedAt: null,
+      error: null,
+    });
+    const first = renderCode(welcome.id);
+    let stripe = await box();
+    expect(stripe.getByText("Cart only")).toBeInTheDocument();
+    expect(
+      stripe.getByText(
+        "Customers enter this code in the cart. It cannot be typed on Stripe's payment page because:",
+      ),
+    ).toBeInTheDocument();
+    const lines = () =>
+      within(stripe.getByRole("list"))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+    expect(
+      stripe.getByRole("list", { name: "Why WELCOME5 works in the cart only" }),
+    ).toBeInTheDocument();
+    expect(lines()).toEqual([
+      "It is limited to registered customers or to email addresses.",
+      "It can be used once per customer.",
+    ]);
+    // Never told to Stripe: no time to show.
+    expect(
+      stripe.queryByText(/Last updated at Stripe/),
+    ).not.toBeInTheDocument();
+    first.unmount();
+
+    // The other three rules, and one the panel does not know by its plain name.
+    const staff = stored(code("STAFF50").id);
+    if (!staff) throw new Error("No STAFF50 in the demo data");
+    staff.categoryIds = [api.mock.db().categories[0]?.id ?? ""];
+    const second = renderCode(staff.id);
+    stripe = await box();
+    expect(lines()).toEqual([
+      "It is limited to categories or brands.",
+      "It does not apply to products on sale.",
+      "It is limited to registered customers or to email addresses.",
+    ]);
+    second.unmount();
+
+    const free = await api.request<{ discount: DiscountCode }>(
+      "POST",
+      "/v1/admin/discounts",
+      { code: "FREESHIP", type: "free_delivery", value: 0 },
+    );
+    expect(free.discount.stripe?.blockers).toEqual(["free_delivery"]);
+    renderCode(free.discount.id);
+    stripe = await box();
+    expect(lines()).toEqual(["It makes the delivery free."]);
+  });
+
+  it("shows a rule it does not know as the API names it", async () => {
+    const welcome = code("WELCOME5");
+    const real = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await real(input, init);
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.endsWith(`/discounts/${welcome.id}`)) return response;
+        const body = (await response.json()) as { discount: DiscountCode };
+        body.discount.stripe?.blockers.push("first_order" as never);
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+    renderCode(welcome.id);
+    const stripe = await box();
+    expect(
+      within(stripe.getByRole("list"))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "It is limited to registered customers or to email addresses.",
+      "It can be used once per customer.",
+      "first_order",
+    ]);
+    vi.stubGlobal("fetch", real);
+  });
+
+  it("says why Stripe could not be told, and shows what the API answers after a save", async () => {
+    const newYear = code("NEWYEAR10");
+    expect(newYear.stripe).toMatchObject({
+      eligible: true,
+      active: false,
+      error:
+        "The provided key does not have the required permissions for this endpoint.",
+    });
+    const { user } = renderCode(newYear.id);
+    let stripe = await box();
+    expect(stripe.getByText("Stripe: not synced")).toBeInTheDocument();
+    expect(
+      stripe.getByText(
+        "Stripe could not be updated: The provided key does not have the required permissions for this endpoint. The shop tries again automatically; the code works in the cart meanwhile.",
+      ),
+    ).toBeInTheDocument();
+    expect(stripe.getByText(/^Last updated at Stripe:/)).toBeInTheDocument();
+
+    // Saving tries Stripe again; the box shows what the API answers then.
+    await user.type(field("note"), " 2027");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    // Nothing of Stripe is sent.
+    expect(writes()[0]?.body).toEqual({ note: "New Year newsletter 2027" });
+    stripe = await box();
+    expect(await stripe.findByText("Cart and Stripe page")).toBeInTheDocument();
+    expect(stripe.queryByText(/could not be updated/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the save when Stripe refuses, and says so on the page", async () => {
+    const thanks = code("THANKS5");
+    api.mock.db().stripeCodesRefused = "Stripe is not reachable";
+    const { user } = renderCode(thanks.id);
+    await box();
+    await user.clear(field("value"));
+    await user.type(field("value"), "6");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(stored(thanks.id)?.value).toBe(6));
+    const stripe = await box();
+    expect(await stripe.findByText("Stripe: not synced")).toBeInTheDocument();
+    expect(
+      stripe.getByText(
+        "Stripe could not be updated: Stripe is not reachable. The shop tries again automatically; the code works in the cart meanwhile.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing about Stripe when the API answers no stripe object", async () => {
+    const thanks = code("THANKS5");
+    const real = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await real(input, init);
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.endsWith(`/discounts/${thanks.id}`)) return response;
+        const body = (await response.json()) as { discount: DiscountCode };
+        delete body.discount.stripe;
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+    renderCode(thanks.id);
+    expect(
+      await screen.findByRole("region", { name: "Uses" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Stripe checkout" }),
+    ).not.toBeInTheDocument();
+    vi.stubGlobal("fetch", real);
+  });
+
+  it("gives the form a hint that switches as each of the five rules is chosen, and saves every combination", async () => {
+    const { user } = renderPanel(<DiscountNewView />, {
+      path: "/catalogue/discounts/new",
+    });
+    const cartOnly = () => screen.queryByText(CART_ONLY_HINT) !== null;
+    const both = () => screen.queryByText(BOTH_HINT) !== null;
+    await user.type(field("code"), "hint10");
+    await user.type(field("value"), "10");
+    // A new code has none of the five rules.
+    expect(both()).toBe(true);
+    expect(cartOnly()).toBe(false);
+    // What Stripe can check changes nothing: a minimum, a limit, an end.
+    await user.type(field("minOrderValue"), "25");
+    await user.type(field("maxUses"), "50");
+    expect(both()).toBe(true);
+
+    // 1. Once per customer.
+    await user.click(
+      screen.getByRole("switch", { name: "Any number of times per customer" }),
+    );
+    expect(cartOnly()).toBe(true);
+    expect(both()).toBe(false);
+    await user.click(screen.getByRole("switch", { name: "Once per customer" }));
+    expect(both()).toBe(true);
+
+    // 2. Products on sale left out.
+    await user.click(
+      screen.getByRole("switch", { name: "Applies to products on sale" }),
+    );
+    expect(cartOnly()).toBe(true);
+    await user.click(
+      screen.getByRole("switch", { name: "Products on sale are left out" }),
+    );
+    expect(both()).toBe(true);
+
+    // 3. Other than all customers.
+    await user.click(
+      screen.getByRole("radio", { name: "Registered customers only" }),
+    );
+    expect(cartOnly()).toBe(true);
+    await user.click(screen.getByRole("radio", { name: "All customers" }));
+    expect(both()).toBe(true);
+
+    // 4. A category or a brand: "Selected" alone, with nothing chosen, is no rule yet.
+    await user.click(
+      screen.getByRole("radio", { name: "Selected categories and brands" }),
+    );
+    expect(both()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Brands" }));
+    await user.click(
+      await screen.findByRole("option", { name: /^Wagh Bakri/ }),
+    );
+    await user.keyboard("{Escape}");
+    expect(cartOnly()).toBe(true);
+    await user.click(screen.getByRole("radio", { name: "All products" }));
+    expect(both()).toBe(true);
+
+    // 5. Free delivery.
+    await user.selectOptions(field("type"), "free_delivery");
+    expect(cartOnly()).toBe(true);
+
+    // A hint, not a check: the code is created as before.
+    await user.click(screen.getByRole("button", { name: "Create the code" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toMatchObject({
+      code: "HINT10",
+      type: "free_delivery",
+    });
+    expect(writes()[0]?.body).not.toHaveProperty("stripe");
+  });
+
+  it("shows the hint on the form of a saved code from its values", async () => {
+    renderCode(code("WELCOME5").id);
+    await box();
+    expect(screen.getByText(CART_ONLY_HINT)).toBeInTheDocument();
+  });
+
+  it("is answered by the mock as by the API", async () => {
+    // A code Stripe can take is told when it is created.
+    const made = await api.request<{ discount: DiscountCode }>(
+      "POST",
+      "/v1/admin/discounts",
+      { code: "PLAIN7", type: "percent", value: 7 },
+    );
+    expect(made.discount.stripe).toMatchObject({
+      eligible: true,
+      blockers: [],
+      active: true,
+      error: null,
+    });
+    expect(made.discount.stripe?.syncedAt).not.toBeNull();
+    const path = `/v1/admin/discounts/${made.discount.id}`;
+    const patch = async (body: object) =>
+      (await api.request<{ discount: DiscountCode }>("PATCH", path, body))
+        .discount.stripe;
+    // Switched off: eligible, and off at Stripe.
+    expect(await patch({ isActive: false })).toMatchObject({
+      eligible: true,
+      active: false,
+    });
+    expect(await patch({ isActive: true })).toMatchObject({ active: true });
+    // A rule Stripe cannot check keeps it to the cart, in the API's order.
+    expect(
+      await patch({ oncePerCustomer: true, appliesToSaleItems: false }),
+    ).toMatchObject({
+      eligible: false,
+      blockers: ["sale_items", "once_per_customer"],
+      active: false,
+    });
+    // Stripe not answering never fails a save; the reason is kept.
+    api.mock.db().stripeCodesRefused = "Stripe is not reachable";
+    expect(
+      await patch({ oncePerCustomer: false, appliesToSaleItems: true }),
+    ).toMatchObject({
+      eligible: true,
+      active: false,
+      error: "Stripe is not reachable",
+    });
+    // A read leaves a refused code alone; the next save tries again.
+    api.mock.db().stripeCodesRefused = null;
+    const read = await api.request<{ discount: DiscountCode }>("GET", path);
+    expect(read.discount.stripe?.error).toBe("Stripe is not reachable");
+    expect(await patch({ note: "again" })).toMatchObject({
+      active: true,
+      error: null,
+    });
+    // A code that is not begun, over or used up is not active at Stripe.
+    expect(code("XMAS20").stripe).toMatchObject({
+      eligible: false,
+      blockers: ["scope"],
+    });
+    expect(code("EARLYBIRD").stripe).toMatchObject({
+      eligible: true,
+      active: false,
+    });
+  });
+});

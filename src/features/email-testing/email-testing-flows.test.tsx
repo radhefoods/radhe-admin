@@ -94,7 +94,13 @@ describe("the section", () => {
     const type = await select(/^Email type/);
     // With the two emails of a decided withdrawal and the newsletter's
     // confirmation link (since 2026-12-26).
-    expect(within(type).getAllByRole("option")).toHaveLength(31);
+    expect(within(type).getAllByRole("option")).toHaveLength(32);
+    // The email of the checkout on Stripe's page comes with the API's list.
+    expect(
+      within(type).getByRole("option", {
+        name: "Order not accepted after the payment",
+      }),
+    ).toBeInTheDocument();
     for (const name of [
       "Withdrawal accepted",
       "Withdrawal not accepted",

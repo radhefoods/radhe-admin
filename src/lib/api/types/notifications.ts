@@ -24,6 +24,9 @@ export const NOTIFICATION_TYPES = [
   "payment_failed",
   "refund_completed",
   "announcement",
+  // A payment on Stripe's page that the shop could not accept as an order:
+  // nothing was charged. To the address given at Stripe.
+  "checkout_not_accepted",
   // Wholesale quotations (24): to addresses outside the customer base.
   "quotation_received",
   "quotation_request_admin",

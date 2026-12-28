@@ -17,6 +17,8 @@ Setting Stripe up (keys, webhook, the ten events, going live) is in [setup/strip
 
 ## 1. The way of a payment
 
+Since 2026-12-28 there is a second way into the same payment: the [checkout on Stripe's page](stripe-checkout.md), where the customer gives name and addresses at Stripe and the order is written only after the bank's approval. From "settle" on, both go the way drawn here.
+
 ```
 POST /v1/store/checkout ──► order: pending_payment / pending ──► Stripe payment page (approval only)
                                                                         │ customer pays
@@ -137,6 +139,8 @@ Every page carries the look of the shop (`checkoutBranding` in `src/modules/paym
 | `refund.created`, `refund.updated`, `refund.failed`, `charge.refund.updated` | The refund follows Stripe's state |
 | `charge.refunded` | The refunds listed on the charge are applied like the events above (Stripe API versions before 2022-11-15 report refunds this way) |
 
+An event of a page of the [checkout on Stripe's page](stripe-checkout.md) (its metadata has `checkoutId` and no `orderId`) goes to that checkout: `checkout.session.completed` and `checkout.session.async_payment_succeeded` make the order and settle it, `checkout.session.expired` closes the checkout.
+
 Other events are ignored. A refund the API did not ask for (one made by hand in the Stripe dashboard) matches no refund here: it is logged and **nothing changes**, so the order keeps showing the money as not refunded. Refund through the panel.
 
 ### Orders nobody paid for
@@ -249,7 +253,7 @@ The list holds only what is offered now; it is never empty (cards are always the
 - No partial payments, no payment on delivery, no bank transfer as a way to pay for an order.
 - No automatic refund. The admin decides each one.
 - No saved cards: the customer pays on Stripe's page every time.
-- No payment page of the shop's own: the page is Stripe's, and the API only says what it shows.
+- No payment page of the shop's own: the page is Stripe's, and the API only says what it shows. With the [checkout on Stripe's page](stripe-checkout.md) it also asks for name, phone number and addresses, takes a discount code and the yes to the terms.
 - No order of the ways of paying and no text sizes on the payment page: Stripe arranges and draws its page itself.
 - No switch for a way of paying in the panel: it is switched in the Stripe Dashboard, and the panel shows the result.
 - No Stripe Tax and no tax rates at Stripe: VAT is calculated by the API and stated on the invoice.
@@ -289,6 +293,11 @@ The total on the shop's own pages keeps the size of the other amounts; the payme
 | `src/modules/payments/checkout-page.spec.ts` | Unit tests | 18 tests |
 | `src/modules/payments/checkout-page.ts` | Rules and helpers | What the customer reads on Stripe's payment page. |
 | `src/modules/payments/guest-checkout.controller.ts` | Controller | Ordering without an account. |
+| `src/modules/payments/hosted-checkout-rules.spec.ts` | Unit tests | 14 tests |
+| `src/modules/payments/hosted-checkout-rules.ts` | Rules and helpers | The rules of the checkout that happens on Stripe's page, with no database and no Stripe in sight. |
+| `src/modules/payments/hosted-checkout.controller.ts` | Controller | From the cart of a customer to Stripe's page, where the checkout happens. |
+| `src/modules/payments/hosted-checkout.schema.ts` | Schema | How a checkout on Stripe's page stands. |
+| `src/modules/payments/hosted-checkout.service.ts` | Service | The checkout on Stripe's page. |
 | `src/modules/payments/payment-event.schema.ts` | Schema | Every event Stripe sent, once. |
 | `src/modules/payments/payment-methods.controller.ts` | Controller | The ways of paying of the shop, for every page that names them. |
 | `src/modules/payments/payment-methods.service.ts` | Service | Which ways of paying the shop offers at this moment. |
@@ -301,10 +310,12 @@ The total on the shop's own pages keeps the size of the other amounts; the payme
 | `src/modules/payments/refund.schema.ts` | Schema | A refund is decided by the admin, always. |
 | `src/modules/payments/refunds.service.ts` | Service | Refunds. |
 | `src/modules/payments/store-payments.controller.ts` | Controller | From the cart to the payment page, and paying for an order later. |
+| `src/modules/payments/stripe-code-sync.service.ts` | Service | Keeps Stripe informed about the discount codes of the shop, for the code field of its payment page. |
 | `src/modules/payments/stripe-live.gateway.spec.ts` | Unit tests | 13 tests |
 | `src/modules/payments/stripe-live.gateway.ts` | Gateway | Stripe itself. |
 | `src/modules/payments/stripe.gateway.ts` | Gateway | Everything the payments module asks of Stripe, behind one interface. |
 | `src/modules/payments/dto/guest-checkout.dto.ts` | Requests | The delivery address of a guest order. |
+| `src/modules/payments/dto/hosted-checkout.dto.ts` | Requests | What a signed-in customer sends to go from the cart to Stripe's page. |
 | `src/modules/payments/dto/payment.dto.ts` | Requests | Request bodies and query parameters, with their validation. |
 
 <!-- docs:end -->

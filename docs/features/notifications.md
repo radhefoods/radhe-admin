@@ -60,6 +60,7 @@ The panel sends no message itself. It knows these types (`NOTIFICATION_TYPES` in
 | `order_confirmed`, `order_cancelled`, `order_delivered` | An order | No |
 | `order_dispatched` | An order, with the tracking | Yes |
 | `payment_failed` | A payment attempt on a pending order | No |
+| `checkout_not_accepted` | A payment on Stripe's page that the shop could not accept as an order (since 2026-12-28): "Order not accepted after the payment". Nothing was charged; to the address given at Stripe | No |
 | `return_requested`, `return_approved`, `return_rejected`, `return_completed` | A return | No |
 | `refund_completed` | A refund | No |
 | `announcement` | News written by an admin | Yes |

@@ -123,6 +123,35 @@ The state of a use (`DISCOUNT_USE_STATE` in `src/lib/status/index.ts`): `reserve
 
 The page offers one of two actions. A code no order used has "Delete", which asks and sends `DELETE /discounts/{id}`. A code in use has "Switch off" instead (blocked with a hint when it is off already); its confirmation names the paid orders and the orders waiting for payment, which keep their discount. If a delete is still refused with `DISCOUNT_IN_USE` (an order came in meanwhile), the dialog offers "Switch it off instead".
 
+### The code at Stripe (since 2026-12-28)
+
+Backend rules: [`reference/backend/stripe-checkout.md`](../reference/backend/stripe-checkout.md), section 4; brief: `docs/integration/prompts/admin-panel-stripe-checkout.md` in `radhe-api`. With the checkout on Stripe's page a customer goes from the cart straight to Stripe's payment page. A code can then be entered in the cart (every code) or typed on Stripe's page, where Stripe checks it by itself: that works only for a code whose every rule Stripe knows. Every code answers `stripe: { eligible, blockers[], active, syncedAt, error }`. **The panel only reads it: nothing is sent, there is no "sync now" and no link to Stripe.** The API tells Stripe when a code is created, changed, switched or deleted.
+
+The four cases (`stripeStanding` in `stripe.tsx`), asked in this order:
+
+| Condition | Badge | Tone | Sentence of the box |
+| --------- | ----- | ---- | ------------------- |
+| `stripe.error` is set | Stripe: not synced | attention | "Stripe could not be updated: `error`. The shop tries again automatically; the code works in the cart meanwhile." |
+| `stripe.active` | Cart and Stripe page | success | "Customers can enter this code in the cart or on Stripe's payment page." |
+| `stripe.eligible`, not active | Cart and Stripe page (not active now) | neutral | "Customers can enter this code on Stripe's payment page once it is active, has begun and has uses left." |
+| not `stripe.eligible` | Cart only | neutral | "Customers enter this code in the cart. It cannot be typed on Stripe's payment page because:" and one line per entry of `blockers` |
+
+| `blockers` | Line |
+| ---------- | ---- |
+| `free_delivery` | It makes the delivery free. |
+| `scope` | It is limited to categories or brands. |
+| `sale_items` | It does not apply to products on sale. |
+| `customers` | It is limited to registered customers or to email addresses. |
+| `once_per_customer` | It can be used once per customer. |
+
+A blocker the panel does not know is shown as the API names it.
+
+- **The list:** the badge stands under the state badge in the column "State", and beside it on a phone.
+- **The page of a code:** the box "Stripe checkout" (`StripeCheckoutCard`) between "Uses and state" and "Uses": the help text "On Stripe's payment page a code field appears only when the cart has no code and no coins. A code typed there does not change the delivery fee.", the badge, the sentence, and "Last updated at Stripe: …" whenever `syncedAt` is set. After a save the box shows what the API answered.
+- **The form** (new and saved code): a hint under the last field, worked out from the values of the form with the same five rules (`formBlockers`): kind free delivery; a category or a brand chosen ("Selected categories and brands" with nothing chosen is no rule yet); products on sale left out; customers other than all; once per customer. With one of them: "With these rules the code works in the cart only. Customers cannot type it on Stripe's payment page." Without: "Customers can also type this code on Stripe's payment page." It is a hint and checks nothing: every combination is saved as before.
+- **Uses and orders:** unchanged. A use made on Stripe's page counts in `usedCount` and stands in the uses like any other.
+- An API that answers no `stripe` (older than 2026-12-28): the badge and the box are left out and nothing else changes; the hint of the form stays.
+
 ### The code on an order
 
 - **Order lists** (`DiscountBadge` in `src/features/orders/order-columns.tsx`): the code as a badge next to the order number, from `discountCode` of the summary.
@@ -176,6 +205,7 @@ Errors placed at a field (`discountErrorField`): `DISCOUNT_CODE_TAKEN` and `DISC
 | `src/features/discounts/rules.ts` | Labels and texts: `valueText`, `usesText`, `periodText`, `inUse`, `eligibilityText` and the labels of the three choices. |
 | `src/features/discounts/eligibility-fields.tsx` | "Customer eligibility": the three choices and the list of email addresses. |
 | `src/features/discounts/scope-fields.tsx` | The pickers for categories and brands, `scopeText`, `useBrands`. |
+| `src/features/discounts/stripe.tsx` | The code at Stripe: `stripeStanding`, the labels, `blockerLine`, `formBlockers`, `StripeBadge` and the box `StripeCheckoutCard`. |
 | `src/features/discounts/queries.ts` | Queries and mutations. |
 | `src/features/orders/order-columns.tsx`, `src/features/orders/order-items.tsx` | The code on an order. |
 | `src/features/discounts/discount-flows.test.tsx`, `discount-schema.test.ts` | Tests. |
@@ -184,6 +214,9 @@ Errors placed at a field (`discountErrorField`): `DISCOUNT_CODE_TAKEN` and `DISC
 
 ## Not built, limits and known gaps
 
+- **The code at Stripe has only met the mock API** and was never seen in a browser; `e2e/discounts.spec.ts` has no case for it. The badge under the state badge was not seen at the width of the owner's screen.
+- The texts of the page still say that a customer enters a code "on the checkout page". With the checkout on Stripe's page the code is entered in the cart; the brief of 2026-12-28 asked to change nothing else of the page, so they stand.
+- The hint of the form is the panel's own reading of the five rules. Whether a saved code can be typed at Stripe is what the API answers, in the box.
 - A code cannot be limited to single products; the API has no such rule. Categories and brands, and customers: see above.
 - Customer eligibility has only met the mock API and was never seen in a browser. `e2e/discounts.spec.ts` has no case for it.
 - The list cannot be filtered by who a code is for; the API has no such filter.

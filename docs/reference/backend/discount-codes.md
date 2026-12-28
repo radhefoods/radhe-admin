@@ -189,6 +189,7 @@ One bag of atta returned: refund 3.99 − 0.40 = **3.59**; the credit note shows
 | `isActive` | boolean | default true |
 | `usedCount` | int | orders paid with the code |
 | `reservedCount` | int | uses held right now: orders with the code whose payment is under way |
+| `stripe` | object? | how the code stands at Stripe, for the [checkout on Stripe's page](stripe-checkout.md#4-discount-codes): `promotionCodeId`, `couponId`, `signature` (what they were made of), `syncedAt`, `error` |
 | `createdBy` | ObjectId | admin |
 | `createdAt`, `updatedAt` | Date | |
 
@@ -338,6 +339,8 @@ Base `/v1/admin/discounts`. The code object:
 | `DELETE /v1/admin/discounts/{id}` | `discounts.manage` | | `204`; `409 DISCOUNT_IN_USE` once an order used or reserved it (switch it off instead) |
 | `GET /v1/admin/discounts/{id}/uses?page=&limit=` | `discounts.read` | | page of `{ id, orderId, orderNumber, customer { id, email }, amount, state, at, settledAt }`, newest first |
 
+`stripe` (since 2026-12-28) says whether a customer can type the code on Stripe's page ([checkout on Stripe's page](stripe-checkout.md#4-discount-codes)): `{ eligible, blockers[], active, syncedAt, error }`. `eligible` is `true` when Stripe can check every rule of the code; otherwise `blockers` names the rules that keep it to the cart: `free_delivery`, `scope`, `sale_items`, `customers`, `once_per_customer`. `active` is `true` while Stripe knows the code as it stands (a code that is switched off, not begun, over or used up is not active at Stripe). `error` is Stripe's reason when it could not be told; the next run of the job tries again. Saving a code never fails over Stripe.
+
 `scope.kind` is `all`, `categories`, `brands` or `categories_and_brands`. `scope.categories[].name` is `null` for a category deleted since. The choices for a form: the category tree of `GET /v1/admin/categories`, and the brands of `GET /v1/admin/automatic-discounts/brands`.
 
 `customerEligibility` is `all`, `registered` or `emails` (section 2.2), on every code, in the list and in the detail; a code made before 2026-12-24 answers `all`. `eligibleEmails` is the list of addresses of an `emails` code, lower-case, in the order they were sent, and `[]` for the other two kinds.
@@ -377,6 +380,8 @@ Since 2026-12-24 (section 2.2): a guest cannot use a code for `registered` custo
 
 ## 10. Admin panel and retail website
 
+**Checkout on Stripe's page (2026-12-28, open in both frontends).** The cart takes over the code field of the checkout page, with the same calls and reasons. A code without special rules can also be typed on Stripe's page; the panel shows for each code whether that is so (`stripe`). Briefs: [admin-panel-stripe-checkout.md](../integration/prompts/admin-panel-stripe-checkout.md), [retail-website-stripe-checkout.md](../integration/prompts/retail-website-stripe-checkout.md).
+
 **Built in both frontends (seen on 2026-12-17):** the scope in the form and the list of the panel, and the reason `no_matching_products` and `discount.scope` on the checkout page.
 
 **Admin panel:** a "Discount codes" page under the shop's marketing or catalogue area with the list (code, kind and value, state badge, uses "12 of 100 · 1 at checkout" (`usedCount`, `maxUses`, `reservedCount`: a held use is a customer at the payment page, not a redemption, and goes away by itself), period, switch), a form (code with "Generate" button, kind, value, applies to sale items, minimum, period, limit, once per customer, note, active), and a detail with the uses table. Delete only when `usedCount + reservedCount === 0`; otherwise offer "Switch off". Add `discounts.read` / `discounts.manage` to the roles form. On the order detail show the code and the discount row.
@@ -404,6 +409,8 @@ Since 2026-12-24 (section 2.2): a guest cannot use a code for `registered` custo
 | `src/modules/discounts/discounts.module.ts` | Module | Discount codes of the retail shop. |
 | `src/modules/discounts/discounts.service.ts` | Service | Discount codes of the retail shop. |
 | `src/modules/discounts/store-discount-email.controller.ts` | Controller | A guest shows that an email address is theirs, for a discount code that is for some addresses only. |
+| `src/modules/discounts/stripe-codes.spec.ts` | Unit tests | 5 tests |
+| `src/modules/discounts/stripe-codes.ts` | Rules and helpers | Which discount codes a customer can type on Stripe's payment page, and what Stripe is told about them, with no database and no Stripe in sight. |
 | `src/modules/discounts/dto/discount.dto.ts` | Requests | Everything may change; `null` removes a minimum, a date or the limit, and `null` or an empty list opens the code to every category or brand. |
 
 <!-- docs:end -->

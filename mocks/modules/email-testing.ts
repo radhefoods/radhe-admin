@@ -40,6 +40,11 @@ const TYPES: EmailTestType[] = [
   type("Orders", "order_cancelled_by_shop", "Order cancelled by the shop"),
   type("Orders", "order_cancelled_sold_out", "Order cancelled, sold out"),
   type("Payments", "payment_failed", "Payment failed"),
+  type(
+    "Payments",
+    "checkout_not_accepted",
+    "Order not accepted after the payment",
+  ),
   type("Payments", "refund_completed", "Refund completed"),
   type("Returns", "return_requested", "Return requested"),
   type("Returns", "return_approved", "Return approved"),

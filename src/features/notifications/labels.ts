@@ -19,6 +19,8 @@ export const CHANNEL_LABEL: Record<NotificationChannel, string> = {
 
 /** The types whose API name does not read well on its own (24). */
 const TYPE_LABELS: Partial<Record<NotificationType, string>> = {
+  // The checkout on Stripe's page: paid there, not accepted by the shop.
+  checkout_not_accepted: "Order not accepted after the payment",
   quotation_received: "Quotation request received",
   quotation_request_admin: "New quotation request (to the shop)",
   quotation_sent: "Quotation sent",

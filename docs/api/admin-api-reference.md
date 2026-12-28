@@ -2620,6 +2620,22 @@ The code: `id`, `code` (upper case), `note`, `type`, `value` (whole percent, or 
 - `400 VALIDATION_FAILED`: a value that is no address, an address longer than 254 characters, the same address twice (in any capitals), more than 500, or an unknown `customerEligibility`. `400 DISCOUNT_ELIGIBILITY_INVALID`: `emails` without an address (on create; on a change that empties the list; or `customerEligibility: "emails"` on a code that has none).
 - At the checkout a customer with an account uses the address of the account, and a guest confirms the address with a code sent to it; the API checks who the customer is when the code is applied and again when the order is made. The addresses of a code are answered by these admin routes only. In full: [discount-codes.md](../features/discount-codes.md), section 2.2.
 
+**The code at Stripe (since 2026-12-28).** With the [checkout on Stripe's page](../features/stripe-checkout.md#4-discount-codes) a customer can type a code on Stripe's page, where Stripe checks it by itself. Stripe knows only a percentage or an amount, an end, a number of uses and a minimum; a code with any other rule works in the cart of the shop only. Every code answers, in the list and in the detail:
+
+```json
+"stripe": { "eligible": false, "blockers": ["once_per_customer"], "active": false, "syncedAt": null, "error": null }
+```
+
+| Field | Meaning |
+|---|---|
+| `eligible` | `true`: Stripe can check every rule of the code |
+| `blockers[]` | The rules that keep the code to the cart: `free_delivery` (the code makes the delivery free), `scope` (categories or brands), `sale_items` (it leaves out products on sale), `customers` (registered customers or email addresses), `once_per_customer` |
+| `active` | `true`: Stripe knows the code as it stands and accepts it on its page. `false` for a code that is not eligible, switched off, not begun, over or used up, or that Stripe could not be told |
+| `syncedAt` | When Stripe was last told (`null`: never) |
+| `error` | Stripe's reason when it could not be told (`null`: none). The API tries again by itself; saving a code never fails over it |
+
+Nothing is sent for it: the API tells Stripe when a code is created, changed, switched or deleted. A use made on Stripe's page shows in `usedCount` and in the uses of the code like any other.
+
 Orders carry the code: `discountCode` in the summary (section 9.2), and in the detail `discount { code, type, value, amount, state }`, `items[].discountAmount`, `totals.discount` and `finalTotals.discount` (0 on orders from before discount codes). Invoices and credit notes list the discount as negative lines per VAT rate (`Discount DIWALI10`) and carry `totals.discount`. Guest orders take a code too (`discountCode` of the guest checkout).
 
 **Errors:** `400 DISCOUNT_VALUE_INVALID` (a percentage above 100), `400 DISCOUNT_SCHEDULE_INVALID`, `400 DISCOUNT_SCOPE_INVALID` (a category that does not exist, `details.categoryIds`; or a scope on a `free_delivery` code), `400 DISCOUNT_ELIGIBILITY_INVALID` (a code for specific email addresses without an address), `404 DISCOUNT_NOT_FOUND`, `409 DISCOUNT_CODE_TAKEN`, `409 DISCOUNT_IN_USE`. On the store side: `400`/`409 DISCOUNT_NOT_APPLICABLE` with `details { code, reason, messages { en, de } }`.

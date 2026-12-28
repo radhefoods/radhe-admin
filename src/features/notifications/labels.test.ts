@@ -26,6 +26,10 @@ describe("the words of the log", () => {
   it("makes the API's type names readable", () => {
     expect(typeLabel("payment_failed")).toBe("Payment failed");
     expect(typeLabel("refund_completed")).toBe("Refund completed");
+    // The checkout on Stripe's page: paid there, not accepted by the shop.
+    expect(typeLabel("checkout_not_accepted")).toBe(
+      "Order not accepted after the payment",
+    );
     // The two emails about a declaration of withdrawal (43).
     expect(typeLabel("withdrawal_received")).toBe(
       "Withdrawal: confirmation of receipt",

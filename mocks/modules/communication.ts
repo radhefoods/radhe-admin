@@ -62,6 +62,8 @@ const TYPES = [
   "payment_failed",
   "refund_completed",
   "announcement",
+  // A payment on Stripe's page the shop could not accept as an order.
+  "checkout_not_accepted",
   // Back-in-stock emails (35).
   "back_in_stock",
   "back_in_stock_confirm",

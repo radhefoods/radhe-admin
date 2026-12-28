@@ -104,6 +104,36 @@ export const DISCOUNT_RULES = {
   pageLimit: 24,
 } as const;
 
+/**
+ * The rules of a code that Stripe cannot check, so that the code works in
+ * the cart of the shop only (26, "The code at Stripe").
+ */
+export const STRIPE_CODE_BLOCKERS = [
+  "free_delivery",
+  "scope",
+  "sale_items",
+  "customers",
+  "once_per_customer",
+] as const;
+export type StripeCodeBlocker = (typeof STRIPE_CODE_BLOCKERS)[number];
+
+/**
+ * How a code stands at Stripe, for the checkout on Stripe's page (since
+ * 2026-12-28). Read only: the API tells Stripe by itself.
+ */
+export interface DiscountStripe {
+  /** Stripe can check every rule of the code: a customer can type it on Stripe's page. */
+  eligible: boolean;
+  /** The rules that keep the code to the cart; empty when `eligible`. */
+  blockers: StripeCodeBlocker[];
+  /** Stripe knows the code as it stands right now and accepts it on its page. */
+  active: boolean;
+  /** When Stripe was last told; `null`: never. */
+  syncedAt: IsoDateTime | null;
+  /** The reason of Stripe when it could not be told; the API tries again by itself. */
+  error: string | null;
+}
+
 export interface DiscountCode {
   id: Id;
   /** Upper case; letters, digits and hyphens. */
@@ -142,6 +172,11 @@ export interface DiscountCode {
   /** `null` when unlimited. */
   remainingUses: number | null;
   state: DiscountState;
+  /**
+   * The code at Stripe. Every code has it since 2026-12-28; an API that is
+   * older answers none, and the panel then says nothing about Stripe.
+   */
+  stripe?: DiscountStripe;
   createdBy: AdminRef | null;
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;

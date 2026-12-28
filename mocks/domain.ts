@@ -879,6 +879,10 @@ const SUBJECT: Partial<Record<NotificationType, [string, string]>> = {
     "Refund for Radhe Order {n}",
     "Erstattung für Radhe Bestellung {n}",
   ],
+  checkout_not_accepted: [
+    "Your order could not be accepted",
+    "Ihre Bestellung konnte nicht angenommen werden",
+  ],
   announcement: ["{s}", "{s}"],
 };
 

@@ -39,6 +39,7 @@ import {
   valueText,
 } from "./rules";
 import { scopeText } from "./scope-fields";
+import { StripeBadge } from "./stripe";
 
 /** What a code is for; a free-delivery code is for the order, not for products. */
 function Products({ code }: { code: DiscountCode }) {
@@ -155,8 +156,12 @@ const columns: Column<DiscountCode>[] = [
   {
     id: "state",
     header: "State",
+    // Under the state: where the code can be entered (26, "The code at Stripe").
     cell: ({ row }) => (
-      <StatusBadge kind="discount" value={row.original.state} />
+      <span className="flex flex-col items-start gap-1">
+        <StatusBadge kind="discount" value={row.original.state} />
+        <StripeBadge stripe={row.original.stripe} />
+      </span>
     ),
     meta: { skeleton: "w-16" },
   },
@@ -207,6 +212,7 @@ function DiscountCard({ code }: { code: DiscountCode }) {
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-13 text-ink-subtle">
           <span className="tabular">{valueText(code)}</span>
           <StatusBadge kind="discount" value={code.state} />
+          <StripeBadge stripe={code.stripe} />
           <span className="tabular">{usesText(code)}</span>
         </span>
         <span className="truncate text-13 text-ink-subtle">

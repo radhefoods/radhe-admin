@@ -52,6 +52,7 @@ import {
   discountShares,
   reserveDiscountUse,
   seedDiscountCodes,
+  seedStripeCodes,
   type DiscountCodeRecord,
 } from "./modules/discounts.ts";
 import { seedQuotations } from "./modules/quotations.ts";
@@ -2371,6 +2372,9 @@ export function seed(options: SeedOptions): Db {
   // --- The AI chatbot (48): conversations of the last days and the figures
   // of sixty days. After the customers and the products ---------------------
   seedChatbot(db, now);
+  // --- The discount codes at Stripe (26): after the orders, which count the
+  // uses a code has left -----------------------------------------------------
+  seedStripeCodes(db, now);
 
   return db;
 }
