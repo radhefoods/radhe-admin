@@ -145,6 +145,17 @@ export const routes = {
   newsletter: "/communication/newsletter" as Route,
   /** Back-in-stock emails (35): who waits for which pack size, and the rules. */
   backInStock: "/communication/back-in-stock" as Route,
+  /**
+   * The AI chatbot (48): one page with four tabs (`?tab=`), and a page per
+   * conversation.
+   */
+  chatbot: "/communication/chatbot" as Route,
+  chatConversations: "/communication/chatbot?tab=conversations" as Route,
+  /** The conversations of one customer account. */
+  chatConversationsOf: (customerId: Id) =>
+    `/communication/chatbot?tab=conversations&customerId=${customerId}` as Route,
+  chatConversation: (id: Id) =>
+    `/communication/chatbot/conversations/${id}` as Route,
 
   settings: "/settings" as Route,
   settingsCompany: "/settings/company" as Route,

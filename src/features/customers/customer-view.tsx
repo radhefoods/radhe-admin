@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  Bot,
   MessageSquareWarning,
   ReceiptText,
   ShoppingBag,
@@ -386,6 +387,12 @@ function Related({ customer }: { customer: Customer }) {
       label: "Messages",
       icon: Bell,
       show: can("notifications.read"),
+    },
+    {
+      href: routes.chatConversationsOf(customer.id),
+      label: "Chatbot conversations",
+      icon: Bot,
+      show: can("chatbot.read"),
     },
   ];
   const shown = links.filter((link) => link.show);

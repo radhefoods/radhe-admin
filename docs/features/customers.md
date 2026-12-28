@@ -41,7 +41,7 @@ Columns: customer (name, or the email when no name was given), status, kind, lan
 
 ### Read a customer
 
-The header shows the name, the status and the kind. Below it, "Everything of this customer" links to the lists of orders, invoices, returns, problem reports and messages filtered by this customer, each only with its permission.
+The header shows the name, the status and the kind. Below it, "Everything of this customer" links to the lists of orders, invoices, returns, problem reports and messages filtered by this customer, each only with its permission. Since 2026-12-28 "Chatbot conversations" leads to the customer's conversations with the AI assistant (`chatbot.read`, [AI chatbot](ai-chatbot.md)).
 
 | Tab | Needs | Shows |
 | --- | ----- | ----- |

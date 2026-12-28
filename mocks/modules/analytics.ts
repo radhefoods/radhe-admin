@@ -66,7 +66,10 @@ function dayOf(at: string | null | undefined): string | null {
 }
 
 /** The first day of the bucket a day falls in. */
-function bucketOf(day: string, granularity: AnalyticsGranularity): string {
+export function bucketOf(
+  day: string,
+  granularity: AnalyticsGranularity,
+): string {
   if (granularity === "day") return day;
   if (granularity === "month") return firstOfMonth(day);
   const [y, m, d] = day.split("-").map(Number);
@@ -75,7 +78,7 @@ function bucketOf(day: string, granularity: AnalyticsGranularity): string {
 }
 
 /** Every bucket of a range, zero-filled; the first may begin before the range. */
-function bucketsOf(
+export function bucketsOf(
   from: string,
   to: string,
   granularity: AnalyticsGranularity,

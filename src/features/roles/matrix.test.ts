@@ -40,6 +40,8 @@ describe("the rows of the matrix", () => {
       "content",
       "analytics",
       "notifications",
+      // The AI chatbot (48) is an entry of the Communication group.
+      "chatbot",
       "settings",
       "legal",
       "admin_users",
@@ -262,14 +264,14 @@ describe("what a role allows", () => {
     ).toEqual({
       everything: false,
       granted: 4,
-      total: 37,
+      total: 39,
       manages: ["Orders"],
       readsOnly: ["Customers"],
       managesBlind: ["Payments"],
     });
     const superAdmin = summarizeAccess(["*"], catalogue);
     expect(superAdmin.everything).toBe(true);
-    expect(superAdmin.granted).toBe(37);
+    expect(superAdmin.granted).toBe(39);
     expect(summarizeAccess(["orders.*"], catalogue).manages).toEqual([
       "Orders",
     ]);

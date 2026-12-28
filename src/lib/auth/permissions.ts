@@ -18,6 +18,7 @@ export const RESOURCES = [
   "content",
   "analytics",
   "notifications",
+  "chatbot",
   "settings",
   "legal",
   "admin_users",
@@ -120,6 +121,11 @@ export const RESOURCE_LABELS: Record<
   notifications: {
     label: "Communication",
     covers: "The log of messages to customers, and announcements",
+  },
+  chatbot: {
+    label: "AI chatbot",
+    covers:
+      "Read: the settings of the AI assistant of the shop, the text it is given, the conversations of customers with it (they can hold a name and what a customer typed) and its figures. Manage: change the settings, try a question, delete a conversation",
   },
   settings: {
     label: "Shop settings",

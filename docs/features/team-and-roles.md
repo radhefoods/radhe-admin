@@ -27,7 +27,7 @@ Columns of the Roles table: Role (name as a button that opens the role, badges "
 | `roles.read` | Open the Roles page and a role's permissions. Also gives the Team dialogs the full list of roles to choose from. |
 | `roles.manage` | Create, edit and delete roles. |
 
-The role editor lists the permissions the API answers. Since 2026-12-26 they include `carts.read` ("Shopping carts", below Orders), and since 2026-12-27 `carts.manage`, which sends the reminder email of an abandoned cart ([shopping carts](shopping-carts.md)). Analytics is the one read-only row left, with an empty manage column.
+The role editor lists the permissions the API answers. Since 2026-12-26 they include `carts.read` ("Shopping carts", below Orders), and since 2026-12-27 `carts.manage`, which sends the reminder email of an abandoned cart ([shopping carts](shopping-carts.md)). Since 2026-12-28 they include `chatbot.read` and `chatbot.manage` ("AI chatbot", after Communication; [AI chatbot](ai-chatbot.md)): 39 permissions in all. Analytics is the one read-only row left, with an empty manage column.
 
 | Without | The panel |
 | ------- | --------- |

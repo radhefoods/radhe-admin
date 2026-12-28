@@ -75,6 +75,12 @@ import {
   type ShoppingCartRecord,
 } from "./modules/shopping-carts.ts";
 import {
+  emptyChatbot,
+  type ChatbotRecord,
+  type ChatConversationRecord,
+  type ChatDayRecord,
+} from "./modules/chatbot.ts";
+import {
   emptyEmailComposer,
   type ComposedEmailRecord,
   type EmailComposerRecord,
@@ -423,6 +429,10 @@ export interface Db {
   /** Shopping Carts (47): the periods, and the record of every cart. */
   shoppingCartSettings: ShoppingCartSettings;
   shoppingCarts: ShoppingCartRecord[];
+  /** The AI chatbot (48): the settings with what the server can do, the conversations, the figures per day. */
+  chatbot: ChatbotRecord;
+  chatConversations: ChatConversationRecord[];
+  chatDays: ChatDayRecord[];
   /** The email composer (44): the senders and the signature, and the emails, newest first. */
   emailComposer: EmailComposerRecord;
   composedEmails: ComposedEmailRecord[];
@@ -612,6 +622,9 @@ export function emptyDb(config: MockConfig): Db {
     cookieConsents: [],
     shoppingCartSettings: structuredClone(DEFAULT_CART_SETTINGS),
     shoppingCarts: [],
+    chatbot: emptyChatbot(),
+    chatConversations: [],
+    chatDays: [],
     emailComposer: emptyEmailComposer(),
     composedEmails: [],
     trustpilotSettings: {

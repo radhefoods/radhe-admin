@@ -290,6 +290,12 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   SHOPPING_CART_NOT_FOUND:
     "This cart is not recorded any more: its record was deleted when its time was up.",
   CART_REMINDER_NOT_ALLOWED: "A reminder email may not go to this cart.",
+  // the AI chatbot (48)
+  CHATBOT_NOT_CONFIGURED:
+    "Not connected to AWS. The assistant cannot answer until the server has access to Amazon Bedrock.",
+  CHATBOT_TEST_FAILED: "The model did not answer.",
+  CHAT_CONVERSATION_NOT_FOUND:
+    "This conversation does not exist any more: it was deleted, or its time was up.",
   // the email composer (44)
   EMAIL_NOT_FOUND: "This email does not exist (any more).",
   EMAIL_NOT_DRAFT:

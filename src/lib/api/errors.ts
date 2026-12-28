@@ -220,6 +220,10 @@ export const API_ERROR_CODES = [
   // shopping carts (47)
   "SHOPPING_CART_NOT_FOUND",
   "CART_REMINDER_NOT_ALLOWED",
+  // the AI chatbot (48)
+  "CHATBOT_NOT_CONFIGURED",
+  "CHATBOT_TEST_FAILED",
+  "CHAT_CONVERSATION_NOT_FOUND",
   // the email composer (44)
   "EMAIL_NOT_FOUND",
   "EMAIL_NOT_DRAFT",
@@ -300,6 +304,8 @@ export interface ErrorDetails {
   LEGAL_SLUG_TAKEN: { slug: string; type: LegalType };
   /** Why the reminder email of a cart may not go (47). */
   CART_REMINDER_NOT_ALLOWED: { reason: string } | undefined;
+  /** Why the model did not answer a test question, and what AWS said (48). */
+  CHATBOT_TEST_FAILED: { reason: string; message: string } | undefined;
   /** The number of the published version, and of the draft it overtook (6). */
   LEGAL_VERSION_SUPERSEDED: { current: number; version: number };
   CATEGORY_ORDER_INVALID: { expected: Id[] };

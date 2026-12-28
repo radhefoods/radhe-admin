@@ -39,3 +39,4 @@ export * from "./search";
 export * from "./billing";
 export * from "./cookie-consent";
 export * from "./carts";
+export * from "./chatbot";

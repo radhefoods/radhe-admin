@@ -60,6 +60,7 @@ import { seedNewsletter } from "./modules/newsletter.ts";
 import { seedWithdrawals } from "./modules/withdrawals.ts";
 import { seedCookieConsent } from "./modules/cookie-consent.ts";
 import { seedShoppingCarts } from "./modules/shopping-carts.ts";
+import { seedChatbot } from "./modules/chatbot.ts";
 import { seedEmails } from "./modules/emails.ts";
 import { seedHomepage } from "./modules/homepage.ts";
 import { seedStockAlerts } from "./modules/stock-alerts.ts";
@@ -123,6 +124,9 @@ export const ALL_PERMISSIONS = [
   // Shopping Carts (47): `manage` sends the reminder email of an abandoned cart.
   "carts.read",
   "carts.manage",
+  // The AI chatbot (48).
+  "chatbot.read",
+  "chatbot.manage",
 ];
 
 /** The sign-ins of the demo. Every admin also accepts the code 000000. */
@@ -2364,6 +2368,9 @@ export function seed(options: SeedOptions): Db {
   // --- Shopping Carts (47): a cart in every state. After the orders and the
   // automatic discounts: a cart holds the prices of the moment ---------------
   seedShoppingCarts(db, now);
+  // --- The AI chatbot (48): conversations of the last days and the figures
+  // of sixty days. After the customers and the products ---------------------
+  seedChatbot(db, now);
 
   return db;
 }

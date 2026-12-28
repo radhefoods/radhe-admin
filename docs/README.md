@@ -107,6 +107,7 @@ docs/
 | Announcements with preview and recipient counts | Implemented | [announcements](features/announcements.md) |
 | Back-in-stock emails ("Notify me"): demand per pack size, requests, rules, "Notify now" | Implemented (met only the mock API so far) | [back in stock](features/back-in-stock.md) |
 | Newsletter: everybody who said yes (addresses without an account and customers) with the subscription source, addresses that wait for their confirmation, the consent records (read only), the switch of the sign-up, "Unsubscribe", "Delete" | Implemented (met only the mock API so far) | [newsletter](features/newsletter.md) |
+| AI Chatbot: the settings of the AI assistant of the shop with its state and main switch, the fixed rules and everything the model is told, a test chat, the conversations of customers with one conversation and "Delete", the figures of a period with the budget | Implemented (met only the mock API so far) | [AI chatbot](features/ai-chatbot.md) |
 
 ### Settings and access
 

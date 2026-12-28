@@ -2,6 +2,8 @@ import type {
   AnalyticsQuery,
   CartAnalyticsQuery,
   CartQuery,
+  ChatbotAnalyticsQuery,
+  ChatConversationQuery,
   CookieStatsQuery,
   AnnouncementQuery,
   AutomaticDiscountQuery,
@@ -356,6 +358,22 @@ export const queryKeys = {
       ["shopping-carts", "analytics", query] as const,
     settings: ["shopping-carts", "settings"] as const,
     reminderSettings: ["shopping-carts", "reminder-settings"] as const,
+  },
+  /**
+   * The AI chatbot (48): the settings with the status, the text the model
+   * is given, the conversations and the figures of a period.
+   */
+  chatbot: {
+    all: ["chatbot"] as const,
+    settings: ["chatbot", "settings"] as const,
+    prompt: (locale: "en" | "de") => ["chatbot", "prompt", locale] as const,
+    conversations: ["chatbot", "conversations"] as const,
+    conversationList: (query: ChatConversationQuery = {}) =>
+      ["chatbot", "conversations", "list", query] as const,
+    conversation: (id: Id) =>
+      ["chatbot", "conversations", "detail", id] as const,
+    analytics: (query: ChatbotAnalyticsQuery = {}) =>
+      ["chatbot", "analytics", query] as const,
   },
   /** Cookie consent (46): the settings of the banner, the figures, the records of one consent ID. */
   cookieConsent: {

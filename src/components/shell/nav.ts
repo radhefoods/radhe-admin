@@ -5,6 +5,7 @@ import {
   BellRing,
   BookOpenCheck,
   BookOpenText,
+  Bot,
   ChartColumn,
   CircleCheckBig,
   CircleHelp,
@@ -441,6 +442,14 @@ export const NAVIGATION: NavGroup[] = [
         requires: "notifications.read",
         keywords:
           "notify me stock alerts sold out waiting demand restock email pack size",
+      },
+      {
+        label: "AI Chatbot",
+        href: routes.chatbot,
+        icon: Bot,
+        requires: "chatbot.read",
+        keywords:
+          "ai assistant chat bot ki conversations customers questions answers bedrock nova aws model instructions budget try figures handover",
       },
     ],
   },
