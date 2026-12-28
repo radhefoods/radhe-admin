@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 import type { HomepageSection } from "@/lib/api/types";
 import {
+  bestsellerTagOf,
   defaultSeeAllText,
   itemKey,
   itemOf,
@@ -29,6 +30,7 @@ const section: HomepageSection = {
   salesPeriodDays: 30,
   maxItems: 8,
   displayLayout: "horizontal_scroll",
+  bestsellerTag: false,
   hideSoldOut: false,
   showSeeAll: true,
   seeAllUrl: "/products",
@@ -119,6 +121,7 @@ describe("what the API is sent", () => {
       source: "manual",
       maxItems: 8,
       displayLayout: "horizontal_scroll",
+      bestsellerTag: false,
       hideSoldOut: false,
       showSeeAll: false,
       isActive: false,
@@ -132,6 +135,8 @@ describe("what the API is sent", () => {
             source: "main",
             categoryId: "66f3000000000000000000c1",
             salesPeriodDays: "14",
+            // The switches of a products section stay behind too.
+            bestsellerTag: true,
             hideSoldOut: true,
             // An address without "See all" is not sent.
             seeAllUrl: "/categories",
@@ -199,6 +204,59 @@ describe("what the API is sent", () => {
       "horizontal_scroll",
     );
     expect(layoutOf({ displayLayout: "full_grid" })).toBe("full_grid");
+  });
+
+  it("sends the Bestseller tag of a products section, and a change of it alone", () => {
+    expect(newSectionDefaults().bestsellerTag).toBe(false);
+    expect(toSectionInput(parse(valid({ bestsellerTag: true })))).toMatchObject(
+      { type: "products", bestsellerTag: true },
+    );
+    // The source "Bestsellers" sends the switch as the form holds it.
+    expect(
+      toSectionInput(parse(valid({ source: "bestsellers" }))),
+    ).toMatchObject({ source: "bestsellers", bestsellerTag: false });
+    for (const type of ["categories", "brands"] as const) {
+      expect(
+        toSectionInput(
+          parse(valid({ type, source: "manual", bestsellerTag: true })),
+        ),
+      ).not.toHaveProperty("bestsellerTag");
+    }
+
+    const on = parse({ ...sectionDefaults(section), bestsellerTag: true });
+    expect(toSectionPatch(on, section)).toEqual({ bestsellerTag: true });
+    const stored: HomepageSection = { ...section, bestsellerTag: true };
+    expect(sectionDefaults(stored).bestsellerTag).toBe(true);
+    expect(toSectionPatch(parse(sectionDefaults(stored)), stored)).toEqual({});
+    expect(
+      toSectionPatch(
+        parse({ ...sectionDefaults(stored), bestsellerTag: false }),
+        stored,
+      ),
+    ).toEqual({ bestsellerTag: false });
+    // A categories section never sends it.
+    const categories: HomepageSection = { ...section, type: "categories" };
+    expect(
+      toSectionPatch(
+        parse({ ...sectionDefaults(categories), bestsellerTag: true }),
+        categories,
+      ),
+    ).toEqual({});
+  });
+
+  it("reads a section from before the Bestseller tag as switched off", () => {
+    const { bestsellerTag: _tag, ...before } = section;
+    expect(bestsellerTagOf({})).toBe(false);
+    expect(bestsellerTagOf({ bestsellerTag: true })).toBe(true);
+    expect(sectionDefaults(before as HomepageSection).bestsellerTag).toBe(
+      false,
+    );
+    expect(
+      toSectionPatch(
+        parse(sectionDefaults(before as HomepageSection)),
+        before as HomepageSection,
+      ),
+    ).toEqual({});
   });
 
   it("changes nothing when nothing was changed", () => {

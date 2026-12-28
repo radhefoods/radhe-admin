@@ -3172,7 +3172,9 @@ Since 2026-12-20 the list holds **everybody who said yes**: the addresses withou
 | `status` | `active`: the yes is in force. `withdrawn`: it was taken back |
 | `place` | Where the box was ticked: `footer`, `checkout`, `registration`, `profile` |
 | `proof` | How the address was shown to be the person's: `account` (signed in to the account of the address), `double_opt_in` (the link of the confirmation email), `recorded_earlier` (a yes of before 2026-12-26, taken over as it was recorded then) |
-| `wording` | The words beside the box, in the language shown, with their version; `null` on a yes of before 2026-12-26 |
+| `wording` | The words beside the box, in the language shown, with their version; `null` on a yes of before 2026-12-26. Version 2 (since 2026-12-27) names reminders of a cart |
+| `coversCartReminders` | Since 2026-12-27: `true` when this yes is in force and names reminders of a cart (words of version 2 or later, proven by an account or a confirmation link). Only such a yes gets a cart reminder |
+| `earlier` | Since 2026-12-27: what the yes said before the person agreed to newer words, the oldest first: `[{ wording, place, proof, givenAt }]`. Empty on a yes that was never renewed |
 | `withdrawnBy` | `link`, `profile`, `admin` (then `withdrawnByAdmin { id, name }`), `account_closed`; `null` while active |
 | `deleteAfter` | When a withdrawn record deletes itself: 1 January, three years after the end of the year of the withdrawal. `null` while active |
 
@@ -3198,7 +3200,7 @@ Added on 2026-12-19 ([homepage.md](../features/homepage.md) has the long version
 | `PUT /v1/admin/homepage/status` | `{ enabled }` | `{ enabled }`. Off: the shop shows its built-in homepage, whatever the sections say |
 | `GET /v1/admin/homepage/preview` | `locale?` (`en`, `de`), `scope?` (`all`, `live`) | `{ enabled, sections }` as the shop is answered (section 30 of the customer documentation), each section with `status`; `scope=all` (default) also shows what is switched off, scheduled, over or empty |
 | `GET /v1/admin/homepage/brands` | | `{ items: [{ name, productCount }] }`: the brands to pick from |
-| `POST /v1/admin/homepage/sections` | `title { en, de? }`, `type`, and optionally `source`, `items`, `categoryId`, `salesPeriodDays`, `maxItems`, `displayLayout`, `hideSoldOut`, `showSeeAll`, `seeAllUrl`, `isActive`, `startsAt`, `endsAt` | `201 { section }`, last in the order, switched off unless `isActive` is sent |
+| `POST /v1/admin/homepage/sections` | `title { en, de? }`, `type`, and optionally `source`, `items`, `categoryId`, `salesPeriodDays`, `maxItems`, `displayLayout`, `bestsellerTag`, `hideSoldOut`, `showSeeAll`, `seeAllUrl`, `isActive`, `startsAt`, `endsAt` | `201 { section }`, last in the order, switched off unless `isActive` is sent |
 | `PUT /v1/admin/homepage/sections/order` | `{ orderedIds }`: every section exactly once | `204` |
 | `GET /v1/admin/homepage/sections/{id}` | | `{ section }` with `entries` |
 | `PATCH /v1/admin/homepage/sections/{id}` | any field of the creation but `type` and `items`; `null` removes `categoryId`, `seeAllUrl`, `startsAt`, `endsAt` | `{ section }` |
@@ -3222,6 +3224,7 @@ Added on 2026-12-19 ([homepage.md](../features/homepage.md) has the long version
   "salesPeriodDays": 30,
   "maxItems": 8,
   "displayLayout": "horizontal_scroll",
+  "bestsellerTag": false,
   "hideSoldOut": false,
   "showSeeAll": true,
   "seeAllUrl": null,
@@ -3244,6 +3247,8 @@ Added on 2026-12-19 ([homepage.md](../features/homepage.md) has the long version
 `status` ∈ `live`, `inactive`, `scheduled`, `expired`. `maxItems` 1 to 100 (default 8), `salesPeriodDays` 1 to 365 (default 30), at most 100 entries per section and 100 sections. `seeAllUrl` is a path of the shop starting with `/` or an `https://` address.
 
 `displayLayout` (since 2026-12-20) ∈ `horizontal_scroll` (default: one row that moves sideways, with arrows; "Horizontal Scroll" in the panel) and `full_grid` (every entry the section shows at once, in rows, without arrows; "Full Grid"). It is chosen per section, every `type` takes both, and it is sent with `POST` and `PATCH` like the other fields. It changes only how the shop lays the section out: the entries, their order and `maxItems` work the same in both. A section created before the field existed answers `horizontal_scroll`. Another value answers `400 VALIDATION_FAILED`.
+
+`bestsellerTag` (since 2026-12-27) is a boolean, default `false`, sent with `POST` and `PATCH` like the other fields: with it the shop marks the products of the section as bestsellers. Only a section of `type: "products"` can switch it on; `true` on a `categories` or `brands` section answers `400 HOMEPAGE_SECTION_INVALID` (`details: { type, bestsellerTag: true }`), `false` is accepted there. The section object carries the switch as it is stored, `false` for a section created before the field existed. The shop is answered `true` for every section with `source: "bestsellers"` whatever the switch says, which the preview shows. It changes nothing else of a section: items, order, `maxItems` and "See all" stay.
 
 **`entries`** (on every answer with one section) are the `items` in their order, each with what it names, `shown` (whether the shop shows it at the moment) and `issue`:
 
@@ -3492,15 +3497,68 @@ Added on 2026-12-26 ([shopping-carts.md](../features/shopping-carts.md) has the 
 | `GET /v1/admin/shopping-carts/analytics` | The ranges of section 21, `customerType`, `limit` | `{ range, periods, counts, value, conversionRate, abandonmentRate, averageCartValue, recoveredRevenue, customerTypes: { registered, guest }, products: { added, removed, abandoned, purchased }, insights }`. `insights` (since 2026-12-27): `funnel[] { step, carts, share, fromPrevious }`; rows `{ key, carts, converted, abandoned, value, conversionRate, abandonmentRate }` in `devices`, `operatingSystems`, `browsers`, `languages`, `sources`, `campaigns`, `customers`, `valueBands` (with `from`, `to`), `freeDelivery`, `stockIssue`, `discounts`; `discountCodes[] { code, carts, accepted, refused, converted }`; `weekdays[] { weekday, carts, converted }`; `hours[] { hour, carts, converted }`; `timeToBuy { carts, averageMinutes, bands[] { key, from, to, carts } }` |
 | `GET /v1/admin/shopping-carts/settings` | | `{ shoppingCarts: { enabled, inactiveAfterMinutes, abandonedAfterHours, retentionDays } }` |
 | `PUT /v1/admin/shopping-carts/settings` | Any part of it | The same, as stored. 5 to 1440 minutes, 1 to 720 hours, 7 to 730 days; inactive must come before abandoned, and a record be kept longer than that |
+| `GET /v1/admin/shopping-carts/reminders/settings` | | `{ reminders: { automatic, afterHours, subject { en, de }, message { en, de }, rules { automaticWindowHours, manualGapHours, linkDays, attributionDays }, consent { version, coversFromVersion, text { en, de } } } }` |
+| `PUT /v1/admin/shopping-carts/reminders/settings` | Any part of `automatic`, `afterHours` (1 to 720, shorter than the retention), `subject { en?, de? }` (1 to 150 characters), `message { en?, de? }` (1 to 2000, plain text, line breaks kept) | The same, as stored. `rules` and `consent` are fixed |
+| `POST /v1/admin/shopping-carts/reminders/preview` | `locale` (`en`, `de`), and optionally the unsaved `subject` and `message` of the form | `200 { preview: { subject, html, text } }`: the email with products of the shop in the place of a cart, the pictures inside the HTML |
+| `POST /v1/admin/shopping-carts/reminders/test` | The same, and `to` (left out: the address of the admin) | `200 { test: { to, messageId } }`; `503 EMAIL_TEST_FAILED` |
+| `POST /v1/admin/shopping-carts/{id}/reminder` | | `201 { reminder: { id, at, kind, status, sentAt, reason, language } }`; `409 CART_REMINDER_NOT_ALLOWED` with `details.reason`; `404 SHOPPING_CART_NOT_FOUND` |
 
 - **The status is worked out when asked:** `active` within the inactivity period (30 minutes), then `inactive`, `abandoned` after the abandonment period (24 hours) with something in it and never paid, `converted` once the order is paid; `recovered` marks a converted cart that had been abandoned. Ask again to refresh a list; there is no push channel.
-- `history[].type`: `created`, `added`, `removed`, `quantity_changed`, `reactivated`, `linked`, `merged`, `checkout_started`, `converted`; since 2026-12-27 also `checkout_viewed`, `discount_accepted`, `discount_refused`, `discount_removed`, `out_of_stock`. Show a type the panel does not know as its name, never as an error.
+- `history[].type`: `created`, `added`, `removed`, `quantity_changed`, `reactivated`, `linked`, `merged`, `checkout_started`, `converted`; since 2026-12-27 also `checkout_viewed`, `discount_accepted`, `discount_refused`, `discount_removed`, `out_of_stock`, `reminder_sent`. Show a type the panel does not know as its name, never as an error.
 - **The visit (since 2026-12-27).** `client.device`: `mobile`, `tablet`, `desktop`, `other`. `client.os`: `android`, `ios`, `windows`, `macos`, `linux`, `chromeos`, `other`. `client.browser`: `chrome`, `safari`, `firefox`, `edge`, `samsung`, `opera`, `other`. `language`: `en`, `de`. `source`: `direct`, `search`, `social`, `email`, `ads`, `referral` (null without a yes to analytics). `customerKind`: `new`, `returning` (null for a visitor). `step`: `cart`, `checkout`, `payment`, `paid`. `discount.outcome`: `accepted`, `refused`. Only these kinds are kept: no `User-Agent` text, no IP address, no address of a page. In `insights` the key `unknown` stands for carts whose record does not say; `valueBands` keys are `under_25`, `25_to_50`, `50_to_75`, `75_to_100`, `over_100` (euros; `from` and `to` in cents); `freeDelivery` keys `reached`, `not_reached`, `unknown`; `stockIssue` keys `yes`, `no`; `discounts` keys `accepted`, `refused`, `none`; `customers` keys `new`, `returning`, `guest`; `weekdays` 1 (Monday) to 7; `timeToBuy.bands` keys `within_1_hour`, `within_1_day`, `within_3_days`, `longer` (minutes).
 - `checkout.status`: `not_started`, `started`, `paid`, `given_up`.
 - `customer` is null for a visitor who has not reached the checkout. `marketingConsent` is the switch of the account, the newsletter for a guest, null while nobody is known.
-- `reminder.allowed` is true only for an abandoned cart with a known address and a yes to marketing emails; `reason` otherwise: `not_abandoned`, `no_email`, `no_marketing_consent`. The API sends no reminder.
+- **Reminder emails (since 2026-12-27,** [shopping-carts.md](../features/shopping-carts.md), section 8**).** Every row and the cart in full carry `reminders { count, last { at, kind, status, sentAt } | null, recovered }` and `reminder { allowed, reason }`; the cart in full also `reminders.items[]` (`id`, `at`, `kind` `automatic` or `manual`, `status` `queued`, `sent`, `failed` or `skipped`, `sentAt`, `reason`, `language`, `adminId`).
+- `reminder.allowed` says whether the button "Send reminder" works: only for an abandoned cart of a known, confirmed address whose yes to news by email names reminders of a cart. Else `reason`: `recording_off`, `not_abandoned`, `no_email`, `email_not_verified`, `no_marketing_consent`, `consent_without_reminders` (the customer agreed to the words of before 2026-12-27, which did not name reminders), `reminded_recently` (within 24 hours). Sending can also answer `nothing_to_order`. **Changed:** until 2026-12-27 `allowed` was true for any abandoned cart whose owner had the news on, and the API sent nothing.
+- A reminder is marketing and is checked twice: when it is queued and at the moment it leaves. One that was held back then is `skipped` with its `reason` (the cart was paid for or changed, the yes was withdrawn).
+- The automatic reminder is **off** until `automatic` is switched on. It goes once per stretch without a change of the cart, `afterHours` after the last change, and never to a cart that became due more than `rules.automaticWindowHours` (48) hours ago.
+- `analytics.reminders`: `sent`, `queued`, `failed`, `skipped`, `cartsReminded`, `recoveredCarts`, `recoveredRevenue` (cents), `recoveryRate` (percent of the carts reminded), `byKind { automatic, manual }` each with `sent`, `recoveredCarts`, `recoveredRevenue`, and `attributionDays`. It counts the reminders queued in the period. A payment counts once, after it was confirmed, for the last reminder sent within 7 days before it.
+- `GET …/settings` answers `reminders` inside `shoppingCarts` too; its `PUT` leaves them alone.
 - A record is deleted `retentionDays` after its last change.
 
-**Permissions:** `carts.read` (new: give it to the roles that may see carts) for everything but `PUT …/settings`, which needs `settings.manage`.
+**Permissions:** `carts.read` (new: give it to the roles that may see carts) for everything but `PUT …/settings`, which needs `settings.manage`. Since 2026-12-27: `PUT …/reminders/settings` and `POST …/reminders/test` need `settings.manage`, and `POST …/{id}/reminder` needs **`carts.manage`** (new: give it to the roles that may send a reminder; `GET /v1/admin/roles/permissions` lists it).
 
 **In the panel:** a menu "Shopping Carts" with All Carts, Active Carts, Abandoned Carts, Converted Carts and Cart Analytics, the cart details page, and a box with the periods in the Shop Settings. The analysis of the visit adds the funnel and the breakdowns to Cart Analytics, four filters and a "Visit" box to the list and the details ([shopping-carts.md](../features/shopping-carts.md), section 5, point 6).
+
+## 48. AI chatbot
+
+Added on 2026-12-28 ([chatbot.md](../features/chatbot.md) has the long version, with the rules, every field and the screens; [setup/aws-bedrock.md](../setup/aws-bedrock.md) sets up AWS). An AI assistant answers customers in a chat window of the shop, with a language model at Amazon Bedrock (Amazon Nova Micro by default). It is **off** until switched on, and off while the server has no AWS keys.
+
+| Call | Query / body | Answers |
+| --- | --- | --- |
+| `GET /v1/admin/chatbot/settings` | | `{ chatbot: { settings, status, rules } }`. `settings`: `enabled`, `name { en, de }`, `welcome { en, de }`, `suggestions [{ en, de }]`, `instructions`, `model { id, temperature, maxOutputTokens, inputPricePerMillion, outputPricePerMillion }`, `limits { messageLength, messagesPerConversation, historyMessages, dailyBudgetUsd, monthlyBudgetUsd }`, `retentionDays`. `status`: `configured` (the server has AWS keys), `region`, `active` (customers are answered now), `spend { todayUsd, monthUsd, dailyBudgetUsd, monthlyBudgetUsd, exhausted }`, `lastFailure { at, reason, message }` or null. `rules`: the fixed rules of the assistant as text, read-only |
+| `PUT /v1/admin/chatbot/settings` | Any part of `settings`; a part that is left out stays, also inside `name`, `welcome`, `model`, `limits`. `suggestions` is replaced as a whole | The same as the `GET`. `400 VALIDATION_FAILED` with the fields |
+| `GET /v1/admin/chatbot/prompt` | `locale` (`en` default, `de`) | `{ prompt: { locale, model, system, tools: [{ name, description }] } }`: the whole text the model is given now (rules, shop facts from the settings, instructions) and what it can look up |
+| `POST /v1/admin/chatbot/test` | `{ message, locale?, history?: [{ role: "customer" \| "assistant", text }] }` (history at most 20) | `{ reply: { kind, text, products[], support }, debug: { model, region, language, requests, tools[], inputTokens, outputTokens, costUsd, latencyMs } }`. Works while the assistant is off. `409 CHATBOT_NOT_CONFIGURED`; `503 CHATBOT_TEST_FAILED` with `details { reason, message }` |
+| `GET /v1/admin/chatbot/conversations` | `customer` (`account`, `guest`), `customerId`, `handover`, `unhelpful` (`true`, `false`), `locale` (`en`, `de`), `limit`, `cursor` | `{ items, nextCursor }`, newest first. An item: `id`, `startedAt`, `lastMessageAt`, `locale`, `customer { id, name, email, deleted }` or null (a visitor), `messageCount`, `firstMessage`, `handover`, `unhelpful`, `costUsd` |
+| `GET /v1/admin/chatbot/conversations/{id}` | | `{ conversation }`: the item above, `usage { requests, inputTokens, outputTokens }`, and `messages[]`: `id`, `role` (`customer`, `assistant`), `text`, `at`; an answer in addition `kind` (`answer`, `fallback`), `reason` (`ai_unavailable`, `budget_reached`, `no_answer`, or null), `handover`, `products [{ productId, variantId, displayName, slug }]`, `tools[]`, `inputTokens`, `outputTokens`, `costUsd`, `latencyMs`, `helpful` (true, false, null). `404 CHAT_CONVERSATION_NOT_FOUND` |
+| `DELETE /v1/admin/chatbot/conversations/{id}` | | `204`. `404 CHAT_CONVERSATION_NOT_FOUND` |
+| `GET /v1/admin/chatbot/analytics` | The ranges of section 21 (`range`, `from`, `to`, `granularity`) | `{ range, conversations, messages, customerConversations, guestConversations, messagesPerConversation, answers, fallbacks, handovers, handoverRate, failures, feedback { helpful, unhelpful, helpfulRate }, usage { requests, inputTokens, outputTokens, tests, costUsd, costPerConversationUsd }, languages [{ name, count }], tools [{ name, count }], series [{ date, conversations, messages, handovers, costUsd }], spend }`. `conversations`, `messages`, `handovers` and `usage.costUsd` are `{ value, previous, change }` |
+
+**The settings**
+
+| Field | Range | Default | Meaning |
+| --- | --- | --- | --- |
+| `enabled` | boolean | `false` | Whether the shop shows the chat. Without AWS keys on the server it stays off whatever this says (`status.configured`) |
+| `name.en`, `name.de` | 1 to 40 characters | Radhe Assistant / Radhe Assistent | The name in the header of the chat window |
+| `welcome.en`, `welcome.de` | 1 to 600 characters | "Hello! I am the AI assistant of Radhe Foods. …" | The first message. Keep the words "AI assistant" / "KI-Assistent" in it: customers must be told that an AI answers |
+| `suggestions[]` | at most 6, `en` and `de` 1 to 120 characters each | four questions | The question buttons of the window, in order |
+| `instructions` | up to 4000 characters | empty | Added to the fixed rules: tone, what to stress. It cannot override a rule |
+| `model.id` | a model id or inference profile id of Amazon Bedrock | `eu.amazon.nova-micro-v1:0` | The model. Another one needs its own IAM rights ([setup](../setup/aws-bedrock.md#another-model)) |
+| `model.temperature` | 0 to 1 | 0 | 0 gives the most reliable answers and tool use |
+| `model.maxOutputTokens` | 100 to 2000 | 500 | The longest answer the model may write |
+| `model.inputPricePerMillion`, `model.outputPricePerMillion` | 0 to 1000 | 0.046, 0.184 | US dollars per million tokens, as AWS bills the model: what the cost figures and the budgets are worked out with |
+| `limits.messageLength` | 50 to 2000 | 500 | Characters of one message of a customer |
+| `limits.messagesPerConversation` | 1 to 100 | 30 | Messages of a customer in one conversation |
+| `limits.historyMessages` | 0 to 40 | 10 | Earlier messages the model is given with a new one |
+| `limits.dailyBudgetUsd` | 0.01 to 1000 | 1 | What the model may cost in a day. Reached: customers are pointed to customer support until the next day |
+| `limits.monthlyBudgetUsd` | 0.01 to 10000, not below the day | 10 | The same for the calendar month |
+| `retentionDays` | 1 to 365 | 30 | Days after its last message until a conversation is deleted |
+
+`lastFailure.reason` and `details.reason` of a failed test: `access_denied` (the IAM rights or a service control policy), `model_not_found` (`model.id`), `throttled`, `timeout`, `invalid_request`, `unavailable`. `message` is what AWS said.
+
+Amounts with `Usd` are US dollars with up to six decimals, not cents: the bill of AWS is in dollars. They are the shop's own count; the bill of AWS is what is owed.
+
+**Permissions:** `chatbot.read` for every `GET`; `chatbot.manage` for `PUT …/settings`, `POST …/test` and `DELETE …/conversations/{id}`. Both are new: give them to the roles that may see and manage the chatbot (`GET /v1/admin/roles/permissions` lists them). A conversation can hold the name of a customer and what they typed: give `chatbot.read` only to those who may read customer messages.
+
+**In the panel:** a section "AI Chatbot" with Settings, Try it, Conversations and Figures ([chatbot.md](../features/chatbot.md), section 3).

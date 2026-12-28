@@ -172,6 +172,19 @@ export type NewsletterConsentProof =
 export type NewsletterConsentWithdrawnBy =
   "link" | "profile" | "admin" | "account_closed";
 
+export interface NewsletterConsentWording {
+  version: number;
+  text: string;
+}
+
+/** What a yes said before it was renewed to newer words. */
+export interface NewsletterConsentEarlier {
+  wording: NewsletterConsentWording | null;
+  place: NewsletterConsentPlace;
+  proof: NewsletterConsentProof;
+  givenAt: IsoDateTime;
+}
+
 /**
  * The proof of one yes to news (`GET /newsletter/consents`). Read only:
  * nothing here can be changed, the records are the proof. Kept while the
@@ -191,9 +204,21 @@ export interface NewsletterConsent {
   locale: Locale;
   /**
    * The words beside the box, in the language shown, with their version;
-   * `null` on a yes of before 2026-12-26.
+   * `null` on a yes of before 2026-12-26. Version 2 (since 2026-12-27)
+   * names reminders of a cart.
    */
-  wording: { version: number; text: string } | null;
+  wording: NewsletterConsentWording | null;
+  /**
+   * Since 2026-12-27: `true` when this yes is in force and names reminders
+   * of a cart (words of version 2 or later, proven by an account or a
+   * confirmation link). Only such a yes gets a cart reminder.
+   */
+  coversCartReminders: boolean;
+  /**
+   * Since 2026-12-27: what the yes said before the person agreed to newer
+   * words, the oldest first. Empty on a yes that was never renewed.
+   */
+  earlier: NewsletterConsentEarlier[];
   givenAt: IsoDateTime;
   ip: string | null;
   userAgent: string | null;

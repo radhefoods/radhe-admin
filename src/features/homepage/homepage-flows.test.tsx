@@ -19,6 +19,7 @@ let sections: HomepageSection[];
 const READ_ONLY = ["catalog.read"];
 const BASE = "/v1/admin/homepage";
 const PREVIEW = "/catalogue/homepage?tab=preview";
+const TAG_SWITCH = "Show the Bestseller tag on these products";
 
 /** The requests that change something. */
 const writes = () => api.calls.filter((call) => call.method !== "GET");
@@ -516,6 +517,7 @@ describe("the form of a section", () => {
             categoryId: spices.id,
             maxItems: 12,
             displayLayout: "horizontal_scroll",
+            bestsellerTag: false,
             hideSoldOut: false,
             showSeeAll: true,
             isActive: false,
@@ -583,6 +585,7 @@ describe("the form of a section", () => {
             source: "deals",
             maxItems: 8,
             displayLayout: "full_grid",
+            bestsellerTag: false,
             hideSoldOut: false,
             showSeeAll: false,
             isActive: false,
@@ -635,6 +638,103 @@ describe("the form of a section", () => {
     expect((await rows())[0]).toHaveTextContent(
       "Categories · Picked by hand · Horizontal Scroll",
     );
+  });
+
+  it("offers the Bestseller tag to a products section only, and creates with it", async () => {
+    const { user } = renderPanel(<HomepageView />);
+    await rows();
+    await user.click(screen.getByRole("button", { name: "New section" }));
+    const dialog = await screen.findByRole("dialog");
+    const tag = () =>
+      within(dialog).queryByRole("switch", { name: TAG_SWITCH });
+    expect(tag()).not.toBeChecked();
+    expect(tag()).toBeEnabled();
+    for (const type of ["categories", "brands"]) {
+      await user.selectOptions(field("type"), type);
+      expect(tag()).not.toBeInTheDocument();
+    }
+    await user.selectOptions(field("type"), "products");
+    await user.click(tag()!);
+    expect(tag()).toBeChecked();
+
+    // The hint under "See all" says what the shop does by itself.
+    expect(
+      within(dialog).getByRole("switch", { name: "Offer “See all”" }),
+    ).toHaveAccessibleDescription(
+      "The shop shows “View all” on every Horizontal Scroll section by itself and never on a Full Grid. Switch this on only to give “View all” an address of your own.",
+    );
+
+    await user.type(field("title.en"), "Loved by our customers");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Create the section" }),
+    );
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "POST",
+          path: `${BASE}/sections`,
+          body: {
+            title: { en: "Loved by our customers" },
+            type: "products",
+            source: "manual",
+            maxItems: 8,
+            displayLayout: "horizontal_scroll",
+            bestsellerTag: true,
+            hideSoldOut: false,
+            showSeeAll: false,
+            isActive: false,
+          },
+        },
+      ]),
+    );
+    await waitFor(() =>
+      expect(
+        api.mock
+          .db()
+          .homepageSections.find(
+            (entry) => entry.title.en === "Loved by our customers",
+          ),
+      ).toMatchObject({ bestsellerTag: true }),
+    );
+  });
+
+  it("shows the stored Bestseller tag of a section and saves a change of it alone", async () => {
+    const { user } = renderPanel(<HomepageView />);
+    await rows();
+    await actionsFor(user, "Deals & Offers", "Edit");
+    const dialog = await screen.findByRole("dialog");
+    const tag = within(dialog).getByRole("switch", { name: TAG_SWITCH });
+    expect(tag).not.toBeChecked();
+    await user.click(tag);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    const deals = section("Deals & Offers");
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "PATCH",
+          path: `${BASE}/sections/${deals.id}`,
+          body: { bestsellerTag: true },
+        },
+      ]),
+    );
+    expect(stored(deals.id)).toMatchObject({
+      bestsellerTag: true,
+      hideSoldOut: deals.hideSoldOut,
+      showSeeAll: deals.showSeeAll,
+      maxItems: deals.maxItems,
+    });
+
+    // A categories section has no such switch.
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    await actionsFor(user, "Top Categories", "Edit");
+    const other = await screen.findByRole("dialog");
+    expect(
+      within(other).queryByRole("switch", { name: TAG_SWITCH }),
+    ).not.toBeInTheDocument();
   });
 
   it("goes on to the entries after creating a section picked by hand", async () => {
@@ -709,6 +809,44 @@ describe("the form of a section", () => {
       hideSoldOut: true,
       type: "products",
     });
+  });
+
+  it("shows the Bestseller tag on and locked for the source Bestsellers, and keeps the stored switch", async () => {
+    const { user } = renderPanel(<HomepageView />);
+    await rows();
+    await actionsFor(user, "Bestsellers", "Edit");
+    const dialog = await screen.findByRole("dialog");
+    const tag = () => within(dialog).getByRole("switch", { name: TAG_SWITCH });
+    expect(tag()).toBeChecked();
+    expect(tag()).toBeDisabled();
+    expect(tag()).toHaveAccessibleDescription(
+      "Always on for the source “Bestsellers”.",
+    );
+    // Another source: the switch is the admin's again, as it was stored.
+    await user.selectOptions(field("source"), "deals");
+    expect(tag()).toBeEnabled();
+    expect(tag()).not.toBeChecked();
+    await user.selectOptions(field("source"), "bestsellers");
+    expect(tag()).toBeChecked();
+    expect(tag()).toBeDisabled();
+
+    // Saving something else of the section does not send the switch.
+    await user.clear(field("maxItems"));
+    await user.type(field("maxItems"), "6");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    const bestsellers = section("Bestsellers");
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "PATCH",
+          path: `${BASE}/sections/${bestsellers.id}`,
+          body: { maxItems: 6 },
+        },
+      ]),
+    );
+    expect(stored(bestsellers.id)).toMatchObject({ bestsellerTag: false });
   });
 
   it("sends an emptied address and date as null", async () => {
@@ -1477,6 +1615,57 @@ describe("the mock of the homepage calls", () => {
       await refusal(() =>
         api.request("PATCH", `${BASE}/sections/${created.section.id}`, {
           displayLayout: "carousel",
+        }),
+      ),
+    ).toContain("VALIDATION_FAILED");
+  });
+
+  it("stores the Bestseller tag of a products section, off unless told otherwise, and refuses it on another type", async () => {
+    const overview = await api.request<HomepageOverview>("GET", BASE);
+    expect(
+      overview.sections.every((entry) => entry.bestsellerTag === false),
+    ).toBe(true);
+    const created = await api.request<{ section: HomepageSectionDetail }>(
+      "POST",
+      `${BASE}/sections`,
+      { title: { en: "Tagged" }, type: "products", bestsellerTag: true },
+    );
+    expect(created.section.bestsellerTag).toBe(true);
+    const changed = await api.request<{ section: HomepageSectionDetail }>(
+      "PATCH",
+      `${BASE}/sections/${created.section.id}`,
+      { bestsellerTag: false },
+    );
+    expect(changed.section.bestsellerTag).toBe(false);
+    expect(changed.section.maxItems).toBe(created.section.maxItems);
+
+    // Only a section of products can switch it on; `false` is accepted.
+    expect(
+      await refusal(() =>
+        api.request("POST", `${BASE}/sections`, {
+          title: { en: "Tagged brands" },
+          type: "brands",
+          bestsellerTag: true,
+        }),
+      ),
+    ).toContain("HOMEPAGE_SECTION_INVALID");
+    const brands = await api.request<{ section: HomepageSectionDetail }>(
+      "POST",
+      `${BASE}/sections`,
+      { title: { en: "Plain brands" }, type: "brands", bestsellerTag: false },
+    );
+    expect(brands.section.bestsellerTag).toBe(false);
+    expect(
+      await refusal(() =>
+        api.request("PATCH", `${BASE}/sections/${brands.section.id}`, {
+          bestsellerTag: true,
+        }),
+      ),
+    ).toContain("HOMEPAGE_SECTION_INVALID");
+    expect(
+      await refusal(() =>
+        api.request("PATCH", `${BASE}/sections/${created.section.id}`, {
+          bestsellerTag: "yes",
         }),
       ),
     ).toContain("VALIDATION_FAILED");

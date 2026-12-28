@@ -18,7 +18,7 @@ import {
   useZodForm,
 } from "@/components/form/form";
 import { Button } from "@/components/ui/button";
-import { RadioGroup, RadioItem } from "@/components/ui/controls";
+import { RadioGroup, RadioItem, Switch } from "@/components/ui/controls";
 import {
   Dialog,
   DialogBody,
@@ -47,7 +47,6 @@ import {
   LAYOUT_TEXT,
   SOURCE_LABEL,
   TYPE_LABEL,
-  defaultSeeAllText,
   sectionLabel,
   sourceText,
   statusText,
@@ -67,6 +66,8 @@ import {
 export type SectionEdit = { mode: "new" } | { mode: "edit"; id: Id };
 
 const { titleMaxLength, linkMaxLength, shown, salesPeriod } = HOMEPAGE_RULES;
+
+const BESTSELLER_TAG_LABEL = "Show the Bestseller tag on these products";
 
 function SectionForm({
   section,
@@ -94,6 +95,7 @@ function SectionForm({
   });
   const dirty = form.formState.isDirty;
   const layoutId = useId();
+  const tagId = useId();
   // The section changed underneath (the switch in the list, another admin):
   // untouched fields follow, what was typed stays.
   useFollowRecord(form, section ?? undefined, sectionDefaults);
@@ -370,6 +372,35 @@ function SectionForm({
             </p>
           </div>
 
+          {type === "products" && source === "bestsellers" ? (
+            // The shop marks a Bestsellers section whatever the switch says:
+            // shown on and locked, and the stored switch stays as it is.
+            <div className="flex items-start gap-3">
+              <Switch
+                id={tagId}
+                checked
+                disabled
+                aria-describedby={`${tagId}-hint`}
+                className="mt-0.5"
+              />
+              <div className="flex min-w-0 flex-col">
+                <label htmlFor={tagId} className="text-sm font-medium text-ink">
+                  {BESTSELLER_TAG_LABEL}
+                </label>
+                <p id={`${tagId}-hint`} className="text-13 text-ink-muted">
+                  Always on for the source “Bestsellers”.
+                </p>
+              </div>
+            </div>
+          ) : type === "products" ? (
+            <SwitchField
+              form={form}
+              name="bestsellerTag"
+              label={BESTSELLER_TAG_LABEL}
+              disabled={!manage}
+            />
+          ) : null}
+
           {type === "products" ? (
             <SwitchField
               form={form}
@@ -385,7 +416,7 @@ function SectionForm({
             name="showSeeAll"
             label="Offer “See all”"
             disabled={!manage}
-            hint={`A link next to the heading. Without an address it leads to ${defaultSeeAllText(type, source)}.`}
+            hint="The shop shows “View all” on every Horizontal Scroll section by itself and never on a Full Grid. Switch this on only to give “View all” an address of your own."
           />
           {seeAll ? (
             <TextField

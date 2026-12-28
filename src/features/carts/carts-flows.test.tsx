@@ -21,8 +21,11 @@ import {
   durationText,
   hourLabel,
   kindLabel,
+  lastReminderText,
   minutesText,
-  reminderText,
+  reminderHint,
+  reminderOutcome,
+  reminderStatus,
   valueBandLabel,
   weekdayLabel,
   type CartFilterState,
@@ -31,7 +34,9 @@ import { CartsView } from "./carts-view";
 
 // Shopping Carts (47), against the mock API: the one list behind every
 // view with its counts, filters and pages; one cart in full; the figures
-// of a period; and the periods of the module in the Shop Settings.
+// of a period; and the periods of the module in the Shop Settings. The
+// reminder emails of abandoned carts have their own file
+// (`reminders-flows.test.tsx`).
 
 const BASE = "/v1/admin/shopping-carts";
 
@@ -158,12 +163,50 @@ describe("the rules of the cart pages", () => {
         .title,
     ).toBe("Saved for later");
 
-    expect(reminderText({ allowed: true, reason: null }).title).toBe(
-      "Reminder email allowed",
-    );
     expect(
-      reminderText({ allowed: false, reason: "no_marketing_consent" }).text,
-    ).toBe("The customer did not agree to marketing emails.");
+      cartEventText({ at: "2026-12-27T09:00:02.000Z", type: "reminder_sent" }),
+    ).toEqual({ title: "Reminder email sent" });
+
+    // The reason of the API as a hint; one the panel does not know as its name.
+    expect(reminderHint("consent_without_reminders")).toBe(
+      "The customer agreed to news, but not to cart reminders",
+    );
+    expect(reminderHint("reminded_recently")).toBe(
+      "A reminder was sent in the last 24 hours",
+    );
+    expect(reminderHint("nothing_to_order")).toBe(
+      "No product of this cart can be ordered any more",
+    );
+    expect(reminderHint("account_on_hold")).toBe("account_on_hold");
+    expect(reminderStatus("queued").label).toBe("Waiting");
+    expect(reminderStatus("skipped").label).toBe("Not sent");
+    expect(reminderStatus("bounced")).toEqual({
+      label: "bounced",
+      tone: "neutral",
+    });
+    expect(
+      lastReminderText({
+        at: "2026-12-27T09:00:00.000Z",
+        kind: "manual",
+        status: "sent",
+        sentAt: "2026-12-27T09:00:02.000Z",
+      }),
+    ).toMatch(/^By hand, sent, 27 Dec 2026/);
+    // What to say after sending: the status of the answer.
+    expect(reminderOutcome({ status: "queued", reason: null })).toMatchObject({
+      ok: true,
+      title: "Reminder queued",
+    });
+    expect(
+      reminderOutcome({
+        status: "skipped",
+        reason: "The cart was paid for before the reminder left.",
+      }),
+    ).toEqual({
+      ok: false,
+      title: "The reminder was not sent",
+      text: "The cart was paid for before the reminder left.",
+    });
     expect(minutesText(30)).toBe("30 minutes");
     expect(minutesText(60)).toBe("1 hour");
     expect(minutesText(150)).toBe("2 hours 30 minutes");
@@ -539,14 +582,25 @@ describe("the carts of the mock", () => {
       const moments = cart.history.map((event) => event.at);
       expect(moments).toEqual([...moments].sort());
     }
-    // Abandoned, a known address, a yes to marketing emails: allowed.
+    // Abandoned, a confirmed address, a yes that names reminders: allowed.
     const allowed = carts.find((cart) => cart.reminder.allowed)!;
     expect(allowed.customer).not.toBeNull();
     expect(allowed.marketingConsent).toBe(true);
-    // Every reason the API knows for an abandoned cart is in the demo data.
+    // Every answer about an abandoned cart is in the demo data.
     expect(new Set(carts.map((cart) => cart.reminder.reason))).toEqual(
-      new Set([null, "no_email", "no_marketing_consent"]),
+      new Set([
+        null,
+        "no_email",
+        "no_marketing_consent",
+        "consent_without_reminders",
+        "reminded_recently",
+      ]),
     );
+    // A yes to news alone is not enough: the words must name reminders.
+    const before = carts.find(
+      (cart) => cart.reminder.reason === "consent_without_reminders",
+    )!;
+    expect(before.marketingConsent).toBe(true);
     const active = (await list("?status=active")).items[0]!;
     expect((await detail(active.id)).reminder).toEqual({
       allowed: false,
@@ -602,13 +656,14 @@ describe("the carts of the mock", () => {
     await expect(put({ retentionDays: 3 })).rejects.toThrow(
       /VALIDATION_FAILED/,
     );
-    // Any part: what is left out stays.
+    // Any part: what is left out stays, and the reminders are left alone.
     const { shoppingCarts } = await put({ abandonedAfterHours: 2 });
     expect(shoppingCarts).toEqual({
       enabled: true,
       inactiveAfterMinutes: 30,
       abandonedAfterHours: 2,
       retentionDays: 90,
+      reminders: expect.objectContaining({ automatic: false, afterHours: 24 }),
     });
     // The periods count at once, for every cart.
     const quiet = db().shoppingCarts.find(
@@ -839,8 +894,11 @@ describe("the page of a cart", () => {
     ).toHaveAttribute("href", `/orders/${cart.checkout.orderId}`);
     expect(screen.getByText("Order paid")).toBeInTheDocument();
     expect(screen.getByText("Cart created")).toBeInTheDocument();
-    // Nothing can be sent or changed here.
-    expect(screen.getByText("No reminder email allowed")).toBeInTheDocument();
+    // A cart that is paid for gets no reminder: the box is there, the button is not.
+    expect(
+      screen.getByRole("heading", { name: "Reminders" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Send reminder/ })).toBeNull();
     expect(writes()).toEqual([]);
   });
 
@@ -920,19 +978,6 @@ describe("the page of a cart", () => {
       ).toHaveTextContent("—");
     }
     expect(within(box).queryByText("Campaign")).not.toBeInTheDocument();
-  });
-
-  it("says when a reminder email would be allowed, without sending one", async () => {
-    const carts = await Promise.all(
-      (await list("?status=abandoned")).items.map((cart) => detail(cart.id)),
-    );
-    const allowed = carts.find((cart) => cart.reminder.allowed)!;
-    renderPanel(<CartView />, { params: { id: allowed.id } });
-    expect(
-      await screen.findByText("Reminder email allowed"),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /send/i })).toBeNull();
-    expect(writes()).toEqual([]);
   });
 
   it("says that the record is gone", async () => {

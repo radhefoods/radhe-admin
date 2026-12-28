@@ -120,8 +120,9 @@ export const ALL_PERMISSIONS = [
   "finance.manage",
   "billing.read",
   "billing.manage",
-  // Shopping Carts (47): read only.
+  // Shopping Carts (47): `manage` sends the reminder email of an abandoned cart.
   "carts.read",
+  "carts.manage",
 ];
 
 /** The sign-ins of the demo. Every admin also accepts the code 000000. */

@@ -92,12 +92,14 @@ The tab "Consent records" lists `GET /newsletter/consents`, newest first, by num
 | Status | `status`: "In force" (`active`), "Withdrawn" (`NEWSLETTER_CONSENT_STATUS`) |
 | Where | `place`: Footer, Checkout, Sign-up, Profile |
 | Proof | `proof`: "Signed in" (`account`), "Confirmed by email link" (`double_opt_in`), "Recorded before 26 Dec 2026" (`recorded_earlier`) |
+| Cart reminders | `coversCartReminders`: Yes or No (since 2026-12-27; from 1024 px, and a line of the phone card and of the customer card) |
 | Given on | `givenAt` |
 | Withdrawn on and how | `withdrawnAt` and `withdrawnBy`: by the link in an email, in the profile, by an admin (with the name), with the closed account |
 | Deleted after | `deleteAfter`, for a withdrawn record |
 
 - **Filters:** Status, and the search by the beginning of the address (`q`). Filters, page and the open record are kept in the address (`consentStatus`, `consentQ`, `consentPage`, `consent`).
 - **The record** opens as a dialog (`GET /newsletter/consents/{id}`) with every field: the address, the customer account as a link, the language, when it was recorded; where and when the yes was given, the proof with its meaning, whether the person was signed in, IP address and browser; **the words beside the box** with their version (`wording`; "not recorded" on a yes of before 26 Dec 2026); the confirmation by link with its IP address and browser; the withdrawal with how and when, and the day after which the record deletes itself. Its only button is "Close".
+- **Cart reminders** (since 2026-12-27): the record says "Cart reminders: Yes" only when the API answers `coversCartReminders: true`: a yes in force, given to words that name reminders of a cart ([shopping carts](shopping-carts.md)). The panel does not work it out from the version of the words. A yes that was renewed to newer words shows what it said before under **Earlier words** (`earlier`, the oldest first): the words with their version, where, the proof and when.
 - **On the customer page** the card "Newsletter consent records" shows the records of the account (`customerId`), also for a closed account; it is asked only with `notifications.read`. See [customers](customers.md).
 
 ### Errors

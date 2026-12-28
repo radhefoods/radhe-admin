@@ -11,6 +11,7 @@ import type {
   CursorResult,
   Id,
   IsoDateTime,
+  Locale,
   SortParam,
   Translated,
 } from "./common";
@@ -59,6 +60,8 @@ export const CART_EVENT_TYPES = [
   "discount_refused",
   "discount_removed",
   "out_of_stock",
+  // The mail provider took a reminder email.
+  "reminder_sent",
 ] as const;
 export type CartEventType = (typeof CART_EVENT_TYPES)[number];
 
@@ -210,6 +213,10 @@ export interface ShoppingCart {
   freeDelivery: boolean | null;
   /** When a pack size of the cart was first found sold out. */
   stockIssueAt: IsoDateTime | null;
+  /** The reminder emails of the cart (since 2026-12-27). */
+  reminders: CartReminderSummary;
+  /** Whether the button "Send reminder" works for the cart. The API decides. */
+  reminder: CartReminder;
 }
 
 /** A product of a cart as the catalogue has it today; the names are `null` once it was deleted. */
@@ -246,20 +253,94 @@ export interface CartEvent {
   reason?: string;
 }
 
-export type CartReminderReason =
-  "not_abandoned" | "no_email" | "no_marketing_consent";
+// --- Reminder emails (since 2026-12-27) ---------------------------------------
+// A reminder is a marketing email. The API decides who may get one and
+// checks it again when the email leaves: the panel only shows the answer.
 
-/** Whether a reminder email would be allowed. The API sends none. */
+/**
+ * Why a reminder may not go to a cart. `nothing_to_order` only as the
+ * answer of sending: no product of the cart can be ordered any more.
+ */
+export const CART_REMINDER_REASONS = [
+  "recording_off",
+  "not_abandoned",
+  "no_email",
+  "email_not_verified",
+  "no_marketing_consent",
+  "consent_without_reminders",
+  "reminded_recently",
+  "nothing_to_order",
+] as const;
+export type CartReminderReason = (typeof CART_REMINDER_REASONS)[number];
+
+/**
+ * Whether the button "Send reminder" works: only for an abandoned cart of
+ * a known, confirmed address whose yes to news by email names reminders
+ * of a cart. Else `reason` says why not.
+ */
 export interface CartReminder {
   allowed: boolean;
   reason: CartReminderReason | (string & {}) | null;
+}
+
+/** By itself after a period without a change, or by an admin. */
+export const CART_REMINDER_KINDS = ["automatic", "manual"] as const;
+export type CartReminderKind = (typeof CART_REMINDER_KINDS)[number];
+
+/**
+ * `queued`: waits for the mail provider. `sent`: the provider took it.
+ * `failed`: it could not be sent after every attempt. `skipped`: held
+ * back at the last moment; `reason` says why.
+ */
+export const CART_REMINDER_STATUSES = [
+  "queued",
+  "sent",
+  "failed",
+  "skipped",
+] as const;
+export type CartReminderStatus = (typeof CART_REMINDER_STATUSES)[number];
+
+/** On every row of the list and on the cart in full. */
+export interface CartReminderSummary {
+  count: number;
+  last: {
+    /** When it was queued. */
+    at: IsoDateTime;
+    kind: CartReminderKind | (string & {});
+    status: CartReminderStatus | (string & {});
+    /** When the mail provider took it. */
+    sentAt: IsoDateTime | null;
+  } | null;
+  /** The payment of the cart is credited to a reminder. */
+  recovered: boolean;
+}
+
+/** The answer of `POST /shopping-carts/{id}/reminder`. */
+export interface SentCartReminder {
+  id: Id;
+  /** When it was queued. */
+  at: IsoDateTime;
+  kind: CartReminderKind | (string & {});
+  status: CartReminderStatus | (string & {});
+  sentAt: IsoDateTime | null;
+  /** Why it was held back or failed. */
+  reason: string | null;
+  /** The language of the email: the one of the account, or of the order of a guest. */
+  language: Locale | (string & {});
+}
+
+/** One reminder email of a cart (`reminders.items`, the oldest first). */
+export interface CartReminderEntry extends SentCartReminder {
+  /** The admin who sent it by hand. */
+  adminId: Id | null;
 }
 
 /** `GET /shopping-carts/{id}`. */
 export interface ShoppingCartDetail extends ShoppingCart {
   items: CartItem[];
   history: CartEvent[];
-  reminder: CartReminder;
+  /** The record keeps the newest 20 reminders of a cart. */
+  reminders: CartReminderSummary & { items: CartReminderEntry[] };
 }
 
 export interface CartFilters {
@@ -339,7 +420,7 @@ export interface CartAnalyticsQuery extends Pick<
 export interface CartAnalytics extends CartAnalyticsFigures {
   range: AnalyticsRange;
   /** The settings the figures were counted with. */
-  periods: Omit<ShoppingCartSettings, "enabled">;
+  periods: Omit<ShoppingCartPeriods, "enabled">;
   customerTypes: Record<CartCustomerType, CartAnalyticsFigures>;
   products: {
     added: CartProductRank[];
@@ -349,6 +430,35 @@ export interface CartAnalytics extends CartAnalyticsFigures {
   };
   /** The same carts by what is known of their visit (since 2026-12-27). */
   insights: CartInsights;
+  /** The reminder emails that were queued in the period (since 2026-12-27). */
+  reminders: CartReminderFigures;
+}
+
+/** The reminders of one kind: what the provider took, and what was paid after them. */
+export interface CartReminderKindFigures {
+  sent: number;
+  recoveredCarts: number;
+  /** Cents. */
+  recoveredRevenue: Cents;
+}
+
+/**
+ * The reminder emails queued in the period, whenever their carts were
+ * created. A payment counts once, after it was confirmed, for the last
+ * reminder sent within `attributionDays` days before it. This is not
+ * `recoveredRevenue` of the carts, which counts every converted cart that
+ * had been abandoned, reminded or not.
+ */
+export interface CartReminderFigures extends CartReminderKindFigures {
+  queued: number;
+  failed: number;
+  skipped: number;
+  /** Different carts a reminder was sent for. */
+  cartsReminded: number;
+  /** `recoveredCarts` in percent of `cartsReminded`. */
+  recoveryRate: number;
+  byKind: Record<CartReminderKind, CartReminderKindFigures>;
+  attributionDays: number;
 }
 
 /**
@@ -429,8 +539,8 @@ export interface CartInsights {
 
 // --- The periods --------------------------------------------------------------
 
-/** `GET` and `PUT /shopping-carts/settings`. */
-export interface ShoppingCartSettings {
+/** What `PUT /shopping-carts/settings` takes: any part of it. */
+export interface ShoppingCartPeriods {
   /** Off: no cart is recorded any more. What is recorded stays until its time is up. */
   enabled: boolean;
   /** 5 to 1440. */
@@ -439,4 +549,66 @@ export interface ShoppingCartSettings {
   abandonedAfterHours: number;
   /** 7 to 730: a record is deleted this many days after its last change. */
   retentionDays: number;
+}
+
+/**
+ * `GET` and `PUT /shopping-carts/settings`. `reminders` (since 2026-12-27)
+ * is read here and changed with its own form: this `PUT` leaves it alone.
+ */
+export interface ShoppingCartSettings extends ShoppingCartPeriods {
+  reminders: CartReminderTexts;
+}
+
+// --- The settings of the reminder emails ---------------------------------------
+
+/** What an admin can change of the reminders. */
+export interface CartReminderTexts {
+  /** On: the reminder goes by itself. Off (the default): only by hand. */
+  automatic: boolean;
+  /** 1 to 720, shorter than the retention: hours without a change after which the automatic reminder goes. */
+  afterHours: number;
+  /** The subject and heading: 1 to 150 characters per language. */
+  subject: Record<Locale, string>;
+  /** The text above the products: plain, 1 to 2000 characters, line breaks kept. */
+  message: Record<Locale, string>;
+}
+
+/** `GET` and `PUT /shopping-carts/reminders/settings`. `rules` and `consent` are fixed. */
+export interface CartReminderSettings extends CartReminderTexts {
+  rules: {
+    /** An automatic reminder goes within this many hours after it became due, not later. */
+    automaticWindowHours: number;
+    /** By hand: not again within this many hours after the last reminder of a cart. */
+    manualGapHours: number;
+    /** The link of a reminder works for this many days. */
+    linkDays: number;
+    /** A payment within this many days after a reminder is credited to it. */
+    attributionDays: number;
+  };
+  /** The words a customer agrees to for news by email; a reminder needs a yes to `coversFromVersion` or later. */
+  consent: {
+    version: number;
+    coversFromVersion: number;
+    text: Record<Locale, string>;
+  };
+}
+
+/** Any part; what is left out stays, a single language included. */
+export interface CartReminderSettingsInput {
+  automatic?: boolean;
+  afterHours?: number;
+  subject?: Partial<Record<Locale, string>>;
+  message?: Partial<Record<Locale, string>>;
+}
+
+/** `POST …/reminders/preview`: the texts of the form when sent, else the saved ones. */
+export interface CartReminderDraft {
+  locale: Locale;
+  subject?: string;
+  message?: string;
+}
+
+/** `POST …/reminders/test`. `to` left out: the address of the admin who asks. */
+export interface CartReminderTestInput extends CartReminderDraft {
+  to?: string;
 }

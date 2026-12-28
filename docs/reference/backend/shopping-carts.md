@@ -4,14 +4,14 @@ The Shopping Carts module of the admin panel shows every cart of the shop: of cu
 
 | | |
 | --- | --- |
-| **Status** | Implemented in the API. On from the start (`enabled`). Reminder emails for abandoned carts are **not** built: the API only says whether one would be allowed |
-| **Since** | 2026-12-26; the analysis of the visit (section 1, "What is known of the visit") since 2026-12-27 |
-| **Code** | `src/modules/shopping-carts`; the hooks in `src/modules/cart/cart.controller.ts`, `src/modules/cart/checkout-discount.controller.ts`, `src/modules/cart/cart.service.ts` and `src/modules/payments/payments.service.ts` |
+| **Status** | Implemented in the API. On from the start (`enabled`). Reminder emails for abandoned carts (section 8): by hand at once, the automatic one off until the owner switches it on |
+| **Since** | 2026-12-26; the analysis of the visit (section 1, "What is known of the visit") and the reminder emails (section 8) since 2026-12-27 |
+| **Code** | `src/modules/shopping-carts`; the email in `src/mail/templates/cart-reminder.templates.ts`; the words of the consent in `src/modules/marketing-consent/marketing-consent.ts`; the hooks in `src/modules/cart/cart.controller.ts`, `src/modules/cart/checkout-discount.controller.ts`, `src/modules/cart/cart.service.ts` and `src/modules/payments/payments.service.ts` |
 | **Collection** | `shoppingCarts`; the periods are the key `shopping_carts` of `settings` |
-| **Permissions** | `carts.read` (lists, one cart, figures, reading the periods), `settings.manage` (changing the periods) |
-| **Admin panel** | Not started ([prompt](../integration/prompts/admin-panel-carts-consent-discount-analytics.md)); the analysis of the visit: [prompt](../integration/prompts/admin-panel-cart-insights.md) |
-| **Retail website** | Not started: the cart of a visitor is recorded only once the website sends it ([prompt](../integration/prompts/retail-website-bill-consent-carts-payments.md)). The cart of a signed-in customer is recorded without any change of the website, with the kind of device and the language. Where a visit came from and the checkout step need the website: [prompt](../integration/prompts/retail-website-cart-insights.md) |
-| **Tests** | `test/shopping-carts.e2e-spec.ts`, `test/shopping-cart-insights.e2e-spec.ts`, `src/modules/shopping-carts/shopping-cart-rules.spec.ts`, `src/modules/shopping-carts/shopping-cart-insights.spec.ts` |
+| **Permissions** | `carts.read` (lists, one cart, figures, reading the periods and the reminder settings, the preview), `settings.manage` (changing the periods and the reminder settings, the test email), `carts.manage` (sending a reminder) |
+| **Admin panel** | Not started ([prompt](../integration/prompts/admin-panel-carts-consent-discount-analytics.md)); the analysis of the visit: [prompt](../integration/prompts/admin-panel-cart-insights.md); the reminders: [prompt](../integration/prompts/admin-panel-cart-reminders.md) |
+| **Retail website** | Not started: the cart of a visitor is recorded only once the website sends it ([prompt](../integration/prompts/retail-website-bill-consent-carts-payments.md)). The cart of a signed-in customer is recorded without any change of the website, with the kind of device and the language. Where a visit came from and the checkout step need the website: [prompt](../integration/prompts/retail-website-cart-insights.md). The page of the link of a reminder and the renewed yes: [prompt](../integration/prompts/retail-website-cart-reminders.md) |
+| **Tests** | `test/shopping-carts.e2e-spec.ts`, `test/shopping-cart-insights.e2e-spec.ts`, `test/cart-reminders.e2e-spec.ts`, `src/modules/shopping-carts/shopping-cart-rules.spec.ts`, `src/modules/shopping-carts/shopping-cart-insights.spec.ts`, `src/modules/shopping-carts/shopping-cart-reminder-rules.spec.ts` |
 
 The cart a customer orders from is described in [cart and checkout](cart-and-checkout.md); it is not changed by this module. Whether a visitor allows analytics is asked from [cookie consent](cookie-consent.md).
 
@@ -39,6 +39,7 @@ The cart a customer orders from is described in [cart and checkout](cart-and-che
 | The checkout page is opened with the cart (the website says so) | `checkoutViewedAt`, the first time. No activity | `checkout_viewed` |
 | A discount code is tried (`PUT /v1/store/checkout/discount`; for a visitor `POST /v1/store/cart/preview` with `cartKey`) | `discount` = the code and `accepted` or `refused` with the reason. No activity | `discount_accepted`, `discount_refused` (with `code`, `reason`) |
 | The customer takes the code off | `discount` is removed | `discount_removed` |
+| The mail provider took a reminder email of the cart (section 8) | The reminder is `sent`. No activity | `reminder_sent` |
 | A pack size of the cart is found sold out, at a change or when the cart is looked at | `stockIssueAt`, the first time. No activity | `out_of_stock`, per pack size |
 
 - **Converted means paid, and nothing else.** A checkout that was started, a payment that failed and an order that was given up convert nothing. The conversion is written under the condition that the record is still open, so two confirmations of one payment convert once.
@@ -106,7 +107,7 @@ Worked example, confirmed by `src/modules/shopping-carts/shopping-cart-rules.spe
 - **The visit (since 2026-12-27).** The kind of device and the language are read from what a browser sends with every request; nothing is read from or stored on the device for them (§ 25 TDDDG), and only the kind is kept. Where a visit came from has to be remembered by the website between the first page and the cart, which is storing on the device: it is kept only with a yes to analytics, which the API checks itself. Not legal advice; a sentence for the privacy policy, for the owner to check and place:
   - English: "When you put products into the cart, we record for our own statistics the type of device, operating system and browser (for example 'mobile, Android, Chrome') and the language of the shop. We do not store your IP address or the technical identifier of your browser for this. If you have allowed analytics, we also record how you came to our shop (for example through a search engine or a newsletter link). The legal basis is our legitimate interest in improving our shop (Art. 6 (1) (f) GDPR) and, where you have allowed analytics, your consent (Art. 6 (1) (a) GDPR, § 25 (1) TDDDG). These records are deleted after 90 days."
   - German: "Wenn Sie Produkte in den Warenkorb legen, erfassen wir für unsere eigene Statistik die Art des Geräts, des Betriebssystems und des Browsers (zum Beispiel „Mobilgerät, Android, Chrome“) sowie die Sprache des Shops. Ihre IP-Adresse und die technische Kennung Ihres Browsers speichern wir dafür nicht. Wenn Sie Statistik-Cookies erlaubt haben, erfassen wir außerdem, wie Sie zu unserem Shop gekommen sind (zum Beispiel über eine Suchmaschine oder einen Link im Newsletter). Rechtsgrundlage ist unser berechtigtes Interesse an der Verbesserung unseres Shops (Art. 6 Abs. 1 Buchst. f DSGVO) und, soweit Sie Statistik-Cookies erlaubt haben, Ihre Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO, § 25 Abs. 1 TDDDG). Diese Aufzeichnungen werden nach 90 Tagen gelöscht."
-  - The 90 days are `retentionDays`; change the sentence with the setting. **Reminder emails are marketing** and need a yes to marketing emails (§ 7 UWG): `reminder.allowed` of a cart is true only for an abandoned cart whose address is known and whose owner agreed (the switch of the account, or the newsletter for a guest). No email is sent by this module.
+  - The 90 days are `retentionDays`; change the sentence with the setting. **Reminder emails are marketing** and need a yes that names them (§ 7 UWG): section 8.
 
 ## 4. API
 
@@ -120,7 +121,12 @@ Worked example, confirmed by `src/modules/shopping-carts/shopping-cart-rules.spe
 | GET | `/v1/admin/shopping-carts/analytics` | Admin: `carts.read` | The figures of the carts created in a period |
 | GET | `/v1/admin/shopping-carts/settings` | Admin: `carts.read` | The periods of the Shopping Carts module |
 | PUT | `/v1/admin/shopping-carts/settings` | Admin: `settings.manage` | Change the periods of the Shopping Carts module |
+| GET | `/v1/admin/shopping-carts/reminders/settings` | Admin: `carts.read` | The settings of the reminder emails of abandoned carts |
+| PUT | `/v1/admin/shopping-carts/reminders/settings` | Admin: `settings.manage` | Change the settings of the reminder emails |
+| POST | `/v1/admin/shopping-carts/reminders/preview` | Admin: `carts.read` | A look at the reminder email |
+| POST | `/v1/admin/shopping-carts/reminders/test` | Admin: `settings.manage` | Send the reminder email as a test |
 | GET | `/v1/admin/shopping-carts/{id}` | Admin: `carts.read` | One cart in full |
+| POST | `/v1/admin/shopping-carts/{id}/reminder` | Admin: `carts.manage` | Send the reminder email of an abandoned cart |
 
 <!-- docs:end -->
 
@@ -205,11 +211,12 @@ Worked example, confirmed by `src/modules/shopping-carts/shopping-cart-rules.spe
     { "at": "2026-12-25T09:20:00.000Z", "type": "quantity_changed", "product": { "…": "" }, "quantity": 3, "previousQuantity": 2 },
     { "at": "2026-12-26T10:00:00.000Z", "type": "checkout_started", "orderNumber": "RF-1090" }
   ],
+  "reminders": { "count": 0, "last": null, "recovered": false, "items": [] },
   "reminder": { "allowed": false, "reason": "not_abandoned" }
 }
 ```
 
-Prices are the ones of the last change. A product or pack size that was deleted since has `name`, `sku` and `packSize` `null`. `history` is the oldest first; its `type` is one of `created`, `added`, `removed`, `quantity_changed`, `reactivated`, `linked`, `merged`, `checkout_started`, `converted`, and since 2026-12-27 `checkout_viewed`, `discount_accepted`, `discount_refused`, `discount_removed` (these three with `code`, a refusal with `reason`) and `out_of_stock` (with `product` and `quantity`). `reminder.reason` is `not_abandoned`, `no_email`, `no_marketing_consent`, or `null` when `allowed`.
+Prices are the ones of the last change. A product or pack size that was deleted since has `name`, `sku` and `packSize` `null`. `history` is the oldest first; its `type` is one of `created`, `added`, `removed`, `quantity_changed`, `reactivated`, `linked`, `merged`, `checkout_started`, `converted`, and since 2026-12-27 `checkout_viewed`, `discount_accepted`, `discount_refused`, `discount_removed` (these three with `code`, a refusal with `reason`) and `out_of_stock` (with `product` and `quantity`), and `reminder_sent`. `reminders` and `reminder` are described in section 8.7; both are on every row of the list too (without `reminders.items`). Until 2026-12-27 `reminder.allowed` was true for any abandoned cart whose owner had the news switched on; since then the yes must name reminders (8.1).
 
 **`GET /v1/admin/shopping-carts/analytics`** takes the ranges of the [dashboard](dashboard.md#2-ranges-and-comparison), `customerType` and `limit` (the length of the product rankings, default 10). It counts the carts **created** in the period by what they count as **now**:
 
@@ -241,7 +248,7 @@ Prices are the ones of the last change. A product or pack size that was deleted 
 - `products.added` and `.removed` rank by the packs that went in and out (`times`: how often), `.abandoned` by the packs in abandoned carts, `.purchased` by the packs of converted carts.
 - **Converted counts carts, not orders:** a paid order whose cart was not recorded (a guest without consent, an order before 2026-12-26) is not in these figures. The orders themselves are in the [dashboard](dashboard.md).
 
-The answer also carries `insights`: the same carts by what is known of their visit.
+The answer also carries `reminders`, the figures of the reminder emails (section 8.8), and `insights`: the same carts by what is known of their visit.
 
 ```json
 {
@@ -294,7 +301,7 @@ The answer also carries `insights`: the same carts by what is known of their vis
 - `timeToBuy`: of the converted carts, the minutes from the first product to the payment; the bands are within one hour, one day, three days, and longer.
 - `customerType` narrows `insights` like the other figures.
 
-**`GET` and `PUT /v1/admin/shopping-carts/settings`** answer `{ shoppingCarts: { enabled, inactiveAfterMinutes, abandonedAfterHours, retentionDays } }`; `PUT` takes any part of it.
+**`GET` and `PUT /v1/admin/shopping-carts/settings`** answer `{ shoppingCarts: { enabled, inactiveAfterMinutes, abandonedAfterHours, retentionDays, reminders } }`; `PUT` takes any part of the first four. `reminders` is read here and changed with its own form (section 8.6). `retentionDays × 24` must stay longer than `reminders.afterHours`.
 
 **Retail website**
 
@@ -350,6 +357,9 @@ The same fields, and `consentId`: the source and the campaign are kept only when
 | Code | Status | When |
 | --- | --- | --- |
 | `SHOPPING_CART_NOT_FOUND` | 404 | The record does not exist, or was deleted when its time was up |
+| `CART_REMINDER_NOT_ALLOWED` | 409 | A reminder may not go to this cart; `details.reason` says why (section 8.7) |
+| `CART_RECOVERY_LINK_INVALID` | 404 | The link of a reminder is not genuine, its time is up, or its record was deleted |
+| `EMAIL_TEST_FAILED` | 503 | The mail provider did not take the test email of the reminder |
 | `VALIDATION_FAILED` | 400 | A status or customer type that does not exist, a `sort` the list cannot be sorted by, periods that contradict each other |
 | `ANALYTICS_RANGE_INVALID` | 400 | A range of the figures that is not valid; `from` without `to` in the list, or `to` before `from` |
 
@@ -365,6 +375,7 @@ A menu **Shopping Carts** with five entries, the first four one page with a pres
 6. **The analysis of the visit** (`insights` of the same answer): the funnel as four bars with the loss between them; one small table or bar list each for device, operating system, browser, language, source, campaign, customer (new, returning, guest), cart value, free delivery, sold-out contact and discount code, each row with carts, conversion rate and abandonment rate; the discount codes; carts by weekday and by hour; the time to buy. Show `unknown` as "Not known" and explain it once. In the list: columns or a details line for device and source, filters for `device`, `source`, `language` and `step`; in the cart details a box "Visit" and the new entries of the history.
 7. **Settings**: a box "Shopping carts" in the Shop Settings with the switch and the three periods (`GET`, `PUT …/settings`).
 8. The permission `carts.read` hides the menu when missing.
+9. **The reminder emails**: section 8.10.
 
 ## 6. Retail website
 
@@ -376,12 +387,207 @@ A menu **Shopping Carts** with five entries, the first four one page with a pres
 6. **The checkout page was opened:** a visitor sends the unchanged cart with `visit: { "step": "checkout" }`, a customer `POST /v1/store/cart/visit` with `{ "step": "checkout" }`. This one needs no yes to analytics for a customer.
 7. A visitor's `POST /v1/store/cart/preview` carries `cartKey` while analytics is allowed.
 8. Every one of these calls is fire and forget: ignore the answer, never hold up the cart or the checkout.
+9. **The link of a reminder email and the renewed yes**: section 8.11.
 
 ## 7. Data and connections
 
-`shoppingCarts` refers to `customers` (the account), `orders` (the order of the checkout), `products` and their pack sizes (by id; names and pictures are read when shown). It reads `newsletterSubscribers` for the marketing consent of a guest, and `cookieConsents` (through the cookie consent module) before it records a visitor.
+`shoppingCarts` refers to `customers` (the account), `orders` (the order of the checkout), `products` and their pack sizes (by id; names and pictures are read when shown). It reads `newsletterSubscribers` for the marketing consent of a guest, and `cookieConsents` (through the cookie consent module) before it records a visitor. For the reminders it reads `marketingConsents` (whether a yes names them), queues its emails in `notifications` (type `cart_reminder`), and reads the catalogue for the prices of the moment.
 
-## 8. Code map
+## 8. Reminder emails of abandoned carts
+
+Since 2026-12-27 the module sends a reminder email for a cart that was left behind: by itself after a period without a change, and by hand with the button **Send reminder** of an abandoned cart. The email shows the products of the cart at the prices of the moment it is sent, a button back to the cart and an unsubscribe link.
+
+**A reminder is marketing.** It is advertising by email (§ 7 (2) Nr. 2 UWG) and rests on consent (Art. 6 (1) (a) GDPR). It goes only to an address that is known and confirmed, and whose yes to news by email **names reminders of a cart**. Whatever is not certain is a no. The exception for existing customers (§ 7 (3) UWG) is not used.
+
+### 8.1 The yes that covers reminders
+
+- The words beside the box for news by email are version **2** since 2026-12-27 (`MARKETING_CONSENT_WORDING`, shown by the shop from `marketingConsent` of `GET /v1/store/settings`):
+  - English: "Send me news, offers and reminders of products left in my cart from Radhe Foods by email. I can unsubscribe at any time."
+  - German: "Ich möchte Neuigkeiten, Angebote und Erinnerungen an Produkte in meinem Warenkorb von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich."
+- Version 1 (until 2026-12-27) read "news and offers". **A yes to version 1, and a yes taken over from before 2026-12-26 without its words, does not cover reminders**: a person agrees to what the box said. Such a customer keeps getting the news and gets no reminder.
+- A yes covers reminders when its consent record (`marketingConsents`) is in force, holds words of version 2 or later, and was proven by an account or by the link of a confirmation email (`MarketingConsentService.coveringCartReminders`).
+- **Renewing an older yes.** A signed-in customer whose news are on agrees to the words of today in the account: `PATCH /v1/store/me/communication` with `{ "marketingOptIn": true, "marketingWordingVersion": 2 }`. The record takes the new words, time and place, and keeps what it said before under `earlier`. Without `marketingWordingVersion`, or with another number than the version in force, nothing changes: saving the account is no new yes. An address without an account signs up again with the form of the shop and confirms the link.
+- `GET /v1/store/me` and the answer of `PATCH /v1/store/me/communication` carry `communication.marketingCoversCartReminders`, so the shop knows when to offer the renewal.
+- The confirmation email of the newsletter names the reminders too, so the click on its link agrees to the same words.
+- The panel sees it per record: `coversCartReminders` and `earlier` in `GET /v1/admin/newsletter/consents`.
+
+### 8.2 Who gets one
+
+| Cart of | Address | Verified by | The yes |
+| --- | --- | --- | --- |
+| An account | The email of the account | The code of the sign-up (`emailVerifiedAt`); the account is active | The switch of the account is on, and the consent record names reminders |
+| A guest whose cart went to the checkout | The email of the order | The link of the newsletter confirmation, without which there is no yes | The address is subscribed to the newsletter, and the consent record names reminders |
+| A guest who ordered with the address of an account | The email of the account | As for an account | As for an account |
+| A visitor who never reached the checkout | none | | No reminder: nobody is known |
+
+No address is copied into the record of a cart: it is read from the account or the order at the moment of sending.
+
+### 8.3 When a reminder goes
+
+**The automatic reminder** (off until the owner switches it on):
+
+- The cart is not paid for, holds something, and was not changed for `afterHours` (default 24). It need not count as abandoned in the lists: the two periods are separate settings.
+- **One per stretch without a change.** A cart gets no second reminder, automatic or by hand, until it is changed again (`remindedAt` is later than `lastActivityAt`). A change begins the next stretch, which gets one reminder again after `afterHours`.
+- **Never to a cart left long ago.** The reminder goes within 48 hours after it became due (`AUTOMATIC_WINDOW_HOURS`) and not later. So switching the reminders on, a server that was down, or a yes given days later mails no old cart.
+- A job looks for the carts that are due every 15 minutes while the process is up, and with `POST /v1/jobs/run` (`shoppingCarts.reminders`: `due`, `queued`). While the process is not running, nothing is looked for: a reminder then goes at the next run, as long as that is inside the 48 hours.
+- Nothing goes while the module records no carts (`enabled: false`): a record could be out of date.
+
+**By hand:** `POST /v1/admin/shopping-carts/{id}/reminder` for a cart that is `abandoned` now. Not again within 24 hours after the last reminder of the cart (`MANUAL_GAP_HOURS`). It needs the permission `carts.manage`.
+
+**Checked twice.** The address and its yes are read when the reminder is queued, and again by the queue at the moment the email leaves (`NotificationGateRegistry`). At that moment the email is held back for good (`skipped`, with the reason on the reminder) when the cart was paid for, was emptied, was changed since (shopping went on), or the yes is not in force any more. Unsubscribing also withdraws every reminder that still waits in the queue for the address (`cancelMarketingTo`).
+
+### 8.4 The email
+
+- The Radhe design of every email, with logo and tagline (`src/mail/templates/cart-reminder.templates.ts`), in the language of the account, or of the order for a guest.
+- Subject and text come from the settings, per language. The subject is also the heading. The text is plain: line breaks are kept, no HTML.
+- The products of the cart with picture, name and pack size ("Bhakhri Atta (1 kg)"), quantity, the price of one pack and the amount. **Prices are read from the catalogue when the email is written**, never from the record; a reduced product shows its regular price struck through. A product that cannot be ordered any more is left out; a quantity the stock does not cover is lowered to what there is; when nothing of the cart can be ordered, no reminder goes (`nothing_to_order`). The email reserves nothing and says so.
+- The button **Back to my cart** (8.5), and the unsubscribe link of every marketing email (`/unsubscribe/{token}`, also as `List-Unsubscribe` header for the one-click button of mail programs). One sentence says why the reader gets the email.
+- No tracking pixel and no counted links: opening and clicking are not recorded.
+
+### 8.5 The link back to the cart
+
+`{SHOP_URL}/cart/recover?token=…`. The token is the id of the record, the moment it stops working (30 days after the email) and an HMAC signature over both with `LINK_HMAC_SECRET`. It cannot be guessed, changed or prolonged, and it names nobody.
+
+<!-- docs:routes /v1/store/cart-recovery -->
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/v1/store/cart-recovery/{token}` | Public | The cart a reminder email leads back to |
+
+<!-- docs:end -->
+
+`GET /v1/store/cart-recovery/{token}`, public, 20 calls a minute:
+
+```json
+{ "recovery": { "status": "ready", "customerType": "guest", "signInRequired": false, "items": [ { "productId": "66f6…", "variantId": "66f7…", "quantity": 2 } ] } }
+```
+
+| Field | Means |
+| --- | --- |
+| `status` | `ready`; `ordered` when the cart was paid for meanwhile; `empty` when nothing is left in it |
+| `customerType` | `registered` or `guest` |
+| `signInRequired` | True for the cart of an account that is `ready`: the cart is in the account and shows after signing in |
+| `items` | Only for the cart of a guest that is `ready`: the pack sizes and quantities to put into the cart of the browser. Prices and availability come from the cart preview, as always |
+
+The answer holds no name, no address and, for an account, no product: whoever holds a forwarded link learns nothing about the customer. `404 CART_RECOVERY_LINK_INVALID` for a token that is not genuine, whose time is up, or whose record was deleted.
+
+### 8.6 Settings, preview and test
+
+`GET` and `PUT /v1/admin/shopping-carts/reminders/settings` answer
+
+```json
+{
+  "reminders": {
+    "automatic": false,
+    "afterHours": 24,
+    "subject": { "en": "You left something in your cart", "de": "Sie haben etwas in Ihrem Warenkorb gelassen" },
+    "message": { "en": "The products below are still in your cart at Radhe Foods. …", "de": "Die folgenden Produkte liegen noch in Ihrem Warenkorb bei Radhe Foods. …" },
+    "rules": { "automaticWindowHours": 48, "manualGapHours": 24, "linkDays": 30, "attributionDays": 7 },
+    "consent": { "version": 2, "coversFromVersion": 2, "text": { "en": "Send me news, offers and reminders …", "de": "Ich möchte Neuigkeiten, Angebote und Erinnerungen …" } }
+  }
+}
+```
+
+| Setting | Default | Range | Means |
+| --- | --- | --- | --- |
+| `automatic` | `false` | | On: the reminder goes by itself. Off: only by hand |
+| `afterHours` | 24 | 1 to 720, shorter than `retentionDays` | Hours without a change after which the automatic reminder goes |
+| `subject.en`, `subject.de` | see above | 1 to 150 characters | The subject and heading |
+| `message.en`, `message.de` | see above | 1 to 2000 characters | The text above the products |
+
+`PUT` takes any part, a single language included; what is left out stays. `rules` and `consent` are fixed and only read. The settings are part of the key `shopping_carts` of `settings` (`reminders`); `GET /v1/admin/shopping-carts/settings` shows them too, and its `PUT` leaves them alone.
+
+`POST …/reminders/preview` with `{ "locale": "de", "subject": "…", "message": "…" }` answers `{ preview: { subject, html, text } }`: the email as a reader gets it, with up to three products of the shop in the place of a cart and the pictures inside the HTML (for an iframe). `subject` and `message` are optional: the texts of the form when sent, else the saved ones, so a change is seen before it is saved.
+
+`POST …/reminders/test` takes the same and `to` (left out: the address of the admin who asks), sends that email at once with "[Test]" before the subject, and answers `{ test: { to, messageId } }`. Nothing is recorded, no cart is touched.
+
+### 8.7 What the panel sees
+
+A row of the list and the cart in full carry
+
+```json
+{
+  "reminders": { "count": 1, "last": { "at": "2026-12-27T09:00:00.000Z", "kind": "automatic", "status": "sent", "sentAt": "2026-12-27T09:00:02.000Z" }, "recovered": false },
+  "reminder": { "allowed": false, "reason": "reminded_recently" }
+}
+```
+
+and the cart in full also `reminders.items`, the oldest first: `id`, `at`, `kind` (`automatic`, `manual`), `status`, `sentAt`, `reason`, `language`, `adminId` (who sent it by hand). The history gets an entry `reminder_sent` when the mail provider took the email.
+
+| `status` of a reminder | Means |
+| --- | --- |
+| `queued` | Waits for the mail provider |
+| `sent` | The provider took it |
+| `failed` | It could not be sent after every attempt |
+| `skipped` | Held back at the last moment; `reason` says why |
+
+| `reminder.reason` | Means |
+| --- | --- |
+| `recording_off` | The module records no carts |
+| `not_abandoned` | The cart is paid for, empty, or not left long enough |
+| `no_email` | Nobody is known for the cart |
+| `email_not_verified` | The account has no confirmed address, or is blocked |
+| `no_marketing_consent` | No yes to news by email is in force |
+| `consent_without_reminders` | The yes was given to words that do not name reminders (8.1) |
+| `reminded_recently` | A reminder went within the last 24 hours |
+| `nothing_to_order` | Only as the answer of sending: no product of the cart can be ordered any more |
+
+`POST /v1/admin/shopping-carts/{id}/reminder` answers `201 { reminder: { id, at, kind, status, sentAt, reason, language } }`, or `409 CART_REMINDER_NOT_ALLOWED` with `details.reason`. The record keeps the newest 20 reminders of a cart.
+
+### 8.8 Figures
+
+`GET /v1/admin/shopping-carts/analytics` carries `reminders`:
+
+```json
+{
+  "reminders": {
+    "sent": 12, "queued": 0, "failed": 1, "skipped": 2,
+    "cartsReminded": 11,
+    "recoveredCarts": 3, "recoveredRevenue": 8100, "recoveryRate": 27.3,
+    "byKind": {
+      "automatic": { "sent": 10, "recoveredCarts": 2, "recoveredRevenue": 5400 },
+      "manual": { "sent": 2, "recoveredCarts": 1, "recoveredRevenue": 2700 }
+    },
+    "attributionDays": 7
+  }
+}
+```
+
+- It counts the reminders that were **queued in the period**, whenever their carts were created (the other figures count the carts created in the period). `customerType` narrows it.
+- **Recovered revenue counts once, and only after the payment was confirmed.** When the payment of an order converts its cart, the conversion looks for the last reminder the provider took within 7 days before it (`ATTRIBUTION_DAYS`) and writes it onto the record (`reminderRecovery`) in the same update that closes the cart. A cart converts once, so its payment is credited once, to one reminder; a second confirmation of the same payment changes nothing. An order that only waits for its payment recovers nothing.
+- `recoveredRevenue` is what was paid for those carts (cents), credited to the period of the reminder. `recoveryRate` is `recoveredCarts` in percent of `cartsReminded`.
+- This is a different figure from `recoveredRevenue` at the top of the answer, which counts every converted cart that had been abandoned, reminded or not.
+- **Limits.** A guest who comes back in another browser fills a new cart there: its payment converts the new record, and the old one, which holds the reminder, stays abandoned and is not credited. The figure is therefore a lower bound for guests. Records are deleted after `retentionDays`, so older periods hold fewer reminders than there were.
+
+### 8.9 Privacy and law, as built
+
+Not legal advice; for the owner to check with their adviser.
+
+- **Consent:** only with a yes that names reminders, proven in `marketingConsents` with the words, the time and the way the address was confirmed (Art. 7 (1) GDPR). Withdrawal is as easy as the yes: the link of every reminder, the switch of the account (Art. 7 (3) GDPR), and it counts at once, for what waits in the queue too.
+- **No profile beyond the cart:** the reminder uses the cart the shop keeps anyway and the address the customer gave. Nothing new is collected, no opening or click is recorded.
+- **The record of a cart** says when a reminder went and how it ended, not to whom. It is deleted with the record (`retentionDays`) and with a closed account.
+- **Sentences for the privacy policy**, for the owner to check and place under the newsletter:
+  - English: "If you have agreed to receive our emails, we may also remind you by email of products you left in your cart. For this we use your email address and the contents of your cart. The legal basis is your consent (Art. 6 (1) (a) GDPR, § 7 (2) Nr. 2 UWG). You can withdraw it at any time with the unsubscribe link in every email or in your account; we then send no further reminders."
+  - German: "Wenn Sie dem Erhalt unserer E-Mails zugestimmt haben, erinnern wir Sie gegebenenfalls auch per E-Mail an Produkte, die Sie in Ihrem Warenkorb gelassen haben. Dafür verwenden wir Ihre E-Mail-Adresse und den Inhalt Ihres Warenkorbs. Rechtsgrundlage ist Ihre Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO, § 7 Abs. 2 Nr. 2 UWG). Sie können die Einwilligung jederzeit über den Abmeldelink in jeder E-Mail oder in Ihrem Kundenkonto widerrufen; wir senden Ihnen dann keine weiteren Erinnerungen."
+- **Going live:** the texts of the box on the website must be the ones of the API (version 2) before the automatic reminder is switched on. Customers who agreed before 2026-12-27 get no reminder until they agree to the new words.
+
+### 8.10 Admin panel
+
+1. **Cart Analytics** gets a section **Abandoned Cart Reminders** with: the switch for the automatic reminder, the hours, subject and text in English and German, a **Preview** (the HTML of `…/reminders/preview` in an iframe, per language, with the unsaved texts), a **Send test email** field, and a **Save** button. Show the fixed rules as help text (`rules`) and the words of the consent (`consent.text`).
+2. Tiles for the figures of `reminders` in Cart Analytics: sent, carts reminded, recovered carts, recovered revenue, recovery rate; automatic against by hand.
+3. A button **Send reminder** on an abandoned cart, in the list and in the cart details: enabled when `reminder.allowed`, else disabled with the reason as a hint. After sending, show the status of the answer and reload the cart.
+4. In the cart details a box "Reminders" (`reminders.items`) and the history entry `reminder_sent`; in the list a small mark when `reminders.count > 0` and "Recovered by reminder" when `reminders.recovered`.
+5. Permissions: `carts.read` reads, `settings.manage` saves the settings and sends the test, `carts.manage` sends a reminder.
+
+### 8.11 Retail website
+
+1. A page **`/cart/recover`**: read `token` from the address, call `GET /v1/store/cart-recovery/{token}`, then: `ready` and `signInRequired` → send to the sign-in and from there to the cart; `ready` for a guest → put `items` into the cart of the browser (replace it only when it is empty, else add what is missing), then open the cart; `ordered` → "You have already ordered this cart"; `empty` → the empty cart; `404` → "This link is not valid any more", with a link to the shop.
+2. **The words of the box** for news by email come from `marketingConsent` of `GET /v1/store/settings` wherever the box is shown (sign-up, checkout, footer, account). Never type them into the website.
+3. **Renewing the yes** in the account: when `communication.marketingOptIn` is true and `marketingCoversCartReminders` is false, show the words of today with a box that is not ticked; when the customer ticks it, send `PATCH /v1/store/me/communication` with `{ "marketingOptIn": true, "marketingWordingVersion": <marketingConsent.version> }`.
+4. The unsubscribe page stays as it is: the link of a reminder is the one of every marketing email.
+
+
+## 9. Code map
 
 <!-- docs:files src/modules/shopping-carts -->
 
@@ -390,13 +596,17 @@ A menu **Shopping Carts** with five entries, the first four one page with a pres
 | `src/modules/shopping-carts/admin-shopping-carts.controller.ts` | Controller | The Shopping Carts module of the panel. |
 | `src/modules/shopping-carts/shopping-cart-insights.spec.ts` | Unit tests | 10 tests |
 | `src/modules/shopping-carts/shopping-cart-insights.ts` | Rules and helpers | What a cart record knows about the visit it came from, free of the database. |
-| `src/modules/shopping-carts/shopping-cart-jobs.service.ts` | Service | Deletes the records of carts that are older than the shop keeps them. |
+| `src/modules/shopping-carts/shopping-cart-jobs.service.ts` | Service | Deletes the records of carts that are older than the shop keeps them, once a day, and sends the reminders of abandoned carts that are due, every quarter of an hour, while the process is up; both whenever `POST /v1/jobs/run` is called. |
+| `src/modules/shopping-carts/shopping-cart-reminder-rules.spec.ts` | Unit tests | 13 tests |
+| `src/modules/shopping-carts/shopping-cart-reminder-rules.ts` | Rules and helpers | The rules of the reminder email of a cart, free of the database. |
+| `src/modules/shopping-carts/shopping-cart-reminders.service.ts` | Service | The reminder emails of abandoned carts. |
 | `src/modules/shopping-carts/shopping-cart-rules.spec.ts` | Unit tests | 9 tests |
 | `src/modules/shopping-carts/shopping-cart-rules.ts` | Rules and helpers | The rules of the Shopping Carts module, free of the database. |
 | `src/modules/shopping-carts/shopping-cart-tracker.service.ts` | Service | Keeps the record of every cart for the Shopping Carts module. |
 | `src/modules/shopping-carts/shopping-cart.schema.ts` | Schema | One pack size in the cart, as it was when the cart last changed. |
 | `src/modules/shopping-carts/shopping-carts.module.ts` | Module | The Shopping Carts module of the panel. |
 | `src/modules/shopping-carts/shopping-carts.service.ts` | Service | The Shopping Carts module of the panel. |
+| `src/modules/shopping-carts/store-cart-recovery.controller.ts` | Controller | The link of a reminder email. |
 | `src/modules/shopping-carts/dto/shopping-cart.dto.ts` | Requests | Query parameters and request bodies of the Shopping Carts module. |
 
 <!-- docs:end -->

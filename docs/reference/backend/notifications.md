@@ -28,6 +28,7 @@ Setting up the mail provider is in [setup/aws-ses.md](../setup/aws-ses.md); the 
 | `return_requested`, `return_approved`, `return_rejected`, `return_completed` | The steps of a [return](returns.md) | email |
 | `issue_received`, `issue_resolved`, `issue_rejected` | The steps of a [problem report](problem-reports.md) | email |
 | `announcement` | The admin sends news | email, WhatsApp |
+| `cart_reminder` | A cart was left behind: the reminder with its products and a link back, sent by itself or by an admin ([shopping carts](shopping-carts.md#8-reminder-emails-of-abandoned-carts)). Marketing | email |
 | `composed_email` | The admin sends an email written in the [email composer](email-composer.md). One message per email that leaves: to one address, or to several at once with copies | email |
 | `withdrawal_received` | A [declaration of withdrawal](withdrawals.md) arrived: the confirmation of receipt, to the address the declaration named | email |
 | `withdrawal_received_admin` | To Radhe Foods, when a declaration of withdrawal arrives | email |
@@ -67,6 +68,7 @@ The subjects of returns and problem reports name their own number (`RF-1116-R1`,
 | `back_in_stock` | The request itself: the customer asked for this one email, and a visitor confirmed the address first. Not `marketingOptIn` |
 | `announcement` by email | `marketingOptIn` of a customer, or the newsletter sign-up of an address without an account ([newsletter](newsletter.md)) |
 | `announcement` by WhatsApp | `marketingOptIn` **and** `whatsappOptIn`, and a number |
+| `cart_reminder` | The yes to news by email, given to words that name reminders of a cart (version 2, since 2026-12-27), for a confirmed address. Asked when the reminder is queued and again at the moment it leaves: the module that queued it registers a check with `NotificationGateRegistry`, and a refusal ends the message as `skipped` |
 
 Both consents are set by the customer in the account, dated, and can be taken back at any time ([customer accounts](customer-accounts.md)). A visitor without an account gives the yes to news in the footer of the shop ([newsletter](newsletter.md)). Every marketing message carries an unsubscribe link (`POST /v1/unsubscribe/{token}`), which needs no sign-in and serves customers and newsletter addresses alike. A blocked or closed account gets no news.
 
@@ -230,6 +232,7 @@ The unsubscribe route and the consents are listed with [customer accounts](custo
 | `src/mail/providers/smtp-mail.provider.ts` | Rules and helpers | Works with any SMTP service. |
 | `src/mail/templates/account.templates.ts` | Templates | The emails of the customer account. |
 | `src/mail/templates/admin-invitation.template.ts` | Rules and helpers | A new admin account, with the temporary password. |
+| `src/mail/templates/cart-reminder.templates.ts` | Templates | One pack size of the cart, as the reminder shows it. |
 | `src/mail/templates/components.ts` | Rules and helpers | The parts every email of Radhe Foods is made of. |
 | `src/mail/templates/composed.templates.ts` | Templates | An email an admin wrote in the panel, as it was fixed when it was sent. |
 | `src/mail/templates/discount.templates.ts` | Templates | The email of a discount code that is for some email addresses. |
@@ -260,6 +263,7 @@ The unsubscribe route and the consents are listed with [customer accounts](custo
 | `src/notifications/email-content.ts` | Rules and helpers |  |
 | `src/notifications/notification-dispatcher.service.ts` | Service | Sends what is queued. |
 | `src/notifications/notification-dispatcher.spec.ts` | Unit tests | 5 tests |
+| `src/notifications/notification-gates.registry.ts` | Registry | Lets the module that queued a message say, right before it is sent, whether it may still go, without the queue having to know that module. |
 | `src/notifications/notification-outcomes.registry.ts` | Registry | Lets the module that queued a message hear how its sending ended, without the queue having to know that module. |
 | `src/notifications/notification-scheduler.service.ts` | Service | Looks at the queue every interval, for the retries that are due and for anything a lost process left behind. |
 | `src/notifications/notification-types.ts` | Rules and helpers | What Radhe Foods tells its customers, and how. |

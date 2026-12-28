@@ -102,19 +102,72 @@ export interface CustomerNewsRecord {
   optOutByAdmin?: string;
 }
 
-/** A consent record as stored: the admin who ended it is named on reading. */
+/**
+ * A consent record as stored: the admin who ended it is named on reading,
+ * and whether the yes names reminders of a cart follows from its words.
+ */
 export interface NewsletterConsentRecord extends Omit<
   NewsletterConsent,
-  "withdrawnByAdmin"
+  "withdrawnByAdmin" | "coversCartReminders"
 > {
   withdrawnByAdmin: string | null;
 }
 
-/** The words beside the box, version 1 (`marketingConsent` of the shop settings). */
+/** The words beside the box, version 1 (until 2026-12-27). */
 const WORDING: Record<Locale, string> = {
   en: "Send me news and offers from Radhe Foods by email. I can unsubscribe at any time.",
   de: "Ich möchte Neuigkeiten und Angebote von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich.",
 };
+
+/** A yes names reminders of a cart from this version of the words on. */
+export const CART_REMINDER_WORDING_VERSION = 2;
+
+/** Version 2, since 2026-12-27 (`marketingConsent` of the shop settings). */
+export const MARKETING_WORDING: Record<Locale, string> = {
+  en: "Send me news, offers and reminders of products left in my cart from Radhe Foods by email. I can unsubscribe at any time.",
+  de: "Ich möchte Neuigkeiten, Angebote und Erinnerungen an Produkte in meinem Warenkorb von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich.",
+};
+
+/**
+ * Whether a yes names reminders of a cart: it is in force, it was given
+ * to words of version 2 or later, and an account or a confirmation link
+ * proved the address.
+ */
+export function coversCartReminders(
+  record: Pick<NewsletterConsentRecord, "status" | "proof" | "wording">,
+): boolean {
+  return (
+    record.status === "active" &&
+    record.proof !== "recorded_earlier" &&
+    (record.wording?.version ?? 0) >= CART_REMINDER_WORDING_VERSION
+  );
+}
+
+/**
+ * A signed-in customer agrees to the words of today in the account: the
+ * record takes the new words, time and place, and keeps what it said
+ * before under `earlier`. Without a yes in force, nothing.
+ */
+export function renewConsent(db: Db, email: string, at: string): void {
+  const record = db.newsletterConsents.find(
+    (found) => found.email === email && found.status === "active",
+  );
+  if (!record) return;
+  record.earlier.push({
+    wording: record.wording ? { ...record.wording } : null,
+    place: record.place,
+    proof: record.proof,
+    givenAt: record.givenAt,
+  });
+  record.wording = {
+    version: CART_REMINDER_WORDING_VERSION,
+    text: MARKETING_WORDING[record.locale],
+  };
+  record.place = "profile";
+  record.proof = "account";
+  record.signedIn = true;
+  record.givenAt = at;
+}
 
 /**
  * When a withdrawn record deletes itself: three years after the end of the
@@ -156,6 +209,11 @@ function consentView(
   return {
     ...record,
     wording: record.wording ? { ...record.wording } : null,
+    coversCartReminders: coversCartReminders(record),
+    earlier: record.earlier.map((entry) => ({
+      ...entry,
+      wording: entry.wording ? { ...entry.wording } : null,
+    })),
     withdrawnByAdmin: admin ? { id: admin.id, name: admin.name } : null,
   };
 }
@@ -429,6 +487,8 @@ export function seedNewsletter(db: Db, now: number, adminId: string): void {
     ip: string | null;
     userAgent: string | null;
     confirmedAt?: string | null;
+    /** The words of today, which name reminders of a cart; left out: version 1. */
+    reminders?: boolean;
   }): NewsletterConsentRecord => {
     const confirmed = input.confirmedAt ?? null;
     const record: NewsletterConsentRecord = {
@@ -444,7 +504,13 @@ export function seedNewsletter(db: Db, now: number, adminId: string): void {
       wording:
         input.proof === "recorded_earlier"
           ? null
-          : { version: 1, text: WORDING[input.locale] },
+          : input.reminders
+            ? {
+                version: CART_REMINDER_WORDING_VERSION,
+                text: MARKETING_WORDING[input.locale],
+              }
+            : { version: 1, text: WORDING[input.locale] },
+      earlier: [],
       givenAt: input.at,
       ip: input.ip,
       userAgent: input.userAgent,
@@ -582,6 +648,7 @@ export function seedNewsletter(db: Db, now: number, adminId: string): void {
     confirmedAt: iso(now - 6 * DAY + 9 * 60_000),
   };
   again.updatedAt = iso(now - 6 * DAY);
+  // The new sign-up agreed to the words of today, which name the reminders.
   prove({
     email: again.email,
     locale: again.locale,
@@ -591,6 +658,7 @@ export function seedNewsletter(db: Db, now: number, adminId: string): void {
     ip: again.consent.ip,
     userAgent: again.consent.userAgent,
     confirmedAt: again.consent.confirmedAt,
+    reminders: true,
   });
 
   leave(

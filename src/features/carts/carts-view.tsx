@@ -4,6 +4,7 @@ import { RefreshCw, ShoppingCart as CartIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { Route } from "next";
+import { useMemo } from "react";
 import { DataTable, type Column } from "@/components/data/data-table";
 import {
   FilterBar,
@@ -63,6 +64,7 @@ import {
   hasCartFilters,
 } from "./carts";
 import { useCarts } from "./queries";
+import { ReminderMarks, SendReminderButton } from "./reminders";
 import { StepBadge, VisitLine } from "./visit";
 
 /** The status the API gave, with the mark of a cart that came back. */
@@ -111,11 +113,14 @@ function CustomerCell({ cart }: { cart: ShoppingCart }) {
   );
 }
 
-/** The status, and under it how far the cart came. */
+/** The status with the marks of a reminder, and under it how far the cart came. */
 function StatusAndStep({ cart }: { cart: ShoppingCart }) {
   return (
     <span className="flex flex-col items-start gap-1">
-      <CartStatusCell cart={cart} />
+      <span className="flex flex-wrap items-center gap-1.5">
+        <CartStatusCell cart={cart} />
+        <ReminderMarks cart={cart} />
+      </span>
       <span className="flex items-center gap-1.5 text-xs text-ink-subtle">
         Step
         <StepBadge step={cart.step} />
@@ -176,7 +181,9 @@ function CartCard({ cart }: { cart: ShoppingCart }) {
           Step
           <StepBadge step={cart.step} />
         </span>
+        <ReminderMarks cart={cart} />
       </span>
+      <SendReminderButton cart={cart} className="self-start" />
     </div>
   );
 }
@@ -248,6 +255,17 @@ const columns: Column<ShoppingCart>[] = [
 ];
 
 /**
+ * "Send reminder" on the rows the API counts as abandoned. Only for a role
+ * with `carts.manage`: without it the column is not there.
+ */
+const reminderColumn: Column<ShoppingCart> = {
+  id: "reminder",
+  header: "Reminder",
+  cell: ({ row }) => <SendReminderButton cart={row.original} compact />,
+  meta: { skeleton: "w-8" },
+};
+
+/**
  * One view of the recorded carts (`GET /shopping-carts`): all of them, or
  * those the API counts as active, inactive, abandoned, converted or
  * recovered. Each view is a page of its own with the same list; the tabs
@@ -292,6 +310,11 @@ function CartsList({ status }: { status: CartStatusFilter | undefined }) {
     understood ? cartFiltersOf(state, status) : { status },
     state.sort,
     understood,
+  );
+  const sends = can("carts.manage");
+  const shownColumns = useMemo(
+    () => (sends ? [...columns, reminderColumn] : columns),
+    [sends],
   );
   // The lookups of these two filters belong to the catalogue.
   const catalogue = can("catalog.read");
@@ -443,7 +466,7 @@ function CartsList({ status }: { status: CartStatusFilter | undefined }) {
           caption={`${tab.title}, ${
             state.sort ? "sorted as chosen" : "the last changed first"
           }`}
-          columns={columns}
+          columns={shownColumns}
           data={understood ? rows : []}
           getRowId={(cart) => cart.id}
           refreshing={carts.isPlaceholderData}

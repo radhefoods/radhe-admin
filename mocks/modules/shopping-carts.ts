@@ -3,6 +3,9 @@
 // inactive, abandoned, converted) is not stored: it follows, when asked,
 // from the last change of the cart and the periods of the settings.
 // "Recovered" is a mark on a converted cart that had been abandoned.
+// Since 2026-12-27 a cart that was left behind can get a reminder email:
+// marketing, so the answer says for every cart whether one may go and why
+// not, and the record keeps when one went and how it ended.
 
 import { z } from "zod";
 import type {
@@ -20,10 +23,20 @@ import type {
   CartProduct,
   CartProductRank,
   CartReminder,
+  CartReminderFigures,
+  CartReminderKind,
+  CartReminderKindFigures,
+  CartReminderReason,
+  CartReminderSettings,
+  CartReminderStatus,
+  CartReminderSummary,
   CartSource,
   CartStatus,
   CartStatusFilter,
   CartStep,
+  Customer,
+  Locale,
+  SentCartReminder,
   ShoppingCart,
   ShoppingCartDetail,
   ShoppingCartSettings,
@@ -43,6 +56,12 @@ import {
 import type { Router } from "../router.ts";
 import { berlinDay, DAY, HOUR, iso } from "../time.ts";
 import { resolveRange } from "./analytics.ts";
+import {
+  CART_REMINDER_WORDING_VERSION,
+  MARKETING_WORDING,
+  coversCartReminders,
+  renewConsent,
+} from "./newsletter.ts";
 
 const MINUTE = 60_000;
 
@@ -151,6 +170,22 @@ export interface CartVisitRecord {
   discount?: { code: string; outcome: "accepted" | "refused"; reason?: string };
 }
 
+/** One reminder email of a cart: when it was queued and how it ended, not to whom. */
+export interface CartReminderRecord {
+  id: string;
+  /** When it was queued. */
+  at: string;
+  kind: CartReminderKind;
+  status: CartReminderStatus;
+  /** When the mail provider took it. */
+  sentAt?: string;
+  /** Why it was held back or failed. */
+  reason?: string;
+  locale: Locale;
+  /** The admin who sent it by hand. */
+  adminId?: string;
+}
+
 /** A cart as recorded: nothing about a person is copied into it. */
 export interface ShoppingCartRecord extends CartVisitRecord {
   id: string;
@@ -171,6 +206,16 @@ export interface ShoppingCartRecord extends CartVisitRecord {
   convertedTotal: number | null;
   order: { orderId: string; orderNumber: string; startedAt: string } | null;
   events: CartEventRecord[];
+  /** The reminder emails of the cart, the oldest first: the newest 20. */
+  reminders?: CartReminderRecord[];
+  /** When the last reminder was queued: one per stretch without a change. */
+  remindedAt?: string;
+  /** The reminder the payment of the cart is credited to. */
+  reminderRecovery?: {
+    reminderId: string;
+    kind: CartReminderKind;
+    remindedAt: string;
+  };
 }
 
 export const DEFAULT_CART_SETTINGS: ShoppingCartSettings = {
@@ -178,7 +223,255 @@ export const DEFAULT_CART_SETTINGS: ShoppingCartSettings = {
   inactiveAfterMinutes: 30,
   abandonedAfterHours: 24,
   retentionDays: 90,
+  // Off until the owner switches it on: no email goes by itself before.
+  reminders: {
+    automatic: false,
+    afterHours: 24,
+    subject: {
+      en: "You left something in your cart",
+      de: "Sie haben etwas in Ihrem Warenkorb gelassen",
+    },
+    message: {
+      en: "The products below are still in your cart at Radhe Foods. You can pick up where you left off whenever you like.",
+      de: "Die folgenden Produkte liegen noch in Ihrem Warenkorb bei Radhe Foods. Sie können Ihren Einkauf jederzeit fortsetzen.",
+    },
+  },
 };
+
+// --- Reminder emails ------------------------------------------------------------
+
+/** The fixed rules of the reminders. */
+const REMINDER_RULES: CartReminderSettings["rules"] = {
+  automaticWindowHours: 48,
+  manualGapHours: 24,
+  linkDays: 30,
+  attributionDays: 7,
+};
+/** How many reminders the record of a cart keeps: the newest ones. */
+const MAX_CART_REMINDERS = 20;
+
+/** The sentence of `409 CART_REMINDER_NOT_ALLOWED`, per reason. */
+const REFUSAL_TEXT: Record<CartReminderReason, string> = {
+  recording_off:
+    "The shop records no carts at the moment, so this record may be out of date.",
+  not_abandoned: "A reminder goes only to an abandoned cart.",
+  no_email: "Nobody is known for this cart: there is no address to write to.",
+  email_not_verified:
+    "The address of this customer is not confirmed, or the account is blocked.",
+  no_marketing_consent: "The customer did not agree to marketing emails.",
+  consent_without_reminders:
+    "The customer agreed to news by email before reminders of a cart were named, so the yes does not cover them.",
+  reminded_recently:
+    "A reminder went to this cart a short while ago. Another one can follow later.",
+  nothing_to_order: "No product of this cart can be ordered any more.",
+};
+
+/** The settings with the fixed rules and the words a customer agrees to. */
+function reminderSettingsView(db: Db): CartReminderSettings {
+  const { reminders } = db.shoppingCartSettings;
+  return {
+    automatic: reminders.automatic,
+    afterHours: reminders.afterHours,
+    subject: { ...reminders.subject },
+    message: { ...reminders.message },
+    rules: { ...REMINDER_RULES },
+    consent: {
+      version: CART_REMINDER_WORDING_VERSION,
+      coversFromVersion: CART_REMINDER_WORDING_VERSION,
+      text: { ...MARKETING_WORDING },
+    },
+  };
+}
+
+/** Who the reminder of a cart would go to, and what is known of their yes. */
+interface ReminderRecipient {
+  email: string;
+  locale: Locale;
+  /** The address is confirmed and can be written to. */
+  verified: boolean;
+  /** A yes to news by email is in force. */
+  marketing: boolean;
+  /** That yes names reminders of a cart. */
+  coversReminders: boolean;
+}
+
+/**
+ * The account of the cart, or for a guest the address of the order the
+ * cart went to the checkout with. `null` when nobody is known. Nothing is
+ * copied into the record: it is read at the moment of asking.
+ */
+function recipientOf(
+  db: Db,
+  cart: ShoppingCartRecord,
+): ReminderRecipient | null {
+  const covering = (email: string) =>
+    db.newsletterConsents.some(
+      (record) =>
+        record.email === email.toLowerCase() && coversCartReminders(record),
+    );
+  const ofAccount = (account: Customer, locale?: Locale) => ({
+    email: account.email,
+    locale: locale ?? account.locale,
+    verified:
+      account.status === "active" &&
+      account.kind !== "guest" &&
+      Boolean(account.emailVerifiedAt),
+    marketing: account.communication.marketingOptIn === true,
+    coversReminders: covering(account.email),
+  });
+  if (cart.customerId) {
+    const account = db.customers.find(
+      (customer) => customer.id === cart.customerId,
+    );
+    // A closed account has no address any more.
+    return account && account.status !== "deleted" ? ofAccount(account) : null;
+  }
+  const order = cart.order
+    ? db.orders.find((found) => found.id === cart.order?.orderId)
+    : undefined;
+  const email = order?.customer.email?.toLowerCase();
+  if (!order || !email) return null;
+  // A guest who ordered with the address of an account: its switch decides.
+  const registered = db.customers.find(
+    (customer) =>
+      customer.kind !== "guest" &&
+      customer.status !== "deleted" &&
+      customer.email.toLowerCase() === email,
+  );
+  if (registered) return ofAccount(registered, order.language);
+  // An address without an account: its yes counts only through the link of
+  // the confirmation email, which is what confirms the address.
+  return {
+    email,
+    locale: order.language,
+    verified: true,
+    marketing: db.newsletterSubscribers.some(
+      (entry) => entry.email === email && entry.status === "subscribed",
+    ),
+    coversReminders: covering(email),
+  };
+}
+
+/** Why a reminder may not be sent by hand, the first that holds, or `null`. */
+function reminderRefusal(
+  db: Db,
+  cart: ShoppingCartRecord,
+  now: number,
+): CartReminderReason | null {
+  const settings = db.shoppingCartSettings;
+  if (!settings.enabled) return "recording_off";
+  if (cartStatusOf(cart, settings, now) !== "abandoned") return "not_abandoned";
+  const recipient = recipientOf(db, cart);
+  if (!recipient) return "no_email";
+  if (!recipient.verified) return "email_not_verified";
+  if (!recipient.marketing) return "no_marketing_consent";
+  if (!recipient.coversReminders) return "consent_without_reminders";
+  if (
+    cart.remindedAt &&
+    Date.parse(cart.remindedAt) > now - REMINDER_RULES.manualGapHours * HOUR
+  ) {
+    return "reminded_recently";
+  }
+  return null;
+}
+
+function notAllowed(reason: CartReminderReason) {
+  return fail(409, "CART_REMINDER_NOT_ALLOWED", REFUSAL_TEXT[reason], {
+    reason,
+  });
+}
+
+function remindersOf(cart: ShoppingCartRecord): CartReminderSummary {
+  const last = cart.reminders?.at(-1);
+  return {
+    count: cart.reminders?.length ?? 0,
+    last: last
+      ? {
+          at: last.at,
+          kind: last.kind,
+          status: last.status,
+          sentAt: last.sentAt ?? null,
+        }
+      : null,
+    recovered: Boolean(cart.reminderRecovery),
+  };
+}
+
+/**
+ * The queue of the mock: a reminder that waits is taken by the mail
+ * provider the next time the carts are read, and the history says so.
+ */
+function dispatchReminders(db: Db, now: number): void {
+  for (const cart of db.shoppingCarts) {
+    for (const reminder of cart.reminders ?? []) {
+      if (reminder.status !== "queued") continue;
+      reminder.status = "sent";
+      reminder.sentAt = iso(now);
+      cart.events.push({ at: iso(now), type: "reminder_sent" });
+    }
+  }
+}
+
+/** The reminder emails queued in a period, whenever their carts were created. */
+function reminderFiguresOf(
+  db: Db,
+  range: { from: string; to: string },
+  customerType: CartCustomerType | undefined,
+): CartReminderFigures {
+  const within = (at: string) => {
+    const day = berlinDay(Date.parse(at));
+    return day >= range.from && day <= range.to;
+  };
+  const carts = db.shoppingCarts.filter(
+    (cart) => !customerType || cart.customerType === customerType,
+  );
+  const queued = carts.flatMap((cart) =>
+    (cart.reminders ?? [])
+      .filter((reminder) => within(reminder.at))
+      .map((reminder) => ({ cartId: cart.id, ...reminder })),
+  );
+  // A cart converts once, so its payment is credited once, to one reminder.
+  const paid = carts.filter(
+    (cart) =>
+      !cart.open &&
+      cart.reminderRecovery &&
+      within(cart.reminderRecovery.remindedAt),
+  );
+  const count = (status: CartReminderStatus, kind?: CartReminderKind) =>
+    queued.filter(
+      (reminder) =>
+        reminder.status === status && (!kind || reminder.kind === kind),
+    ).length;
+  const of = (kind?: CartReminderKind): CartReminderKindFigures => {
+    const credited = paid.filter(
+      (cart) => !kind || cart.reminderRecovery?.kind === kind,
+    );
+    return {
+      sent: count("sent", kind),
+      recoveredCarts: credited.length,
+      recoveredRevenue: credited.reduce(
+        (sum, cart) => sum + (cart.convertedTotal ?? 0),
+        0,
+      ),
+    };
+  };
+  const all = of();
+  const cartsReminded = new Set(
+    queued
+      .filter((reminder) => reminder.status === "sent")
+      .map((reminder) => reminder.cartId),
+  ).size;
+  return {
+    ...all,
+    queued: count("queued"),
+    failed: count("failed"),
+    skipped: count("skipped"),
+    cartsReminded,
+    recoveryRate: percent(all.recoveredCarts, cartsReminded),
+    byKind: { automatic: of("automatic"), manual: of("manual") },
+    attributionDays: REMINDER_RULES.attributionDays,
+  };
+}
 
 /** What a cart counts as at this moment. An empty cart is never abandoned. */
 export function cartStatusOf(
@@ -290,6 +583,8 @@ function rowView(db: Db, cart: ShoppingCartRecord, now: number): ShoppingCart {
       orderStatus: order?.status ?? null,
       paymentStatus: order?.paymentStatus ?? null,
     },
+    reminders: remindersOf(cart),
+    reminder: reminderOf(db, cart, now),
   };
 }
 
@@ -326,15 +621,13 @@ function productView(
   };
 }
 
-function reminderOf(row: ShoppingCart): CartReminder {
-  const reason =
-    row.status !== "abandoned"
-      ? "not_abandoned"
-      : !row.customer
-        ? "no_email"
-        : row.marketingConsent !== true
-          ? "no_marketing_consent"
-          : null;
+/** Whether the button "Send reminder" works for the cart, and why not. */
+function reminderOf(
+  db: Db,
+  cart: ShoppingCartRecord,
+  now: number,
+): CartReminder {
+  const reason = reminderRefusal(db, cart, now);
   return { allowed: reason === null, reason };
 }
 
@@ -366,7 +659,19 @@ function detailView(
       ...(event.code ? { code: event.code } : {}),
       ...(event.reason ? { reason: event.reason } : {}),
     })),
-    reminder: reminderOf(row),
+    reminders: {
+      ...row.reminders,
+      items: (cart.reminders ?? []).map((reminder) => ({
+        id: reminder.id,
+        at: reminder.at,
+        kind: reminder.kind,
+        status: reminder.status,
+        sentAt: reminder.sentAt ?? null,
+        reason: reminder.reason ?? null,
+        language: reminder.locale,
+        adminId: reminder.adminId ?? null,
+      })),
+    },
   };
 }
 
@@ -845,6 +1150,7 @@ function analyticsOf(
       purchased: rank(held("converted"), false),
     },
     insights: insightsOf(carts, settings, now, limit),
+    reminders: reminderFiguresOf(db, range, customerType),
   };
 }
 
@@ -857,11 +1163,90 @@ const settingsBody = z.strictObject({
   retentionDays: z.number().int().min(7).max(730).optional(),
 });
 
+/** Any part; a part that is left out stays, a single language included. */
+const reminderSettingsBody = z.strictObject({
+  automatic: z.boolean().optional(),
+  afterHours: z.number().int().min(1).max(720).optional(),
+  subject: z
+    .strictObject({
+      en: z.string().trim().min(1).max(150).optional(),
+      de: z.string().trim().min(1).max(150).optional(),
+    })
+    .optional(),
+  message: z
+    .strictObject({
+      en: z.string().trim().min(1).max(2000).optional(),
+      de: z.string().trim().min(1).max(2000).optional(),
+    })
+    .optional(),
+});
+
+/** The texts of the form when sent, else the saved ones. */
+const reminderDraft = {
+  locale: z.enum(["en", "de"]),
+  subject: z.string().trim().min(1).max(150).optional(),
+  message: z.string().trim().min(1).max(2000).optional(),
+};
+const reminderDraftBody = z.strictObject(reminderDraft);
+const reminderTestBody = z.strictObject({
+  ...reminderDraft,
+  to: z.string().trim().toLowerCase().max(254).pipe(z.email()).optional(),
+});
+
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * The reminder email as a reader gets it, with up to three products of
+ * the shop in the place of a cart. The real one has the Radhe design of
+ * every email; this one has the same parts.
+ */
+function reminderEmail(
+  db: Db,
+  draft: z.output<typeof reminderDraftBody>,
+): { subject: string; html: string; text: string } {
+  const saved = db.shoppingCartSettings.reminders;
+  const subject = draft.subject ?? saved.subject[draft.locale];
+  const message = draft.message ?? saved.message[draft.locale];
+  const german = draft.locale === "de";
+  const lines = db.products
+    .filter(
+      (product) => product.status === "active" && product.variants.length > 0,
+    )
+    .slice(0, 3)
+    .map((product) => {
+      const variant = product.variants[0]!;
+      const name = product.name[draft.locale] ?? product.name.en;
+      const price = ((variant.salePrice ?? variant.regularPrice) / 100).toFixed(
+        2,
+      );
+      return `${name} (${variant.packSize.value} ${variant.packSize.unit}) × 1 · € ${price}`;
+    });
+  const button = german ? "Zurück zu meinem Warenkorb" : "Back to my cart";
+  const unsubscribe = german ? "Abmelden" : "Unsubscribe";
+  const html = [
+    `<!doctype html><html lang="${draft.locale}"><body style="font-family:sans-serif">`,
+    `<h1>${escapeHtml(subject)}</h1>`,
+    // Plain text: the line breaks are kept, nothing of it is HTML.
+    `<p style="white-space:pre-line">${escapeHtml(message)}</p>`,
+    `<ul>${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`,
+    `<p><a href="https://radhefoods.de/cart">${button}</a></p>`,
+    `<p><a href="https://radhefoods.de">${unsubscribe}</a></p>`,
+    "</body></html>",
+  ].join("");
+  return {
+    subject,
+    html,
+    text: [subject, "", message, "", ...lines, "", button].join("\n"),
+  };
+}
+
 export function registerShoppingCarts(router: Router): void {
   const base = "/v1/admin/shopping-carts";
   const read = { permission: "carts.read" };
 
   router.get(base, read, (ctx) => {
+    dispatchReminders(ctx.db, ctx.now);
     const status = enumParam(ctx.query, "status", STATUS_FILTERS);
     const matching = filtered(ctx.db, ctx.query);
     const wanted = status
@@ -890,9 +1275,10 @@ export function registerShoppingCarts(router: Router): void {
     });
   });
 
-  router.get(`${base}/analytics`, read, (ctx) =>
-    json(analyticsOf(ctx.db, ctx.query, ctx.now)),
-  );
+  router.get(`${base}/analytics`, read, (ctx) => {
+    dispatchReminders(ctx.db, ctx.now);
+    return json(analyticsOf(ctx.db, ctx.query, ctx.now));
+  });
 
   router.get(`${base}/settings`, read, (ctx) =>
     json({ shoppingCarts: ctx.db.shoppingCartSettings }),
@@ -911,6 +1297,8 @@ export function registerShoppingCarts(router: Router): void {
         abandonedAfterHours:
           input.abandonedAfterHours ?? before.abandonedAfterHours,
         retentionDays: input.retentionDays ?? before.retentionDays,
+        // The reminders have their own form.
+        reminders: before.reminders,
       };
       // The API names which rule was broken; `details` is a list of sentences.
       if (next.inactiveAfterMinutes >= next.abandonedAfterHours * 60) {
@@ -929,15 +1317,86 @@ export function registerShoppingCarts(router: Router): void {
           ["retentionDays must be longer than abandonedAfterHours"],
         );
       }
+      if (next.retentionDays * 24 <= next.reminders.afterHours) {
+        throw fail(
+          400,
+          "VALIDATION_FAILED",
+          "A cart must be kept longer than it takes for its reminder to go.",
+          ["retentionDays must be longer than the afterHours of the reminders"],
+        );
+      }
       ctx.db.shoppingCartSettings = next;
       return json({ shoppingCarts: next });
     },
   );
 
-  router.get(`${base}/:id`, read, (ctx) => {
-    const cart = ctx.db.shoppingCarts.find(
-      (record) => record.id === ctx.params.id,
-    );
+  // --- The reminder emails ------------------------------------------------------
+
+  router.get(`${base}/reminders/settings`, read, (ctx) =>
+    json({ reminders: reminderSettingsView(ctx.db) }),
+  );
+
+  router.put(
+    `${base}/reminders/settings`,
+    { permission: "settings.manage" },
+    async (ctx) => {
+      const input = await ctx.body(reminderSettingsBody);
+      const before = ctx.db.shoppingCartSettings;
+      // Part by part: what was left out stays as it is.
+      const reminders: ShoppingCartSettings["reminders"] = {
+        automatic: input.automatic ?? before.reminders.automatic,
+        afterHours: input.afterHours ?? before.reminders.afterHours,
+        subject: {
+          en: input.subject?.en ?? before.reminders.subject.en,
+          de: input.subject?.de ?? before.reminders.subject.de,
+        },
+        message: {
+          en: input.message?.en ?? before.reminders.message.en,
+          de: input.message?.de ?? before.reminders.message.de,
+        },
+      };
+      if (reminders.afterHours >= before.retentionDays * 24) {
+        throw fail(
+          400,
+          "VALIDATION_FAILED",
+          "A reminder must go before the record of the cart is deleted.",
+          ["afterHours must be shorter than retentionDays"],
+        );
+      }
+      ctx.db.shoppingCartSettings = { ...before, reminders };
+      return json({ reminders: reminderSettingsView(ctx.db) });
+    },
+  );
+
+  router.post(`${base}/reminders/preview`, read, async (ctx) => {
+    const draft = await ctx.body(reminderDraftBody);
+    return json({ preview: reminderEmail(ctx.db, draft) });
+  });
+
+  router.post(
+    `${base}/reminders/test`,
+    { permission: "settings.manage" },
+    async (ctx) => {
+      const { to, ...draft } = await ctx.body(reminderTestBody);
+      // Composed as the preview is, then handed to the mail provider.
+      reminderEmail(ctx.db, draft);
+      const address = to ?? ctx.admin.email;
+      // The demo's stand-in for a provider that takes no email.
+      if (address.endsWith("@bounce.invalid")) {
+        throw fail(
+          503,
+          "EMAIL_TEST_FAILED",
+          `The mail provider did not take the test email: Address ${address} is on the suppression list.`,
+        );
+      }
+      return json({
+        test: { to: address, messageId: `mock-${newId(ctx.now)}` },
+      });
+    },
+  );
+
+  const find = (db: Db, id: string | undefined): ShoppingCartRecord => {
+    const cart = db.shoppingCarts.find((record) => record.id === id);
     if (!cart) {
       throw fail(
         404,
@@ -945,7 +1404,56 @@ export function registerShoppingCarts(router: Router): void {
         "This cart is not recorded, or its record was deleted.",
       );
     }
-    return json({ cart: detailView(ctx.db, cart, ctx.now) });
+    return cart;
+  };
+
+  router.get(`${base}/:id`, read, (ctx) => {
+    dispatchReminders(ctx.db, ctx.now);
+    return json({
+      cart: detailView(ctx.db, find(ctx.db, ctx.params.id), ctx.now),
+    });
+  });
+
+  // The button "Send reminder". The yes of the address is checked here, and
+  // again by the queue at the moment the email leaves.
+  router.post(`${base}/:id/reminder`, { permission: "carts.manage" }, (ctx) => {
+    const cart = find(ctx.db, ctx.params.id);
+    const refusal = reminderRefusal(ctx.db, cart, ctx.now);
+    const recipient = recipientOf(ctx.db, cart);
+    if (refusal || !recipient) throw notAllowed(refusal ?? "no_email");
+    // A product that cannot be ordered any more is left out of the email.
+    const orderable = cart.items.some((item) =>
+      ctx.db.products.some(
+        (product) =>
+          product.id === item.productId &&
+          product.status === "active" &&
+          product.variants.some((variant) => variant.id === item.variantId),
+      ),
+    );
+    if (!orderable) throw notAllowed("nothing_to_order");
+    const at = iso(ctx.now);
+    const record: CartReminderRecord = {
+      id: newId(ctx.now),
+      at,
+      kind: "manual",
+      status: "queued",
+      locale: recipient.locale,
+      adminId: ctx.admin.id,
+    };
+    cart.reminders = [...(cart.reminders ?? []), record].slice(
+      -MAX_CART_REMINDERS,
+    );
+    cart.remindedAt = at;
+    const reminder: SentCartReminder = {
+      id: record.id,
+      at,
+      kind: record.kind,
+      status: record.status,
+      sentAt: null,
+      reason: null,
+      language: record.locale,
+    };
+    return json({ reminder }, 201);
   });
 }
 
@@ -983,10 +1491,12 @@ const lineOf = (
 };
 
 /**
- * Twelve carts in every state the module knows: carts of customers and of
- * visitors that are shopped in now, quiet ones, an empty one, abandoned
- * ones with and without a yes to marketing emails, a checkout that waits
- * for its payment, and converted ones, one of them recovered.
+ * Fourteen carts in every state the module knows: carts of customers and
+ * of visitors that are shopped in now, quiet ones, an empty one, abandoned
+ * ones with every answer about a reminder email (allowed, no yes, a yes
+ * that does not name reminders, reminded a moment ago, nobody known), a
+ * checkout that waits for its payment, and converted ones, one of them
+ * recovered by a reminder.
  */
 export function seedShoppingCarts(db: Db, now: number): void {
   const products = db.products.filter(
@@ -1006,6 +1516,23 @@ export function seedShoppingCarts(db: Db, now: number): void {
   const others = accounts.filter(
     (customer) => customer !== consenting && customer !== refusing,
   );
+  // Two more customers with the news on, taken from the end of the list so
+  // that they are not the ones of the open carts below.
+  const withNews = others
+    .filter((customer) => customer.communication.marketingOptIn)
+    .reverse();
+  /** Agreed to the words of before 2026-12-27, which did not name reminders. */
+  const agreedBefore = withNews[0];
+  /** Agreed to the words of today, and was reminded a few hours ago. */
+  const reminded = withNews[1];
+  // A yes names reminders once the customer agreed to the words of today in
+  // the account: the record keeps what it said before under `earlier`.
+  for (const customer of [consenting, reminded]) {
+    if (customer) {
+      renewConsent(db, customer.email.toLowerCase(), iso(now - 2 * DAY));
+    }
+  }
+  const adminId = db.admins[0]?.id;
   let made = 0;
   // Codes of the demo data, so a code of a cart can be found in the list of codes.
   const codeA = db.discountCodes[0]?.code ?? "WELCOME10";
@@ -1033,6 +1560,16 @@ export function seedShoppingCarts(db: Db, now: number): void {
     visit?: CartVisitRecord;
     /** Entries of the visit: the checkout page, a discount code, a sold-out pack size. */
     visitEvents?: CartEventRecord[];
+    /** The reminder emails of the cart, the oldest first. */
+    reminders?: {
+      at: number;
+      kind: CartReminderKind;
+      status: CartReminderStatus;
+      reason?: string;
+      adminId?: string;
+    }[];
+    /** The payment of the cart is credited to its last reminder. */
+    recoveredByReminder?: boolean;
   }): void => {
     const subtotal = input.items.reduce((sum, item) => sum + item.lineTotal, 0);
     const deliveryFee = subtotal === 0 ? 0 : (input.deliveryFee ?? 499);
@@ -1070,10 +1607,43 @@ export function seedShoppingCarts(db: Db, now: number): void {
       });
     }
     events.push(...(input.visitEvents ?? []));
+    // The mail provider takes a reminder two seconds after it was queued.
+    const reminders = (input.reminders ?? []).map(
+      (reminder): CartReminderRecord => ({
+        id: newId(reminder.at),
+        at: iso(reminder.at),
+        kind: reminder.kind,
+        status: reminder.status,
+        locale: input.visit?.locale ?? "de",
+        ...(reminder.status === "sent"
+          ? { sentAt: iso(reminder.at + 2000) }
+          : {}),
+        ...(reminder.reason ? { reason: reminder.reason } : {}),
+        ...(reminder.adminId ? { adminId: reminder.adminId } : {}),
+      }),
+    );
+    for (const reminder of reminders) {
+      if (reminder.sentAt) {
+        events.push({ at: reminder.sentAt, type: "reminder_sent" });
+      }
+    }
+    const credited = input.recoveredByReminder ? reminders.at(-1) : undefined;
     // The oldest first; entries of one moment keep their order.
     events.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
     db.shoppingCarts.push({
       ...input.visit,
+      ...(reminders.length > 0
+        ? { reminders, remindedAt: reminders.at(-1)!.at }
+        : {}),
+      ...(credited
+        ? {
+            reminderRecovery: {
+              reminderId: credited.id,
+              kind: credited.kind,
+              remindedAt: credited.at,
+            },
+          }
+        : {}),
       id: newId(input.createdAt),
       cartId: demoCartId(made),
       open: !paid,
@@ -1257,7 +1827,8 @@ export function seedShoppingCarts(db: Db, now: number): void {
       ],
     });
   }
-  // Abandoned, the customer agreed to marketing emails: a reminder would be allowed.
+  // Abandoned, and the customer agreed to the words that name reminders: a
+  // reminder may go.
   record({
     createdAt: now - 31 * HOUR,
     lastActivityAt: now - 30 * HOUR,
@@ -1276,14 +1847,68 @@ export function seedShoppingCarts(db: Db, now: number): void {
     visitEvents: [{ at: iso(now - 30 * HOUR), type: "checkout_viewed" }],
   });
   // Abandoned, no yes to marketing emails. A record from before the visit was
-  // kept: it says nothing about its device or its source.
+  // kept: it says nothing about its device or its source. Its reminder was
+  // held back at the last moment: the yes had been taken back by then.
   record({
     createdAt: now - 3 * DAY - HOUR,
     lastActivityAt: now - 3 * DAY,
     customerId: refusing?.id ?? null,
     customerType: "registered",
     items: [lineOf(pick(1), 0, 4)],
+    reminders: [
+      {
+        at: now - 2 * DAY,
+        kind: "automatic",
+        status: "skipped",
+        reason:
+          "The yes to reminders by email is not in force any more (no_marketing_consent).",
+      },
+    ],
   });
+  // Abandoned, and the customer said yes to news before 2026-12-27: those
+  // words did not name reminders, so none may go.
+  if (agreedBefore) {
+    record({
+      createdAt: now - 27 * HOUR,
+      lastActivityAt: now - 26 * HOUR,
+      customerId: agreedBefore.id,
+      customerType: "registered",
+      items: [lineOf(pick(3), 0, 1), lineOf(pick(5), 0, 2)],
+      visit: {
+        client: { device: "mobile", os: "ios", browser: "safari" },
+        locale: "en",
+        source: "search",
+        customerKind: "returning",
+        freeDelivery: false,
+      },
+    });
+  }
+  // Abandoned, and an admin sent the reminder five hours ago: not again
+  // within 24 hours.
+  if (reminded) {
+    record({
+      createdAt: now - 2 * DAY - 5 * HOUR,
+      lastActivityAt: now - 2 * DAY - 4 * HOUR,
+      customerId: reminded.id,
+      customerType: "registered",
+      items: [lineOf(pick(4), 0, 2)],
+      visit: {
+        client: { device: "desktop", os: "windows", browser: "chrome" },
+        locale: "de",
+        source: "direct",
+        customerKind: "new",
+        freeDelivery: false,
+      },
+      reminders: [
+        {
+          at: now - 5 * HOUR,
+          kind: "manual",
+          status: "sent",
+          ...(adminId ? { adminId } : {}),
+        },
+      ],
+    });
+  }
   // Abandoned by a visitor: no address is known.
   record({
     createdAt: now - 2 * DAY - 3 * HOUR,
@@ -1372,6 +1997,20 @@ export function seedShoppingCarts(db: Db, now: number): void {
     const checkoutAt = Date.parse(order.placedAt);
     const paidAt = Date.parse(order.payment.paidAt as string);
     record({
+      // The cart that came back did so after its automatic reminder: the
+      // payment is credited to it.
+      ...(recovered
+        ? {
+            reminders: [
+              {
+                at: checkoutAt - 18 * HOUR,
+                kind: "automatic" as const,
+                status: "sent" as const,
+              },
+            ],
+            recoveredByReminder: true,
+          }
+        : {}),
       createdAt: checkoutAt - (recovered ? 2 * DAY : 35 * MINUTE),
       lastActivityAt: paidAt,
       customerId: order.isGuest ? null : order.customer.id,

@@ -1,6 +1,7 @@
 // The words and the small rules of the Shopping Carts pages (47). Nothing
-// here works out what a cart counts as: the status, the counts, the rates
-// and every amount come from the API.
+// here works out what a cart counts as, or whether a reminder email may
+// go: the status, the counts, the rates, every amount and every answer
+// about a reminder come from the API.
 
 import type { Route } from "next";
 import {
@@ -18,19 +19,25 @@ import {
   type CartFilters,
   type CartLanguage,
   type CartOperatingSystem,
-  type CartReminder,
+  type CartReminderKind,
+  type CartReminderReason,
+  type CartReminderStatus,
+  type CartReminderSummary,
   type CartSortField,
   type CartSource,
   type CartStatusFilter,
   type CartStep,
   type CartTimeBand,
   type CartValueBand,
+  type SentCartReminder,
   type ShoppingCart,
   type SortParam,
 } from "@/lib/api/types";
+import { formatDateTime } from "@/lib/format/dates";
 import { formatMoney, parseEuros } from "@/lib/format/money";
 import { LOCALE_LABEL, translated } from "@/lib/format/names";
 import { routes } from "@/lib/routes";
+import type { Tone } from "@/lib/status";
 
 /** One view of the list: a page of its own with a preset `status`. */
 export interface CartTab {
@@ -482,6 +489,8 @@ export function cartEventText(event: CartEvent): {
       return { title: `Discount code ${event.code ?? "—"} removed` };
     case "out_of_stock":
       return { title: `${product} was sold out` };
+    case "reminder_sent":
+      return { title: "Reminder email sent" };
     default:
       // A newer API may name more: show its word, made readable.
       return {
@@ -492,30 +501,108 @@ export function cartEventText(event: CartEvent): {
   }
 }
 
-/** The note about a reminder email. The panel sends none: it only says what would be allowed. */
-export function reminderText(reminder: CartReminder): {
-  allowed: boolean;
-  title: string;
-  text: string;
-} {
-  if (reminder.allowed) {
-    return {
-      allowed: true,
-      title: "Reminder email allowed",
-      text: "The cart is abandoned, the email address is known, and the customer agreed to marketing emails. The panel sends no reminder.",
-    };
+// --- Reminder emails (since 2026-12-27) ---------------------------------------
+// A reminder is marketing. The API decides who may get one and checks it
+// again when the email leaves: the panel only puts its answer into words.
+
+/** Why a reminder may not go, as the hint of the button. */
+const REMINDER_HINT: Record<CartReminderReason, string> = {
+  recording_off: "Cart recording is switched off",
+  not_abandoned: "The cart is not abandoned",
+  no_email: "No email address is known for this cart",
+  email_not_verified: "The email address is not confirmed",
+  no_marketing_consent: "The customer has not agreed to marketing emails",
+  consent_without_reminders:
+    "The customer agreed to news, but not to cart reminders",
+  reminded_recently: "A reminder was sent in the last 24 hours",
+  nothing_to_order: "No product of this cart can be ordered any more",
+};
+
+/**
+ * The reason of the API as a hint. One the panel does not know is shown as
+ * its plain name, never as an error.
+ */
+export function reminderHint(reason: string | null | undefined): string {
+  if (!reason) return "The API gave no reason";
+  return REMINDER_HINT[reason as CartReminderReason] ?? reason;
+}
+
+export const REMINDER_KIND_LABEL: Record<CartReminderKind, string> = {
+  automatic: "Automatic",
+  manual: "By hand",
+};
+
+export function reminderKindLabel(kind: string): string {
+  return REMINDER_KIND_LABEL[kind as CartReminderKind] ?? kind;
+}
+
+const REMINDER_STATUS: Record<
+  CartReminderStatus,
+  { label: string; tone: Tone }
+> = {
+  queued: { label: "Waiting", tone: "moving" },
+  sent: { label: "Sent", tone: "success" },
+  failed: { label: "Failed", tone: "danger" },
+  skipped: { label: "Not sent", tone: "attention" },
+};
+
+/** "Waiting", "Sent", "Failed", "Not sent"; a status that came later as the API names it. */
+export function reminderStatus(status: string): { label: string; tone: Tone } {
+  return (
+    REMINDER_STATUS[status as CartReminderStatus] ?? {
+      label: status,
+      tone: "neutral",
+    }
+  );
+}
+
+/** "By hand, sent, 27 Dec 2026, 10:00": the last reminder of a cart, for the mark of the list. */
+export function lastReminderText(
+  last: NonNullable<CartReminderSummary["last"]>,
+): string {
+  return [
+    reminderKindLabel(last.kind),
+    reminderStatus(last.status).label.toLowerCase(),
+    formatDateTime(last.sentAt ?? last.at),
+  ].join(", ");
+}
+
+/** What to say after "Send reminder": the status of the answer. */
+export function reminderOutcome(
+  reminder: Pick<SentCartReminder, "status" | "reason">,
+): { ok: boolean; title: string; text: string } {
+  switch (reminder.status) {
+    case "queued":
+      return {
+        ok: true,
+        title: "Reminder queued",
+        text: "The email waits for the mail provider.",
+      };
+    case "sent":
+      return {
+        ok: true,
+        title: "Reminder sent",
+        text: "The mail provider took the email.",
+      };
+    case "failed":
+      return {
+        ok: false,
+        title: "The reminder could not be sent",
+        text: reminder.reason ?? "The API gave no reason.",
+      };
+    case "skipped":
+      return {
+        ok: false,
+        title: "The reminder was not sent",
+        text: reminder.reason ?? "It was held back at the last moment.",
+      };
+    default:
+      return {
+        ok: true,
+        title: `Reminder: ${reminder.status}`,
+        text: reminder.reason ?? "",
+      };
   }
-  const text =
-    reminder.reason === "not_abandoned"
-      ? "The cart is not abandoned."
-      : reminder.reason === "no_email"
-        ? "No email address is known for this cart."
-        : reminder.reason === "no_marketing_consent"
-          ? "The customer did not agree to marketing emails."
-          : reminder.reason
-            ? `The API says: ${reminder.reason}.`
-            : "The API gave no reason.";
-  return { allowed: false, title: "No reminder email allowed", text };
 }
 
 /**

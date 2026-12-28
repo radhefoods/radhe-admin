@@ -289,6 +289,7 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   // shopping carts (47)
   SHOPPING_CART_NOT_FOUND:
     "This cart is not recorded any more: its record was deleted when its time was up.",
+  CART_REMINDER_NOT_ALLOWED: "A reminder email may not go to this cart.",
   // the email composer (44)
   EMAIL_NOT_FOUND: "This email does not exist (any more).",
   EMAIL_NOT_DRAFT:

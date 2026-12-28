@@ -37,7 +37,8 @@ The confirmation by link (double opt-in) is not written into a statute by that n
 
 **The box and its words**
 
-- The words beside the box are the same in every place and come from the API: `GET /v1/store/settings` → `marketingConsent { version, text { en, de } }`; the website shows the one of the page's language. Version 1: "Send me news and offers from Radhe Foods by email. I can unsubscribe at any time." / „Ich möchte Neuigkeiten und Angebote von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich.“
+- The words beside the box are the same in every place and come from the API: `GET /v1/store/settings` → `marketingConsent { version, text { en, de } }`; the website shows the one of the page's language. Version 2, since 2026-12-27: "Send me news, offers and reminders of products left in my cart from Radhe Foods by email. I can unsubscribe at any time." / „Ich möchte Neuigkeiten, Angebote und Erinnerungen an Produkte in meinem Warenkorb von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich.“ Version 1, until then: "Send me news and offers from Radhe Foods by email. I can unsubscribe at any time." / „Ich möchte Neuigkeiten und Angebote von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich.“
+- **A yes covers what its words said.** A yes to version 1, and one taken over from before 2026-12-26, gets the news and no reminder of a cart. A yes to version 2 gets both. A record takes newer words only when the person agrees to them again: in the account (`marketingWordingVersion` of `PATCH /v1/store/me/communication`) or with the link of a new confirmation email, whose text names the reminders too. It then keeps what it said before under `earlier` ([shopping carts](shopping-carts.md#81-the-yes-that-covers-reminders)).
 - The box is **never ticked for the customer** and is **never required**. The API has no way to require it.
 - It is separate from the acceptance of the terms, from the privacy notice and from the cookie consent: its own field in every request (`marketingOptIn`, or `consent` of the newsletter calls).
 - A changed text gets a new `version` in `src/modules/marketing-consent/marketing-consent.ts`. Each proof record keeps the version and the words the person saw.
@@ -51,7 +52,7 @@ The confirmation by link (double opt-in) is not written into a statute by that n
 | Creating an account | `marketingOptIn: true` in `POST /v1/store/auth/signup` | When the account is created, which needs the code sent to the address: the address is proven by then |
 | Checkout, signed in | `marketingOptIn: true` in `POST /v1/store/checkout` | At once, for the account |
 | Checkout, guest | `marketingOptIn: true` in `POST /v1/store/guest/checkout` | After the link of the confirmation email to the address of the order |
-| My Account | `PATCH /v1/store/me/communication` `{ marketingOptIn }` | At once; `false` is the no |
+| My Account | `PATCH /v1/store/me/communication` `{ marketingOptIn }` | At once; `false` is the no. With `marketingWordingVersion` (since 2026-12-27) a yes that is on already is renewed with the words of today |
 
 - **Signed in to the account of the address** is the one case without an email: the address was confirmed by a code when the account was made, and the session shows who asks.
 - **Everybody else is asked to confirm**, whoever the address belongs to. An address of an account that is typed in without its session gets the email too; the link then switches the news of that account on.
@@ -243,6 +244,7 @@ A page "Newsletter" under Communication, for `notifications.read`; the actions n
 - **"Unsubscribe"** on a subscribed or pending row; **"Delete"** on a row without an account. There is no "Add subscriber": only the person can give the yes.
 - **A second tab "Consent records"** from `GET …/consents`: address, status (In force / Withdrawn), where, proof ("Signed in", "Confirmed by email link", "Recorded before 26 Dec 2026"), given on, withdrawn on and how, "Deleted after" (`deleteAfter`). Filter by status, search by address. A row opens everything of the record, with the words of the box. Read only: no button changes a record. On the page of a customer, the same list with `customerId`.
 - The announcement form needs no change.
+- **Since 2026-12-27:** a consent record answers `coversCartReminders` and `earlier`. Show "Covers cart reminders: Yes / No" in the consent records, and the earlier words of a renewed yes in its details.
 
 ## 6. Retail website
 
@@ -254,6 +256,7 @@ A page "Newsletter" under Communication, for `notifications.read`; the actions n
 - **Checkout**: the box below the acknowledgement of the terms and above the button that buys; unticked, optional; send `marketingOptIn: true` with the checkout call when ticked. Hide the box for a signed-in customer whose news are on already, and while `newsletter.enabled` is `false`. After the order, when `newsletter.confirmationRequired` is true (a guest): "We sent you an email to confirm your newsletter subscription."
 - **My Account**: the switch shows `communication.marketingOptIn` of `GET /v1/store/me` and writes it with `PATCH /v1/store/me/communication`. It is the truth for every place: a yes in the footer, at checkout or by a link, and a no by an unsubscribe link, show here.
 - **The page `/unsubscribe/<token>`** exists and needs no change.
+- **Since 2026-12-27:** the words are version 2. In My Account, a customer whose news are on and whose `communication.marketingCoversCartReminders` is `false` is shown the words of today with an unticked box; a tick sends `{ "marketingOptIn": true, "marketingWordingVersion": <version> }` ([shopping carts](shopping-carts.md#811-retail-website)).
 
 ## 7. Data and connections
 

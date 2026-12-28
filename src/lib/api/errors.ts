@@ -219,6 +219,7 @@ export const API_ERROR_CODES = [
   "COOKIE_CONSENT_NOT_FOUND",
   // shopping carts (47)
   "SHOPPING_CART_NOT_FOUND",
+  "CART_REMINDER_NOT_ALLOWED",
   // the email composer (44)
   "EMAIL_NOT_FOUND",
   "EMAIL_NOT_DRAFT",
@@ -297,6 +298,8 @@ export interface ErrorDetails {
     | undefined;
   /** The address, and the legal page that has it (6). */
   LEGAL_SLUG_TAKEN: { slug: string; type: LegalType };
+  /** Why the reminder email of a cart may not go (47). */
+  CART_REMINDER_NOT_ALLOWED: { reason: string } | undefined;
   /** The number of the published version, and of the draft it overtook (6). */
   LEGAL_VERSION_SUPERSEDED: { current: number; version: number };
   CATEGORY_ORDER_INVALID: { expected: Id[] };

@@ -13,7 +13,7 @@ import {
 } from "@/lib/api/types";
 import { berlinToIso, toLocalInput } from "@/lib/format/dates";
 import { translatedDefaults, zInt } from "@/lib/validation";
-import { layoutOf } from "./rules";
+import { bestsellerTagOf, layoutOf } from "./rules";
 
 // The rules of the API for a section (docs/reference/backend/homepage.md,
 // section 3): a heading, a type that is fixed once created, a source that
@@ -66,6 +66,7 @@ export const sectionSchema = z
     salesPeriodDays: zInt(salesPeriod),
     maxItems: zInt(shown),
     displayLayout: z.enum(DISPLAY_LAYOUTS),
+    bestsellerTag: z.boolean(),
     hideSoldOut: z.boolean(),
     showSeeAll: z.boolean(),
     seeAllUrl: z
@@ -122,6 +123,7 @@ export function newSectionDefaults(): SectionFormValues {
     salesPeriodDays: String(salesPeriod.default),
     maxItems: String(shown.default),
     displayLayout: "horizontal_scroll",
+    bestsellerTag: false,
     hideSoldOut: false,
     showSeeAll: false,
     seeAllUrl: "",
@@ -140,6 +142,7 @@ export function sectionDefaults(section: HomepageSection): SectionFormValues {
     salesPeriodDays: String(section.salesPeriodDays),
     maxItems: String(section.maxItems),
     displayLayout: layoutOf(section),
+    bestsellerTag: bestsellerTagOf(section),
     hideSoldOut: section.hideSoldOut,
     showSeeAll: section.showSeeAll,
     seeAllUrl: section.seeAllUrl ?? "",
@@ -178,7 +181,10 @@ export function toSectionInput(values: SectionFormOutput): SectionInput {
   if (values.source === "bestsellers") {
     input.salesPeriodDays = values.salesPeriodDays;
   }
-  if (values.type === "products") input.hideSoldOut = values.hideSoldOut;
+  if (values.type === "products") {
+    input.bestsellerTag = values.bestsellerTag;
+    input.hideSoldOut = values.hideSoldOut;
+  }
   if (values.showSeeAll && values.seeAllUrl) input.seeAllUrl = values.seeAllUrl;
   const startsAt = instantOf(values.startsAt);
   const endsAt = instantOf(values.endsAt);
@@ -221,6 +227,12 @@ export function toSectionPatch(
   if (values.maxItems !== section.maxItems) patch.maxItems = values.maxItems;
   if (values.displayLayout !== layoutOf(section)) {
     patch.displayLayout = values.displayLayout;
+  }
+  if (
+    section.type === "products" &&
+    values.bestsellerTag !== bestsellerTagOf(section)
+  ) {
+    patch.bestsellerTag = values.bestsellerTag;
   }
   if (
     section.type === "products" &&

@@ -59,14 +59,25 @@ import {
 
 // The consent records of the newsletter (41, since 2026-12-26): the proof of
 // every yes to news. Read only: no button here changes a record, and the
-// API has no call that could.
+// API has no call that could. Since 2026-12-27 a record says whether its
+// yes names reminders of a cart (`coversCartReminders`), and what it said
+// before it was renewed to newer words (`earlier`).
 
 const NOT_RECORDED = <span className="text-ink-subtle">Not recorded</span>;
 
-const placeOf = (consent: NewsletterConsent) =>
+const placeOf = (consent: Pick<NewsletterConsent, "place">) =>
   SOURCE_LABEL[consent.place] ?? consent.place;
-const proofOf = (consent: NewsletterConsent) =>
+const proofOf = (consent: Pick<NewsletterConsent, "proof">) =>
   PROOF_LABEL[consent.proof] ?? consent.proof;
+
+/** "Yes" only for a yes the API says covers reminders of a cart. */
+function CartReminders({ consent }: { consent: NewsletterConsent }) {
+  return consent.coversCartReminders ? (
+    <span className="font-medium text-ink">Yes</span>
+  ) : (
+    <span className="text-ink-muted">No</span>
+  );
+}
 
 /** "Withdrawn on … · how", or a quiet line while the yes is in force. */
 function Withdrawn({ consent }: { consent: NewsletterConsent }) {
@@ -174,6 +185,15 @@ function Record({ consent }: { consent: NewsletterConsent }) {
         <Fact label="Signed in to the account of the address">
           {consent.signedIn ? "Yes" : "No"}
         </Fact>
+        <Fact label="Cart reminders" className="sm:col-span-2">
+          <span className="flex flex-col gap-0.5">
+            <CartReminders consent={consent} />
+            <span className="text-13 text-ink-muted">
+              Only a yes that is in force and was given to words that name
+              reminders of a cart gets a cart reminder.
+            </span>
+          </span>
+        </Fact>
         <Fact label="IP address">
           <Address value={consent.ip} />
         </Fact>
@@ -207,6 +227,48 @@ function Record({ consent }: { consent: NewsletterConsent }) {
           </p>
         )}
       </section>
+
+      {consent.earlier.length > 0 ? (
+        <section aria-label="Earlier words" className="flex flex-col gap-2.5">
+          <h3 className="text-xs font-semibold text-ink-subtle">
+            Earlier words
+          </h3>
+          <p className="text-13 text-ink-muted">
+            What this yes said before the person agreed to newer words, the
+            oldest first.
+          </p>
+          <ol className="flex flex-col gap-2">
+            {consent.earlier.map((entry, index) => (
+              <li key={`${index}-${entry.givenAt}`}>
+                <figure className="glass-inset flex flex-col gap-1.5 rounded-lg px-3.5 py-3">
+                  {entry.wording ? (
+                    <blockquote
+                      lang={consent.locale}
+                      className="text-sm break-words text-ink"
+                    >
+                      {entry.wording.text}
+                    </blockquote>
+                  ) : (
+                    <p className="text-sm text-ink-muted">
+                      Not recorded: a yes of before 26 Dec 2026 kept no words.
+                    </p>
+                  )}
+                  <figcaption className="flex flex-wrap gap-x-3 gap-y-0.5 text-13 text-ink-subtle">
+                    {entry.wording ? (
+                      <span>Version {entry.wording.version}</span>
+                    ) : null}
+                    <span>{placeOf(entry)}</span>
+                    <span>{proofOf(entry)}</span>
+                    <span>
+                      Given on <DateTime value={entry.givenAt} />
+                    </span>
+                  </figcaption>
+                </figure>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
 
       {consent.proof === "double_opt_in" || consent.confirmedAt ? (
         <Group title="Confirmed by email link">
@@ -376,6 +438,12 @@ const columns: Column<NewsletterConsent>[] = [
     meta: { from: "md", skeleton: "w-32" },
   },
   {
+    id: "cartReminders",
+    header: "Cart reminders",
+    cell: ({ row }) => <CartReminders consent={row.original} />,
+    meta: { from: "lg", skeleton: "w-10" },
+  },
+  {
     id: "givenAt",
     header: "Given on",
     cell: ({ row }) => <DateTime value={row.original.givenAt} short />,
@@ -408,6 +476,9 @@ function RecordCard({ consent }: { consent: NewsletterConsent }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
         <Fact label="Where">{placeOf(consent)}</Fact>
         <Fact label="Proof">{proofOf(consent)}</Fact>
+        <Fact label="Cart reminders">
+          <CartReminders consent={consent} />
+        </Fact>
         <Fact label="Given on">
           <DateTime value={consent.givenAt} short />
         </Fact>
@@ -595,6 +666,9 @@ export function CustomerConsentRecords({ customerId }: { customerId: Id }) {
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
                   <Fact label="Where">{placeOf(consent)}</Fact>
                   <Fact label="Proof">{proofOf(consent)}</Fact>
+                  <Fact label="Cart reminders">
+                    <CartReminders consent={consent} />
+                  </Fact>
                   <Fact label="Given on">
                     <DateTime value={consent.givenAt} short />
                   </Fact>

@@ -13,9 +13,12 @@ import type {
   CartAnalyticsQuery,
   CartFilters,
   CartQuery,
+  CartReminderDraft,
+  CartReminderSettingsInput,
+  CartReminderTestInput,
   CartSortField,
   Id,
-  ShoppingCartSettings,
+  ShoppingCartPeriods,
   SortParam,
 } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
@@ -95,11 +98,71 @@ export function useCartSettings() {
 export function useSaveCartSettings() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: Partial<ShoppingCartSettings>) =>
+    mutationFn: (input: Partial<ShoppingCartPeriods>) =>
       api.shoppingCarts.putSettings(input),
     onSuccess: ({ shoppingCarts }) => {
       client.setQueryData(queryKeys.shoppingCarts.settings, shoppingCarts);
       void client.invalidateQueries({ queryKey: queryKeys.shoppingCarts.all });
     },
+  });
+}
+
+// --- Reminder emails (since 2026-12-27) ---------------------------------------
+
+/** The settings of the reminder emails, with the fixed rules and the words of the consent. */
+export function useCartReminderSettings() {
+  const can = useCan();
+  return useQuery({
+    queryKey: queryKeys.shoppingCarts.reminderSettings,
+    queryFn: async ({ signal }) =>
+      (await api.shoppingCarts.reminderSettings(signal)).reminders,
+    enabled: can("carts.read"),
+  });
+}
+
+/** Saves what changed of the reminder settings; the API answers them as stored. */
+export function useSaveCartReminderSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CartReminderSettingsInput) =>
+      api.shoppingCarts.putReminderSettings(input),
+    onSuccess: ({ reminders }) => {
+      client.setQueryData(queryKeys.shoppingCarts.reminderSettings, reminders);
+      // The periods of the module show the reminders too.
+      void client.invalidateQueries({
+        queryKey: queryKeys.shoppingCarts.settings,
+      });
+    },
+  });
+}
+
+/** The reminder email as a reader gets it, with the texts of the form. Nothing is sent. */
+export function usePreviewCartReminder() {
+  return useMutation({
+    mutationFn: async (input: CartReminderDraft) =>
+      (await api.shoppingCarts.previewReminder(input)).preview,
+  });
+}
+
+/** Sends that email to one address at once. Nothing is recorded, no cart is touched. */
+export function useTestCartReminder() {
+  return useMutation({
+    mutationFn: async (input: CartReminderTestInput) =>
+      (await api.shoppingCarts.testReminder(input)).test,
+  });
+}
+
+/**
+ * The button "Send reminder" of an abandoned cart. Whether it went or was
+ * refused, the carts are asked again: the answer about the next reminder
+ * has changed, or the API knows better than the page did.
+ */
+export function useSendCartReminder() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: Id) =>
+      (await api.shoppingCarts.sendReminder(id)).reminder,
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: queryKeys.shoppingCarts.all }),
   });
 }

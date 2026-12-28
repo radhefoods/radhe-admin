@@ -5,6 +5,7 @@ import { NotificationView } from "@/features/notifications/notification-view";
 import { errorMessage } from "@/lib/api/error-text";
 import { ApiError } from "@/lib/api/errors";
 import type {
+  NewsletterConsent,
   NewsletterStatus,
   NewsletterSubscriber,
   NewsletterSummary,
@@ -1487,6 +1488,7 @@ describe("the consent records", () => {
       "Status",
       "Where",
       "Proof",
+      "Cart reminders",
       "Given on",
       "Withdrawn on and how",
       "Deleted after",
@@ -1653,6 +1655,78 @@ describe("the consent records", () => {
     for (const button of within(dialog).getAllByRole("button")) {
       expect(button).toHaveAccessibleName(/close/i);
     }
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("say whether a yes covers cart reminders, and show what a renewed yes said before", async () => {
+    // A customer who agreed again to the words of today, in the account.
+    const renewed = consents().find((record) => record.earlier.length > 0)!;
+    const before = renewed.earlier[0]!;
+    const { consent } = await api.request<{ consent: NewsletterConsent }>(
+      "GET",
+      `${BASE}/consents/${renewed.id}`,
+    );
+    expect(consent.coversCartReminders).toBe(true);
+    expect(consent.wording!.version).toBe(2);
+    expect(consent.earlier).toEqual([before]);
+    // Words of before 2026-12-27 do not name reminders of a cart.
+    const old = consents().find(
+      (record) => record.email === "gita.sharma@example.com",
+    )!;
+    const { items } = await api.request<{ items: NewsletterConsent[] }>(
+      "GET",
+      `${BASE}/consents?q=gita`,
+    );
+    expect(items.find((entry) => entry.id === old.id)).toMatchObject({
+      coversCartReminders: false,
+      earlier: [],
+    });
+
+    const fact = (label: string, in_: HTMLElement) =>
+      within(in_).getByText(label).nextElementSibling as HTMLElement;
+    const first = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?tab=consents&consentQ=gita`,
+    });
+    const cells = (row: HTMLElement) =>
+      [...row.querySelectorAll("td")].map((cell) => cell.textContent);
+    const olds = await records();
+    await within(olds).findByRole("button", {
+      name: `Open the consent record of ${old.email}`,
+    });
+    expect(cells(recordRow(olds, old.email))[4]).toBe("No");
+    first.unmount();
+
+    const { user } = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?tab=consents&consentQ=${renewed.email.split("@")[0]}`,
+    });
+    const list = await records();
+    await within(list).findByRole("button", {
+      name: `Open the consent record of ${renewed.email}`,
+    });
+    expect(cells(recordRow(list, renewed.email))[4]).toBe("Yes");
+    await user.click(
+      within(list).getByRole("button", {
+        name: `Open the consent record of ${renewed.email}`,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(fact("Cart reminders", dialog)).toHaveTextContent(/^Yes/);
+    expect(
+      within(dialog).getByRole("region", { name: "The words beside the box" }),
+    ).toHaveTextContent("Version 2");
+    const earlier = within(dialog).getByRole("region", {
+      name: "Earlier words",
+    });
+    expect(within(earlier).getAllByRole("listitem")).toHaveLength(1);
+    expect(earlier).toHaveTextContent(
+      before.wording
+        ? before.wording.text
+        : "Not recorded: a yes of before 26 Dec 2026 kept no words.",
+    );
+    expect(earlier.querySelector("time")).toHaveAttribute(
+      "datetime",
+      before.givenAt,
+    );
     expect(writes()).toHaveLength(0);
   });
 

@@ -51,11 +51,13 @@ describe("the rows of the matrix", () => {
       read: "analytics.read",
       manage: null,
     });
-    // So are the shopping carts: their periods are saved with `settings.manage`.
+    // The shopping carts have both since 2026-12-27: `carts.manage` sends
+    // the reminder email of an abandoned cart. Their periods and the settings
+    // of the reminders are saved with `settings.manage`.
     expect(catalogue.rows[1]).toMatchObject({
       resource: "carts",
       read: "carts.read",
-      manage: null,
+      manage: "carts.manage",
     });
     expect(catalogue.rows[0]).toEqual({
       resource: "orders",
@@ -260,14 +262,14 @@ describe("what a role allows", () => {
     ).toEqual({
       everything: false,
       granted: 4,
-      total: 36,
+      total: 37,
       manages: ["Orders"],
       readsOnly: ["Customers"],
       managesBlind: ["Payments"],
     });
     const superAdmin = summarizeAccess(["*"], catalogue);
     expect(superAdmin.everything).toBe(true);
-    expect(superAdmin.granted).toBe(36);
+    expect(superAdmin.granted).toBe(37);
     expect(summarizeAccess(["orders.*"], catalogue).manages).toEqual([
       "Orders",
     ]);

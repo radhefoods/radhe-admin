@@ -27,14 +27,10 @@ import { plural, translated } from "@/lib/format/names";
 import { pageFailed } from "@/lib/query/page-state";
 import { routes } from "@/lib/routes";
 import type { Tone } from "@/lib/status";
-import {
-  cartCustomerName,
-  cartEventText,
-  consentLabel,
-  reminderText,
-} from "./carts";
+import { cartCustomerName, cartEventText, consentLabel } from "./carts";
 import { CartStatusCell, CustomerTypeBadge } from "./carts-view";
 import { useCart } from "./queries";
+import { ReminderMarks, RemindersCard } from "./reminders";
 import { VisitCard } from "./visit";
 
 const back = { href: routes.carts, label: "Shopping Carts" };
@@ -55,6 +51,7 @@ const EVENT_TONE: Partial<Record<string, Tone>> = {
   discount_refused: "danger",
   discount_removed: "neutral",
   out_of_stock: "attention",
+  reminder_sent: "planned",
 };
 
 /** The history as the timeline wants it: newest first; the API gives the oldest first. */
@@ -323,9 +320,10 @@ function TimesCard({ cart }: { cart: ShoppingCartDetail }) {
 /**
  * One recorded cart (`GET /shopping-carts/{id}`): who it belongs to, what
  * is in it, its bill, how far it got at the checkout, what is known of the
- * visit it came from, and its history.
- * Nothing here can be changed, and nothing is sent: the note about the
- * reminder email only says what would be allowed.
+ * visit it came from, its reminder emails, and its history.
+ * Nothing of the record can be changed. The one action is "Send reminder"
+ * on an abandoned cart (`carts.manage`): whether it may go is the API's
+ * answer, shown as it is.
  */
 export function CartView() {
   const { id } = useParams<{ id: string }>();
@@ -364,8 +362,6 @@ export function CartView() {
     );
   }
 
-  const reminder = data ? reminderText(data.reminder) : null;
-
   return (
     <RequirePermission permission="carts.read">
       <PageHeader
@@ -379,7 +375,14 @@ export function CartView() {
             "Cart"
           )
         }
-        badges={data ? <CartStatusCell cart={data} /> : null}
+        badges={
+          data ? (
+            <>
+              <CartStatusCell cart={data} />
+              <ReminderMarks cart={data} />
+            </>
+          ) : null
+        }
         back={back}
         actions={
           <Button
@@ -420,16 +423,9 @@ export function CartView() {
             <div className="grid min-w-0 grid-cols-1 items-start gap-4 sm:max-xl:grid-cols-2">
               <CustomerCard cart={data} />
               <CheckoutCard cart={data} />
+              <RemindersCard cart={data} />
               <VisitCard cart={data} />
               <TimesCard cart={data} />
-              {reminder ? (
-                <Alert
-                  tone={reminder.allowed ? "success" : "info"}
-                  title={reminder.title}
-                >
-                  {reminder.text}
-                </Alert>
-              ) : null}
             </div>
           </div>
         )}

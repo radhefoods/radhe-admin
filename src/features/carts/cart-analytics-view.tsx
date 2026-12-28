@@ -46,6 +46,8 @@ import { routes } from "@/lib/routes";
 import { CartInsightsSections } from "./cart-insights";
 import { CUSTOMER_TYPE_LABEL, minutesText } from "./carts";
 import { useCartAnalytics } from "./queries";
+import { CartReminderSettingsSection } from "./reminder-settings";
+import { ReminderFigures } from "./reminders";
 
 const COUNT_TILES: {
   key: keyof CartFigures;
@@ -285,9 +287,12 @@ type TypeChoice = CartCustomerType | "all";
 
 /**
  * The figures of the carts created in a period (`GET /shopping-carts/analytics`),
- * by what the carts count as now, and below them the same carts by what is
- * known of their visit (`insights`). Every count, value and rate is the API's.
- * The page asks again every 30 seconds, and with the button.
+ * by what the carts count as now, the reminder emails queued in it
+ * (`reminders`), and below them the same carts by what is known of their
+ * visit (`insights`). Every count, value and rate is the API's. The page
+ * asks again every 30 seconds, and with the button. Its last section,
+ * "Abandoned Cart Reminders", holds the settings of the reminder emails,
+ * which do not depend on the period.
  */
 export function CartAnalyticsView() {
   return (
@@ -411,6 +416,7 @@ function CartAnalyticsPage() {
           >
             <Tiles data={data} />
             <CustomerTypes data={data} />
+            <ReminderFigures figures={data.reminders} />
             <div className="grid items-start gap-4 lg:grid-cols-2">
               <Ranking
                 title="Most added to a cart"
@@ -450,6 +456,7 @@ function CartAnalyticsPage() {
             </p>
           </div>
         )}
+        <CartReminderSettingsSection />
       </PageBody>
     </>
   );

@@ -65,6 +65,7 @@ A dialog (`SectionDialog`), for "New section" and "Edit". A click next to it doe
 | Days of sales counted | source "Bestsellers"; 1 to 365 | `salesPeriodDays` |
 | Most entries shown | always; 1 to 100 | `maxItems` |
 | Display layout | always, for every type and source; two choices (below) | `displayLayout` |
+| Show the Bestseller tag on these products (since 2026-12-27) | products only; switched on and locked for the source "Bestsellers" | `bestsellerTag` |
 | Leave out what cannot be ordered | products only | `hideSoldOut` |
 | Offer "See all", and its address | the address only while "See all" is on | `showSeeAll`, `seeAllUrl` |
 | Switched on | always | `isActive` |
@@ -81,7 +82,11 @@ Under the source stands what the section shows, in a sentence (`sourceText`): fo
 
 An existing section shows its stored value. Only the layout changes with it: the entries, their order, the most shown, the switch, the period and "See all" work the same in both. A section the API answers without a layout, or with one the panel does not know, is read as Horizontal Scroll (`layoutOf`), which is what the shop does.
 
-- **Create** sends `POST /homepage/sections` with the fields of the chosen type and source only (`toSectionInput`), always with `displayLayout`. A section picked by hand goes on to its entries at once.
+**The Bestseller tag** (`bestsellerTag`, since 2026-12-27) is a switch of a products section: with it the shop marks the products of the section as bestsellers. A categories or brands section has no such switch and never sends the field (`true` there answers `400 HOMEPAGE_SECTION_INVALID`). For the source "Bestsellers" the switch is shown on and locked, with "Always on for the source “Bestsellers”.": the shop marks such a section whatever the switch says. The stored switch is not touched by that; it is the admin's again when the section gets another source. A section from before the field reads as off (`bestsellerTagOf`).
+
+**The hint under "Offer “See all”"** (reworded 2026-12-27): "The shop shows “View all” on every Horizontal Scroll section by itself and never on a Full Grid. Switch this on only to give “View all” an address of your own."
+
+- **Create** sends `POST /homepage/sections` with the fields of the chosen type and source only (`toSectionInput`), always with `displayLayout`, and for a products section with `bestsellerTag`. A section picked by hand goes on to its entries at once.
 - **Edit** sends `PATCH …/sections/{id}` with **only what changed** (`toSectionPatch`), never `type`. An emptied address or date is sent as `null`. Nothing changed: no request.
 - Changing the type in the form while creating puts the source back to "Picked by hand" when it no longer fits.
 

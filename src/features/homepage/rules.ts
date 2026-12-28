@@ -64,6 +64,16 @@ export function layoutOf(section: {
     : "horizontal_scroll";
 }
 
+/**
+ * The switch "Bestseller tag" as the section stores it. A section from
+ * before the field existed carries none and reads as off.
+ */
+export function bestsellerTagOf(section: {
+  bestsellerTag?: boolean | null;
+}): boolean {
+  return section.bestsellerTag === true;
+}
+
 /** What a section is called in the interface: its English heading. */
 export function sectionLabel(section: Pick<HomepageSection, "title">): string {
   return translated(section.title) || "Section";

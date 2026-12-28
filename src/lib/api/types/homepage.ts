@@ -104,6 +104,13 @@ export interface HomepageSection {
   maxItems: number;
   /** A section created before the field existed answers `horizontal_scroll`. */
   displayLayout: DisplayLayout;
+  /**
+   * `true`: the shop marks the products of the section as bestsellers.
+   * The switch as it is stored: `false` for a section from before the field
+   * existed and for categories and brands. The shop marks a section with
+   * the source `bestsellers` whatever the switch says.
+   */
+  bestsellerTag: boolean;
   /** `true`: products that cannot be ordered at the moment are left out. */
   hideSoldOut: boolean;
   showSeeAll: boolean;
@@ -187,6 +194,8 @@ interface SectionFields {
   maxItems?: number;
   /** `horizontal_scroll` when left out of a creation. */
   displayLayout?: DisplayLayout;
+  /** Only a `products` section may send `true`; `false` when left out of a creation. */
+  bestsellerTag?: boolean;
   hideSoldOut?: boolean;
   showSeeAll?: boolean;
   /** `null` removes it. */

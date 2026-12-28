@@ -345,7 +345,8 @@ export const queryKeys = {
    */
   /**
    * Shopping Carts (47): the one list with its counts, one cart, the
-   * figures of a period, the periods of the module.
+   * figures of a period, the periods of the module, the settings of the
+   * reminder emails.
    */
   shoppingCarts: {
     all: ["shopping-carts"] as const,
@@ -354,6 +355,7 @@ export const queryKeys = {
     analytics: (query: CartAnalyticsQuery = {}) =>
       ["shopping-carts", "analytics", query] as const,
     settings: ["shopping-carts", "settings"] as const,
+    reminderSettings: ["shopping-carts", "reminder-settings"] as const,
   },
   /** Cookie consent (46): the settings of the banner, the figures, the records of one consent ID. */
   cookieConsent: {

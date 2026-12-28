@@ -127,6 +127,21 @@ function sectionView(
   };
 }
 
+/** Only a section of products can mark what it shows as bestsellers. */
+function assertBestsellerTag(
+  type: SectionType,
+  bestsellerTag: boolean | undefined,
+): void {
+  if (bestsellerTag === true && type !== "products") {
+    throw fail(
+      400,
+      "HOMEPAGE_SECTION_INVALID",
+      `A ${type} section cannot carry the bestseller tag: only a section of products can.`,
+      { type, bestsellerTag },
+    );
+  }
+}
+
 /** The source must fit the type, and the source `category` needs its category. */
 function assertSource(
   db: Db,
@@ -800,6 +815,7 @@ const fields = {
   salesPeriodDays: z.number().int().min(1).max(365).optional(),
   maxItems: z.number().int().min(1).max(MAX_SECTION_ITEMS).optional(),
   displayLayout: z.enum(DISPLAY_LAYOUTS).optional(),
+  bestsellerTag: z.boolean().optional(),
   hideSoldOut: z.boolean().optional(),
   showSeeAll: z.boolean().optional(),
   seeAllUrl: z
@@ -894,6 +910,7 @@ export function registerHomepage(router: Router): void {
     }
     const source = input.source ?? "manual";
     assertSource(ctx.db, input.type, source, input.categoryId ?? null);
+    assertBestsellerTag(input.type, input.bestsellerTag);
     const startsAt = utc(input.startsAt);
     const endsAt = utc(input.endsAt);
     assertPeriod(startsAt, endsAt);
@@ -912,6 +929,7 @@ export function registerHomepage(router: Router): void {
       salesPeriodDays: input.salesPeriodDays ?? DEFAULT_SALES_PERIOD_DAYS,
       maxItems: input.maxItems ?? DEFAULT_MAX_ITEMS,
       displayLayout: input.displayLayout ?? DEFAULT_DISPLAY_LAYOUT,
+      bestsellerTag: input.bestsellerTag ?? false,
       hideSoldOut: input.hideSoldOut ?? false,
       showSeeAll: input.showSeeAll ?? false,
       seeAllUrl: input.seeAllUrl ?? null,
@@ -972,6 +990,7 @@ export function registerHomepage(router: Router): void {
     const endsAt =
       input.endsAt === undefined ? record.endsAt : utc(input.endsAt);
     assertPeriod(startsAt, endsAt);
+    assertBestsellerTag(record.type, input.bestsellerTag);
 
     record.source = source;
     record.categoryId = categoryId;
@@ -982,6 +1001,9 @@ export function registerHomepage(router: Router): void {
     if (input.maxItems !== undefined) record.maxItems = input.maxItems;
     if (input.displayLayout !== undefined) {
       record.displayLayout = input.displayLayout;
+    }
+    if (input.bestsellerTag !== undefined) {
+      record.bestsellerTag = input.bestsellerTag;
     }
     if (input.hideSoldOut !== undefined) record.hideSoldOut = input.hideSoldOut;
     if (input.showSeeAll !== undefined) record.showSeeAll = input.showSeeAll;
@@ -1046,6 +1068,7 @@ export function seedHomepage(db: Db, now: number): void {
       salesPeriodDays: DEFAULT_SALES_PERIOD_DAYS,
       maxItems: DEFAULT_MAX_ITEMS,
       displayLayout: DEFAULT_DISPLAY_LAYOUT,
+      bestsellerTag: false,
       hideSoldOut: false,
       showSeeAll: false,
       seeAllUrl: null,

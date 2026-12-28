@@ -610,7 +610,7 @@ export function emptyDb(config: MockConfig): Db {
     withdrawals: [],
     cookieConsent: structuredClone(DEFAULT_COOKIE_CONSENT),
     cookieConsents: [],
-    shoppingCartSettings: { ...DEFAULT_CART_SETTINGS },
+    shoppingCartSettings: structuredClone(DEFAULT_CART_SETTINGS),
     shoppingCarts: [],
     emailComposer: emptyEmailComposer(),
     composedEmails: [],
