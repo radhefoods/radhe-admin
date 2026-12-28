@@ -282,7 +282,7 @@ export function SubscribersList() {
   return (
     <RowActions.Provider value={actions}>
       <section className="flex flex-col gap-3">
-        <SectionTitle description="Everybody who said yes to the newsletter, each once: addresses without an account, and customers. An address that waits for its confirmation gets nothing yet and deletes itself after 7 days.">
+        <SectionTitle description="Everybody who said yes to the newsletter, each once: addresses without an account, and customers.">
           Subscribers
         </SectionTitle>
 
@@ -352,7 +352,7 @@ export function SubscribersList() {
             >
               {filtered
                 ? "Change the filters or clear them."
-                : "A visitor who ticks the newsletter box in the shop appears here, waiting until the link of the confirmation email is used, and so does a customer who switches the news on."}
+                : "A visitor who ticks the newsletter box in the shop appears here, and so does a customer who switches the news on."}
             </EmptyState>
           }
           footer={

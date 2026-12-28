@@ -83,7 +83,7 @@ export function ReviewsView() {
     <RequirePermission permission="reviews.read">
       <PageHeader
         title="Reviews"
-        description="What customers wrote about an order they received: stars and words, once per delivered order. Every review waits here until you publish it, so the shop shows it among what customers say, or reject it with a note to the customer. You can answer in public."
+        description="What customers wrote about an order they received: stars and words, once per delivered order. Every review waits here until you publish it, so the shop shows it among what customers say, or reject it with a note to the customer. You can answer: the customer sees the answer in their account."
       />
       <PageBody className="gap-3">
         <FilterBar active={filtered || Boolean(state.sort)} onClear={clear}>

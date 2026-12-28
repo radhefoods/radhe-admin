@@ -39,7 +39,6 @@ Two things the mock does over time, as the backend does: a queued back-in-stock 
 | `MOCK_STRIPE`   | off     | `on`: Stripe counts as connected, refunds can go through it. |
 | `MOCK_WHATSAPP` | off     | `on`: WhatsApp counts as configured.                         |
 | `MOCK_DELIVERY_REPORTS` | on | `off`: the server gets no delivery reports; `deliveryReports` of the email composer is `false` and the status of an email ends at "sent". |
-| `MOCK_TRUSTPILOT` | off   | `on`: the Trustpilot account counts as set on the server, tested and switched on, with invitations and figures. Off: the page shows what has to be prepared. |
 
 ## Demo admins
 
@@ -49,8 +48,8 @@ The sign-ins are listed in the root [`README.md`](../../README.md) (`mocks/seed.
 
 | Call                           | Effect                                                                 |
 | ------------------------------ | ---------------------------------------------------------------------- |
-| `POST /__mock/reset`           | The demo data is put back; optional overrides for Stripe, WhatsApp and Trustpilot (`trustpilot: true` puts the account "on the server" and seeds invitations and figures). |
-| `POST /__mock/config`          | Changes the Stripe and WhatsApp switches while running; `trustpilot` puts the account on or off the server without touching the data; `trustpilotError` (a text, or `null`) makes the stand-in for Trustpilot refuse every call with that answer. |
+| `POST /__mock/reset`           | The demo data is put back; optional overrides for Stripe and WhatsApp. |
+| `POST /__mock/config`          | Changes the Stripe and WhatsApp switches while running. |
 | `POST /__mock/expire-access`   | Every access token is over: the next call must refresh.                |
 | `POST /__mock/expire-sessions` | Every session is over, as after a long time without use.               |
 | `POST /__mock/revoke-sessions` | Signed out everywhere.                                                 |

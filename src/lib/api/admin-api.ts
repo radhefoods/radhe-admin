@@ -37,7 +37,6 @@ import { searchSynonymsApi } from "./endpoints/search";
 import { shippingApi } from "./endpoints/shipping";
 import { stockAlertsApi } from "./endpoints/stock-alerts";
 import { supplyApi } from "./endpoints/supply";
-import { trustpilotApi } from "./endpoints/trustpilot";
 import { customersApi, legalApi, settingsApi } from "./endpoints/shop";
 import {
   wholesaleCategoriesApi,
@@ -92,7 +91,6 @@ export function createAdminApi(transport: SessionTransport) {
     shipping: shippingApi(transport),
     supply: supplyApi(transport),
     stockAlerts: stockAlertsApi(transport),
-    trustpilot: trustpilotApi(transport),
     newsletter: newsletterApi(transport),
     withdrawals: withdrawalsApi(transport),
     emails: emailsApi(transport),

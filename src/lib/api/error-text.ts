@@ -311,15 +311,6 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
     "This file is not allowed. A picture of the text must be a JPEG, PNG or WebP file.",
   EMAIL_FILE_NOT_FOUND: "This file is not on the email any more.",
   EMAIL_TEST_FAILED: "The mail provider did not take the test email.",
-  // Trustpilot
-  TRUSTPILOT_NOT_CONFIGURED: "Trustpilot is not set up on the server.",
-  TRUSTPILOT_ERROR: "Trustpilot refused the request or did not answer.",
-  // 400 and 409 mean two things: `errorMessage` tells them apart.
-  TRUSTPILOT_SETTINGS_INVALID:
-    "Test the connection first: invitations can be switched on once the test passed.",
-  TRUSTPILOT_INVITATION_NOT_FOUND: "This invitation does not exist (any more).",
-  TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED:
-    "This is not possible for the invitation in its status. It was loaded again.",
   // search synonyms (38)
   SEARCH_SYNONYM_NOT_FOUND: "This group no longer exists.",
   SEARCH_SYNONYM_INVALID: "A group needs at least two different names.",
@@ -500,23 +491,6 @@ export function errorMessage(error: unknown): string {
     if (Array.isArray(missing) && missing.length > 0) {
       return `Invoices cannot be issued yet. Missing in the company settings: ${missing.join(", ")}.`;
     }
-  }
-  // What is missing are the names of variables of the server, never values (36).
-  if (hasErrorCode(error, "TRUSTPILOT_NOT_CONFIGURED")) {
-    const missing = error.details?.missing;
-    if (Array.isArray(missing) && missing.length > 0) {
-      return `Trustpilot is not set up on the server. Missing there: ${missing.join(", ")}.`;
-    }
-  }
-  // The message is what Trustpilot said (36).
-  if (hasErrorCode(error, "TRUSTPILOT_ERROR") && error.message) {
-    return `Trustpilot said: ${error.message}`;
-  }
-  // 400: invitations without the integration. 409: before a passed test (36).
-  if (hasErrorCode(error, "TRUSTPILOT_SETTINGS_INVALID")) {
-    return error.status === 400
-      ? "Invitations need the integration to be switched on."
-      : ERROR_TEXT.TRUSTPILOT_SETTINGS_INVALID;
   }
   // One code, two rules (26): a category that is gone, or a scope on a
   // free-delivery code. The first carries the ids of the categories.

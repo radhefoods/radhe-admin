@@ -16,7 +16,6 @@ const PAGES = [
   "/payments/refunds",
   "/payments/invoices",
   "/customers",
-  "/trustpilot",
   "/catalogue/products",
   "/catalogue/products/new",
   "/catalogue/categories",

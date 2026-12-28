@@ -28,9 +28,10 @@ export const SOURCE_LABEL: Record<
   profile: "Profile",
 };
 
-/** How the address of a consent record was shown to be the person's. */
+/** How the yes of a consent record was given. */
 export const PROOF_LABEL: Record<NewsletterConsentProof, string> = {
   account: "Signed in",
+  single_opt_in: "Subscribed without a confirmation link",
   double_opt_in: "Confirmed by email link",
   recorded_earlier: "Recorded before 26 Dec 2026",
 };
@@ -39,6 +40,8 @@ export const PROOF_LABEL: Record<NewsletterConsentProof, string> = {
 export const PROOF_MEANING: Record<NewsletterConsentProof, string> = {
   account:
     "The person was signed in to the account of the address, which was confirmed by a code when the account was made.",
+  single_opt_in:
+    "The person was not signed in and no confirmation link was sent. The address got a notice by email that it is subscribed, with an unsubscribe link.",
   double_opt_in:
     "The person used the link of the confirmation email that was sent to the address.",
   recorded_earlier:

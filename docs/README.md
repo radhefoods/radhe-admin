@@ -93,7 +93,6 @@ docs/
 | Referrals | Implemented (a read-only list, as the API offers) | [referrals](features/referrals.md) |
 | Order reviews: publish, reject, answer, delete | Implemented | [reviews](features/reviews.md) |
 | Product reviews | **Deprecated**: replaced by order reviews on 2 November 2026; no code left | [reviews](features/reviews.md) |
-| Trustpilot: the connection, settings, a test invitation, the figures of the profile, review invitations | Implemented (met only the mock API so far) | [Trustpilot](features/trustpilot.md) |
 | Points & Rewards: rules, accounts, adjustments, ledger | Implemented | [rewards](features/rewards.md) |
 
 ### Content and communication
@@ -106,7 +105,7 @@ docs/
 | Email composer: an email to customers with drafts, preview, test email, attachments and pictures, the history with the status of every message, senders and signature on the tab "Email Settings" of the Emails page, the card on the customer page | Implemented (mock only) | [email composer](features/email-composer.md) |
 | Announcements with preview and recipient counts | Implemented | [announcements](features/announcements.md) |
 | Back-in-stock emails ("Notify me"): demand per pack size, requests, rules, "Notify now" | Implemented (met only the mock API so far) | [back in stock](features/back-in-stock.md) |
-| Newsletter: everybody who said yes (addresses without an account and customers) with the subscription source, addresses that wait for their confirmation, the consent records (read only), the switch of the sign-up, "Unsubscribe", "Delete" | Implemented (met only the mock API so far) | [newsletter](features/newsletter.md) |
+| Newsletter: everybody who said yes (addresses without an account and customers) with the subscription source, the consent records (read only), the switch of the sign-up, "Unsubscribe", "Delete" | Implemented (met only the mock API so far) | [newsletter](features/newsletter.md) |
 | AI Chatbot: the settings of the AI assistant of the shop with its state and main switch, the fixed rules and everything the model is told, a test chat, the conversations of customers with one conversation and "Delete", the figures of a period with the budget | Implemented (met only the mock API so far) | [AI chatbot](features/ai-chatbot.md) |
 
 ### Settings and access

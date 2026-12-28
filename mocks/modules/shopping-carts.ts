@@ -57,9 +57,9 @@ import type { Router } from "../router.ts";
 import { berlinDay, DAY, HOUR, iso } from "../time.ts";
 import { resolveRange } from "./analytics.ts";
 import {
-  CART_REMINDER_WORDING_VERSION,
+  MARKETING_LABEL,
   MARKETING_WORDING,
-  coversCartReminders,
+  MARKETING_WORDING_VERSION,
   renewConsent,
 } from "./newsletter.ts";
 
@@ -259,8 +259,6 @@ const REFUSAL_TEXT: Record<CartReminderReason, string> = {
   email_not_verified:
     "The address of this customer is not confirmed, or the account is blocked.",
   no_marketing_consent: "The customer did not agree to marketing emails.",
-  consent_without_reminders:
-    "The customer agreed to news by email before reminders of a cart were named, so the yes does not cover them.",
   reminded_recently:
     "A reminder went to this cart a short while ago. Another one can follow later.",
   nothing_to_order: "No product of this cart can be ordered any more.",
@@ -276,8 +274,10 @@ function reminderSettingsView(db: Db): CartReminderSettings {
     message: { ...reminders.message },
     rules: { ...REMINDER_RULES },
     consent: {
-      version: CART_REMINDER_WORDING_VERSION,
-      coversFromVersion: CART_REMINDER_WORDING_VERSION,
+      version: MARKETING_WORDING_VERSION,
+      // A yes to any version allows a reminder (2026-12-28).
+      coversFromVersion: 1,
+      label: { ...MARKETING_LABEL },
       text: { ...MARKETING_WORDING },
     },
   };
@@ -289,10 +289,8 @@ interface ReminderRecipient {
   locale: Locale;
   /** The address is confirmed and can be written to. */
   verified: boolean;
-  /** A yes to news by email is in force. */
+  /** A yes to marketing emails is in force, whichever words it was given to. */
   marketing: boolean;
-  /** That yes names reminders of a cart. */
-  coversReminders: boolean;
 }
 
 /**
@@ -304,11 +302,6 @@ function recipientOf(
   db: Db,
   cart: ShoppingCartRecord,
 ): ReminderRecipient | null {
-  const covering = (email: string) =>
-    db.newsletterConsents.some(
-      (record) =>
-        record.email === email.toLowerCase() && coversCartReminders(record),
-    );
   const ofAccount = (account: Customer, locale?: Locale) => ({
     email: account.email,
     locale: locale ?? account.locale,
@@ -317,7 +310,6 @@ function recipientOf(
       account.kind !== "guest" &&
       Boolean(account.emailVerifiedAt),
     marketing: account.communication.marketingOptIn === true,
-    coversReminders: covering(account.email),
   });
   if (cart.customerId) {
     const account = db.customers.find(
@@ -339,8 +331,7 @@ function recipientOf(
       customer.email.toLowerCase() === email,
   );
   if (registered) return ofAccount(registered, order.language);
-  // An address without an account: its yes counts only through the link of
-  // the confirmation email, which is what confirms the address.
+  // An address without an account: subscribed to the newsletter.
   return {
     email,
     locale: order.language,
@@ -348,7 +339,6 @@ function recipientOf(
     marketing: db.newsletterSubscribers.some(
       (entry) => entry.email === email && entry.status === "subscribed",
     ),
-    coversReminders: covering(email),
   };
 }
 
@@ -365,7 +355,6 @@ function reminderRefusal(
   if (!recipient) return "no_email";
   if (!recipient.verified) return "email_not_verified";
   if (!recipient.marketing) return "no_marketing_consent";
-  if (!recipient.coversReminders) return "consent_without_reminders";
   if (
     cart.remindedAt &&
     Date.parse(cart.remindedAt) > now - REMINDER_RULES.manualGapHours * HOUR
@@ -1494,7 +1483,8 @@ const lineOf = (
  * Fourteen carts in every state the module knows: carts of customers and
  * of visitors that are shopped in now, quiet ones, an empty one, abandoned
  * ones with every answer about a reminder email (allowed, no yes, a yes
- * that does not name reminders, reminded a moment ago, nobody known), a
+ * to older words, which allows one too, reminded a moment ago, nobody
+ * known), a
  * checkout that waits for its payment, and converted ones, one of them
  * recovered by a reminder.
  */
@@ -1521,12 +1511,12 @@ export function seedShoppingCarts(db: Db, now: number): void {
   const withNews = others
     .filter((customer) => customer.communication.marketingOptIn)
     .reverse();
-  /** Agreed to the words of before 2026-12-27, which did not name reminders. */
+  /** Agreed to the words of before 2026-12-27; since 2026-12-28 that yes allows a reminder too. */
   const agreedBefore = withNews[0];
-  /** Agreed to the words of today, and was reminded a few hours ago. */
+  /** Agreed to newer words in the account, and was reminded a few hours ago. */
   const reminded = withNews[1];
-  // A yes names reminders once the customer agreed to the words of today in
-  // the account: the record keeps what it said before under `earlier`.
+  // Two customers agreed to newer words in the account: their records keep
+  // what they said before under `earlier`.
   for (const customer of [consenting, reminded]) {
     if (customer) {
       renewConsent(db, customer.email.toLowerCase(), iso(now - 2 * DAY));
@@ -1865,8 +1855,8 @@ export function seedShoppingCarts(db: Db, now: number): void {
       },
     ],
   });
-  // Abandoned, and the customer said yes to news before 2026-12-27: those
-  // words did not name reminders, so none may go.
+  // Abandoned, and the customer said yes to news before 2026-12-27: the
+  // words did not name reminders, and since 2026-12-28 one may go all the same.
   if (agreedBefore) {
     record({
       createdAt: now - 27 * HOUR,

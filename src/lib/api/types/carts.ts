@@ -267,7 +267,6 @@ export const CART_REMINDER_REASONS = [
   "no_email",
   "email_not_verified",
   "no_marketing_consent",
-  "consent_without_reminders",
   "reminded_recently",
   "nothing_to_order",
 ] as const;
@@ -275,8 +274,9 @@ export type CartReminderReason = (typeof CART_REMINDER_REASONS)[number];
 
 /**
  * Whether the button "Send reminder" works: only for an abandoned cart of
- * a known, confirmed address whose yes to news by email names reminders
- * of a cart. Else `reason` says why not.
+ * a known address with a yes to marketing emails in force (since
+ * 2026-12-28 whichever words it was given to). Else `reason` says why
+ * not.
  */
 export interface CartReminder {
   allowed: boolean;
@@ -585,10 +585,16 @@ export interface CartReminderSettings extends CartReminderTexts {
     /** A payment within this many days after a reminder is credited to it. */
     attributionDays: number;
   };
-  /** The words a customer agrees to for news by email; a reminder needs a yes to `coversFromVersion` or later. */
+  /**
+   * The words a customer agrees to for marketing emails, with the heading
+   * above the box (`label`, since 2026-12-28; absent in the answer of an
+   * older API). `coversFromVersion` is 1 since then: a yes to any version
+   * allows a reminder.
+   */
   consent: {
     version: number;
     coversFromVersion: number;
+    label?: Record<Locale, string>;
     text: Record<Locale, string>;
   };
 }

@@ -6,7 +6,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { authenticate, registerAuth, revokeSessions } from "./auth.ts";
-import type { TrustpilotConfigured } from "../src/lib/api/types/index.ts";
 import type { Db } from "./db.ts";
 import { HttpError, fail, json, noContent, setPeople } from "./http.ts";
 import { bannerSvg, placeholderSvg } from "./media.ts";
@@ -45,10 +44,6 @@ import { registerStock } from "./modules/stock.ts";
 import { registerStockAlerts } from "./modules/stock-alerts.ts";
 import { registerSupply } from "./modules/supply.ts";
 import { registerTeam } from "./modules/team.ts";
-import {
-  TRUSTPILOT_NOT_CONFIGURED,
-  registerTrustpilot,
-} from "./modules/trustpilot.ts";
 import { registerWholesale } from "./modules/wholesale.ts";
 import { registerWholesaleSheets } from "./modules/wholesale-sheets.ts";
 import { runCheckoutCleanup } from "./order-ops.ts";
@@ -63,11 +58,6 @@ export interface MockApiOptions {
   stripe?: boolean;
   whatsapp?: boolean;
   /**
-   * The Trustpilot account counts as set on the server (36): `true` for all
-   * four parts, or the parts one by one. Default: none.
-   */
-  trustpilot?: boolean | Partial<TrustpilotConfigured>;
-  /**
    * Whether the server is told what became of an email after the provider
    * took it (18, 44). Default: yes, so that the demo shows every status.
    */
@@ -81,11 +71,7 @@ export interface MockApi {
   /** The data, for tests that look behind the API. */
   db: () => Db;
   /** Back to the demo data. */
-  reset: (overrides?: {
-    stripe?: boolean;
-    whatsapp?: boolean;
-    trustpilot?: boolean | Partial<TrustpilotConfigured>;
-  }) => void;
+  reset: (overrides?: { stripe?: boolean; whatsapp?: boolean }) => void;
   /** What the scheduled jobs of the API do (section 16): the checkout cleanup. */
   runJobs: () => void;
 }
@@ -93,21 +79,6 @@ export interface MockApi {
 function hasPermission(granted: string[], required: string): boolean {
   if (granted.includes("*") || granted.includes(required)) return true;
   return granted.includes(`${required.split(".")[0]}.*`);
-}
-
-/** `true`: the whole account; an object: the parts it names. */
-function trustpilotParts(
-  value: boolean | Partial<TrustpilotConfigured> | undefined,
-): TrustpilotConfigured {
-  if (value === true) {
-    return {
-      apiKey: true,
-      apiSecret: true,
-      businessUnitId: true,
-      businessUserId: true,
-    };
-  }
-  return { ...TRUSTPILOT_NOT_CONFIGURED, ...(value || {}) };
 }
 
 function isLocalOrigin(origin: string): boolean {
@@ -120,8 +91,6 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   const config = {
     stripe: options.stripe ?? false,
     whatsapp: options.whatsapp ?? false,
-    trustpilot: trustpilotParts(options.trustpilot),
-    trustpilotError: null as string | null,
     deliveryReports: options.deliveryReports ?? true,
     // The mail provider can be asked which addresses it may send as (44).
     mailIdentities: true,
@@ -172,7 +141,6 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   registerShoppingCarts(router);
   registerChatbot(router);
   registerEmails(router);
-  registerTrustpilot(router);
   // Temporary (37): removed once the design of the emails is chosen.
   registerEmailTesting(router);
   registerBilling(router);
@@ -209,14 +177,10 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
         .object({
           stripe: z.boolean().optional(),
           whatsapp: z.boolean().optional(),
-          trustpilot: z.boolean().optional(),
         })
         .parse(await request.json().catch(() => ({})));
       if (body.stripe !== undefined) config.stripe = body.stripe;
       if (body.whatsapp !== undefined) config.whatsapp = body.whatsapp;
-      if (body.trustpilot !== undefined)
-        config.trustpilot = trustpilotParts(body.trustpilot);
-      config.trustpilotError = null;
       db = fresh();
       return json({ ok: true });
     }
@@ -225,23 +189,12 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
         .object({
           stripe: z.boolean().optional(),
           whatsapp: z.boolean().optional(),
-          trustpilot: z.boolean().optional(),
-          trustpilotError: z.string().nullable().optional(),
         })
         .parse(await request.json().catch(() => ({})));
       if (body.stripe !== undefined)
         config.stripe = db.config.stripe = body.stripe;
       if (body.whatsapp !== undefined)
         config.whatsapp = db.config.whatsapp = body.whatsapp;
-      // The account appears on, or leaves, the server; the data stays.
-      if (body.trustpilot !== undefined)
-        config.trustpilot = db.config.trustpilot = trustpilotParts(
-          body.trustpilot,
-        );
-      // Trustpilot refuses every call with this answer; `null`: it works again.
-      if (body.trustpilotError !== undefined)
-        config.trustpilotError = db.config.trustpilotError =
-          body.trustpilotError;
       return json({ ok: true, config: db.config });
     }
     // The access token of every session is over: the next call must refresh.
@@ -467,9 +420,6 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
       if (overrides?.stripe !== undefined) config.stripe = overrides.stripe;
       if (overrides?.whatsapp !== undefined)
         config.whatsapp = overrides.whatsapp;
-      if (overrides?.trustpilot !== undefined)
-        config.trustpilot = trustpilotParts(overrides.trustpilot);
-      config.trustpilotError = null;
       db = fresh();
     },
     runJobs() {

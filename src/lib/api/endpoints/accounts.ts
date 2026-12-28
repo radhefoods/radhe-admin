@@ -59,7 +59,7 @@ export function reviewsApi({ request }: SessionTransport) {
         method: "POST",
         body: input,
       }),
-    /** The public answer under the review; answering again replaces it. */
+    /** The answer the author of the review sees in the account; answering again replaces it. */
     reply: (id: Id, input: ReviewReplyInput) =>
       request<ReviewAnswer>(`${base}/${id}/reply`, {
         method: "POST",

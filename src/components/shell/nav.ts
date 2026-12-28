@@ -1,5 +1,4 @@
 import {
-  BadgeCheck,
   BadgePercent,
   Bell,
   BellRing,
@@ -293,14 +292,6 @@ export const NAVIGATION: NavGroup[] = [
         requires: "reviews.read",
         count: (a) => ({ count: a.reviews.pending, tone: "attention" }),
         keywords: "ratings stars products publish reject reply moderation",
-      },
-      {
-        label: "Trustpilot",
-        href: routes.trustpilot,
-        icon: BadgeCheck,
-        requires: "reviews.read",
-        keywords:
-          "trustscore review invitations service reviews profile connection test templates",
       },
     ],
   },

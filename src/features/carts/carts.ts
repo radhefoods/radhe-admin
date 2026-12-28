@@ -512,8 +512,6 @@ const REMINDER_HINT: Record<CartReminderReason, string> = {
   no_email: "No email address is known for this cart",
   email_not_verified: "The email address is not confirmed",
   no_marketing_consent: "The customer has not agreed to marketing emails",
-  consent_without_reminders:
-    "The customer agreed to news, but not to cart reminders",
   reminded_recently: "A reminder was sent in the last 24 hours",
   nothing_to_order: "No product of this cart can be ordered any more",
 };

@@ -71,9 +71,16 @@ describe("the reminder emails of the mock", () => {
         linkDays: 30,
         attributionDays: 7,
       },
-      consent: { version: 2, coversFromVersion: 2 },
+      // A yes to any version allows a reminder (2026-12-28).
+      consent: {
+        version: 3,
+        coversFromVersion: 1,
+        label: { en: "Marketing emails", de: "Marketing-E-Mails" },
+      },
     });
-    expect(saved.consent.text.en).toMatch(/cart/i);
+    expect(saved.consent.text.en).toBe(
+      "I agree to receive exclusive deals and special promotions. I can unsubscribe at any time.",
+    );
 
     const put = (body: unknown) =>
       api.request<{ reminders: CartReminderSettings }>("PUT", SETTINGS, body);
@@ -173,9 +180,12 @@ describe("the reminder emails of the mock", () => {
     await expect(send(allowed.id)).rejects.toThrow(
       /409.*CART_REMINDER_NOT_ALLOWED.*"reason":"reminded_recently"/,
     );
-    await expect(
-      send(byReason(carts, "consent_without_reminders").id),
-    ).rejects.toThrow(/"reason":"consent_without_reminders"/);
+    // The reason of the older words is gone: no cart answers it.
+    expect(
+      carts.some(
+        (cart) => cart.reminder.reason === "consent_without_reminders",
+      ),
+    ).toBe(false);
     await expect(send(byReason(carts, "no_email").id)).rejects.toThrow(
       /"reason":"no_email"/,
     );
@@ -316,10 +326,6 @@ describe("Send reminder in the list", () => {
       [
         "no_marketing_consent",
         "The customer has not agreed to marketing emails",
-      ],
-      [
-        "consent_without_reminders",
-        "The customer agreed to news, but not to cart reminders",
       ],
       ["reminded_recently", "A reminder was sent in the last 24 hours"],
     ] as const) {
@@ -647,9 +653,13 @@ describe("the reminders on the Cart Analytics page", () => {
       "The link back to the cart works for 30 days.",
     );
     expect(section()).toHaveTextContent(
-      "Reminders go only to customers who agreed to these words. Customers who agreed before 27 December 2026 get none until they agree again.",
+      "Every customer with a yes to marketing emails in force can be reminded, whatever words they agreed to.",
     );
-    expect(section()).toHaveTextContent(saved.consent.text.en);
+    expect(section()).not.toHaveTextContent(/agreed before|agree again/);
+    // The heading above the box, then the words.
+    expect(section()).toHaveTextContent(
+      `${saved.consent.label!.en}“${saved.consent.text.en}”`,
+    );
 
     await user.click(
       within(section()).getByRole("switch", {

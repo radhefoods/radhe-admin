@@ -72,8 +72,10 @@ const TYPES = [
   "withdrawal_received_admin",
   "withdrawal_accepted",
   "withdrawal_rejected",
-  // The newsletter (41): the link that confirms a sign-up.
+  // The newsletter (41): the link that confirmed a sign-up (until
+  // 2026-12-28), and the notice of a subscription without a sign-in.
   "newsletter_confirm",
+  "newsletter_subscribed",
   // An email written in the email composer (44).
   "composed_email",
 ] as const;

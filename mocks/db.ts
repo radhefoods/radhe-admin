@@ -35,8 +35,6 @@ import type {
   NewsletterSettings,
   StockAlertSettings,
   StockMovement,
-  TrustpilotConfigured,
-  TrustpilotSettings,
 } from "../src/lib/api/types/index.ts";
 import type {
   IssueRecord,
@@ -93,11 +91,6 @@ import {
   DEFAULT_STOCK_ALERT_SETTINGS,
   type StockAlertRecord,
 } from "./modules/stock-alerts.ts";
-import {
-  DEFAULT_TRUSTPILOT_SETTINGS,
-  type TrustpilotInvitationRecord,
-  type TrustpilotSnapshotRecord,
-} from "./modules/trustpilot.ts";
 import type {
   WholesaleCategoryRecord,
   WholesaleProductRecord,
@@ -294,13 +287,6 @@ export interface MockConfig {
   /** The address the mock is reached at, for the URLs of pictures. */
   publicUrl: string;
   /**
-   * Which parts of the Trustpilot account are in the environment of the
-   * API (36). Booleans only: the mock holds no key and no secret.
-   */
-  trustpilot: TrustpilotConfigured;
-  /** Set: Trustpilot refuses every call with this answer (36). */
-  trustpilotError: string | null;
-  /**
    * Whether the server is told what became of an email after the provider
    * took it (18, 44). False: an email stays `sent`.
    */
@@ -441,10 +427,6 @@ export interface Db {
   /** The email composer (44): the senders and the signature, and the emails, newest first. */
   emailComposer: EmailComposerRecord;
   composedEmails: ComposedEmailRecord[];
-  /** Trustpilot (36): the setting, the invitations, and the copy of the profile with the last test. */
-  trustpilotSettings: TrustpilotSettings;
-  trustpilotInvitations: TrustpilotInvitationRecord[];
-  trustpilotSnapshot: TrustpilotSnapshotRecord | null;
   /** Pictures uploaded while the mock runs, by the key in their address. */
   files: Map<string, StoredFile>;
   counters: {
@@ -633,16 +615,6 @@ export function emptyDb(config: MockConfig): Db {
     chatDays: [],
     emailComposer: emptyEmailComposer(),
     composedEmails: [],
-    trustpilotSettings: {
-      ...DEFAULT_TRUSTPILOT_SETTINGS,
-      invitations: {
-        ...DEFAULT_TRUSTPILOT_SETTINGS.invitations,
-        templates: { ...DEFAULT_TRUSTPILOT_SETTINGS.invitations.templates },
-      },
-      display: { ...DEFAULT_TRUSTPILOT_SETTINGS.display },
-    },
-    trustpilotInvitations: [],
-    trustpilotSnapshot: null,
     files: new Map(),
     counters: {
       order: 1000,

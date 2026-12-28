@@ -89,7 +89,6 @@ import { PackingListButton } from "./packing-list";
 import { useOrderIssues } from "@/features/issues/queries";
 import { versionName } from "@/features/legal/legal";
 import { useOrderReview } from "@/features/reviews/queries";
-import { OrderTrustpilotLine } from "@/features/trustpilot/order-line";
 import { OrderWithdrawalsCard } from "@/features/withdrawals/order-withdrawals";
 import { OrderPaymentCard, refundOnItsWay } from "./order-payment";
 import { OrderProfitCard } from "./order-profit";
@@ -523,7 +522,6 @@ function Related({ order }: { order: OrderDetail }) {
       ) : null}
 
       <OrderReviewCard order={order} />
-      <OrderTrustpilotLine orderNumber={order.orderNumber} />
       <IssuesCard order={order} />
 
       {messages ? (

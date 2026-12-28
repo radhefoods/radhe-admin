@@ -168,8 +168,9 @@ describe("the rules of the cart pages", () => {
     ).toEqual({ title: "Reminder email sent" });
 
     // The reason of the API as a hint; one the panel does not know as its name.
+    // Gone from the API on 2026-12-28: no text of its own any more.
     expect(reminderHint("consent_without_reminders")).toBe(
-      "The customer agreed to news, but not to cart reminders",
+      "consent_without_reminders",
     );
     expect(reminderHint("reminded_recently")).toBe(
       "A reminder was sent in the last 24 hours",
@@ -582,25 +583,21 @@ describe("the carts of the mock", () => {
       const moments = cart.history.map((event) => event.at);
       expect(moments).toEqual([...moments].sort());
     }
-    // Abandoned, a confirmed address, a yes that names reminders: allowed.
+    // Abandoned, a confirmed address, a yes to marketing emails: allowed.
     const allowed = carts.find((cart) => cart.reminder.allowed)!;
     expect(allowed.customer).not.toBeNull();
     expect(allowed.marketingConsent).toBe(true);
     // Every answer about an abandoned cart is in the demo data.
     expect(new Set(carts.map((cart) => cart.reminder.reason))).toEqual(
-      new Set([
-        null,
-        "no_email",
-        "no_marketing_consent",
-        "consent_without_reminders",
-        "reminded_recently",
-      ]),
+      new Set([null, "no_email", "no_marketing_consent", "reminded_recently"]),
     );
-    // A yes to news alone is not enough: the words must name reminders.
-    const before = carts.find(
-      (cart) => cart.reminder.reason === "consent_without_reminders",
-    )!;
-    expect(before.marketingConsent).toBe(true);
+    // Every yes in force allows a reminder, whichever words it was given to.
+    for (const cart of carts.filter((found) => found.reminder.allowed)) {
+      expect(cart.marketingConsent).toBe(true);
+    }
+    expect(
+      carts.filter((found) => found.reminder.allowed).length,
+    ).toBeGreaterThan(1);
     const active = (await list("?status=active")).items[0]!;
     expect((await detail(active.id)).reminder).toEqual({
       allowed: false,

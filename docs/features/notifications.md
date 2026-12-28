@@ -69,7 +69,8 @@ The panel sends no message itself. It knows these types (`NOTIFICATION_TYPES` in
 
 | `withdrawal_received`, `withdrawal_received_admin` | A declaration of withdrawal from the shop: "Withdrawal: confirmation of receipt" to the address of the declaration, "Withdrawal: heads-up to the company" to the company email ([withdrawals](withdrawals.md)) | No |
 | `withdrawal_accepted`, `withdrawal_rejected` | The decision of the shop on a declaration (since 2026-12-26): "Withdrawal accepted", "Withdrawal not accepted" | No |
-| `newsletter_confirm` | The link that confirms an address for the newsletter (since 2026-12-26): "Newsletter: confirm the address" ([newsletter](newsletter.md)) | No |
+| `newsletter_confirm` | The link that confirmed an address for the newsletter (2026-12-26 to 2026-12-28; not sent any more, kept for the messages on record): "Newsletter: confirm the address" ([newsletter](newsletter.md)) | No |
+| `newsletter_subscribed` | The notice to an address that was subscribed without a sign-in, with an unsubscribe link (since 2026-12-28): "Newsletter: subscription notice" ([newsletter](newsletter.md)) | No |
 
 | `composed_email` | An email an admin wrote with the [email composer](email-composer.md): "Email written by an admin", one record per message that left. The record names its email (`emailId`), the sender (`from`) and the copies (`cc`, `bcc`). | No |
 

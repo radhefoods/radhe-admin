@@ -412,25 +412,6 @@ Temporary (section 37): removed once the design of the emails is chosen. See [sh
 | `putSettings` | PUT | `/v1/admin/supply/settings` |
 | `productPricing` | GET | `/v1/admin/supply/products/:productId/pricing` |
 
-### `api.trustpilot` (`src/lib/api/endpoints/trustpilot.ts`)
-
-| Function | Method | Path |
-| --- | --- | --- |
-| `getSettings` | GET | `/v1/admin/trustpilot/settings` |
-| `putSettings` | PUT | `/v1/admin/trustpilot/settings` |
-| `status` | GET | `/v1/admin/trustpilot/status` |
-| `check` | POST | `/v1/admin/trustpilot/check` |
-| `lookup` | POST | `/v1/admin/trustpilot/lookup` |
-| `templates` | GET | `/v1/admin/trustpilot/templates` |
-| `statistics` | GET | `/v1/admin/trustpilot/statistics` |
-| `refresh` | POST | `/v1/admin/trustpilot/refresh` |
-| `listInvitations` | GET | `/v1/admin/trustpilot/invitations` |
-| `countInvitations` | GET | `/v1/admin/trustpilot/invitations/count` |
-| `getInvitation` | GET | `/v1/admin/trustpilot/invitations/:id` |
-| `testInvitation` | POST | `/v1/admin/trustpilot/invitations/test` |
-| `retryInvitation` | POST | `/v1/admin/trustpilot/invitations/:id/retry` |
-| `cancelInvitation` | POST | `/v1/admin/trustpilot/invitations/:id/cancel` |
-
 ### `api.withdrawals` (`src/lib/api/endpoints/withdrawals.ts`)
 
 | Function | Method | Path |

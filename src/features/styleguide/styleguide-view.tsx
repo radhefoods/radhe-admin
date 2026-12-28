@@ -107,7 +107,6 @@ const STATUS_TITLES: Record<StatusKind, string> = {
   newsletter: "Newsletter subscriber",
   newsletterConsent: "Consent record of the newsletter",
   withdrawal: "Withdrawal declaration",
-  trustpilotInvitation: "Trustpilot invitation",
   cart: "Shopping cart",
   cartCheckout: "Checkout of a cart",
   cartStep: "Step of a cart",

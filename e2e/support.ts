@@ -64,15 +64,14 @@ export async function signIn(
 
 /**
  * Tests start from the demo data, with Stripe and WhatsApp off as in
- * section 19, and without the Trustpilot account on the server (36). A test
- * that needs one of them resets the mock again with it switched on.
+ * section 19. A test that needs one of them resets the mock again with it
+ * switched on.
  */
 export const test = base.extend({
   page: async ({ page, request }, run) => {
     await mock(request, "reset", {
       stripe: false,
       whatsapp: false,
-      trustpilot: false,
     });
     await run(page);
   },

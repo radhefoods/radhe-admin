@@ -23,7 +23,7 @@ Navigation: "Orders" in the group "Orders" (`src/components/shell/nav.ts`), with
 | `payments.read`       | `GET /orders/{id}/payment`: documents, refunds, what can be refunded.                        |
 | `payments.manage`     | The "Refund" and "Decide the refund" buttons.                                               |
 | `finance.read`        | The "Cost & profit" card.                                                                   |
-| `reviews.read`        | The "Review" card and the "Trustpilot invitation" line.                                     |
+| `reviews.read`        | The "Review" card.                                     |
 | `notifications.read`  | The "Messages to the customer" card.                                                        |
 | `customers.read`      | The customer's name as a link to the customer page.                                         |
 | `discounts.read`      | The discount code as a link to the discount codes list.                                     |
@@ -128,7 +128,6 @@ With every order the page asks `GET /withdrawals?orderId=` for what the customer
 
 - **Returns:** the returns of the order with number, status and date, linking to [`returns.md`](returns.md). Hidden when there are none.
 - **Review:** stars, status, text and author, with "Open the review" ([`reviews.md`](reviews.md)). Hidden without a review.
-- **Trustpilot invitation:** one line with the status of the invitation of the order, the reason when it was skipped or withdrawn, and "Open the invitation" ([`trustpilot.md`](trustpilot.md)). Hidden without an invitation; not asked without `reviews.read`.
 - **Problem reports:** number, status, problems, date, and "All" (the reports list filtered to the order). See [`problem-reports.md`](problem-reports.md).
 - **Messages to the customer:** the last 8 notifications of the order with type, channel and status ([`notifications.md`](notifications.md)).
 - **Customer:** name, email, phone, language; a note for a guest order and for a closed account ([`customers.md`](customers.md)).

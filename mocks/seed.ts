@@ -65,7 +65,6 @@ import { seedChatbot } from "./modules/chatbot.ts";
 import { seedEmails } from "./modules/emails.ts";
 import { seedHomepage } from "./modules/homepage.ts";
 import { seedStockAlerts } from "./modules/stock-alerts.ts";
-import { seedTrustpilot } from "./modules/trustpilot.ts";
 import {
   redeemCoins,
   seedRewardsFinish,
@@ -657,8 +656,6 @@ export function seed(options: SeedOptions): Db {
     stripe: options.stripe,
     whatsapp: options.whatsapp,
     publicUrl: options.publicUrl,
-    trustpilot: { ...options.trustpilot },
-    trustpilotError: options.trustpilotError,
     deliveryReports: options.deliveryReports,
     mailIdentities: options.mailIdentities,
   });
@@ -2353,8 +2350,6 @@ export function seed(options: SeedOptions): Db {
   seedEmails(db, now, owner.id);
   // --- Cookie consent (46): decisions of visitors with every button -----------
   seedCookieConsent(db, now);
-  // --- Trustpilot (36): only with the account on the server --------------------
-  seedTrustpilot(db, now, owner.id);
   // --- What became of the emails the provider took (13.2) ----------------------
   seedDeliveries(db);
   // --- Automatic discounts (39): a rule in every state, last, so that the

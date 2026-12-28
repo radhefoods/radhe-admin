@@ -35,7 +35,8 @@ Setting up the mail provider is in [setup/aws-ses.md](../setup/aws-ses.md); the 
 | `withdrawal_received_admin` | To Radhe Foods, when a declaration of withdrawal arrives | email |
 | `withdrawal_accepted` | The admin accepted a declaration of withdrawal: what happens next (the order is cancelled, or the goods are to be sent back by a date), when the money comes back, and the link to the status page | email |
 | `withdrawal_rejected` | The admin did not accept a declaration of withdrawal: the reason and the admin's note, and the link to the status page | email |
-| `newsletter_confirm` | Somebody who is not signed in ticked "news by email": please confirm the address with the link ([newsletter and marketing consent](newsletter.md)). No unsubscribe link: nothing is subscribed yet | email |
+| `newsletter_subscribed` | Since 2026-12-28: an address was subscribed to the marketing emails without a sign-in to its account (the footer field, the box of a guest's order). The notice says so, with the date and time and the words agreed to, and has one button that unsubscribes. No advertising, nothing to confirm ([newsletter and marketing consent](newsletter.md)) | email |
+| `newsletter_confirm` | Not sent any more since 2026-12-28; kept for the records of 2026-12-26 to 2026-12-28, when somebody who was not signed in was asked to confirm the address with a link ([newsletter and marketing consent](newsletter.md)) | email |
 | `back_in_stock_confirm` | A visitor asked to be told when a pack size is back: please confirm the address ([back-in-stock emails](stock-alerts.md)) | email |
 | `back_in_stock` | A pack size a customer waits for can be ordered again. Once per request | email |
 | `quotation_received`, `quotation_sent` | To the business that asked for a [quotation](quotations.md), at the address of the request | email |
@@ -70,7 +71,7 @@ The subjects of returns and problem reports name their own number (`RF-1116-R1`,
 | `back_in_stock` | The request itself: the customer asked for this one email, and a visitor confirmed the address first. Not `marketingOptIn` |
 | `announcement` by email | `marketingOptIn` of a customer, or the newsletter sign-up of an address without an account ([newsletter](newsletter.md)) |
 | `announcement` by WhatsApp | `marketingOptIn` **and** `whatsappOptIn`, and a number |
-| `cart_reminder` | The yes to news by email, given to words that name reminders of a cart (version 2, since 2026-12-27), for a confirmed address. Asked when the reminder is queued and again at the moment it leaves: the module that queued it registers a check with `NotificationGateRegistry`, and a refusal ends the message as `skipped` |
+| `cart_reminder` | A yes to marketing emails in force: the switch of the account, or the subscription of the address (since 2026-12-28 whichever words it was given to). Asked when the reminder is queued and again at the moment it leaves: the module that queued it registers a check with `NotificationGateRegistry`, and a refusal ends the message as `skipped` |
 
 Both consents are set by the customer in the account, dated, and can be taken back at any time ([customer accounts](customer-accounts.md)). A visitor without an account gives the yes to news in the footer of the shop ([newsletter](newsletter.md)). Every marketing message carries an unsubscribe link (`POST /v1/unsubscribe/{token}`), which needs no sign-in and serves customers and newsletter addresses alike. A blocked or closed account gets no news.
 

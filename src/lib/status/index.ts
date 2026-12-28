@@ -31,7 +31,6 @@ import type {
   ReviewStatus,
   RewardTransactionState,
   StockAlertStatus,
-  TrustpilotInvitationStatus,
   WithdrawalStatus,
 } from "@/lib/api/types";
 
@@ -365,19 +364,6 @@ export const NEWSLETTER_CONSENT_STATUS = table<NewsletterConsentStatus>(
   { active: "In force", withdrawn: "Withdrawn" },
 );
 
-/** An invitation to review the shop on Trustpilot (36). */
-export const TRUSTPILOT_INVITATION_STATUS = table<TrustpilotInvitationStatus>(
-  {
-    scheduled: "planned",
-    sending: "moving",
-    sent: "success",
-    failed: "danger",
-    skipped: "neutral",
-    cancelled: "neutral",
-  },
-  { cancelled: "Withdrawn" },
-);
-
 /**
  * What a recorded cart counts as (47): the API works it out from the last
  * change of the cart and the periods of the settings. An abandoned cart
@@ -443,7 +429,6 @@ export const STATUS_TABLES = {
   newsletter: NEWSLETTER_STATUS,
   newsletterConsent: NEWSLETTER_CONSENT_STATUS,
   withdrawal: WITHDRAWAL_STATUS,
-  trustpilotInvitation: TRUSTPILOT_INVITATION_STATUS,
   cart: CART_STATUS,
   cartCheckout: CART_CHECKOUT_STATUS,
   cartStep: CART_STEP,

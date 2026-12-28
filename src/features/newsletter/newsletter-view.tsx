@@ -135,7 +135,7 @@ export function NewsletterView() {
     <RequirePermission permission="notifications.read">
       <PageHeader
         title="Newsletter"
-        description="A yes to news counts at once only for a customer who is signed in. Everybody else gets one email with a link and is subscribed when the link is used. Confirmed addresses get your announcements, as the customers do who switched the news on. The list holds both."
+        description="A yes to news counts at once. Subscribed addresses get your announcements, as the customers do who switched the news on. The list holds both."
       />
       <PageBody className="gap-4">
         {enabled === false ? (

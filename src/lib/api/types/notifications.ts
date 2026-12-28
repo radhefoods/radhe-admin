@@ -42,8 +42,12 @@ export const NOTIFICATION_TYPES = [
   // The decision of the shop on a declaration (43.1): to the customer.
   "withdrawal_accepted",
   "withdrawal_rejected",
-  // The newsletter (41): the email whose link confirms a sign-up.
+  // The newsletter (41): the email whose link confirmed a sign-up. Not sent
+  // any more since 2026-12-28; kept for the messages on record.
   "newsletter_confirm",
+  // The newsletter (41), since 2026-12-28: the notice to an address that
+  // was subscribed without a sign-in, with an unsubscribe link.
+  "newsletter_subscribed",
   // An email written in the email composer (44): `emailId` is set.
   "composed_email",
 ] as const;

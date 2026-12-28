@@ -29,7 +29,10 @@ export interface ReviewModeration {
   note: string | null;
 }
 
-/** The public answer of Radhe Foods under the review. */
+/**
+ * The answer of Radhe Foods to the review. Its author sees it in the
+ * account; since 2026-12-28 the shop does not show it in public.
+ */
 export interface ReviewReply {
   text: string;
   adminId: Id | null;

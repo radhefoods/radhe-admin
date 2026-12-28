@@ -37,7 +37,7 @@ The mock keeps demo data in memory: products with their stock, orders in every s
 
 Every demo admin accepts the code `000000`; a real authenticator code works as well (scan the QR code of the newcomer).
 
-Switches of the mock: `MOCK_API_PORT` (default 3000), `MOCK_DELAY_MS` (default 150, to see loading states), `MOCK_STRIPE=on` (Stripe counts as connected: refunds can go through Stripe), `MOCK_WHATSAPP=on`, `MOCK_TRUSTPILOT=on` (the Trustpilot account counts as set on the server, with invitations and figures; off, the Trustpilot page shows what has to be prepared).
+Switches of the mock: `MOCK_API_PORT` (default 3000), `MOCK_DELAY_MS` (default 150, to see loading states), `MOCK_STRIPE=on` (Stripe counts as connected: refunds can go through Stripe), `MOCK_WHATSAPP=on`.
 
 ## Against the real API
 

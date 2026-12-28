@@ -103,7 +103,7 @@ export const RESOURCE_LABELS: Record<
   reviews: {
     label: "Order reviews",
     covers:
-      "What customers wrote about their delivered orders: publish, reject, answer in public, delete",
+      "What customers wrote about their delivered orders: publish, reject, answer, delete",
   },
   rewards: {
     label: "Points and rewards",

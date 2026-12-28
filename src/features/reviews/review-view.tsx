@@ -146,7 +146,10 @@ function Decide({
   return null;
 }
 
-/** The public answer of Radhe Foods under the review: written, replaced or removed. */
+/**
+ * The answer of Radhe Foods to a review: written, replaced or removed. Its
+ * author sees it in the account; the shop does not show it (2026-12-28).
+ */
 function ReplyCard({
   review,
   actions,
@@ -165,8 +168,8 @@ function ReplyCard({
   return (
     <Card>
       <CardHeader
-        title="Your public answer"
-        description="Shown under the review in the shop, signed Radhe Foods. Answering again replaces what was there."
+        title="Your answer"
+        description="The customer sees this answer in their account. It is not shown publicly in the shop. Answering again replaces what was there."
       />
       <CardBody>
         <form
@@ -177,8 +180,8 @@ function ReplyCard({
             actions.reply.mutate(text.trim(), {
               onSuccess: () =>
                 notify.success(
-                  saved ? "Answer replaced" : "Answer published",
-                  "It is under the review in the shop.",
+                  saved ? "Answer replaced" : "Answer saved",
+                  "The customer sees this answer in their account. It is not shown publicly in the shop.",
                 ),
               // A failure is shown under the field, where the answer is.
             });
@@ -231,7 +234,7 @@ function ReplyCard({
                 disabled={!dirty || !text.trim()}
                 loading={actions.reply.isPending}
               >
-                {saved ? "Replace the answer" : "Publish the answer"}
+                {saved ? "Replace the answer" : "Save the answer"}
               </ActionButton>
             </div>
           ) : null}
@@ -241,7 +244,7 @@ function ReplyCard({
         open={removing}
         onOpenChange={setRemoving}
         title="Remove the answer?"
-        description="The answer disappears from under the review in the shop. The review itself stays as it is."
+        description="The customer no longer sees the answer in their account. The review itself stays as it is."
         tone="danger"
         confirmLabel="Remove the answer"
         onConfirm={async () => {

@@ -32,7 +32,6 @@ Feature: [sign-in and profile](../features/sign-in-and-profile.md).
 | `/customers`, `/customers/[id]`       | `customers/customers-view`, `customer-view` | `customers.read` | [customers](../features/customers.md) |
 | `/referrals`                          | `referrals/referrals-view`             | `customers.read`     | [referrals](../features/referrals.md) |
 | `/reviews`, `/reviews/[id]`           | `reviews/reviews-view`, `review-view`  | `reviews.read`       | [reviews](../features/reviews.md) |
-| `/trustpilot`                         | `trustpilot/trustpilot-view`           | `reviews.read`       | [Trustpilot](../features/trustpilot.md) |
 | `/rewards`, `/rewards/accounts/[customerId]` | `rewards/rewards-view`, `reward-account-view` | `rewards.read` | [rewards](../features/rewards.md) |
 | `/catalogue/products`, `/new`, `/[id]` | `catalogue/products-view`, `product-new-view`, `product-view` | `catalog.read` (`new`: `catalog.manage`) | [products](../features/products.md) |
 | `/catalogue/categories`               | `catalogue/categories-view`            | `catalog.read`       | [categories](../features/categories.md) |

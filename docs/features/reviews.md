@@ -3,20 +3,20 @@
 **Status:** Implemented
 **API reference:** section 28 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/order-reviews.md`](../reference/backend/order-reviews.md)
 
-A customer of the retail shop reviews a delivered order as a whole, once, with 1 to 5 stars and a text. Every review waits here until an admin publishes it, so that the shop shows it among what customers say, or rejects it with a note the customer reads. The admin may answer a review in public and may delete it. The reasons are in [`DECISIONS.md`](../../DECISIONS.md) ("Order reviews (2 November 2026)").
+A customer of the retail shop reviews a delivered order as a whole, once, with 1 to 5 stars and a text. Every review waits here until an admin publishes it, so that the shop shows it among what customers say, or rejects it with a note the customer reads. The admin may answer a review and may delete it; since 2026-12-28 the answer is not public: its author sees it in the account, the shop does not show it. The reasons are in [`DECISIONS.md`](../../DECISIONS.md) ("Order reviews (2 November 2026)").
 
 **What exists and what does not:**
 
 - **Order reviews:** built, as described here.
 - **Product reviews:** do not exist. The API replaced them with order reviews before they reached production; no product carries a rating and the product pages of the panel show nothing about reviews. Section 8 of `reference/backend/customer-accounts.md` still describes them and is superseded by `reference/backend/order-reviews.md`.
-- **Trustpilot:** there is no Trustpilot integration. The word does not occur in the source, the mock API, the tests or the backend documents of this repository.
+- **Trustpilot:** there is no Trustpilot integration. One was built on 29 November 2026 and removed on 28 December 2026 with the API's; order reviews are the only review system.
 
 ## Pages
 
 | Address | Page file | View | What it shows |
 | ------- | --------- | ---- | ------------- |
 | `/reviews` | `src/app/(panel)/reviews/page.tsx` | `ReviewsView` | The reviews, starting on those that wait, with filters, sort and "load more". |
-| `/reviews/[id]` | `src/app/(panel)/reviews/[id]/page.tsx` | `ReviewView` | One review: the stars and text, the decisions, the public answer, the order and the customer. |
+| `/reviews/[id]` | `src/app/(panel)/reviews/[id]/page.tsx` | `ReviewView` | One review: the stars and text, the decisions, the answer, the order and the customer. |
 
 The addresses are `routes.reviews` and `routes.review(id)` in `src/lib/routes.ts`. "Reviews" is an entry of the "Customers" group in `src/components/shell/nav.ts` and carries the count of pending reviews (`attention.reviews.pending`).
 
@@ -52,7 +52,7 @@ Columns: order (a link to the order), customer, stars, the text clamped to two l
 
 ### Reply
 
-The card "Your public answer" is a small form on the page: the answer (at most 2,000 characters, `REVIEW_REPLY_MAX`) is shown under the review in the shop, signed Radhe Foods. "Publish the answer" becomes "Replace the answer" once one exists: answering again replaces what was there. "Remove the answer" asks first. A failure is shown under the field.
+The card "Your answer" is a small form on the page: the answer (at most 2,000 characters, `REVIEW_REPLY_MAX`). Its description says who sees it: "The customer sees this answer in their account. It is not shown publicly in the shop." (until 2026-12-28 the shop showed the answer under the review, and the card was called "Your public answer"). "Save the answer" becomes "Replace the answer" once one exists: answering again replaces what was there. "Remove the answer" asks first. A failure is shown under the field.
 
 ### Delete
 

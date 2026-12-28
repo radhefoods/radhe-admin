@@ -196,6 +196,8 @@ On 14 October 2026 the API answered the panel's requests (section 19 of `docs/ap
 
 ## Back-in-stock emails and Trustpilot (29 November 2026)
 
+**Trustpilot was removed on 28 December 2026**: the API dropped the integration by the owner's decision, and the panel removed its page, its menu entry, its API client, its mock and its tests (brief `docs/integration/prompts/admin-panel-changes-2026-12-28.md` in `radhe-api`). What this section says about Trustpilot is history; `docs/features/trustpilot.md` no longer exists.
+
 Built from the brief `docs/archive/prompts/2026-11-stock-alerts-and-trustpilot.md` after the owner's go on the plan. What the screens do is in `docs/features/back-in-stock.md` and `docs/features/trustpilot.md`; this is why they are the way they are.
 
 - **Two pages, not tabs of existing ones.** "Back in stock" is a page of the Communication group, because its emails are messages and its permission is `notifications.*`. "Trustpilot" follows "Reviews" in the Customers group and is a page of its own, as the brief asks: order reviews are written in the shop and moderated here, Trustpilot reviews are about the company and live on Trustpilot. Mixing them in one page would suggest one moderates the other.

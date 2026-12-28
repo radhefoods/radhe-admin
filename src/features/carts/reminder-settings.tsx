@@ -297,10 +297,14 @@ function ReminderSettingsForm({ saved }: { saved: CartReminderSettings }) {
         <Alert tone="info" title="Who gets a reminder">
           <span className="flex flex-col gap-1.5">
             <span>
-              Reminders go only to customers who agreed to these words.
-              Customers who agreed before 27 December 2026 get none until they
-              agree again.
+              Every customer with a yes to marketing emails in force can be
+              reminded, whatever words they agreed to.
             </span>
+            {saved.consent.label?.en ? (
+              <span lang="en" className="font-semibold text-ink">
+                {saved.consent.label.en}
+              </span>
+            ) : null}
             <span lang="en" className="font-medium text-ink">
               “{saved.consent.text.en}”
             </span>

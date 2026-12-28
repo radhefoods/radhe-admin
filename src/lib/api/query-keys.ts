@@ -50,7 +50,6 @@ import type {
   ShippingPreviewInput,
   StockAlertDemandQuery,
   StockAlertQuery,
-  TrustpilotInvitationQuery,
   WholesaleProductQuery,
   WithdrawalFilters,
   WithdrawalQuery,
@@ -297,28 +296,10 @@ export const queryKeys = {
       ["newsletter", "consents", "list", query] as const,
     consent: (id: Id) => ["newsletter", "consents", "detail", id] as const,
   },
-  /**
-   * Trustpilot (36): the setting, how the account stands, its templates,
-   * the figures of the profile, the invitations.
-   */
   /** The synonym groups of the shop's search (38). */
   searchSynonyms: {
     all: ["search-synonyms"] as const,
     list: () => ["search-synonyms", "list"] as const,
-  },
-  trustpilot: {
-    all: ["trustpilot"] as const,
-    settings: ["trustpilot", "settings"] as const,
-    status: ["trustpilot", "status"] as const,
-    templates: ["trustpilot", "templates"] as const,
-    statistics: ["trustpilot", "statistics"] as const,
-    invitationsAll: ["trustpilot", "invitations"] as const,
-    invitations: (query: TrustpilotInvitationQuery = {}) =>
-      ["trustpilot", "invitations", "list", query] as const,
-    invitationCount: (query: TrustpilotInvitationQuery = {}) =>
-      ["trustpilot", "invitations", "count", query] as const,
-    invitation: (id: Id) =>
-      ["trustpilot", "invitations", "detail", id] as const,
   },
   /** Points and rewards (30): the rules, the overview, the accounts, the ledger. */
   rewards: {
@@ -612,11 +593,6 @@ export const invalidation = {
     queryKeys.emails.all,
     queryKeys.notifications.all,
     queryKeys.attention,
-  ],
-  /** An invitation sent again or withdrawn (36): the lists, and the counts of the status. */
-  trustpilotInvitation: [
-    queryKeys.trustpilot.invitationsAll,
-    queryKeys.trustpilot.status,
   ],
   /** Any change in billing and accounting (40): the whole area. */
   billing: [queryKeys.billing.all],

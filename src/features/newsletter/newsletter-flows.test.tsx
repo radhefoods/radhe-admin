@@ -325,7 +325,7 @@ describe("the list", () => {
     // What the list holds, under its title.
     expect(
       screen.getByText(
-        "Everybody who said yes to the newsletter, each once: addresses without an account, and customers. An address that waits for its confirmation gets nothing yet and deletes itself after 7 days.",
+        "Everybody who said yes to the newsletter, each once: addresses without an account, and customers.",
       ),
     ).toBeInTheDocument();
     // Only the person can give the yes.
@@ -1488,7 +1488,6 @@ describe("the consent records", () => {
       "Status",
       "Where",
       "Proof",
-      "Cart reminders",
       "Given on",
       "Withdrawn on and how",
       "Deleted after",
@@ -1658,43 +1657,29 @@ describe("the consent records", () => {
     expect(writes()).toHaveLength(0);
   });
 
-  it("say whether a yes covers cart reminders, and show what a renewed yes said before", async () => {
-    // A customer who agreed again to the words of today, in the account.
+  it("show what a renewed yes said before, and nothing about cart reminders", async () => {
+    // A customer who agreed again to newer words, in the account.
     const renewed = consents().find((record) => record.earlier.length > 0)!;
     const before = renewed.earlier[0]!;
     const { consent } = await api.request<{ consent: NewsletterConsent }>(
       "GET",
       `${BASE}/consents/${renewed.id}`,
     );
-    expect(consent.coversCartReminders).toBe(true);
     expect(consent.wording!.version).toBe(2);
     expect(consent.earlier).toEqual([before]);
-    // Words of before 2026-12-27 do not name reminders of a cart.
-    const old = consents().find(
-      (record) => record.email === "gita.sharma@example.com",
-    )!;
-    const { items } = await api.request<{ items: NewsletterConsent[] }>(
-      "GET",
-      `${BASE}/consents?q=gita`,
-    );
-    expect(items.find((entry) => entry.id === old.id)).toMatchObject({
-      coversCartReminders: false,
-      earlier: [],
-    });
-
-    const fact = (label: string, in_: HTMLElement) =>
-      within(in_).getByText(label).nextElementSibling as HTMLElement;
-    const first = renderPanel(<NewsletterView />, {
-      path: `${PAGE}?tab=consents&consentQ=gita`,
-    });
-    const cells = (row: HTMLElement) =>
-      [...row.querySelectorAll("td")].map((cell) => cell.textContent);
-    const olds = await records();
-    await within(olds).findByRole("button", {
-      name: `Open the consent record of ${old.email}`,
-    });
-    expect(cells(recordRow(olds, old.email))[4]).toBe("No");
-    first.unmount();
+    // Since 2026-12-28 every record in force allows a reminder of a cart,
+    // whichever words it was given to: the API still says so, the panel
+    // shows nothing of it.
+    for (const status of ["active", "withdrawn"] as const) {
+      const { items } = await api.request<{ items: NewsletterConsent[] }>(
+        "GET",
+        `${BASE}/consents?status=${status}`,
+      );
+      expect(items.length).toBeGreaterThan(0);
+      for (const entry of items) {
+        expect(entry.coversCartReminders).toBe(status === "active");
+      }
+    }
 
     const { user } = renderPanel(<NewsletterView />, {
       path: `${PAGE}?tab=consents&consentQ=${renewed.email.split("@")[0]}`,
@@ -1703,14 +1688,14 @@ describe("the consent records", () => {
     await within(list).findByRole("button", {
       name: `Open the consent record of ${renewed.email}`,
     });
-    expect(cells(recordRow(list, renewed.email))[4]).toBe("Yes");
+    expect(list).not.toHaveTextContent("Cart reminders");
     await user.click(
       within(list).getByRole("button", {
         name: `Open the consent record of ${renewed.email}`,
       }),
     );
     const dialog = await screen.findByRole("dialog");
-    expect(fact("Cart reminders", dialog)).toHaveTextContent(/^Yes/);
+    expect(dialog).not.toHaveTextContent(/cart reminder/i);
     expect(
       within(dialog).getByRole("region", { name: "The words beside the box" }),
     ).toHaveTextContent("Version 2");
@@ -1727,6 +1712,56 @@ describe("the consent records", () => {
       "datetime",
       before.givenAt,
     );
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("name a yes without a confirmation link, with the heading above its words", async () => {
+    const target = consents().find(
+      (record) => record.proof === "single_opt_in",
+    )!;
+    expect(target.wording).toEqual({
+      version: 3,
+      label: "Marketing emails",
+      text: "I agree to receive exclusive deals and special promotions. I can unsubscribe at any time.",
+    });
+    expect(target.confirmedAt).toBeNull();
+    // Older words have no heading.
+    const older = consents().find(
+      (record) => record.email === "gita.sharma@example.com",
+    )!;
+    expect(older.wording!.label).toBeNull();
+
+    const { user } = renderPanel(<NewsletterView />, {
+      path: `${PAGE}?tab=consents&consentQ=${target.email.split("@")[0]}`,
+    });
+    const list = await records();
+    await within(list).findByRole("button", {
+      name: `Open the consent record of ${target.email}`,
+    });
+    expect(recordRow(list, target.email)).toHaveTextContent(
+      "Subscribed without a confirmation link",
+    );
+    await user.click(
+      within(list).getByRole("button", {
+        name: `Open the consent record of ${target.email}`,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const proof = within(dialog).getByText("Proof")
+      .nextElementSibling as HTMLElement;
+    expect(proof).toHaveTextContent("Subscribed without a confirmation link");
+    expect(proof).toHaveTextContent("no confirmation link was sent");
+    const words = within(dialog).getByRole("region", {
+      name: "The words beside the box",
+    });
+    // The heading stands above the words.
+    expect(words).toHaveTextContent(
+      `Marketing emails${target.wording!.text}Version 3`,
+    );
+    expect(
+      within(dialog).queryByRole("region", { name: "Confirmed by email link" }),
+    ).not.toBeInTheDocument();
+
     expect(writes()).toHaveLength(0);
   });
 

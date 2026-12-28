@@ -170,15 +170,26 @@ describe("deciding on a review", () => {
     ).toBeInTheDocument();
   });
 
-  it("answers in public, replaces the answer and removes it", async () => {
+  it("answers a review, replaces the answer and removes it, and says who sees it", async () => {
     const review = byStatus("published");
     const { user } = await open(review);
+    // The answer is not public any more (2026-12-28).
+    expect(screen.getByRole("heading", { name: "Your answer" })).toBeVisible();
+    expect(
+      screen.getByText(
+        "The customer sees this answer in their account. It is not shown publicly in the shop. Answering again replaces what was there.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/public answer/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Publish the answer" }),
+    ).not.toBeInTheDocument();
     const field = screen.getByRole("textbox", { name: /^Answer/ });
     await user.clear(field);
     await user.type(field, "Thank you, we are glad you liked it.");
     await user.click(
       screen.getByRole("button", {
-        name: review.reply ? "Replace the answer" : "Publish the answer",
+        name: review.reply ? "Replace the answer" : "Save the answer",
       }),
     );
     await waitFor(() =>

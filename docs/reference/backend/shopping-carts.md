@@ -5,12 +5,12 @@ The Shopping Carts module of the admin panel shows every cart of the shop: of cu
 | | |
 | --- | --- |
 | **Status** | Implemented in the API. On from the start (`enabled`). Reminder emails for abandoned carts (section 8): by hand at once, the automatic one off until the owner switches it on |
-| **Since** | 2026-12-26; the analysis of the visit (section 1, "What is known of the visit") and the reminder emails (section 8) since 2026-12-27 |
+| **Since** | 2026-12-26; the analysis of the visit (section 1, "What is known of the visit") and the reminder emails (section 8) since 2026-12-27; since 2026-12-28 every yes to marketing emails in force allows a reminder (8.1) |
 | **Code** | `src/modules/shopping-carts`; the email in `src/mail/templates/cart-reminder.templates.ts`; the words of the consent in `src/modules/marketing-consent/marketing-consent.ts`; the hooks in `src/modules/cart/cart.controller.ts`, `src/modules/cart/checkout-discount.controller.ts`, `src/modules/cart/cart.service.ts` and `src/modules/payments/payments.service.ts` |
 | **Collection** | `shoppingCarts`; the periods are the key `shopping_carts` of `settings` |
 | **Permissions** | `carts.read` (lists, one cart, figures, reading the periods and the reminder settings, the preview), `settings.manage` (changing the periods and the reminder settings, the test email), `carts.manage` (sending a reminder) |
 | **Admin panel** | Not started ([prompt](../integration/prompts/admin-panel-carts-consent-discount-analytics.md)); the analysis of the visit: [prompt](../integration/prompts/admin-panel-cart-insights.md); the reminders: [prompt](../integration/prompts/admin-panel-cart-reminders.md) |
-| **Retail website** | Not started: the cart of a visitor is recorded only once the website sends it ([prompt](../integration/prompts/retail-website-bill-consent-carts-payments.md)). The cart of a signed-in customer is recorded without any change of the website, with the kind of device and the language. Where a visit came from and the checkout step need the website: [prompt](../integration/prompts/retail-website-cart-insights.md). The page of the link of a reminder and the renewed yes: [prompt](../integration/prompts/retail-website-cart-reminders.md) |
+| **Retail website** | Not started: the cart of a visitor is recorded only once the website sends it ([prompt](../integration/prompts/retail-website-bill-consent-carts-payments.md)). The cart of a signed-in customer is recorded without any change of the website, with the kind of device and the language. Where a visit came from and the checkout step need the website: [prompt](../integration/prompts/retail-website-cart-insights.md). The page of the link of a reminder: [prompt](../integration/prompts/retail-website-cart-reminders.md); the renewed yes of that prompt is not needed any more ([prompt of 2026-12-28](../integration/prompts/retail-website-changes-2026-12-28.md)) |
 | **Tests** | `test/shopping-carts.e2e-spec.ts`, `test/shopping-cart-insights.e2e-spec.ts`, `test/cart-reminders.e2e-spec.ts`, `src/modules/shopping-carts/shopping-cart-rules.spec.ts`, `src/modules/shopping-carts/shopping-cart-insights.spec.ts`, `src/modules/shopping-carts/shopping-cart-reminder-rules.spec.ts` |
 
 The cart a customer orders from is described in [cart and checkout](cart-and-checkout.md); it is not changed by this module. Whether a visitor allows analytics is asked from [cookie consent](cookie-consent.md).
@@ -387,36 +387,37 @@ A menu **Shopping Carts** with five entries, the first four one page with a pres
 6. **The checkout page was opened:** a visitor sends the unchanged cart with `visit: { "step": "checkout" }`, a customer `POST /v1/store/cart/visit` with `{ "step": "checkout" }`. This one needs no yes to analytics for a customer.
 7. A visitor's `POST /v1/store/cart/preview` carries `cartKey` while analytics is allowed.
 8. Every one of these calls is fire and forget: ignore the answer, never hold up the cart or the checkout.
-9. **The link of a reminder email and the renewed yes**: section 8.11.
+9. **The link of a reminder email**: section 8.11.
 
 ## 7. Data and connections
 
-`shoppingCarts` refers to `customers` (the account), `orders` (the order of the checkout), `products` and their pack sizes (by id; names and pictures are read when shown). It reads `newsletterSubscribers` for the marketing consent of a guest, and `cookieConsents` (through the cookie consent module) before it records a visitor. For the reminders it reads `marketingConsents` (whether a yes names them), queues its emails in `notifications` (type `cart_reminder`), and reads the catalogue for the prices of the moment.
+`shoppingCarts` refers to `customers` (the account), `orders` (the order of the checkout), `products` and their pack sizes (by id; names and pictures are read when shown). It reads `newsletterSubscribers` for the marketing consent of a guest, and `cookieConsents` (through the cookie consent module) before it records a visitor. For the reminders it reads the switch of the account and the subscription of the address (whether a yes is in force), queues its emails in `notifications` (type `cart_reminder`), and reads the catalogue for the prices of the moment.
 
 ## 8. Reminder emails of abandoned carts
 
 Since 2026-12-27 the module sends a reminder email for a cart that was left behind: by itself after a period without a change, and by hand with the button **Send reminder** of an abandoned cart. The email shows the products of the cart at the prices of the moment it is sent, a button back to the cart and an unsubscribe link.
 
-**A reminder is marketing.** It is advertising by email (§ 7 (2) Nr. 2 UWG) and rests on consent (Art. 6 (1) (a) GDPR). It goes only to an address that is known and confirmed, and whose yes to news by email **names reminders of a cart**. Whatever is not certain is a no. The exception for existing customers (§ 7 (3) UWG) is not used.
+**A reminder is marketing.** It is advertising by email (§ 7 (2) Nr. 2 UWG) and rests on consent (Art. 6 (1) (a) GDPR). It goes only to an address that is known and for which **a yes to marketing emails is in force**. Whatever is not certain is a no. The exception for existing customers (§ 7 (3) UWG) is not used.
 
-### 8.1 The yes that covers reminders
+### 8.1 Who may be reminded
 
-- The words beside the box for news by email are version **2** since 2026-12-27 (`MARKETING_CONSENT_WORDING`, shown by the shop from `marketingConsent` of `GET /v1/store/settings`):
-  - English: "Send me news, offers and reminders of products left in my cart from Radhe Foods by email. I can unsubscribe at any time."
-  - German: "Ich möchte Neuigkeiten, Angebote und Erinnerungen an Produkte in meinem Warenkorb von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich."
-- Version 1 (until 2026-12-27) read "news and offers". **A yes to version 1, and a yes taken over from before 2026-12-26 without its words, does not cover reminders**: a person agrees to what the box said. Such a customer keeps getting the news and gets no reminder.
-- A yes covers reminders when its consent record (`marketingConsents`) is in force, holds words of version 2 or later, and was proven by an account or by the link of a confirmation email (`MarketingConsentService.coveringCartReminders`).
-- **Renewing an older yes.** A signed-in customer whose news are on agrees to the words of today in the account: `PATCH /v1/store/me/communication` with `{ "marketingOptIn": true, "marketingWordingVersion": 2 }`. The record takes the new words, time and place, and keeps what it said before under `earlier`. Without `marketingWordingVersion`, or with another number than the version in force, nothing changes: saving the account is no new yes. An address without an account signs up again with the form of the shop and confirms the link.
-- `GET /v1/store/me` and the answer of `PATCH /v1/store/me/communication` carry `communication.marketingCoversCartReminders`, so the shop knows when to offer the renewal.
-- The confirmation email of the newsletter names the reminders too, so the click on its link agrees to the same words.
-- The panel sees it per record: `coversCartReminders` and `earlier` in `GET /v1/admin/newsletter/consents`.
+- **Every yes to marketing emails that is in force allows a reminder** (the owner's decision of 2026-12-28): the switch of an account that is on, or an address that is subscribed to the newsletter. It makes no difference which words the yes was given to, when it was given, or whether it was taken over from before 2026-12-26.
+- **It does not depend on the cookie choice.** A reminder needs the yes to marketing emails and nothing of the cookie banner. (Whether the cart of a *visitor* is recorded at all depends on the yes to analytics; that is a rule of the recording, section 1.)
+- The words beside the box are version **3** since 2026-12-28, the owner's words, word for word (`MARKETING_CONSENT_WORDING`, shown by the shop from `marketingConsent` of `GET /v1/store/settings`):
+  - English: "I agree to receive exclusive deals and special promotions. I can unsubscribe at any time."
+  - German: „Ich stimme zu, exklusive Angebote und Sonderaktionen zu erhalten. Ich kann mich jederzeit abmelden.“
+- **These words do not name reminders of a cart.** The owner decided that the yes to them covers the reminders; whether it does is for their legal adviser to confirm (8.9).
+- **What was different from 2026-12-27 to 2026-12-28:** the words (version 2) named the reminders, and only a yes to them allowed one; a yes to version 1 ("news and offers") did not, and the cart then answered the reason `consent_without_reminders`. That reason no longer exists.
+- **A record keeps the words its person saw.** A signed-in customer can still agree to the words of today in the account: `PATCH /v1/store/me/communication` with `{ "marketingOptIn": true, "marketingWordingVersion": 3 }`. The record takes the new words, time and place, and keeps what it said before under `earlier`. Without `marketingWordingVersion`, or with another number than the version in force, nothing changes. Nothing depends on it any more.
+- `GET /v1/store/me` and the answer of `PATCH /v1/store/me/communication` still carry `communication.marketingCoversCartReminders`, for websites that read it; it now equals `marketingOptIn`.
+- The panel still gets `coversCartReminders` (true for every record in force) and `earlier` per record in `GET /v1/admin/newsletter/consents`.
 
 ### 8.2 Who gets one
 
 | Cart of | Address | Verified by | The yes |
 | --- | --- | --- | --- |
-| An account | The email of the account | The code of the sign-up (`emailVerifiedAt`); the account is active | The switch of the account is on, and the consent record names reminders |
-| A guest whose cart went to the checkout | The email of the order | The link of the newsletter confirmation, without which there is no yes | The address is subscribed to the newsletter, and the consent record names reminders |
+| An account | The email of the account | The code of the sign-up (`emailVerifiedAt`); the account is active | The switch of the account is on |
+| A guest whose cart went to the checkout | The email of the order | Not confirmed by a link since 2026-12-28: the address was typed at the checkout or into the newsletter form, and got the notice of its subscription | The address is subscribed to the newsletter |
 | A guest who ordered with the address of an account | The email of the account | As for an account | As for an account |
 | A visitor who never reached the checkout | none | | No reminder: nobody is known |
 
@@ -483,7 +484,7 @@ The answer holds no name, no address and, for an account, no product: whoever ho
     "subject": { "en": "You left something in your cart", "de": "Sie haben etwas in Ihrem Warenkorb gelassen" },
     "message": { "en": "The products below are still in your cart at Radhe Foods. …", "de": "Die folgenden Produkte liegen noch in Ihrem Warenkorb bei Radhe Foods. …" },
     "rules": { "automaticWindowHours": 48, "manualGapHours": 24, "linkDays": 30, "attributionDays": 7 },
-    "consent": { "version": 2, "coversFromVersion": 2, "text": { "en": "Send me news, offers and reminders …", "de": "Ich möchte Neuigkeiten, Angebote und Erinnerungen …" } }
+    "consent": { "version": 3, "coversFromVersion": 1, "label": { "en": "Marketing emails", "de": "Marketing-E-Mails" }, "text": { "en": "I agree to receive exclusive deals and special promotions. …", "de": "Ich stimme zu, exklusive Angebote und Sonderaktionen zu erhalten. …" } }
   }
 }
 ```
@@ -495,7 +496,7 @@ The answer holds no name, no address and, for an account, no product: whoever ho
 | `subject.en`, `subject.de` | see above | 1 to 150 characters | The subject and heading |
 | `message.en`, `message.de` | see above | 1 to 2000 characters | The text above the products |
 
-`PUT` takes any part, a single language included; what is left out stays. `rules` and `consent` are fixed and only read. The settings are part of the key `shopping_carts` of `settings` (`reminders`); `GET /v1/admin/shopping-carts/settings` shows them too, and its `PUT` leaves them alone.
+`PUT` takes any part, a single language included; what is left out stays. `rules` and `consent` are fixed and only read; `coversFromVersion: 1` says that a yes to any version allows a reminder, and `label` is the heading above the box. The settings are part of the key `shopping_carts` of `settings` (`reminders`); `GET /v1/admin/shopping-carts/settings` shows them too, and its `PUT` leaves them alone.
 
 `POST …/reminders/preview` with `{ "locale": "de", "subject": "…", "message": "…" }` answers `{ preview: { subject, html, text } }`: the email as a reader gets it, with up to three products of the shop in the place of a cart and the pictures inside the HTML (for an iframe). `subject` and `message` are optional: the texts of the form when sent, else the saved ones, so a change is seen before it is saved.
 
@@ -528,7 +529,6 @@ and the cart in full also `reminders.items`, the oldest first: `id`, `at`, `kind
 | `no_email` | Nobody is known for the cart |
 | `email_not_verified` | The account has no confirmed address, or is blocked |
 | `no_marketing_consent` | No yes to news by email is in force |
-| `consent_without_reminders` | The yes was given to words that do not name reminders (8.1) |
 | `reminded_recently` | A reminder went within the last 24 hours |
 | `nothing_to_order` | Only as the answer of sending: no product of the cart can be ordered any more |
 
@@ -563,17 +563,17 @@ and the cart in full also `reminders.items`, the oldest first: `id`, `at`, `kind
 
 Not legal advice; for the owner to check with their adviser.
 
-- **Consent:** only with a yes that names reminders, proven in `marketingConsents` with the words, the time and the way the address was confirmed (Art. 7 (1) GDPR). Withdrawal is as easy as the yes: the link of every reminder, the switch of the account (Art. 7 (3) GDPR), and it counts at once, for what waits in the queue too.
+- **Consent:** only with a yes to marketing emails in force, proven in `marketingConsents` with the words, the time, the IP address and the browser, and how the yes was given (Art. 7 (1) GDPR). **Two points for the adviser, both the owner's decisions of 2026-12-28:** the words of the box do not name reminders of a cart, and a yes given without a sign-in is no longer confirmed by a link ([newsletter](newsletter.md#1-the-law-behind-it)). Withdrawal is as easy as the yes: the link of every reminder, the switch of the account (Art. 7 (3) GDPR), and it counts at once, for what waits in the queue too.
 - **No profile beyond the cart:** the reminder uses the cart the shop keeps anyway and the address the customer gave. Nothing new is collected, no opening or click is recorded.
 - **The record of a cart** says when a reminder went and how it ended, not to whom. It is deleted with the record (`retentionDays`) and with a closed account.
 - **Sentences for the privacy policy**, for the owner to check and place under the newsletter:
   - English: "If you have agreed to receive our emails, we may also remind you by email of products you left in your cart. For this we use your email address and the contents of your cart. The legal basis is your consent (Art. 6 (1) (a) GDPR, § 7 (2) Nr. 2 UWG). You can withdraw it at any time with the unsubscribe link in every email or in your account; we then send no further reminders."
   - German: "Wenn Sie dem Erhalt unserer E-Mails zugestimmt haben, erinnern wir Sie gegebenenfalls auch per E-Mail an Produkte, die Sie in Ihrem Warenkorb gelassen haben. Dafür verwenden wir Ihre E-Mail-Adresse und den Inhalt Ihres Warenkorbs. Rechtsgrundlage ist Ihre Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO, § 7 Abs. 2 Nr. 2 UWG). Sie können die Einwilligung jederzeit über den Abmeldelink in jeder E-Mail oder in Ihrem Kundenkonto widerrufen; wir senden Ihnen dann keine weiteren Erinnerungen."
-- **Going live:** the texts of the box on the website must be the ones of the API (version 2) before the automatic reminder is switched on. Customers who agreed before 2026-12-27 get no reminder until they agree to the new words.
+- **Going live:** the texts of the box on the website must be the ones of the API (version 3) before the automatic reminder is switched on. Everybody whose yes is in force can be reminded, the customers who agreed before 2026-12-28 included.
 
 ### 8.10 Admin panel
 
-1. **Cart Analytics** gets a section **Abandoned Cart Reminders** with: the switch for the automatic reminder, the hours, subject and text in English and German, a **Preview** (the HTML of `…/reminders/preview` in an iframe, per language, with the unsaved texts), a **Send test email** field, and a **Save** button. Show the fixed rules as help text (`rules`) and the words of the consent (`consent.text`).
+1. **Cart Analytics** gets a section **Abandoned Cart Reminders** with: the switch for the automatic reminder, the hours, subject and text in English and German, a **Preview** (the HTML of `…/reminders/preview` in an iframe, per language, with the unsaved texts), a **Send test email** field, and a **Save** button. Show the fixed rules as help text (`rules`) and the words of the consent (`consent.label`, `consent.text`).
 2. Tiles for the figures of `reminders` in Cart Analytics: sent, carts reminded, recovered carts, recovered revenue, recovery rate; automatic against by hand.
 3. A button **Send reminder** on an abandoned cart, in the list and in the cart details: enabled when `reminder.allowed`, else disabled with the reason as a hint. After sending, show the status of the answer and reload the cart.
 4. In the cart details a box "Reminders" (`reminders.items`) and the history entry `reminder_sent`; in the list a small mark when `reminders.count > 0` and "Recovered by reminder" when `reminders.recovered`.
@@ -583,7 +583,7 @@ Not legal advice; for the owner to check with their adviser.
 
 1. A page **`/cart/recover`**: read `token` from the address, call `GET /v1/store/cart-recovery/{token}`, then: `ready` and `signInRequired` → send to the sign-in and from there to the cart; `ready` for a guest → put `items` into the cart of the browser (replace it only when it is empty, else add what is missing), then open the cart; `ordered` → "You have already ordered this cart"; `empty` → the empty cart; `404` → "This link is not valid any more", with a link to the shop.
 2. **The words of the box** for news by email come from `marketingConsent` of `GET /v1/store/settings` wherever the box is shown (sign-up, checkout, footer, account). Never type them into the website.
-3. **Renewing the yes** in the account: when `communication.marketingOptIn` is true and `marketingCoversCartReminders` is false, show the words of today with a box that is not ticked; when the customer ticks it, send `PATCH /v1/store/me/communication` with `{ "marketingOptIn": true, "marketingWordingVersion": <marketingConsent.version> }`.
+3. **No renewed yes any more (2026-12-28):** `marketingCoversCartReminders` is true whenever `marketingOptIn` is, so the box "agree to the words of today" in the account has nothing to ask for. A website that built it shows nothing, without a change; one that did not build it leaves it out.
 4. The unsubscribe page stays as it is: the link of a reminder is the one of every marketing email.
 
 

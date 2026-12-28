@@ -87,8 +87,6 @@ export const routes = {
   referrals: "/referrals" as Route,
   reviews: "/reviews" as Route,
   review: (id: Id) => `/reviews/${id}` as Route,
-  /** Trustpilot (36): invitations and the figures of the profile; apart from the order reviews. */
-  trustpilot: "/trustpilot" as Route,
   /** Points and rewards (30): one page with tabs, and a page per account. */
   rewards: "/rewards" as Route,
   rewardAccount: (customerId: Id) => `/rewards/accounts/${customerId}` as Route,

@@ -27,6 +27,13 @@ describe("the words of the log", () => {
     expect(typeLabel("payment_failed")).toBe("Payment failed");
     expect(typeLabel("refund_completed")).toBe("Refund completed");
     // The checkout on Stripe's page: paid there, not accepted by the shop.
+    expect(typeLabel("newsletter_subscribed")).toBe(
+      "Newsletter: subscription notice",
+    );
+    // Stays for the messages on record.
+    expect(typeLabel("newsletter_confirm")).toBe(
+      "Newsletter: confirm the address",
+    );
     expect(typeLabel("checkout_not_accepted")).toBe(
       "Order not accepted after the payment",
     );

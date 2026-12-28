@@ -44,7 +44,7 @@ For the Next.js Admin Panel. Generated from the implemented NestJS backend (`rad
 33. Fulfilment & Returns tracker
 34. Box-based shipping (rules, calculator)
 35. Back-in-stock emails (rules, demand, requests, "notify now")
-36. Trustpilot (connection, settings, figures, review invitations)
+36. Trustpilot (removed on 2026-12-28)
 37. Email testing (temporary: any email of the shop to an address of your own, in one of 21 designs)
 38. Search synonyms (the names the search of the shop treats as one)
 39. Automatic discounts (prices reduced by brand and category, without a code)
@@ -2052,7 +2052,8 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
 | `composed_email` | an email written in the email composer (section 44). `emailId` is set; `customerId` when the message went to one customer; `from`, `cc` and `bcc` as it left | – |
 | `withdrawal_received` / `withdrawal_received_admin` | withdrawal declarations (section 43): the confirmation of receipt to the address of the declaration, the heads-up to the company email. `orderId` is set when the declaration has an order; `customerId` is `null` | – |
 | `withdrawal_accepted` / `withdrawal_rejected` | the admin decided a withdrawal (section 43.1, since 2026-12-26): what happens next and by when, or the reason of the rejection; both with the link to the status page. `orderId` is set when the declaration has an order | – |
-| `newsletter_confirm` | somebody who is not signed in asked for the news (section 41, since 2026-12-26): the link that confirms the address. `customerId` is `null` | – |
+| `newsletter_subscribed` | since 2026-12-28: an address was subscribed to the marketing emails without a sign-in to its account (section 41): the notice that says so, with an unsubscribe link. `customerId` is `null` | – |
+| `newsletter_confirm` | not sent any more since 2026-12-28; in the records of 2026-12-26 to 2026-12-28: the link that confirmed the address of somebody who was not signed in (section 41). `customerId` is `null` | – |
 | `back_in_stock_confirm` / `back_in_stock` | back-in-stock emails (section 35): a visitor confirms the address; the pack size can be ordered again. `productId` is set; `customerId` is `null` for a visitor | – |
 | `quotation_received` / `quotation_request_admin` / `quotation_sent` | wholesale quotations (section 24): the confirmation to the requester, the heads-up to the company email, the quotation with the PDF. To addresses outside the customer base; `customerId` is `null`, `quotationId` is set | – |
 
@@ -2283,7 +2284,7 @@ Documented so the whole surface is known.
 
 ### `POST /v1/jobs/run`
 
-**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the prices of the automatic discounts (section 39; the answer carries `automaticDiscounts { products, variants }`, the prices this run changed), then the checkout cleanup, then the back-in-stock emails (section 35), the notification queue, the expiry of coins, the deletion of picture files that were replaced or removed a day ago, Trustpilot (section 36), and the reminders of the advance VAT return (section 40; `billing { vatReminders }` is the number of reminder emails this run sent). The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every minute, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
+**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the prices of the automatic discounts (section 39; the answer carries `automaticDiscounts { products, variants }`, the prices this run changed), then the checkout cleanup, then the back-in-stock emails (section 35), the notification queue, the expiry of coins, the deletion of picture files that were replaced or removed a day ago, and the reminders of the advance VAT return (section 40; `billing { vatReminders }` is the number of reminder emails this run sent). The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every minute, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
 
 The checkout cleanup gives up orders whose payment page expired and whose grace time passed (`cancelled`, reason `payment_not_completed`, no email; an open Stripe page is expired) and finishes orders whose payment was approved but never settled (a crash in between): they are settled late or, when sold out meanwhile, cancelled with `sold_out`.
 
@@ -2292,7 +2293,7 @@ The files of a picture that was replaced or removed stay in the storage for 24 h
 **Success Response (200):**
 
 ```json
-{ "startedAt": "…", "finishedAt": "…", "checkout": { "expired": 1, "settled": 0, "purged": 0, "released": 0 }, "notifications": { "sent": 5, "retried": 0, "failed": 0, "skipped": 0, "recovered": 0 }, "rewards": { "expired": 0 }, "storage": { "deleted": 3 }, "stockAlerts": { "checked": 4, "back": 1, "queued": 12, "expired": 0, "removed": 0 }, "trustpilot": { "sent": 2, "retried": 0, "failed": 0, "cancelled": 0, "refreshed": false }, "billing": { "vatReminders": 0 } }
+{ "startedAt": "…", "finishedAt": "…", "checkout": { "expired": 1, "settled": 0, "purged": 0, "released": 0 }, "notifications": { "sent": 5, "retried": 0, "failed": 0, "skipped": 0, "recovered": 0 }, "rewards": { "expired": 0 }, "storage": { "deleted": 3 }, "stockAlerts": { "checked": 4, "back": 1, "queued": 12, "expired": 0, "removed": 0 }, "billing": { "vatReminders": 0 } }
 ```
 
 **Possible Errors:** `403 JOBS_TOKEN_INVALID`.
@@ -2331,7 +2332,7 @@ Called by Amazon SNS with what Amazon SES reports about sent emails (delivered, 
 | Wholesale quotations | `quotations.read` | `quotations.manage` |
 | Wholesale catalogue (categories, products, SKUs, stock, import/export) | `wholesale.read` | `wholesale.manage` |
 | Discount codes of the retail shop | `discounts.read` | `discounts.manage` |
-| Order reviews; Trustpilot (section 36) | `reviews.read` | `reviews.manage` |
+| Order reviews | `reviews.read` | `reviews.manage` |
 | Problem reports | `orders.read` | `orders.manage` |
 | Referrals | `customers.read` | |
 | Costs and profit of orders (section 32) | `finance.read` | `finance.manage` |
@@ -2657,7 +2658,7 @@ Customers invite others with a code (8 characters, made on first use, `referralC
 
 ## 28. Order reviews
 
-Changed on 2026-11-02. A customer reviews a delivered order as a whole, once (rating 1 to 5 and a text, both required); it waits (`pending`) until the admin publishes it (`published`, shown in the shop among what customers say) or rejects it with a note to the customer (`rejected`). The admin may answer in public and may delete. Reviews are not about products, and no product carries a rating. [order-reviews.md](../features/order-reviews.md) has the long version.
+Changed on 2026-11-02. A customer reviews a delivered order as a whole, once (rating 1 to 5 and a text, both required); it waits (`pending`) until the admin publishes it (`published`, shown in the shop among what customers say) or rejects it with a note to the customer (`rejected`). The admin may answer (the author sees the answer in the account; since 2026-12-28 the public list of the shop shows no answer and no date) and may delete. Reviews are not about products, and no product carries a rating. [order-reviews.md](../features/order-reviews.md) has the long version.
 
 | Endpoint | Body / query | Answer |
 |---|---|---|
@@ -2666,7 +2667,7 @@ Changed on 2026-11-02. A customer reviews a delivered order as a whole, once (ra
 | `GET /v1/admin/reviews/{id}` | | `{ review }` |
 | `POST /v1/admin/reviews/{id}/approve` | | `{ review }`, published |
 | `POST /v1/admin/reviews/{id}/reject` | `{ note }` (shown to the customer) | `{ review }`; a published review is taken off the shop |
-| `POST /v1/admin/reviews/{id}/reply` | `{ text }` | `{ review }`, the answer shown under the review; answering again replaces it |
+| `POST /v1/admin/reviews/{id}/reply` | `{ text }` | `{ review }`, the answer the author sees in the account, not shown in the public list; answering again replaces it |
 | `DELETE /v1/admin/reviews/{id}/reply` | | `{ review }` |
 | `DELETE /v1/admin/reviews/{id}` | | `204`; the customer may review the order again |
 
@@ -2873,40 +2874,9 @@ Added on 2026-11-25 ([stock-alerts.md](../features/stock-alerts.md) has the long
 
 ---
 
-## 36. Trustpilot
+## 36. Trustpilot (removed)
 
-Added on 2026-11-25 ([trustpilot.md](../features/trustpilot.md) has the long version; [setup/trustpilot.md](../setup/trustpilot.md) the account). Review invitations through Trustpilot a few days after a delivery, and the figures of the Trustpilot profile for the shop. Separate from the order reviews (section 28) and from the coins. Off until the account is on the server, the connection was tested and the admin switches it on.
-
-| Call | Body / query | Answers |
-| --- | --- | --- |
-| `GET /v1/admin/trustpilot/settings` | | `{ settings }` |
-| `PUT /v1/admin/trustpilot/settings` | the whole setting (below) | `{ settings }`; `503 TRUSTPILOT_NOT_CONFIGURED`, `400` / `409 TRUSTPILOT_SETTINGS_INVALID`, `400 VALIDATION_FAILED` |
-| `GET /v1/admin/trustpilot/status` | | `{ enabled, invitationsEnabled, configured, missing, check, figures, invitations }` |
-| `POST /v1/admin/trustpilot/check` | | `{ check }`; `503 TRUSTPILOT_NOT_CONFIGURED` |
-| `POST /v1/admin/trustpilot/lookup` | `{ domain }` | `{ businessUnit }` or `{ businessUnit: null }`; `502 TRUSTPILOT_ERROR` |
-| `GET /v1/admin/trustpilot/templates` | | `{ items: [{ id, name, isDefaultTemplate, locale, language, type }] }`; `503`, `502` |
-| `GET /v1/admin/trustpilot/statistics` | | the figures (below) |
-| `POST /v1/admin/trustpilot/refresh` | | the figures, read now; `502 TRUSTPILOT_ERROR` |
-| `GET /v1/admin/trustpilot/invitations` | `status?`, `orderNumber?`, `customerId?`, `q?`, `limit?`, `cursor?`, `sort?` | `{ items, nextCursor }` |
-| `GET /v1/admin/trustpilot/invitations/count` | the same filters | `{ total }` |
-| `GET /v1/admin/trustpilot/invitations/{id}` | | `{ invitation }`; `404 TRUSTPILOT_INVITATION_NOT_FOUND` |
-| `POST /v1/admin/trustpilot/invitations/test` | `{ email, name?, locale }` | `{ sent: true, templateId, locale, referenceNumber }`; `503`, `502` |
-| `POST /v1/admin/trustpilot/invitations/{id}/retry` | | `{ invitation }`; `409 TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED` unless `failed` |
-| `POST /v1/admin/trustpilot/invitations/{id}/cancel` | | `{ invitation }`; `409` unless `scheduled` |
-
-**Permissions:** `reviews.read` to look, `reviews.manage` for the settings, the test, the refresh and the invitations. No new permission.
-
-**The setting:** `{ enabled, invitations { enabled, delayDays (0 to 90), repeatAfterDays (0 to 365), templates { en, de }, senderName, replyTo }, display { reviews, reviewCount (1 to 20), cacheMinutes (15 to 1440) } }`. `templates.en`, `templates.de`, `senderName` (up to 80 characters) and `replyTo` (an email address) may be `null`; an empty string is read as `null`. `enabled: true` needs the key and the business unit on the server; `invitations.enabled: true` needs `enabled`, all four variables, and a test whose `invitations` part passed.
-
-**The status.** `configured { apiKey, apiSecret, businessUnitId, businessUserId }`: booleans, never a value. `missing { display[], invitations[] }`: the names of the variables that part still needs. `check`: the last test, or `null`: `{ at, publicData { ok, error }, authentication { ok, error }, invitations { ok, error }, templates }`. `figures { fetchedAt, error, errorAt }`. `invitations`: the count per status.
-
-**The figures:** `enabled`, `available`, `trustScore`, `stars`, `reviewCount`, `distribution { "1" … "5" }`, `profileUrl`, `reviewUrl`, `reviews[] { id, stars, title, text, language, createdAt, consumerName, isVerified, reply { text, createdAt } | null }` (up to 20), `fetchedAt`, and for the admin `businessUnit`, `links { en, de } { profileUrl, evaluateUrl }`, `error`, `errorAt`. `available: false` with empty figures until Trustpilot was read once.
-
-**An invitation:** `id`, `orderId`, `orderNumber`, `customerId`, `customer`, `isGuest`, `email`, `name`, `locale`, `status` (`scheduled`, `sending`, `sent`, `failed`, `skipped`, `cancelled`), `reason` (`recently_invited`, `no_address`, `not_paid`, `order_cancelled`, `order_not_delivered`, `order_gone`, `too_late`, `account_closed`, `by_admin`, or `null`), `deliveredAt`, `sendAt`, `nextAttemptAt`, `sentAt`, `attempts`, `templateId`, `lastError`, `changedBy`, `history[] { at, ok, status, error }`, `createdAt`. List filters: `q` is the beginning of the address; `sort` is `createdAt`, `sendAt` or `status`.
-
-**The test invitation** is a real invitation of Trustpilot to the address given. It works while the integration is switched off, belongs to no order and is not kept.
-
-**Errors.** `503 TRUSTPILOT_NOT_CONFIGURED` (`details.missing[]`), `502 TRUSTPILOT_ERROR` (the message is what Trustpilot said; `details.status` its HTTP status or `null`), `TRUSTPILOT_SETTINGS_INVALID` (`400` invitations without the integration, `409` invitations before a passed test, with `details.check`).
+The Trustpilot integration was removed on 2026-12-28 by the owner's decision. Every route under `/v1/admin/trustpilot`, the setting `trustpilot`, the field `trustpilot` in the answer of the jobs call (section 16) and the error codes `TRUSTPILOT_NOT_CONFIGURED`, `TRUSTPILOT_ERROR`, `TRUSTPILOT_SETTINGS_INVALID`, `TRUSTPILOT_INVITATION_NOT_FOUND` and `TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED` are gone: a call answers `404`. The reviews of the shop are the order reviews of section 28. The panel removes its Trustpilot page, the menu entry and the texts of these codes.
 
 ---
 
@@ -3105,6 +3075,8 @@ Added on 2026-12-18 ([newsletter.md](../features/newsletter.md) has the long ver
 
 **Changed on 2026-12-26: confirmation by link, and consent records.** A yes counts at once only for a customer who is signed in to the account of the address. Everybody else gets one email with a link (`newsletter_confirm`) and is `pending` until the link is used; a pending address gets nothing and deletes itself after 7 days. The yes can also be given with the box at sign-up and at checkout (`source`: `registration`, `checkout`). Every yes leaves a proof record (`…/consents`), kept while it is in force and three years after it ended, counted from the end of that calendar year. A no (the link of an email, the switch of the account, the admin, closing the account) also cancels the news that wait in the queue.
 
+**Changed on 2026-12-28: no confirmation link any more.** By the owner's decision a yes counts at once in every place. An address that is signed up without a sign-in to its account is `subscribed` from that moment, its consent record says `proof: "single_opt_in"`, and it gets one notice by email (`newsletter_subscribed`: that it is subscribed, when, to which words, with an unsubscribe link). `pending` can only be a request of 2026-12-26 to 2026-12-28 that still waits; the live shop had none on 2026-12-28. The words beside the box are version 3 (the owner's), with a heading `label` above them, and **every yes in force allows a reminder of a cart** (section 47).
+
 Since 2026-12-20 the list holds **everybody who said yes**: the addresses without an account and the customers whose news are on (or were switched off again), each once, read from where it is kept. Every entry says how its yes was given (`subscriptionSource`).
 
 | Call | Body / query | Answers |
@@ -3151,10 +3123,10 @@ Since 2026-12-20 the list holds **everybody who said yes**: the addresses withou
 | `id` | Of the address record; for a customer, the id of the customer. Works in every call above |
 | `subscriptionSource` | `signed_in`: the customer was signed in to the account of the address. `guest`: without a sign-in. `unknown`: a yes from before 2026-12-20 where it cannot be told any more. Show "Signed in", "Guest", "Unknown" |
 | `customer` | `{ id, name }` when the entry is a customer account (`name` can be `null`), for a link to the customer; `null` for an address without an account |
-| `status` | `pending` (waits for the confirmation link; addresses only, since 2026-12-26), `subscribed`, `unsubscribed` |
+| `status` | `subscribed`, `unsubscribed`, and `pending` (only a request of 2026-12-26 to 2026-12-28 that still waits for its confirmation link; no sign-up makes one any more) |
 | `source` | Where the yes was given: `footer`, `profile`, and since 2026-12-26 `checkout`, `registration` |
 | `subscribedAt` | The yes in force, or the last one |
-| `consent` | What was recorded with the yes: `source`, `at`, `ip`, `userAgent` (`null` where they were not kept) and, since 2026-12-26, `confirmedAt`: when the link of the confirmation email was used; `null` for a yes given signed in and for one of before 2026-12-26, which no email confirmed |
+| `consent` | What was recorded with the yes: `source`, `at`, `ip`, `userAgent` (`null` where they were not kept) and `confirmedAt`: when the link of a confirmation email was used (only a yes of 2026-12-26 to 2026-12-28 given without a sign-in); `null` for every other yes |
 
 **A consent record** (`GET …/consents`, since 2026-12-26):
 
@@ -3187,9 +3159,9 @@ Since 2026-12-20 the list holds **everybody who said yes**: the addresses withou
 | --- | --- |
 | `status` | `active`: the yes is in force. `withdrawn`: it was taken back |
 | `place` | Where the box was ticked: `footer`, `checkout`, `registration`, `profile` |
-| `proof` | How the address was shown to be the person's: `account` (signed in to the account of the address), `double_opt_in` (the link of the confirmation email), `recorded_earlier` (a yes of before 2026-12-26, taken over as it was recorded then) |
-| `wording` | The words beside the box, in the language shown, with their version; `null` on a yes of before 2026-12-26. Version 2 (since 2026-12-27) names reminders of a cart |
-| `coversCartReminders` | Since 2026-12-27: `true` when this yes is in force and names reminders of a cart (words of version 2 or later, proven by an account or a confirmation link). Only such a yes gets a cart reminder |
+| `proof` | How the yes was given: `account` (signed in to the account of the address), `single_opt_in` (since 2026-12-28: without a sign-in and without a confirmation link; the address got the notice. Show "Subscribed without a confirmation link"), `double_opt_in` (the link of a confirmation email, 2026-12-26 to 2026-12-28), `recorded_earlier` (a yes of before 2026-12-26, taken over as it was recorded then) |
+| `wording` | `{ version, label, text }`: the words beside the box in the language shown, their version, and the heading above the box (`label`, since version 3 of 2026-12-28; `null` before). `null` on a yes of before 2026-12-26 |
+| `coversCartReminders` | Since 2026-12-28: `true` for every record that is in force, whichever words it was given to. (From 2026-12-27 until then only a yes to version 2.) A column for it says nothing new |
 | `earlier` | Since 2026-12-27: what the yes said before the person agreed to newer words, the oldest first: `[{ wording, place, proof, givenAt }]`. Empty on a yes that was never renewed |
 | `withdrawnBy` | `link`, `profile`, `admin` (then `withdrawnByAdmin { id, name }`), `account_closed`; `null` while active |
 | `deleteAfter` | When a withdrawn record deletes itself: 1 January, three years after the end of the year of the withdrawal. `null` while active |
@@ -3513,7 +3485,7 @@ Added on 2026-12-26 ([shopping-carts.md](../features/shopping-carts.md) has the 
 | `GET /v1/admin/shopping-carts/analytics` | The ranges of section 21, `customerType`, `limit` | `{ range, periods, counts, value, conversionRate, abandonmentRate, averageCartValue, recoveredRevenue, customerTypes: { registered, guest }, products: { added, removed, abandoned, purchased }, insights }`. `insights` (since 2026-12-27): `funnel[] { step, carts, share, fromPrevious }`; rows `{ key, carts, converted, abandoned, value, conversionRate, abandonmentRate }` in `devices`, `operatingSystems`, `browsers`, `languages`, `sources`, `campaigns`, `customers`, `valueBands` (with `from`, `to`), `freeDelivery`, `stockIssue`, `discounts`; `discountCodes[] { code, carts, accepted, refused, converted }`; `weekdays[] { weekday, carts, converted }`; `hours[] { hour, carts, converted }`; `timeToBuy { carts, averageMinutes, bands[] { key, from, to, carts } }` |
 | `GET /v1/admin/shopping-carts/settings` | | `{ shoppingCarts: { enabled, inactiveAfterMinutes, abandonedAfterHours, retentionDays } }` |
 | `PUT /v1/admin/shopping-carts/settings` | Any part of it | The same, as stored. 5 to 1440 minutes, 1 to 720 hours, 7 to 730 days; inactive must come before abandoned, and a record be kept longer than that |
-| `GET /v1/admin/shopping-carts/reminders/settings` | | `{ reminders: { automatic, afterHours, subject { en, de }, message { en, de }, rules { automaticWindowHours, manualGapHours, linkDays, attributionDays }, consent { version, coversFromVersion, text { en, de } } } }` |
+| `GET /v1/admin/shopping-carts/reminders/settings` | | `{ reminders: { automatic, afterHours, subject { en, de }, message { en, de }, rules { automaticWindowHours, manualGapHours, linkDays, attributionDays }, consent { version, coversFromVersion, label { en, de }, text { en, de } } } }`. Since 2026-12-28 `version` is 3 and `coversFromVersion` is 1: a yes to any version allows a reminder |
 | `PUT /v1/admin/shopping-carts/reminders/settings` | Any part of `automatic`, `afterHours` (1 to 720, shorter than the retention), `subject { en?, de? }` (1 to 150 characters), `message { en?, de? }` (1 to 2000, plain text, line breaks kept) | The same, as stored. `rules` and `consent` are fixed |
 | `POST /v1/admin/shopping-carts/reminders/preview` | `locale` (`en`, `de`), and optionally the unsaved `subject` and `message` of the form | `200 { preview: { subject, html, text } }`: the email with products of the shop in the place of a cart, the pictures inside the HTML |
 | `POST /v1/admin/shopping-carts/reminders/test` | The same, and `to` (left out: the address of the admin) | `200 { test: { to, messageId } }`; `503 EMAIL_TEST_FAILED` |
@@ -3525,7 +3497,7 @@ Added on 2026-12-26 ([shopping-carts.md](../features/shopping-carts.md) has the 
 - `checkout.status`: `not_started`, `started`, `paid`, `given_up`.
 - `customer` is null for a visitor who has not reached the checkout. `marketingConsent` is the switch of the account, the newsletter for a guest, null while nobody is known.
 - **Reminder emails (since 2026-12-27,** [shopping-carts.md](../features/shopping-carts.md), section 8**).** Every row and the cart in full carry `reminders { count, last { at, kind, status, sentAt } | null, recovered }` and `reminder { allowed, reason }`; the cart in full also `reminders.items[]` (`id`, `at`, `kind` `automatic` or `manual`, `status` `queued`, `sent`, `failed` or `skipped`, `sentAt`, `reason`, `language`, `adminId`).
-- `reminder.allowed` says whether the button "Send reminder" works: only for an abandoned cart of a known, confirmed address whose yes to news by email names reminders of a cart. Else `reason`: `recording_off`, `not_abandoned`, `no_email`, `email_not_verified`, `no_marketing_consent`, `consent_without_reminders` (the customer agreed to the words of before 2026-12-27, which did not name reminders), `reminded_recently` (within 24 hours). Sending can also answer `nothing_to_order`. **Changed:** until 2026-12-27 `allowed` was true for any abandoned cart whose owner had the news on, and the API sent nothing.
+- `reminder.allowed` says whether the button "Send reminder" works: only for an abandoned cart of a known address with a yes to marketing emails in force. Else `reason`: `recording_off`, `not_abandoned`, `no_email`, `email_not_verified`, `no_marketing_consent`, `reminded_recently` (within 24 hours). Sending can also answer `nothing_to_order`. **Changed on 2026-12-28:** the reason `consent_without_reminders` is gone: every yes in force allows a reminder, also one given to older words. **Changed:** until 2026-12-27 `allowed` was true for any abandoned cart whose owner had the news on, and the API sent nothing.
 - A reminder is marketing and is checked twice: when it is queued and at the moment it leaves. One that was held back then is `skipped` with its `reason` (the cart was paid for or changed, the yes was withdrawn).
 - The automatic reminder is **off** until `automatic` is switched on. It goes once per stretch without a change of the cart, `afterHours` after the last change, and never to a cart that became due more than `rules.automaticWindowHours` (48) hours ago.
 - `analytics.reminders`: `sent`, `queued`, `failed`, `skipped`, `cartsReminded`, `recoveredCarts`, `recoveredRevenue` (cents), `recoveryRate` (percent of the carts reminded), `byKind { automatic, manual }` each with `sent`, `recoveredCarts`, `recoveredRevenue`, and `attributionDays`. It counts the reminders queued in the period. A payment counts once, after it was confirmed, for the last reminder sent within 7 days before it.

@@ -21,8 +21,6 @@ import type {
   Refundable,
   RefundMethod,
   RefundStatus,
-  TrustpilotCheck,
-  TrustpilotInvitationStatus,
 } from "./types";
 
 /**
@@ -234,12 +232,6 @@ export const API_ERROR_CODES = [
   "EMAIL_FILE_INVALID",
   "EMAIL_FILE_NOT_FOUND",
   "EMAIL_TEST_FAILED",
-  // Trustpilot (36)
-  "TRUSTPILOT_NOT_CONFIGURED",
-  "TRUSTPILOT_ERROR",
-  "TRUSTPILOT_SETTINGS_INVALID",
-  "TRUSTPILOT_INVITATION_NOT_FOUND",
-  "TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED",
   // search synonyms (38)
   "SEARCH_SYNONYM_NOT_FOUND",
   "SEARCH_SYNONYM_INVALID",
@@ -405,15 +397,6 @@ export interface ErrorDetails {
     status: RefundStatus;
     method: RefundMethod;
   };
-  /** The names of the server variables the call still needs (36). Never a value. */
-  TRUSTPILOT_NOT_CONFIGURED: { missing?: string[] } | undefined;
-  /** The HTTP status Trustpilot answered, or `null` when it did not answer (36). */
-  TRUSTPILOT_ERROR: { status?: number | null } | undefined;
-  /** With 409: the last test of the connection, or `null` when there was none (36). */
-  TRUSTPILOT_SETTINGS_INVALID: { check?: TrustpilotCheck | null } | undefined;
-  /** The status the invitation has now (36). */
-  TRUSTPILOT_INVITATION_TRANSITION_NOT_ALLOWED:
-    { status?: TrustpilotInvitationStatus } | undefined;
   /** The name the search cannot read (38); absent when fewer than two different names are left. */
   SEARCH_SYNONYM_INVALID: { term?: string } | undefined;
   // The email composer (44).
@@ -551,16 +534,9 @@ export function isSessionError(error: unknown): boolean {
 /** Errors worth showing the request id for: nothing the admin did wrong. */
 export function isUnexpectedError(error: unknown): boolean {
   if (!isApiError(error)) return true;
-  // Trustpilot refusing, or its account missing on the server, is said in
-  // full by the sentence of the code (36): there is nothing to look up.
-  if (
-    error.code === "TRUSTPILOT_ERROR" ||
-    error.code === "TRUSTPILOT_NOT_CONFIGURED"
-  ) {
-    return false;
-  }
-  // The same holds for the 503 answers of billing (40): the archive has no
-  // key, the mail provider refused.
+  // The 503 answers of billing (40) are said in full by the sentence of the
+  // code, there is nothing to look up: the archive has no key, the mail
+  // provider refused.
   if (
     error.code === "BILLING_ARCHIVE_NOT_CONFIGURED" ||
     error.code === "BILLING_EMAIL_FAILED"

@@ -1,8 +1,9 @@
 // Section 41: the newsletter. The long version is
-// `docs/features/newsletter.md` of the API. Since 2026-12-26 a yes counts
-// at once only for a customer who is signed in to the account of the
-// address; everybody else gets one email with a link and is `pending`
-// until the link is used. The list holds everybody who said yes, each
+// `docs/features/newsletter.md` of the API. Since 2026-12-28 a yes counts
+// at once in every place: an address signed up without a sign-in is
+// subscribed from that moment and gets one notice by email. (From
+// 2026-12-26 until then it got a link and was `pending` until the link
+// was used.) The list holds everybody who said yes, each
 // once: the addresses without an account, and the customers whose news
 // are on or were switched off again (4). Every yes leaves a proof record
 // (`…/consents`), which nothing can change.
@@ -34,8 +35,9 @@ export interface NewsletterSettings {
 }
 
 /**
- * `pending` (since 2026-12-26): the address waits for its confirmation
- * link. Addresses only: a customer is never pending. It gets nothing and
+ * `pending`: the address waits for its confirmation link. Only a request
+ * of 2026-12-26 to 2026-12-28 that still waits: no sign-up makes one any
+ * more. Addresses only: a customer is never pending. It gets nothing and
  * deletes itself after 7 days.
  */
 export const NEWSLETTER_STATUSES = [
@@ -109,9 +111,9 @@ export interface NewsletterSubscriber {
   subscribedAt: IsoDateTime;
   /**
    * What was recorded with the yes. `ip` and `userAgent` are `null` where
-   * they were not kept. `confirmedAt` (since 2026-12-26): when the link of
-   * the confirmation email was used; `null` for a yes given signed in and
-   * for one of before 2026-12-26, which no email confirmed.
+   * they were not kept. `confirmedAt`: when the link of a confirmation
+   * email was used (only a yes of 2026-12-26 to 2026-12-28 given without
+   * a sign-in); `null` for every other yes.
    */
   consent: {
     source: NewsletterSource;
@@ -160,13 +162,15 @@ export type NewsletterConsentPlace =
   "footer" | "checkout" | "registration" | "profile";
 
 /**
- * How the address was shown to be the person's: `account` (signed in to
- * the account of the address), `double_opt_in` (the link of the
- * confirmation email), `recorded_earlier` (a yes of before 2026-12-26,
- * taken over as it was recorded then).
+ * How the yes was given: `account` (signed in to the account of the
+ * address), `single_opt_in` (since 2026-12-28: without a sign-in and
+ * without a confirmation link; the address got the notice),
+ * `double_opt_in` (the link of a confirmation email, 2026-12-26 to
+ * 2026-12-28), `recorded_earlier` (a yes of before 2026-12-26, taken over
+ * as it was recorded then).
  */
 export type NewsletterConsentProof =
-  "account" | "double_opt_in" | "recorded_earlier";
+  "account" | "single_opt_in" | "double_opt_in" | "recorded_earlier";
 
 /** How a yes ended; `null` while it is in force. */
 export type NewsletterConsentWithdrawnBy =
@@ -174,6 +178,11 @@ export type NewsletterConsentWithdrawnBy =
 
 export interface NewsletterConsentWording {
   version: number;
+  /**
+   * The heading above the box, since version 3 of 2026-12-28; `null` on
+   * older records, absent in the answer of an older API.
+   */
+  label?: string | null;
   text: string;
 }
 
@@ -203,15 +212,14 @@ export interface NewsletterConsent {
   signedIn: boolean;
   locale: Locale;
   /**
-   * The words beside the box, in the language shown, with their version;
-   * `null` on a yes of before 2026-12-26. Version 2 (since 2026-12-27)
-   * names reminders of a cart.
+   * The words beside the box in the language shown, their version and the
+   * heading above the box; `null` on a yes of before 2026-12-26.
    */
   wording: NewsletterConsentWording | null;
   /**
-   * Since 2026-12-27: `true` when this yes is in force and names reminders
-   * of a cart (words of version 2 or later, proven by an account or a
-   * confirmation link). Only such a yes gets a cart reminder.
+   * Since 2026-12-28: `true` for every record that is in force, whichever
+   * words it was given to. The panel shows nothing of it: it says nothing
+   * new.
    */
   coversCartReminders: boolean;
   /**

@@ -11,7 +11,7 @@ Read in `src/config/env.ts` (and `NEXT_PUBLIC_API_URL` once more in `src/proxy.t
 
 `.env.example` is the template; copy it to `.env.local`. `NODE_ENV` is read in `src/proxy.ts` only to loosen the policy for the development tools. One more variable exists for the build alone: `BUILD_OUTPUT=standalone`, set only by the workflow that deploys to Oracle Cloud (below).
 
-The mock API has its own switches (`MOCK_API_PORT`, `MOCK_DELAY_MS`, `MOCK_STRIPE`, `MOCK_WHATSAPP`, `MOCK_TRUSTPILOT`), see [mock API](../development/mock-api.md).
+The mock API has its own switches (`MOCK_API_PORT`, `MOCK_DELAY_MS`, `MOCK_STRIPE`, `MOCK_WHATSAPP`), see [mock API](../development/mock-api.md).
 
 ## Build configuration
 

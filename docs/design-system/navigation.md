@@ -86,7 +86,6 @@ From `NAVIGATION` in `src/components/shell/nav.ts`. "Count" is what the attentio
 | Customers | Customers | `/customers` (not `/referrals`, `/reviews`) | `customers.read` | |
 | Customers | Referrals | `/referrals` | `customers.read` | |
 | Customers | Reviews | `/reviews` | `reviews.read` | `reviews.pending` (attention) |
-| Customers | Trustpilot | `/trustpilot` | `reviews.read` | |
 | Rewards | Points & Rewards | `/rewards` | `rewards.read` | |
 | Catalogue | Products | `/catalogue/products` | `catalog.read` | |
 | Catalogue | Categories | `/catalogue/categories` | `catalog.read` | |
