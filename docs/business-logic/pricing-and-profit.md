@@ -73,7 +73,7 @@ Each pack size has a price mode (`priceMode`).
 
 Rules of the API the panel is built around:
 
-- Sending a `regularPrice` without a `priceMode` makes a pack size `manual`. So the form **never sends a regular price** for a saved pack size whose switch "Price follows the buying price" is on.
+- Sending a `regularPrice` without a `priceMode` makes a pack size `manual`. So for a saved pack size whose switch "Price follows the buying price" is on, the form sends a regular price only when the admin typed it last, and then **always together with `priceMode: "auto"`**: the pack size keeps following, and the API sets its margin to the one that gives the price (since 2026-12-28). The margin and the price are worked out by the API, never by the panel; see [`pricing-and-supplier.md`](../features/pricing-and-supplier.md#regular-price-and-margin-while-the-switch-is-on).
 - A new pack size needs a regular price even in `auto`; the API keeps it and calculates over it. The form sends what its preview gives.
 - Without a buying price nothing can be calculated: an `auto` price stays as it is.
 - A sale price stays while it is below the regular price; if a new regular price falls to or below it, the sale ends. Every change is in the price history.

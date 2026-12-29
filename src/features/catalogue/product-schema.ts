@@ -3,7 +3,9 @@ import { hasErrorCode } from "@/lib/api/errors";
 import type {
   Cents,
   PackUnit,
+  PriceCalculationInput,
   PriceRule,
+  PricingOverride,
   ProductDetail,
   ProductFoodInput,
   ProductInput,
@@ -36,6 +38,8 @@ import {
   overrideDefaults,
   overrideFields,
   parseCost,
+  parseRulePercent,
+  roundPercent,
   toOverride,
   withoutRepeats,
 } from "../supply/pricing";
@@ -67,6 +71,13 @@ export const STORAGE_TYPES = [
 /** A sale is given EITHER as a price OR as a percentage, never both. */
 export const SALE_MODES = ["none", "price", "percent"] as const;
 export type SaleMode = (typeof SALE_MODES)[number];
+/**
+ * Which end of the calculation the admin changed last on a pack size whose
+ * price follows the buying price (31, "Regular price and margin"): the
+ * regular price, the margin, or neither.
+ */
+export const PRICE_LEADS = ["", "price", "margin"] as const;
+export type PriceLead = (typeof PRICE_LEADS)[number];
 
 export const LIMITS = {
   name: 160,
@@ -299,6 +310,12 @@ const variantRowFields = z.object({
   /** The regular price follows the buying price and the price rule (`priceMode: "auto"`). */
   auto: z.boolean(),
   /**
+   * Regular price or margin: the one the admin changed last while the
+   * switch is on. A save sends that one, and the API works out the other.
+   * Not a field of the pack size.
+   */
+  priceLead: z.enum(PRICE_LEADS),
+  /**
    * The values of the price rule this pack size sets itself (`priceRule`);
    * each may stay empty, and an empty one follows the product (31).
    */
@@ -469,6 +486,7 @@ export function variantRow(variant: ProductVariant): VariantRowValues {
     cost: costToInput(variant.cost),
     costVatRate: rateToInput(variant.costVatRate),
     auto: variant.priceMode === "auto",
+    priceLead: "",
     priceRule: overrideDefaults(variant.priceRule),
     isEnabled: variant.isEnabled,
     lowStockThreshold:
@@ -498,6 +516,7 @@ export function emptyVariantRow(unit: PackUnit = "g"): VariantRowValues {
     costVatRate: "",
     // A price typed here is the admin's until the switch says otherwise.
     auto: false,
+    priceLead: "",
     // Nothing of its own: the pack size follows its product.
     priceRule: overrideDefaults(null),
     isEnabled: true,
@@ -730,6 +749,128 @@ export function toVariantInput(
   return input;
 }
 
+/**
+ * The rule of a pack size whose regular price the admin typed last: its
+ * fulfilment as the form has it, and the margin as it was loaded. The
+ * margin in the field is the one the calculation answered for an earlier
+ * state of the form, or one the admin typed before the price; sent along,
+ * a margin that differs from the one in force would count before the price.
+ */
+function ruleBesideTypedPrice(
+  row: VariantRowValues,
+  variant: ProductVariant,
+): PricingOverride | null {
+  const own: PricingOverride = {};
+  const fulfilment = toOverride(row.priceRule)?.fulfilmentPercent;
+  if (typeof fulfilment === "number") own.fulfilmentPercent = fulfilment;
+  const margin = variant.priceRule?.marginPercent;
+  if (typeof margin === "number") own.marginPercent = roundPercent(margin);
+  return Object.keys(own).length > 0 ? own : null;
+}
+
+/**
+ * What a save sends of the price of a pack size: buying price, the VAT
+ * rate of the supplier, the price mode, the regular price and the rule of
+ * the pack size, each only when it changed (31).
+ *
+ * While the price follows the buying price, regular price and margin are
+ * the two ends of one calculation, and the one the admin changed last is
+ * sent: a regular price always together with `priceMode: "auto"` (without
+ * it the pack size would become `manual`), and then never with a margin
+ * typed in the same form; a margin as part of the rule, without a price.
+ */
+function pricePatch(
+  row: VariantRowValues,
+  variant: ProductVariant,
+  inherited?: PriceRule | null,
+): Pick<
+  VariantPatch,
+  "cost" | "costVatRate" | "priceMode" | "regularPrice" | "priceRule"
+> {
+  const patch: VariantPatch = {};
+  // The buying price: `null` removes it.
+  const cost = row.cost.trim() === "" ? null : parseCost(row.cost);
+  if (cost !== variant.cost) patch.cost = cost;
+  // The VAT rate of the supplier: `null` removes it.
+  const costVatRate =
+    row.costVatRate.trim() === "" ? null : parseVatRate(row.costVatRate);
+  if (costVatRate !== (variant.costVatRate ?? null)) {
+    patch.costVatRate = costVatRate;
+  }
+  if (row.auto !== (variant.priceMode === "auto")) {
+    patch.priceMode = row.auto ? "auto" : "manual";
+  }
+  const regularPrice = parseEuros(row.regularPrice) ?? Number.NaN;
+  const priceTyped = regularPrice !== variant.pricing.regularPrice;
+  const priceLeads = row.auto && row.priceLead === "price";
+  if (!row.auto) {
+    if (priceTyped) patch.regularPrice = regularPrice;
+  } else if (priceLeads && priceTyped) {
+    // The price keeps following the buying price, and the API sets the
+    // margin of the pack size to the one that gives this price.
+    patch.priceMode = "auto";
+    patch.regularPrice = regularPrice;
+  }
+  // The rule of the pack size is replaced as a whole: every value of its
+  // own is sent, and `null` when it keeps none, which removes the rule. A
+  // value that only repeats the product is not stored, and a rule nobody
+  // touched is not sent (31).
+  const priceRule = overrideChange(
+    priceLeads ? ruleBesideTypedPrice(row, variant) : toOverride(row.priceRule),
+    variant.priceRule,
+    inherited,
+  );
+  if (priceRule !== undefined) patch.priceRule = priceRule;
+  return patch;
+}
+
+/** Whether a field of the rule is empty or a value the API takes. */
+const ruleFieldTyped = (text: string) =>
+  text.trim() === "" || parseRulePercent(text.trim()) !== null;
+
+/**
+ * What `POST …/variants/{variantId}/price-calculation` is asked for a pack
+ * size whose price follows the buying price (8): exactly what a save would
+ * send of its price, so that the answer is what the save will store. With
+ * the regular price changed last, the price (and the API answers the
+ * margin); with the margin changed last, the rule (and the API answers the
+ * price). `null` while there is nothing to ask: the switch is off, neither
+ * field was changed, or a field of the calculation is not a value yet.
+ */
+export function priceCalculationInput(
+  row: VariantRowValues,
+  variant: ProductVariant,
+  /** The rule of the product, which the pack size follows; not known: `null`. */
+  inherited?: PriceRule | null,
+): PriceCalculationInput | null {
+  if (!row.auto || row.priceLead === "") return null;
+  if (
+    !ruleFieldTyped(row.priceRule.fulfilmentPercent) ||
+    !ruleFieldTyped(row.priceRule.marginPercent) ||
+    (row.cost.trim() !== "" && parseCost(row.cost) === null) ||
+    (row.costVatRate.trim() !== "" && parseVatRate(row.costVatRate) === null)
+  ) {
+    return null;
+  }
+  const patch = pricePatch(row, variant, inherited);
+  const input: PriceCalculationInput = {};
+  if (row.priceLead === "price") {
+    const regularPrice = parseEuros(row.regularPrice);
+    if (
+      regularPrice === null ||
+      regularPrice < LIMITS.priceMin ||
+      regularPrice > LIMITS.priceMax
+    ) {
+      return null;
+    }
+    input.regularPrice = regularPrice;
+  }
+  if (patch.priceRule !== undefined) input.priceRule = patch.priceRule;
+  if (patch.cost !== undefined) input.cost = patch.cost;
+  if (patch.costVatRate !== undefined) input.costVatRate = patch.costVatRate;
+  return input;
+}
+
 /** What `PATCH …/variants/{variantId}` gets: only what changed against the pack size. */
 export function toVariantPatch(
   row: VariantRowValues,
@@ -749,34 +890,7 @@ export function toVariantPatch(
   ) {
     patch.packSize = { value, unit: row.packSize.unit };
   }
-  // The buying price: `null` removes it.
-  const cost = row.cost.trim() === "" ? null : parseCost(row.cost);
-  if (cost !== variant.cost) patch.cost = cost;
-  // The VAT rate of the supplier: `null` removes it.
-  const costVatRate =
-    row.costVatRate.trim() === "" ? null : parseVatRate(row.costVatRate);
-  if (costVatRate !== (variant.costVatRate ?? null)) {
-    patch.costVatRate = costVatRate;
-  }
-  if (row.auto !== (variant.priceMode === "auto")) {
-    patch.priceMode = row.auto ? "auto" : "manual";
-  }
-  // A price that follows the buying price is the API's to calculate: a
-  // regular price sent along would make the pack size `manual` (31).
-  const regularPrice = parseEuros(row.regularPrice) ?? Number.NaN;
-  if (!row.auto && regularPrice !== variant.pricing.regularPrice) {
-    patch.regularPrice = regularPrice;
-  }
-  // The rule of the pack size is replaced as a whole: every value of its
-  // own is sent, and `null` when it keeps none, which removes the rule. A
-  // value that only repeats the product is not stored, and a rule nobody
-  // touched is not sent (31).
-  const priceRule = overrideChange(
-    toOverride(row.priceRule),
-    variant.priceRule,
-    inherited,
-  );
-  if (priceRule !== undefined) patch.priceRule = priceRule;
+  Object.assign(patch, pricePatch(row, variant, inherited));
   if (row.isEnabled !== variant.isEnabled) patch.isEnabled = row.isEnabled;
   // `null` removes the threshold; the count itself is not part of a patch.
   const threshold =
@@ -1028,6 +1142,9 @@ export function productErrorField(
   saleMode: SaleMode,
 ): ProductErrorField | null {
   if (hasErrorCode(error, "PRODUCT_PRICE_INVALID")) {
+    // A regular price below what the pack costs, typed for a pack size
+    // that follows the buying price: the API names the lowest price (31).
+    if (typeof error.details?.lowestPrice === "number") return "regularPrice";
     if (saleMode === "percent") return "discountPercent";
     return saleMode === "price" ? "salePrice" : "regularPrice";
   }

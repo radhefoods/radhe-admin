@@ -161,6 +161,55 @@ export function priceFromCost(
   };
 }
 
+/** Two decimals of a percentage, as the admin types a margin. */
+export function roundPercent(percent: number): number {
+  return Number(percent.toFixed(2));
+}
+
+/**
+ * The calculation read backwards, as `marginOfPrice` of the API does it:
+ * the margin a pack size needs for a regular price, with the buying price,
+ * the fulfilment charge and the VAT as they are. Not every price has one:
+ * the VAT is rounded on its own and a margin has two decimals. The answer
+ * then is the margin whose price comes nearest, the lower price of two that
+ * are equally near; `null` for a price below what the pack costs.
+ */
+export function marginOfPrice(
+  cost: number,
+  fulfilmentPercent: number,
+  vatRate: number,
+  price: number,
+): { marginPercent: number; price: number } | null {
+  const priceAt = (marginPercent: number) =>
+    priceFromCost(cost, { fulfilmentPercent, marginPercent }, vatRate).price;
+  const lowest = priceAt(0);
+  if (price < lowest) return null;
+
+  const buyingTotal = buyingCostOf(cost, fulfilmentPercent);
+  const net = price - vatOf(price, vatRate);
+  let best: { marginPercent: number; price: number; off: number } | undefined;
+  // The net price the VAT was taken out of, and its neighbours: the way
+  // back rounds once more than the way there.
+  for (const cents of [0, -1, 1, -2, 2]) {
+    const candidate = net + cents;
+    if (candidate <= 0) continue;
+    const exact = ((candidate - buyingTotal) * 100) / candidate;
+    for (const step of [0, -1, 1]) {
+      const marginPercent = roundPercent(
+        Math.min(Math.max(exact + step * 0.01, 0), MAX_RULE_PERCENT),
+      );
+      const found = priceAt(marginPercent);
+      const off = Math.abs(found - price);
+      if (!best || off < best.off || (off === best.off && found < best.price)) {
+        best = { marginPercent, price: found, off };
+      }
+    }
+  }
+  return best
+    ? { marginPercent: best.marginPercent, price: best.price }
+    : { marginPercent: 0, price: lowest };
+}
+
 /** What a rule of before added to the buying price of one pack, the markup aside. */
 export function markupChargesOf(cost: number, rule: MarkupRule): number {
   return (

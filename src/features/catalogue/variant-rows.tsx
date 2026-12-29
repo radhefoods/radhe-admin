@@ -36,6 +36,7 @@ import { CopyPictures } from "./copy-pictures";
 import { ImageManager } from "./image-manager";
 import type { SizeReader } from "./image-rules";
 import { NewRowPictures } from "./new-product-pictures";
+import { usePriceLink, type PriceLinkField } from "./price-link";
 import {
   PACK_UNITS,
   SALE_MODES,
@@ -47,6 +48,7 @@ import {
 } from "./product-schema";
 import {
   parseCost,
+  percentToInput,
   sameOverride,
   toOverride,
   type ResolvedRule,
@@ -160,20 +162,72 @@ function Row({
       form.setValue(path, text, { shouldDirty: true, shouldValidate: true });
     }
   }, [fill, calculated, form, index]);
-  // A saved pack size in `auto` shows its price and cannot be typed over;
-  // a new one once the rule gave its price.
-  const locked = row.auto && (variant ? true : fill);
+  // A new pack size in `auto` shows the price the rule gave and cannot be
+  // typed over: the API calculates over whatever is sent with it.
+  const locked = row.auto && !variant && fill;
+  // A saved one in `auto` (31, "Regular price and margin"): regular price
+  // and margin are the two ends of one calculation. The admin types
+  // either, and the API answers the other; nothing is calculated here.
+  const linked = manage && Boolean(variant) && row.auto;
+  const link = usePriceLink({
+    form,
+    index,
+    productId: product?.id,
+    variant,
+    inherited: inherited?.rule ?? null,
+    enabled: linked,
+  });
+  // The fields of the calculation, by the name the form gives them.
+  const linkField = (target: EventTarget): PriceLinkField | null => {
+    if (!(target instanceof HTMLInputElement)) return null;
+    switch (target.name) {
+      case `variants.${index}.regularPrice`:
+        return "regularPrice";
+      case `variants.${index}.priceRule.marginPercent`:
+        return "marginPercent";
+      case `variants.${index}.priceRule.fulfilmentPercent`:
+        return "fulfilmentPercent";
+      case `variants.${index}.cost`:
+        return "cost";
+      default:
+        return null;
+    }
+  };
+  // The switch went off: the price is the admin's again, and a margin the
+  // API answered for a typed price is not the admin's to save.
+  const storedMargin = percentToInput(variant?.priceRule?.marginPercent);
+  useEffect(() => {
+    if (row.auto || row.priceLead === "") return;
+    if (row.priceLead === "price") {
+      form.setValue(`variants.${index}.priceRule.marginPercent`, storedMargin, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+    }
+    form.setValue(`variants.${index}.priceLead`, "", { shouldDirty: true });
+  }, [row.auto, row.priceLead, storedMargin, form, index]);
+  // What the API said last, while the field still holds what it was said about.
+  const note =
+    link.note && link.note.forText === row.regularPrice ? link.note : null;
   const priceHint = !row.auto
     ? undefined
     : !variant
       ? fill
         ? "Calculated from the buying price."
         : "Type a price: it stands until a buying price is known."
-      : calculated !== null && calculated !== variant.pricing.regularPrice
-        ? `Calculated. After saving: about ${formatMoney(calculated)}.`
-        : variant.cost === null && cost === null
-          ? "Calculated, but there is no buying price yet: it stays as it is."
-          : "Calculated from the buying price.";
+      : note?.kind === "nearest"
+        ? `No margin gives exactly ${formatMoney(note.requested)}. The nearest price is ${formatMoney(note.price)}.`
+        : note?.kind === "afterSaving"
+          ? `Calculated. After saving: about ${formatMoney(note.price)}.`
+          : // Neither price nor margin was typed: a save calculates by the
+            // buying price and the rule as the form has them.
+            row.priceLead === "" &&
+              calculated !== null &&
+              calculated !== variant.pricing.regularPrice
+            ? `Calculated. After saving: about ${formatMoney(calculated)}.`
+            : variant.cost === null && cost === null
+              ? "Calculated, but there is no buying price yet: it stays as it is."
+              : "Changing the price changes the margin of this pack size. The buying price, fulfilment and VAT stay as they are.";
 
   return (
     <li
@@ -182,6 +236,16 @@ function Row({
         "glass-inset flex flex-col gap-3 rounded-lg p-3.5",
         row.removed && "border-dashed bg-canvas/50",
       )}
+      // What is typed into a field of the calculation, and leaving it,
+      // comes by here: the fields themselves belong to the form.
+      onChange={(event) => {
+        const field = linkField(event.target);
+        if (field) link.typed(field);
+      }}
+      onBlur={(event) => {
+        const field = linkField(event.target);
+        if (field) link.left(field);
+      }}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -377,6 +441,8 @@ function Row({
                         { shouldDirty: true, shouldValidate: true },
                       );
                     }
+                    // The margin is the product's again: the price follows.
+                    link.typed("marginPercent");
                   }}
                 >
                   <Undo2 />

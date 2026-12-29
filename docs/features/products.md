@@ -90,7 +90,7 @@ When the product changes underneath (another admin, an import, a stock change), 
 | Field | Form name | Notes |
 | ----- | --------- | ----- |
 | Pack size, Unit | `packSize.value`, `packSize.unit` | Up to three decimals, 0.001 to 1,000,000; units `g`, `kg`, `ml`, `l`, `pcs`. |
-| Regular price | `regularPrice` | Euros with VAT, sent as whole cents (1 to 10,000,000). Read-only while "Price follows the buying price" is on. |
+| Regular price | `regularPrice` | Euros with VAT, sent as whole cents (1 to 10,000,000). While "Price follows the buying price" is on, typing it changes the margin of the pack size; see [`pricing-and-supplier.md`](pricing-and-supplier.md#regular-price-and-margin-while-the-switch-is-on). |
 | Sale | `saleMode`, `salePrice`, `discountPercent` | "No sale", "Sale price" (below the regular price) or "Discount in percent" (whole, 1 to 99). Never both in one request (`saleOf`). A preview line shows what customers will pay. |
 | Buying price, Price follows the buying price, Price rule of this pack size | `cost`, `auto`, `priceRule.*` | See [`pricing-and-supplier.md`](pricing-and-supplier.md). |
 | Article number (SKU) | `sku` | 2 to 40 characters, sent upper-case. Optional on a new row (generated), required on a saved one. |
@@ -191,6 +191,7 @@ All in `productsApi` (`src/lib/api/endpoints/catalog.ts`), reached as `api.produ
 | `PATCH /products/{id}` | Product fields, the "Available" switch, archive | `update` |
 | `DELETE /products/{id}` | Delete | `remove` |
 | `POST`, `PATCH`, `DELETE …/variants[/{variantId}]` | Add, change, remove a pack size | `addVariant`, `updateVariant`, `removeVariant` |
+| `POST …/variants/{variantId}/price-calculation` | Regular price and margin of a pack size that follows the buying price; saves nothing | `priceCalculation` |
 | `GET …/variants/{variantId}/price-history` | Price history | `priceHistory` |
 | `POST …/variants/{variantId}/stock` | Stock dialog | `changeStock` |
 | `GET …/variants/{variantId}/stock/movements` | Stock history | `stockMovements` |
@@ -210,6 +211,7 @@ Errors placed at a field (`productErrorField`, `variantErrorRow`): `PRODUCT_PRIC
 | `src/features/catalogue/product-sections.tsx` | The sections of the form: their names, the section of each field, which are open (`useProductSections`), "Expand all" (`SectionsToggle`), the line under each title (`SectionSummary`). |
 | `src/features/catalogue/product-schema.ts`, `variants.ts` | Schema, limits, converters (`toProductInput`, `toProductPatch`, `toVariantInput`, `toVariantPatch`, `planOf`), row rules, error placement. |
 | `src/features/catalogue/variant-rows.tsx` | The pack-size table. |
+| `src/features/catalogue/price-link.ts` | Regular price and margin of a pack size that follows the buying price: asks the API for the other one (`usePriceLink`). |
 | `src/features/catalogue/stock-panel.tsx`, `stock.ts` | Stock card, stock dialog, reading of the typed change, ledger labels. |
 | `src/features/catalogue/price-history-panel.tsx` | Price history. |
 | `src/features/catalogue/image-manager.tsx`, `image-rules.ts`, `image-drop.tsx`, `copy-pictures.tsx`, `new-product-pictures.tsx` | The gallery (shared with wholesale through `ImageTarget`), picture rules, the drop area, copying, pictures of a product that does not exist yet. |

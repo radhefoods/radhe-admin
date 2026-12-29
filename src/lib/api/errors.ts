@@ -302,7 +302,15 @@ export interface ErrorDetails {
   LEGAL_VERSION_SUPERSEDED: { current: number; version: number };
   CATEGORY_ORDER_INVALID: { expected: Id[] };
   CATEGORY_PRODUCT_ORDER_INVALID: { unknown: Id[]; expected: Id[] };
-  PRODUCT_PRICE_INVALID: { regularPrice?: Cents; salePrice?: Cents | null };
+  /**
+   * `lowestPrice`: a regular price sent for a pack size that follows the
+   * buying price is below what the pack costs (8, 31).
+   */
+  PRODUCT_PRICE_INVALID: {
+    regularPrice?: Cents;
+    salePrice?: Cents | null;
+    lowestPrice?: Cents;
+  };
   PRODUCT_VARIANT_INVALID:
     { families?: string[]; baseQuantity?: number; sku?: string } | undefined;
   STOCK_INSUFFICIENT: {

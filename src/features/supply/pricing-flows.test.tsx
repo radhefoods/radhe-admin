@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { configure, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { priceFromCost as mockPrice } from "../../../mocks/pricing.ts";
+import {
+  marginOfPrice,
+  priceFromCost as mockPrice,
+} from "../../../mocks/pricing.ts";
 import { CategoriesView } from "@/features/catalogue/categories-view";
 import { ProductNewView } from "@/features/catalogue/product-new-view";
 import { ProductView } from "@/features/catalogue/product-view";
@@ -28,7 +31,14 @@ beforeEach(async () => {
 
 const SHOP: PriceRule = { fulfilmentPercent: 10, marginPercent: 40 };
 
-const writes = () => api.calls.filter((call) => call.method !== "GET");
+/** What the form asked the price calculation: a question, nothing is saved by it. */
+const calculations = () =>
+  api.calls.filter((call) => call.path.endsWith("/price-calculation"));
+
+const writes = () =>
+  api.calls.filter(
+    (call) => call.method !== "GET" && !calculations().includes(call),
+  );
 
 function field(name: string): HTMLInputElement {
   const found = document.querySelector<HTMLInputElement>(`[name="${name}"]`);
@@ -513,8 +523,8 @@ describe("the buying price and the price mode of a pack size", () => {
         name: "Price follows the buying price",
       }),
     );
-    // The price is the calculation's now: shown, not typed.
-    expect(field("variants.0.regularPrice")).toHaveAttribute("readonly");
+    // The price follows the calculation now, and can still be typed.
+    expect(field("variants.0.regularPrice")).not.toHaveAttribute("readonly");
     const price = mockPrice(one.cost!, SHOP, 700).price;
     expect(
       await within(row).findByText(
@@ -542,7 +552,7 @@ describe("the buying price and the price mode of a pack size", () => {
     const masala = product.variants[0]!;
     const { user } = renderProduct("Garam Masala");
     await waitFor(() => field("variants.0.cost"));
-    expect(field("variants.0.regularPrice")).toHaveAttribute("readonly");
+    expect(field("variants.0.regularPrice")).not.toHaveAttribute("readonly");
 
     await user.clear(field("variants.0.cost"));
     await user.type(field("variants.0.cost"), "1.50");
@@ -712,13 +722,13 @@ describe("the price rule of a pack size", () => {
     const own = { fulfilmentPercent: 12, marginPercent: 30 };
     const price = mockPrice(masala.cost!, own, 700).price;
     expect(price).not.toBe(masala.regularPrice);
-    // The price is still the calculation's: shown, with what it will be.
-    expect(field("variants.0.regularPrice")).toHaveAttribute("readonly");
-    expect(
-      await within(row).findByText(
-        `Calculated. After saving: about ${formatMoney(price)}.`,
+    // The API answers the price the typed margin gives: it stands in the field.
+    await waitFor(() =>
+      expect(field("variants.0.regularPrice")).toHaveValue(
+        (price / 100).toFixed(2),
       ),
-    ).toBeInTheDocument();
+    );
+    expect(calculations().at(-1)?.body).toEqual({ priceRule: own });
     expect(writes()).toEqual([]);
 
     await user.click(saveButton());
@@ -998,5 +1008,350 @@ describe("the price rule of a pack size", () => {
     expect(
       within(row).queryByRole("button", { name: /Follow the product/ }),
     ).toBeNull();
+  });
+});
+
+describe("regular price and margin of a pack size that follows the buying price", () => {
+  const NOTE =
+    "Changing the price changes the margin of this pack size. The buying price, fulfilment and VAT stay as they are.";
+  const saveButton = () =>
+    screen.getByText("Save changes", { selector: "button" });
+  const euros = (cents: number) => (cents / 100).toFixed(2);
+  const calculationPath = (productId: string, variantId: string) =>
+    `/v1/admin/products/${productId}/variants/${variantId}/price-calculation`;
+
+  type User = ReturnType<typeof renderProduct>["user"];
+  async function retype(user: User, input: HTMLInputElement, text: string) {
+    await user.clear(input);
+    await user.type(input, text);
+  }
+
+  /** A price no margin gives, with the nearest one the calculation has. */
+  function unreachable(cost: number, from: number) {
+    for (let asked = from; asked < from + 300; asked += 1) {
+      const found = marginOfPrice(cost, SHOP.fulfilmentPercent, 700, asked);
+      if (found && found.price !== asked) return { asked, ...found };
+    }
+    throw new Error("Every price has a margin here");
+  }
+
+  it("takes a typed regular price, shows the margin of the answer and saves both", async () => {
+    const product = record("Garam Masala");
+    const masala = product.variants[0]!;
+    const { cost, costVatRate } = masala;
+    const { user } = renderProduct("Garam Masala");
+    await waitFor(() => field("variants.0.regularPrice"));
+    const row = packRow(masala.packSize.label);
+    // The switch is on, and the price is an input like any other.
+    expect(
+      within(row).getByRole("switch", {
+        name: "Price follows the buying price",
+      }),
+    ).toBeChecked();
+    expect(field("variants.0.regularPrice")).not.toHaveAttribute("readonly");
+    expect(within(row).getByText(NOTE)).toBeInTheDocument();
+    expect(
+      within(row).queryByText("Calculated from the buying price."),
+    ).toBeNull();
+
+    const price = mockPrice(cost!, { ...SHOP, marginPercent: 45 }, 700).price;
+    const found = marginOfPrice(cost!, SHOP.fulfilmentPercent, 700, price)!;
+    expect(found.price).toBe(price);
+    await retype(user, field("variants.0.regularPrice"), euros(price));
+    await waitFor(() =>
+      expect(field("variants.0.priceRule.marginPercent")).toHaveValue(
+        String(found.marginPercent),
+      ),
+    );
+    // Only the price is asked about: nothing of the buying price or the rule.
+    expect(calculations().at(-1)).toEqual({
+      method: "POST",
+      path: calculationPath(product.id, masala.id),
+      body: { regularPrice: price },
+    });
+    // The question saved nothing.
+    expect(writes()).toEqual([]);
+    expect(masala.priceRule).toBeNull();
+    expect(within(row).getByText(NOTE)).toBeInTheDocument();
+
+    await user.click(saveButton());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    // The price with the mode, and no buying price, fulfilment or VAT.
+    expect(writes()[0]).toEqual({
+      method: "PATCH",
+      path: `/v1/admin/products/${product.id}/variants/${masala.id}`,
+      body: { priceMode: "auto", regularPrice: price },
+    });
+    expect(masala.priceMode).toBe("auto");
+    expect(masala.regularPrice).toBe(price);
+    expect(masala.priceRule).toEqual({ marginPercent: found.marginPercent });
+    expect(masala.cost).toBe(cost);
+    expect(masala.costVatRate).toBe(costVatRate);
+    expect(product.vatRate).toBe(700);
+    expect(product.pricing).toBeNull();
+    expect(api.mock.db().supplySettings.pricing).toEqual(SHOP);
+
+    // The form shows what the answer holds: switch, price and margin.
+    const saved = await waitFor(() => {
+      const now = packRow(masala.packSize.label);
+      expect(within(now).getByText("Own price rule")).toBeInTheDocument();
+      return now;
+    });
+    expect(
+      within(saved).getByRole("switch", {
+        name: "Price follows the buying price",
+      }),
+    ).toBeChecked();
+    expect(field("variants.0.regularPrice")).toHaveValue(euros(price));
+    expect(field("variants.0.priceRule.marginPercent")).toHaveValue(
+      String(found.marginPercent),
+    );
+  });
+
+  it("takes a typed margin, shows the price of the answer and sends the rule alone", async () => {
+    const product = record("Garam Masala");
+    const masala = product.variants[0]!;
+    const { user } = renderProduct("Garam Masala");
+    await waitFor(() => field("variants.0.priceRule.marginPercent"));
+    const price = mockPrice(
+      masala.cost!,
+      { ...SHOP, marginPercent: 30 },
+      700,
+    ).price;
+    expect(price).not.toBe(masala.regularPrice);
+
+    await user.type(field("variants.0.priceRule.marginPercent"), "30");
+    await waitFor(() =>
+      expect(field("variants.0.regularPrice")).toHaveValue(euros(price)),
+    );
+    expect(calculations().at(-1)).toEqual({
+      method: "POST",
+      path: calculationPath(product.id, masala.id),
+      body: { priceRule: { marginPercent: 30 } },
+    });
+    expect(writes()).toEqual([]);
+
+    await user.click(saveButton());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    // The margin was changed last: the rule, and no regular price.
+    expect(writes()[0]?.body).toEqual({ priceRule: { marginPercent: 30 } });
+    expect(masala.priceRule).toEqual({ marginPercent: 30 });
+    expect(masala.regularPrice).toBe(price);
+    expect(masala.priceMode).toBe("auto");
+  });
+
+  it("never sends a margin typed earlier together with a later regular price", async () => {
+    const product = record("Garam Masala");
+    const masala = product.variants[0]!;
+    const { user } = renderProduct("Garam Masala");
+    await waitFor(() => field("variants.0.priceRule.marginPercent"));
+    await user.type(field("variants.0.priceRule.marginPercent"), "30");
+    const byMargin = mockPrice(
+      masala.cost!,
+      { ...SHOP, marginPercent: 30 },
+      700,
+    );
+    await waitFor(() =>
+      expect(field("variants.0.regularPrice")).toHaveValue(
+        euros(byMargin.price),
+      ),
+    );
+
+    // Then a price: it leads now, and the margin field follows the answer.
+    const price = mockPrice(
+      masala.cost!,
+      { ...SHOP, marginPercent: 45 },
+      700,
+    ).price;
+    const found = marginOfPrice(
+      masala.cost!,
+      SHOP.fulfilmentPercent,
+      700,
+      price,
+    )!;
+    await retype(user, field("variants.0.regularPrice"), euros(price));
+    await waitFor(() =>
+      expect(field("variants.0.priceRule.marginPercent")).toHaveValue(
+        String(found.marginPercent),
+      ),
+    );
+    expect(calculations().at(-1)?.body).toEqual({ regularPrice: price });
+
+    await user.click(saveButton());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({
+      priceMode: "auto",
+      regularPrice: price,
+    });
+    expect(masala.regularPrice).toBe(price);
+    expect(masala.priceRule).toEqual({ marginPercent: found.marginPercent });
+  });
+
+  it("puts the nearest price into the field when no margin gives the one typed", async () => {
+    const product = record("Garam Masala");
+    const masala = product.variants[0]!;
+    const { asked, price, marginPercent } = unreachable(
+      masala.cost!,
+      masala.regularPrice + 20,
+    );
+    const { user } = renderProduct("Garam Masala");
+    await waitFor(() => field("variants.0.regularPrice"));
+    const row = packRow(masala.packSize.label);
+
+    await retype(user, field("variants.0.regularPrice"), euros(asked));
+    await waitFor(() =>
+      expect(field("variants.0.priceRule.marginPercent")).toHaveValue(
+        String(marginPercent),
+      ),
+    );
+    // While the field has the cursor it keeps what was typed.
+    expect(field("variants.0.regularPrice")).toHaveValue(euros(asked));
+
+    await user.tab();
+    await waitFor(() =>
+      expect(field("variants.0.regularPrice")).toHaveValue(euros(price)),
+    );
+    expect(
+      within(row).getByText(
+        `No margin gives exactly ${formatMoney(asked)}. The nearest price is ${formatMoney(price)}.`,
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(saveButton());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({
+      priceMode: "auto",
+      regularPrice: price,
+    });
+    expect(masala.regularPrice).toBe(price);
+    expect(masala.priceRule).toEqual({ marginPercent });
+  });
+
+  it("says the lowest price when the one typed is below what the pack costs", async () => {
+    const product = record("Garam Masala");
+    const masala = product.variants[0]!;
+    const before = masala.regularPrice;
+    const lowest = mockPrice(
+      masala.cost!,
+      { ...SHOP, marginPercent: 0 },
+      700,
+    ).price;
+    const message = `This price is below what the pack costs. The lowest price is ${formatMoney(lowest)}. To sell for less, switch off 'Price follows the buying price'.`;
+    const { user } = renderProduct("Garam Masala");
+    await waitFor(() => field("variants.0.regularPrice"));
+    const row = packRow(masala.packSize.label);
+
+    await retype(user, field("variants.0.regularPrice"), euros(lowest - 1));
+    expect(await within(row).findByText(message)).toBeInTheDocument();
+    // The margin stays as it was: empty, following the shop.
+    expect(field("variants.0.priceRule.marginPercent")).toHaveValue("");
+
+    // The save is refused with the same words, and nothing is stored.
+    await user.click(saveButton());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({
+      priceMode: "auto",
+      regularPrice: lowest - 1,
+    });
+    expect(
+      await within(packRow(masala.packSize.label)).findByText(message),
+    ).toBeInTheDocument();
+    expect(masala.regularPrice).toBe(before);
+    expect(masala.priceRule).toBeNull();
+
+    // The lowest price itself has a margin: none.
+    await retype(user, field("variants.0.regularPrice"), euros(lowest));
+    await waitFor(() =>
+      expect(field("variants.0.priceRule.marginPercent")).toHaveValue("0"),
+    );
+    expect(
+      within(packRow(masala.packSize.label)).queryByText(message),
+    ).toBeNull();
+  });
+
+  it("leaves the margin alone for a pack size without a buying price", async () => {
+    const product = record("Garam Masala");
+    const masala = product.variants[0]!;
+    masala.cost = null;
+    const { user } = renderProduct("Garam Masala");
+    await waitFor(() => field("variants.0.regularPrice"));
+    const row = packRow(masala.packSize.label);
+    expect(
+      within(row).getByText(
+        "Calculated, but there is no buying price yet: it stays as it is.",
+      ),
+    ).toBeInTheDocument();
+
+    await retype(user, field("variants.0.regularPrice"), "3.49");
+    await waitFor(() =>
+      expect(calculations().at(-1)?.body).toEqual({ regularPrice: 349 }),
+    );
+    expect(field("variants.0.priceRule.marginPercent")).toHaveValue("");
+
+    await user.click(saveButton());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({
+      priceMode: "auto",
+      regularPrice: 349,
+    });
+    // Stored as sent, and the pack size keeps following.
+    expect(masala.regularPrice).toBe(349);
+    expect(masala.priceMode).toBe("auto");
+    expect(masala.priceRule).toBeNull();
+  });
+
+  it("changes the margin of that one pack size and nothing of the others", async () => {
+    const product = record("Basmati Rice");
+    const one = product.variants.find(
+      (entry) => entry.packSize.label === "1 kg",
+    )!;
+    one.priceMode = "auto";
+    const others = () =>
+      JSON.stringify(product.variants.filter((entry) => entry !== one));
+    const before = others();
+    const { cost, costVatRate } = one;
+    const { user } = renderProduct("Basmati Rice");
+    await waitFor(() => field("variants.0.regularPrice"));
+
+    const price = mockPrice(cost!, { ...SHOP, marginPercent: 45 }, 700).price;
+    const found = marginOfPrice(cost!, SHOP.fulfilmentPercent, 700, price)!;
+    await retype(user, field("variants.0.regularPrice"), euros(price));
+    await waitFor(() =>
+      expect(field("variants.0.priceRule.marginPercent")).toHaveValue(
+        String(found.marginPercent),
+      ),
+    );
+    await user.click(saveButton());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toEqual({
+      method: "PATCH",
+      path: `/v1/admin/products/${product.id}/variants/${one.id}`,
+      body: { priceMode: "auto", regularPrice: price },
+    });
+    expect(one.regularPrice).toBe(price);
+    expect(one.priceRule).toEqual({ marginPercent: found.marginPercent });
+    expect(one.cost).toBe(cost);
+    expect(one.costVatRate).toBe(costVatRate);
+    expect(others()).toBe(before);
+  });
+
+  it("asks nothing and keeps the price the admin's while the switch is off", async () => {
+    const product = record("Basmati Rice");
+    const one = product.variants.find(
+      (entry) => entry.packSize.label === "1 kg",
+    )!;
+    expect(one.priceMode).toBe("manual");
+    const { user } = renderProduct("Basmati Rice");
+    await waitFor(() => field("variants.0.regularPrice"));
+    expect(within(packRow("1 kg")).queryByText(NOTE)).toBeNull();
+
+    await retype(user, field("variants.0.regularPrice"), "4.49");
+    await user.tab();
+    await user.click(saveButton());
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({ regularPrice: 449 });
+    expect(calculations()).toEqual([]);
+    expect(one.priceMode).toBe("manual");
+    expect(one.regularPrice).toBe(449);
   });
 });

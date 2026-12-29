@@ -13,7 +13,14 @@ import type {
   TranslatedOptional,
   VatRate,
 } from "./common";
-import type { PriceMode, PricingOverride } from "./supply";
+import type {
+  PriceCalculation,
+  PriceMode,
+  PriceRule,
+  PriceRuleField,
+  PricingOverride,
+  RuleSource,
+} from "./supply";
 
 // --- Images (8.1) -----------------------------------------------------------
 
@@ -579,8 +586,47 @@ export interface VariantInput {
   shipsSeparately?: boolean;
 }
 
-/** `PATCH …/variants/{variantId}`: the count itself changes only through the stock endpoint. */
+/**
+ * `PATCH …/variants/{variantId}`: the count itself changes only through the
+ * stock endpoint. A `regularPrice` sent together with `priceMode: "auto"`
+ * keeps the price following the buying price and sets the margin of the
+ * pack size to the one that gives the price (31, "Regular price and margin").
+ */
 export type VariantPatch = Partial<Omit<VariantInput, "stockQuantity">>;
+
+/**
+ * `POST …/variants/{variantId}/price-calculation` (8): what a regular price
+ * or a margin would make of a pack size whose price follows the buying
+ * price. Each field as in the `PATCH`; one that is left out is as stored.
+ */
+export type PriceCalculationInput = Pick<
+  VariantPatch,
+  "regularPrice" | "priceRule" | "cost" | "costVatRate"
+>;
+
+/** The answer of the price calculation: nothing of it is saved. */
+export interface PriceCalculationResult {
+  productId: Id;
+  variantId: Id;
+  /** The VAT rate of the product. */
+  vatRate: VatRate;
+  /** The buying price the calculation starts from; `null`: none, nothing to calculate. */
+  cost: number | null;
+  /** The rule the pack size would be calculated by; `null` without a buying price. */
+  rule: PriceRule | null;
+  /** Where each value of `rule` comes from. */
+  sources: Record<PriceRuleField, RuleSource> | null;
+  /** The values the pack size would set itself: what a save stores. */
+  priceRule: PricingOverride | null;
+  /** The price the calculation gives, with VAT; `null` without a buying price. */
+  regularPrice: Cents | null;
+  /** The price the margin was worked out from; `null` when it was not worked out from a price. */
+  requestedPrice: Cents | null;
+  /** `false`: no margin gives the price asked for, and `regularPrice` is the nearest one. */
+  exact: boolean;
+  /** The steps, as in `GET /supply/products/{id}/pricing`. */
+  calculated: PriceCalculation | null;
+}
 
 /** `POST /products`: the product with its pack sizes. */
 export interface ProductInput {

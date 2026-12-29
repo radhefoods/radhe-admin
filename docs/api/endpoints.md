@@ -149,6 +149,7 @@ The panel calls nothing else: no third-party service, no analytics, no fonts fro
 | `remove` | DELETE | `/v1/admin/products/:id` |
 | `addVariant` | POST | `/v1/admin/products/:id/variants` |
 | `updateVariant` | PATCH | `/v1/admin/products/:id/variants/:variantId` |
+| `priceCalculation` | POST | `/v1/admin/products/:id/variants/:variantId/price-calculation` |
 | `removeVariant` | DELETE | `/v1/admin/products/:id/variants/:variantId` |
 | `priceHistory` | GET | `/v1/admin/products/:id/variants/:variantId/price-history` |
 | `changeStock` | POST | `/v1/admin/products/:id/variants/:variantId/stock` |

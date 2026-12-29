@@ -18,6 +18,8 @@ import type {
   ImagePatch,
   ListResult,
   PageResult,
+  PriceCalculationInput,
+  PriceCalculationResult,
   PriceChange,
   ProductDetail,
   ProductInput,
@@ -156,6 +158,20 @@ export function productsApi({ request, upload }: SessionTransport) {
       request<{ product: ProductDetail }>(
         `${base}/${id}/variants/${variantId}`,
         { method: "PATCH", body: input },
+      ),
+    /**
+     * What a regular price or a margin would make of a pack size whose
+     * price follows the buying price (8). Saves nothing.
+     */
+    priceCalculation: (
+      id: Id,
+      variantId: Id,
+      input: PriceCalculationInput,
+      signal?: AbortSignal,
+    ) =>
+      request<PriceCalculationResult>(
+        `${base}/${id}/variants/${variantId}/price-calculation`,
+        { method: "POST", body: input, signal },
       ),
     /** Removes a pack size for good: not the last one, not one an order holds (8). */
     removeVariant: (id: Id, variantId: Id) =>

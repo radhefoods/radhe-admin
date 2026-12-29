@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { errorMessage } from "@/lib/api/error-text";
+import { ApiError } from "@/lib/api/errors";
 import type { ProductVariant } from "@/lib/api/types";
 import {
   emptyVariantRow,
+  priceCalculationInput,
+  productErrorField,
   productSchema,
   productDefaults,
   toVariantInput,
@@ -436,5 +440,251 @@ describe("a change of a pack size", () => {
     expect(
       toVariantPatch({ ...variantRow(byHand), regularPrice: "2.49" }, byHand),
     ).toEqual({ regularPrice: 249 });
+  });
+});
+
+describe("regular price and margin of a price that follows the buying price", () => {
+  const product = { fulfilmentPercent: 10, marginPercent: 40 };
+  const own = () =>
+    variant({ priceRule: { fulfilmentPercent: 12, marginPercent: 30 } });
+
+  it("starts with neither field changed last", () => {
+    expect(variantRow(variant()).priceLead).toBe("");
+    expect(emptyVariantRow().priceLead).toBe("");
+  });
+
+  it("sends a regular price typed last together with the mode auto, and nothing else", () => {
+    const row = { ...variantRow(variant()), regularPrice: "2.38" };
+    expect(
+      toVariantPatch({ ...row, priceLead: "price" }, variant(), product),
+    ).toEqual({ priceMode: "auto", regularPrice: 238 });
+    // The price the pack size has already is not a change.
+    expect(
+      toVariantPatch(
+        { ...variantRow(variant()), priceLead: "price" },
+        variant(),
+        product,
+      ),
+    ).toEqual({});
+  });
+
+  it("never sends the margin of the field with a regular price typed last", () => {
+    const row = variantRow(variant());
+    // The margin the calculation answered, or one typed before the price.
+    expect(
+      toVariantPatch(
+        {
+          ...row,
+          priceLead: "price",
+          regularPrice: "2.38",
+          priceRule: { ...row.priceRule, marginPercent: "45" },
+        },
+        variant(),
+        product,
+      ),
+    ).toEqual({ priceMode: "auto", regularPrice: 238 });
+    // A pack size with a rule of its own: the rule is not sent either.
+    const ownRow = variantRow(own());
+    expect(
+      toVariantPatch(
+        {
+          ...ownRow,
+          priceLead: "price",
+          regularPrice: "2.38",
+          priceRule: { ...ownRow.priceRule, marginPercent: "33.64" },
+        },
+        own(),
+        product,
+      ),
+    ).toEqual({ priceMode: "auto", regularPrice: 238 });
+  });
+
+  it("sends a changed fulfilment next to the price, with the margin as it was loaded", () => {
+    const ownRow = variantRow(own());
+    expect(
+      toVariantPatch(
+        {
+          ...ownRow,
+          priceLead: "price",
+          regularPrice: "2.38",
+          priceRule: { fulfilmentPercent: "15", marginPercent: "35.1" },
+        },
+        own(),
+        product,
+      ),
+    ).toEqual({
+      priceMode: "auto",
+      regularPrice: 238,
+      priceRule: { fulfilmentPercent: 15, marginPercent: 30 },
+    });
+    // No margin of its own before: the fulfilment alone.
+    const row = variantRow(variant());
+    expect(
+      toVariantPatch(
+        {
+          ...row,
+          priceLead: "price",
+          regularPrice: "2.38",
+          priceRule: { fulfilmentPercent: "15", marginPercent: "35.1" },
+        },
+        variant(),
+        product,
+      ),
+    ).toEqual({
+      priceMode: "auto",
+      regularPrice: 238,
+      priceRule: { fulfilmentPercent: 15 },
+    });
+  });
+
+  it("sends the rule and no regular price for a margin typed last", () => {
+    const row = variantRow(variant());
+    expect(
+      toVariantPatch(
+        {
+          ...row,
+          priceLead: "margin",
+          // The price of the answer stands in the field: it is not sent.
+          regularPrice: "2.38",
+          priceRule: { ...row.priceRule, marginPercent: "45" },
+        },
+        variant(),
+        product,
+      ),
+    ).toEqual({ priceRule: { marginPercent: 45 } });
+  });
+
+  it("leaves a price by hand as it was while the switch is off", () => {
+    expect(
+      toVariantPatch(
+        {
+          ...variantRow(variant()),
+          auto: false,
+          priceLead: "price",
+          regularPrice: "2.49",
+        },
+        variant(),
+      ),
+    ).toEqual({ priceMode: "manual", regularPrice: 249 });
+  });
+
+  it("asks the calculation what a save would send of the price", () => {
+    const row = variantRow(variant());
+    // Nothing to ask: neither field was changed, or the switch is off.
+    expect(priceCalculationInput(row, variant(), product)).toBeNull();
+    expect(
+      priceCalculationInput(
+        { ...row, auto: false, priceLead: "price", regularPrice: "2.38" },
+        variant(),
+        product,
+      ),
+    ).toBeNull();
+
+    // A price: the price alone, and never a margin.
+    const priced = {
+      ...row,
+      priceLead: "price" as const,
+      regularPrice: "2.38",
+      priceRule: { ...row.priceRule, marginPercent: "45" },
+    };
+    expect(priceCalculationInput(priced, variant(), product)).toEqual({
+      regularPrice: 238,
+    });
+    // A buying price and a VAT rate that are not saved yet go along.
+    expect(
+      priceCalculationInput(
+        { ...priced, cost: "1.50", costVatRate: "19" },
+        variant(),
+        product,
+      ),
+    ).toEqual({ regularPrice: 238, cost: 150, costVatRate: 1900 });
+    // A fulfilment of its own that is not saved yet goes along, too.
+    expect(
+      priceCalculationInput(
+        {
+          ...priced,
+          priceRule: { fulfilmentPercent: "12", marginPercent: "" },
+        },
+        variant(),
+        product,
+      ),
+    ).toEqual({ regularPrice: 238, priceRule: { fulfilmentPercent: 12 } });
+
+    // A margin: the rule of the pack size, and no price.
+    const margined = {
+      ...row,
+      priceLead: "margin" as const,
+      regularPrice: "2.38",
+      priceRule: { ...row.priceRule, marginPercent: "45" },
+    };
+    expect(priceCalculationInput(margined, variant(), product)).toEqual({
+      priceRule: { marginPercent: 45 },
+    });
+    const ownRow = variantRow(own());
+    expect(
+      priceCalculationInput(
+        {
+          ...ownRow,
+          priceLead: "margin",
+          priceRule: { ...ownRow.priceRule, marginPercent: "45" },
+        },
+        own(),
+        product,
+      ),
+    ).toEqual({ priceRule: { fulfilmentPercent: 12, marginPercent: 45 } });
+    // The margin emptied: the pack size follows its product again.
+    expect(
+      priceCalculationInput(
+        {
+          ...variantRow(variant({ priceRule: { marginPercent: 30 } })),
+          priceLead: "margin",
+          priceRule: { fulfilmentPercent: "", marginPercent: "" },
+        },
+        variant({ priceRule: { marginPercent: 30 } }),
+        product,
+      ),
+    ).toEqual({ priceRule: null });
+  });
+
+  it("asks nothing while a field of the calculation is not a value", () => {
+    const row = { ...variantRow(variant()), priceLead: "price" as const };
+    for (const regularPrice of ["", "abc", "0"]) {
+      expect(
+        priceCalculationInput({ ...row, regularPrice }, variant(), product),
+      ).toBeNull();
+    }
+    expect(
+      priceCalculationInput(
+        { ...row, regularPrice: "2.38", cost: "abc" },
+        variant(),
+        product,
+      ),
+    ).toBeNull();
+    expect(
+      priceCalculationInput(
+        {
+          ...row,
+          priceLead: "margin",
+          priceRule: { fulfilmentPercent: "", marginPercent: "100" },
+        },
+        variant(),
+        product,
+      ),
+    ).toBeNull();
+  });
+
+  it("puts a price below what the pack costs at the regular price, whatever the sale", () => {
+    const refused = new ApiError({
+      status: 400,
+      code: "PRODUCT_PRICE_INVALID",
+      message: "refused",
+      details: { regularPrice: 100, lowestPrice: 164 },
+    });
+    for (const sale of ["none", "price", "percent"] as const) {
+      expect(productErrorField(refused, sale)).toBe("regularPrice");
+    }
+    expect(errorMessage(refused)).toBe(
+      "This price is below what the pack costs. The lowest price is €1.64. To sell for less, switch off 'Price follows the buying price'.",
+    );
   });
 });

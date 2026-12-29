@@ -451,6 +451,14 @@ export function errorMessage(error: unknown): string {
         break;
     }
   }
+  // A regular price typed for a pack size that follows the buying price:
+  // no margin is negative, and the API names the lowest price (31).
+  if (hasErrorCode(error, "PRODUCT_PRICE_INVALID")) {
+    const lowest = error.details?.lowestPrice;
+    if (typeof lowest === "number") {
+      return `This price is below what the pack costs. The lowest price is ${formatMoney(lowest)}. To sell for less, switch off 'Price follows the buying price'.`;
+    }
+  }
   if (hasErrorCode(error, "IMAGE_LIMIT_REACHED")) {
     const d = error.details;
     if (d && typeof d.remaining === "number") {

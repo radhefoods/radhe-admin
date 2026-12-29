@@ -65,11 +65,24 @@ In each row of the pack-size table (`Row` in `variant-rows.tsx`, schema in `prod
 | Buying price | `cost` | Euros with up to six decimals, up to €100,000; sent as cents with up to four decimals (`parseCost`). Emptied on a saved pack size: sent as `null`, which removes it. |
 | VAT of the supplier | `costVatRate` | Optional. Percent, 0 to 100, sent in hundredths of a percent (`7` is `700`). Empty: the VAT rate of the product counts. Emptied on a saved pack size: sent as `null`. It changes no price, only what the supplier is paid and the VAT left to pay. |
 | Price follows the buying price | `priceMode` | On is `auto`, off is `manual`. |
-| Regular price | `regularPrice` | Read-only while the switch is on. |
+| Regular price | `regularPrice` | An input also while the switch is on (since 2026-12-28): typing it changes the margin of the pack size. Read-only only on a new row whose price the rule filled in. |
 
-- While the switch is on, the form **never sends a regular price** for a saved pack size: the API would take a price without a mode as the admin's and make the pack size `manual` (`toVariantPatch`).
-- The hint under the price says what will happen: "Calculated from the buying price.", "Calculated. After saving: about €2.73." (when the typed buying price or rule gives another price), or "Calculated, but there is no buying price yet: it stays as it is."
 - A **new** pack size needs a regular price even in `auto`. The form fills in what the rule gives and locks the field; while the rule is not known or there is no buying price, the price is typed.
+
+### Regular price and margin while the switch is on
+
+On a saved pack size in `auto`, regular price and margin are the two ends of one calculation (API reference, section 31, "Regular price and margin"). The admin types either and the API answers the other. The panel calculates neither.
+
+- **The call.** `POST …/variants/{variantId}/price-calculation` (`api.products.priceCalculation`), 400 ms after the typing rests and when the field is left (`usePriceLink` in `price-link.ts`). It saves nothing. It is asked exactly what a save would send of the price (`priceCalculationInput`), so the answer is what the save will store.
+- **A regular price typed**: the body is `{ regularPrice }`, and `rule.marginPercent` of the answer goes into the Margin field. **A margin typed**: the body is `{ priceRule }` with the own values of the pack size, and `regularPrice` of the answer goes into the Regular price field. A buying price, a VAT rate of the supplier and a fulfilment of the pack size go along only while the form holds values for them that are not saved; when one of them changes after a price or a margin was typed, the API is asked again.
+- **Which one was changed last** is kept in the row (`priceLead`: `""`, `price` or `margin`). It is not a field of the pack size.
+- **Saving** (`pricePatch`). Price last: `priceMode: "auto"` together with `regularPrice`, because a price without a mode would make the pack size `manual`. The margin in the field is never sent with it: a margin that differs from the one in force would count before the price. A changed fulfilment goes along with the margin as it was loaded. Margin last: `priceRule` as before, without a regular price. Neither: as before, nothing of the price.
+- **`exact: false`**: no margin gives the price typed. When the field is left it takes `regularPrice` of the answer, and the hint says "No margin gives exactly €16.13. The nearest price is €16.12."
+- **`400 PRODUCT_PRICE_INVALID` with `details.lowestPrice`**, from the calculation and from the save: "This price is below what the pack costs. The lowest price is €10.70. To sell for less, switch off 'Price follows the buying price'." under the Regular price field (`errorMessage`). The margin stays as it was.
+- **`cost: null`**: no buying price, nothing to calculate. The margin stays as it was, and the price is saved as typed.
+- **The hint under the price**: "Changing the price changes the margin of this pack size. The buying price, fulfilment and VAT stay as they are." Two notes of before stay: "Calculated. After saving: about €2.73." while neither price nor margin was typed and the buying price or rule in the form gives another price, and "Calculated, but there is no buying price yet: it stays as it is."
+- **One limit of the API**: a regular price that equals the one the pack size has is not taken as typed. With another buying price or fulfilment in the same form, the save calculates a new price by the margin in force; the hint then says "Calculated. After saving: about …" with the price of the answer.
+- Switching the switch off gives the price back to the admin: a margin the API answered for a typed price is taken out of the field again.
 
 ### Give a pack size a price rule of its own
 
@@ -137,6 +150,7 @@ Query keys: `supply.settings` and `products.pricing(id)`. The second is a key of
 | `src/features/supply/rule-fields.tsx` | `RuleOverrideFields`: the two optional fields, shared by pack size, product and category. |
 | `src/features/catalogue/pricing-panel.tsx` | `PricingPanel`, `VariantBreakdown`, `ProductRuleForm`. |
 | `src/features/catalogue/variant-rows.tsx`, `product-schema.ts`, `product-form.tsx` | The row fields, `toVariantInput` / `toVariantPatch`, and the `quote` that previews a price. |
+| `src/features/catalogue/price-link.ts` | `usePriceLink`: the call to the price calculation and what its answer puts into the row. |
 | `src/features/catalogue/category-dialog.tsx`, `category-schema.ts` | The rule and `nonFood` of a category. |
 | `src/lib/api/types/supply.ts` | `PriceRule`, `PricingOverride`, `SupplySettings`, `ProductPricing`, `PRICE_RULE_LIMITS`. |
 | `src/features/supply/pricing.test.ts`, `pricing-flows.test.tsx`, `src/features/catalogue/variant-pricing.test.ts` | The calculation and the levels; the settings page, the block, the rows, the category; what a row sends. |

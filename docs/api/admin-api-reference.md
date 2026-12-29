@@ -1341,7 +1341,7 @@ A pack size (an entry of `variants`; the same fields for `POST …/{id}/variants
 
 ### `PATCH /v1/admin/products/{id}/variants/{variantId}`
 
-**Purpose:** Change a pack size; send only what changes. `salePrice: null` ends a sale; sending neither `salePrice` nor `discountPercent` keeps the current sale. `gtin: null` and `lowStockThreshold: null` remove them. A changed `packSize` renames the URL of the pack size. `isEnabled: false` takes it out of the shop (and `true` brings it back). A changed price writes a price-history entry; the default pack size is computed again. The stock itself changes through the stock endpoint only: `stockQuantity` is refused (`400 VALIDATION_FAILED`).
+**Purpose:** Change a pack size; send only what changes. `salePrice: null` ends a sale; sending neither `salePrice` nor `discountPercent` keeps the current sale. `gtin: null` and `lowStockThreshold: null` remove them. A changed `packSize` renames the URL of the pack size. `isEnabled: false` takes it out of the shop (and `true` brings it back). A changed price writes a price-history entry; the default pack size is computed again. The stock itself changes through the stock endpoint only: `stockQuantity` is refused (`400 VALIDATION_FAILED`). A `regularPrice` sent without `priceMode` makes the price the admin's (`manual`); sent together with `priceMode: "auto"` (since 2026-12-28) the price keeps following the buying price, and the margin of the pack size becomes the one that gives the price (section 31, "Regular price and margin").
 
 **Permission:** `catalog.manage`.
 
@@ -1349,7 +1349,48 @@ A pack size (an entry of `variants`; the same fields for `POST …/{id}/variants
 
 **Success Response (200):** `{ "product": { …detail… } }`
 
-**Possible Errors:** `404 PRODUCT_NOT_FOUND`, `404 PRODUCT_VARIANT_NOT_FOUND`, `400 PRODUCT_VARIANT_INVALID` (the new unit is of another family, or the new pack or article number exists on the product already), `400 PRODUCT_PRICE_INVALID`, `409 PRODUCT_SKU_TAKEN`, `409 PRODUCT_SLUG_TAKEN`, `400 VALIDATION_FAILED`.
+**Possible Errors:** `404 PRODUCT_NOT_FOUND`, `404 PRODUCT_VARIANT_NOT_FOUND`, `400 PRODUCT_VARIANT_INVALID` (the new unit is of another family, or the new pack or article number exists on the product already), `400 PRODUCT_PRICE_INVALID` (also for a regular price below what the pack costs, sent with `priceMode: "auto"`: `details { regularPrice, lowestPrice }`), `409 PRODUCT_SKU_TAKEN`, `409 PRODUCT_SLUG_TAKEN`, `400 VALIDATION_FAILED`.
+
+### `POST /v1/admin/products/{id}/variants/{variantId}/price-calculation`
+
+**Purpose:** What a regular price or a margin would make of a pack size whose price follows the buying price. Saves nothing: the form of a pack size calls it while the admin types (section 31, "Regular price and margin").
+
+**Permission:** `catalog.manage`.
+
+**Request Body:** `{ "regularPrice"?: int, "priceRule"?: { "fulfilmentPercent"?: number | null, "marginPercent"?: number | null } | null, "cost"?: number | null, "costVatRate"?: int | null }`, each as in `PATCH …/variants/{variantId}`; a field that is left out is as stored. Send `regularPrice` to get the margin that gives it, or `priceRule` with a `marginPercent` to get the price that margin gives. `cost` and `costVatRate` only when the form holds values that are not saved yet.
+
+**Success Response (200):** the answer to `{ "regularPrice": 1613 }` for a pack with a buying price of 9.00, 10 % fulfilment and 7 % VAT:
+
+```json
+{
+  "productId": "665f1c2e9b1d4a0012ab34cd",
+  "variantId": "665f1c2e9b1d4a0012ab34ce",
+  "vatRate": 700,
+  "cost": 900,
+  "rule": { "fulfilmentPercent": 10, "marginPercent": 33.64 },
+  "sources": { "fulfilmentPercent": "shop", "marginPercent": "variant" },
+  "priceRule": { "marginPercent": 33.64 },
+  "regularPrice": 1612,
+  "requestedPrice": 1613,
+  "exact": false,
+  "calculated": {
+    "cost": 900,
+    "fulfilment": 100,
+    "buyingTotal": 1000,
+    "supplierVat": 70,
+    "supplierPayment": 1070,
+    "margin": 507,
+    "net": 1507,
+    "vat": 105,
+    "price": 1612,
+    "netVat": 35
+  }
+}
+```
+
+`rule` is the rule the pack size would be calculated by and `sources` where each value comes from (`shop`, `category`, `product`, `variant`). `priceRule` holds the values the pack size would set itself: what a save stores. `regularPrice` is the price the calculation gives, in cents with VAT. `requestedPrice` is the price the margin was worked out from, or null when the margin was not worked out from a price. `exact: false` says that no margin gives the price asked for and `regularPrice` is the nearest one. `calculated` holds the steps, as in `GET /v1/admin/supply/products/{id}/pricing`. Without a buying price `cost`, `rule`, `sources`, `regularPrice` and `calculated` are null and `exact` is true.
+
+**Possible Errors:** `400 PRODUCT_PRICE_INVALID` (the regular price is below what the pack costs; `details { regularPrice, lowestPrice }`), `404 PRODUCT_NOT_FOUND`, `404 PRODUCT_VARIANT_NOT_FOUND`, `400 VALIDATION_FAILED`.
 
 ### `DELETE /v1/admin/products/{id}/variants/{variantId}`
 
@@ -2742,6 +2783,8 @@ Added on 2026-11-10 ([supplier-import-and-pricing.md](../features/supplier-impor
 **Calculated prices (margin formula since 2026-12-07).** Two margins, each a share of the result and below 100: buying price ÷ (1 − `fulfilmentPercent` / 100) is what the pack costs; that ÷ (1 − `marginPercent` / 100) is the price without VAT; plus the VAT of the product. Every step is rounded to the cent: 100.00 at 10 and 40 is 111.11, then 185.18, then 198.14 with 7 % VAT. The rule of the shop is in the supply settings; a category and a product can set single values differently with `pricing { fulfilmentPercent?, marginPercent? }` on `POST`/`PATCH` of categories and products (null removes it; both answers include `pricing`). Values go from 0 to 99.99 with two decimals; 100 and more, and the fields of before (`markupPercent`, `extraPercent`, `extraAmount`), answer `400 VALIDATION_FAILED`. Pack sizes accept and answer `cost` (cents, decimals allowed), `costVatRate` (the VAT rate of the supplier in hundredths of a percent, null removes it; without it the rate of the product counts; an upload sets it from the supplier's file) and `priceMode` (`auto`: the regular price follows the calculation; `manual`: only the admin changes it). Sending a `regularPrice` without `priceMode` makes a pack size `manual`. Every change of a rule, of the category or VAT rate of a product, or of the parent of a category calculates the `auto` prices under it again in the same request. A rule stored before 2026-12-07 is answered as the margins that give the same price until `npm run db:price-rules` has rewritten it ([supplier import and pricing](../features/supplier-import-and-pricing.md#from-markup-to-margin)).
 
 **A rule per pack size (added 2026-11-11).** A pack size (SKU) can set values of the rule itself, below its product: `priceRule { fulfilmentPercent?, marginPercent? }` on a pack size, in `POST /v1/admin/products` (inside `variants[]`), `POST /v1/admin/products/{id}/variants` and `PATCH /v1/admin/products/{id}/variants/{variantId}`. Both from 0 to 99.99 with two decimals; `400 VALIDATION_FAILED` otherwise. Each value is taken from the nearest level that sets it: pack size, product, category, shop. A value left out or sent as `null` follows the level above; what is sent replaces what the pack size had, and `priceRule: null` (or `{}`) removes it. Every pack size in the admin answers carries `priceRule`: the object, or `null` when it follows its product, which is the case for every pack size until the admin sets something. A pack size in mode `auto` is calculated again in the same request; one in mode `manual` keeps its price, and its rule then only says what that price earns. An upload of the supplier's file calculates each `auto` pack size by its own rule. In `GET /v1/admin/supply/products/{id}/pricing` the top-level `rule`, `sources` and `override` are those of the product, and every entry of `variants` has its own `rule` (what it is calculated by), `sources` (`shop`, `category`, `product` or `variant` per value) and `override` (what the pack size sets itself, or `null`); `calculated` and `profit` use the rule of the pack size. The order snapshot (`costing`, section 32) holds the rule of the pack size that was ordered. Example: Rice 5 kg without `priceRule` follows the shop (10 % and 40 %); Rice 10 kg with `priceRule: { "fulfilmentPercent": 12, "marginPercent": 30 }` is calculated with 12 % and 30 %.
+
+**Regular price and margin (added 2026-12-28).** On a pack size in mode `auto` the admin can set the margin or the regular price, and the other follows. `PATCH /v1/admin/products/{id}/variants/{variantId}` with `priceRule.marginPercent` calculates the price, as before. The same call with `{ "priceMode": "auto", "regularPrice": 1605 }` keeps the mode and sets the margin of the pack size to the one that gives the price (`priceRule.marginPercent`, two decimals); the answer carries both. Only the margin changes: buying price, fulfilment charge, the VAT rate of the supplier, the VAT of the product, the rules above the pack size and the other pack sizes stay. The price stored is the one the calculation gives for that margin. It is the price sent, except where no margin gives it: the VAT is rounded on its own, so at 7 % there is 16.12 and 16.14 and no 16.13, and then the nearest price is stored (the lower of two equally near). A price below the buying cost plus VAT is refused with `400 PRODUCT_PRICE_INVALID` and `details { regularPrice, lowestPrice }`: no margin is negative. Without a buying price the price is stored as sent and the rule stays. Sent in one request, a `priceRule.marginPercent` that differs from the margin in force counts and the price follows from it; a margin that is as it was leaves the word to `regularPrice`. A `regularPrice` without `priceMode` makes the pack size `manual` as before, and on creation the price of an `auto` pack size is still a placeholder. `POST /v1/admin/products/{id}/variants/{variantId}/price-calculation` answers the same figures without saving (section 8). Example: buying price 9.00, fulfilment 10 %, VAT 7 %; a regular price of 16.05 gives `priceRule { "marginPercent": 33.33 }`, and a buying price of 12.00 then gives 21.39.
 
 **Before a product is sold (changed 2026-12-07).** A product is saved and activated whatever it lacks: `POST /v1/admin/products` and `PATCH /v1/admin/products/{id}` with `status: "active"` are never refused for it, and `409 PRODUCT_NOT_READY` no longer exists. Every product answer of the admin API (list, detail, `POST`, `PATCH`) has `readiness: { ready, missing, waived, warnings, held }`. `missing`: `category` (still in "Unsorted"), for food `name_de`, `ingredients_de`, `allergens_de`, `responsible_business` (`food.manufacturer`), and for goods the supplier's file marks `alcohol`, `tobacco`, `deposit`, `fireworks`, `hair_dye`, `health_product`. `warnings` hold nothing up. Food is every product outside a category with `nonFood: true` (categories accept and answer `nonFood`; it counts for the categories below). A check that does not apply is waived per product with `publishWaivers: [...]` on the product. The supply settings carry `purchaseCheck` (default false; `PUT` takes it, left out: unchanged): while it is on, customers cannot order an active product with something in `missing` (`held: true`; the shop answers `canOrder: false` with `product_unavailable`, the checkout `409 ORDER_ITEMS_NOT_ORDERABLE`). `GET /v1/admin/products?incomplete=true|false` filters by it, and `GET /v1/admin/products/{id}/readiness` answers `{ readiness, enforced }`. A product row of a spreadsheet import that left its product active and incomplete has `missing: [...]` in the report. `publishCheck` is still taken and answered and has no effect. A brand with an empty `name` marks a prefix that is not a brand. Details: [supplier import and pricing](../features/supplier-import-and-pricing.md#before-a-product-is-sold).
 

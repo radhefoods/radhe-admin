@@ -47,8 +47,10 @@ import {
 import { readImage, storeImage, uploadedFiles } from "../media.ts";
 import {
   cleanOverride,
+  marginOfPrice,
   MAX_RULE_PERCENT,
   priceFromCost,
+  roundPercent,
   ruleOf,
   sameOverride,
 } from "../pricing.ts";
@@ -698,6 +700,90 @@ export function createVariant(
   return variant;
 }
 
+/** The fields the price calculation takes: each as in the `PATCH` of a pack size (8). */
+const zPriceCalculation = z.strictObject({
+  regularPrice: zCents(1).optional(),
+  priceRule: variantFields.priceRule,
+  cost: variantFields.cost,
+  costVatRate: variantFields.costVatRate,
+});
+
+/**
+ * The price of a pack size that follows the buying price, after a change
+ * the admin makes to it (31, "Regular price and margin"): a margin that is
+ * sent gives the price, and a regular price that is sent gives the margin,
+ * which then is the pack size's own. Buying price, fulfilment charge and
+ * VAT stay as they are. Sent together, a changed margin counts and the
+ * price follows from it. `null` without a buying price.
+ */
+function followingPrice(
+  db: Db,
+  product: ProductRecord,
+  variant: VariantRecord,
+  input: z.output<typeof zPriceCalculation>,
+) {
+  const cost = input.cost === undefined ? variant.cost : input.cost;
+  if (!(cost && cost > 0)) return null;
+  const now = ruleOf(db, product, variant).rule;
+  let priceRule =
+    input.priceRule === undefined
+      ? cleanOverride(variant.priceRule)
+      : cleanOverride(input.priceRule);
+  const sentMargin = input.priceRule?.marginPercent;
+  const marginChanged =
+    typeof sentMargin === "number" &&
+    sentMargin !== roundPercent(now.marginPercent);
+  const marginFromPrice =
+    input.regularPrice !== undefined &&
+    input.regularPrice !== variant.regularPrice &&
+    !marginChanged;
+
+  if (marginFromPrice) {
+    const price = input.regularPrice as number;
+    const { fulfilmentPercent } = ruleOf(db, product, { priceRule }).rule;
+    const found = marginOfPrice(
+      cost,
+      fulfilmentPercent,
+      product.vatRate,
+      price,
+    );
+    if (!found) {
+      throw fail(
+        400,
+        "PRODUCT_PRICE_INVALID",
+        "The regular price is below what the pack costs: no margin gives it. Set a higher price, or let the price no longer follow the buying price.",
+        {
+          regularPrice: price,
+          lowestPrice: priceFromCost(
+            cost,
+            { fulfilmentPercent, marginPercent: 0 },
+            product.vatRate,
+          ).price,
+        },
+      );
+    }
+    priceRule = { ...priceRule, marginPercent: found.marginPercent };
+  }
+
+  const resolved = ruleOf(db, product, { priceRule });
+  const supplierVatRate =
+    (input.costVatRate === undefined
+      ? variant.costVatRate
+      : input.costVatRate) ?? product.vatRate;
+  return {
+    ...resolved,
+    cost,
+    priceRule,
+    marginFromPrice,
+    calculated: priceFromCost(
+      cost,
+      resolved.rule,
+      product.vatRate,
+      supplierVatRate,
+    ),
+  };
+}
+
 /** Changes a pack size; the price history and the URL follow (8). */
 export function applyVariantPatch(
   db: Db,
@@ -707,7 +793,18 @@ export function applyVariantPatch(
   adminId: string,
   now: number,
 ): void {
-  const regularPrice = input.regularPrice ?? variant.regularPrice;
+  // A regular price typed for a pack size that follows the buying price
+  // (`priceMode: "auto"` is sent with it) does not end the calculation: the
+  // margin of the pack size becomes the one that gives the price (31).
+  const following =
+    input.priceMode === "auto" &&
+    input.regularPrice !== undefined &&
+    input.regularPrice !== variant.regularPrice
+      ? followingPrice(db, product, variant, input)
+      : null;
+  const regularPrice = following
+    ? following.calculated.price
+    : (input.regularPrice ?? variant.regularPrice);
   const salePrice = resolveSale(regularPrice, input, variant.salePrice);
   const sku =
     input.sku === undefined
@@ -755,8 +852,10 @@ export function applyVariantPatch(
   if (priceMode !== undefined) variant.priceMode = priceMode;
   // The rule of the pack size: the values that are set, or none.
   let ruleChanged = false;
-  if (input.priceRule !== undefined) {
-    const priceRule = cleanOverride(input.priceRule);
+  if (input.priceRule !== undefined || following?.marginFromPrice) {
+    const priceRule = following
+      ? following.priceRule
+      : cleanOverride(input.priceRule);
     ruleChanged = !sameOverride(priceRule, variant.priceRule);
     variant.priceRule = priceRule;
   }
@@ -1413,6 +1512,35 @@ export function registerCatalog(router: Router): void {
       applyVariantPatch(ctx.db, product, variant, input, ctx.admin.id, ctx.now);
       syncAutomaticPrices(ctx.db, ctx.now);
       return json({ product: productDetail(ctx.db, product) });
+    },
+  );
+
+  // What a regular price or a margin would make of a pack size whose price
+  // follows the buying price (8). Nothing is written.
+  router.post(
+    `${products}/:id/variants/:variantId/price-calculation`,
+    { permission: "catalog.manage" },
+    async (ctx) => {
+      const input = await ctx.body(zPriceCalculation);
+      const product = productById(ctx.db, ctx.params.id ?? "");
+      const variant = variantById(product, ctx.params.variantId ?? "");
+      const result = followingPrice(ctx.db, product, variant, input);
+      const requested = result?.marginFromPrice
+        ? (input.regularPrice ?? null)
+        : null;
+      return json({
+        productId: product.id,
+        variantId: variant.id,
+        vatRate: product.vatRate,
+        cost: result?.cost ?? null,
+        rule: result?.rule ?? null,
+        sources: result?.sources ?? null,
+        priceRule: result?.priceRule ?? null,
+        regularPrice: result?.calculated.price ?? null,
+        requestedPrice: requested,
+        exact: requested === null || requested === result?.calculated.price,
+        calculated: result?.calculated ?? null,
+      });
     },
   );
 
