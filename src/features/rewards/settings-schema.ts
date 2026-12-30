@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { REWARDS_RULES, type RewardsSettings } from "@/lib/api/types";
+import {
+  REWARDS_RULES,
+  type RewardsSettings,
+  type RewardsSettingsInput,
+} from "@/lib/api/types";
 import { berlinToIso, toLocalInput } from "@/lib/format/dates";
 import { centsToInput } from "@/lib/format/money";
 import { zInt, zOptionalEuros, zOptionalInt } from "@/lib/validation";
@@ -68,11 +72,11 @@ export const rewardsSettingsSchema = z
     earning: z.object({
       order: z.object({
         enabled: z.boolean(),
-        coinsPerEuro: zDecimal({
+        percent: zDecimal({
           min: 0,
-          max: REWARDS_RULES.coinsPerEuroMax,
-          decimals: REWARDS_RULES.coinsPerEuroDecimals,
-          example: "1",
+          max: REWARDS_RULES.percentMax,
+          decimals: REWARDS_RULES.percentDecimals,
+          example: "50",
         }),
       }),
       welcome: coinsRule,
@@ -93,12 +97,6 @@ export const rewardsSettingsSchema = z
     }),
     redemption: z.object({
       enabled: z.boolean(),
-      percentPerCoin: zDecimal({
-        min: REWARDS_RULES.percentPerCoinMin,
-        max: REWARDS_RULES.percentPerCoinMax,
-        decimals: REWARDS_RULES.percentPerCoinDecimals,
-        example: "0.01",
-      }),
       minCoins: zOptionalInt({ min: 0, max: REWARDS_RULES.coinsMax }),
       minRedeemValue: zOptionalEuros({ max: REWARDS_RULES.centsMax }),
       minOrderValue: zOptionalEuros({ max: REWARDS_RULES.centsMax }),
@@ -108,7 +106,10 @@ export const rewardsSettingsSchema = z
     }),
     expiry: z.object({
       enabled: z.boolean(),
-      inactivityMonths: zInt({ min: 1, max: 120 }),
+      validityDays: zInt({
+        min: REWARDS_RULES.validityDaysMin,
+        max: REWARDS_RULES.validityDaysMax,
+      }),
     }),
   })
   .superRefine((values, context) => {
@@ -139,7 +140,7 @@ export function settingsDefaults(saved: RewardsSettings): RewardsFormValues {
     earning: {
       order: {
         enabled: earning.order.enabled,
-        coinsPerEuro: text(earning.order.coinsPerEuro),
+        percent: text(earning.order.percent),
       },
       welcome: {
         enabled: earning.welcome.enabled,
@@ -169,7 +170,6 @@ export function settingsDefaults(saved: RewardsSettings): RewardsFormValues {
     },
     redemption: {
       enabled: redemption.enabled,
-      percentPerCoin: text(redemption.percentPerCoin),
       minCoins: redemption.minCoins === null ? "" : text(redemption.minCoins),
       minRedeemValue: centsToInput(redemption.minRedeemValue),
       minOrderValue: centsToInput(redemption.minOrderValue),
@@ -182,13 +182,17 @@ export function settingsDefaults(saved: RewardsSettings): RewardsFormValues {
     },
     expiry: {
       enabled: expiry.enabled,
-      inactivityMonths: text(expiry.inactivityMonths),
+      validityDays: text(expiry.validityDays),
     },
   };
 }
 
-/** The whole document for `PUT /rewards/settings`. */
-export function toSettings(values: RewardsFormOutput): RewardsSettings {
+/**
+ * The document for `PUT /rewards/settings`: the reward as a percentage,
+ * and without `redemption.percentPerCoin` and `expiry.inactivityMonths`,
+ * which the API does not read any more and keeps as they are stored.
+ */
+export function toSettings(values: RewardsFormOutput): RewardsSettingsInput {
   const { earning, redemption, expiry } = values;
   return {
     enabled: values.enabled,

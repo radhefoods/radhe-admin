@@ -23,7 +23,7 @@ import { formatDateTime } from "@/lib/format/dates";
 import { useNow } from "@/lib/hooks/use-now";
 import { pageFailed } from "@/lib/query/page-state";
 import { useRewardsSettings, useSaveRewardsSettings } from "./queries";
-import { campaignState, redemptionExample } from "./rules";
+import { campaignState, coinValueText, earningExample } from "./rules";
 import {
   rewardsSettingsSchema,
   settingsDefaults,
@@ -91,9 +91,7 @@ function RewardsSettingsForm({ saved }: { saved: RewardsSettings }) {
   });
 
   const values = form.watch();
-  const percent = asNumber(values.redemption.percentPerCoin);
-  const example =
-    percent !== null && percent > 0 ? redemptionExample(percent) : null;
+  const example = earningExample(asNumber(values.earning.order.percent) ?? 50);
   const campaign = campaignState(saved.earning.campaign, now.getTime());
 
   return (
@@ -128,22 +126,24 @@ function RewardsSettingsForm({ saved }: { saved: RewardsSettings }) {
 
       <Group
         title="Earning"
-        description="Each rule has its own switch. Guests have no coins; nothing is earned before a delivery."
+        description="Each rule has its own switch. Guests have no coins; an order earns nothing before its payment."
       >
-        <SettingRow explanation="Given when the order is delivered, on the goods paid for after the discount code and the coins redeemed, delivery excluded, rounded to the nearest coin: €51.78 are 52 coins at one coin per euro.">
+        <SettingRow
+          explanation={`${example}. Credited with the payment, on what the customer paid: the total of the order, delivery included, after the discount code and the coins redeemed, rounded to the nearest coin.`}
+        >
           <div className="flex flex-col gap-3">
             <SwitchField
               form={form}
               name="earning.order.enabled"
-              label="Delivered orders earn coins"
+              label="Paid orders earn coins"
             />
             <UnitField
               form={form}
-              name="earning.order.coinsPerEuro"
-              label="Coins per euro"
-              unit="per €"
+              name="earning.order.percent"
+              label="Reward percentage"
+              unit="%"
               decimal
-              hint={`0 to ${REWARDS_RULES.coinsPerEuroMax.toLocaleString("en")}, up to ${REWARDS_RULES.coinsPerEuroDecimals} decimals.`}
+              hint={`0 to ${REWARDS_RULES.percentMax.toLocaleString("en")}, up to ${REWARDS_RULES.percentDecimals} decimals.`}
               disabled={!values.earning.order.enabled}
             />
           </div>
@@ -271,30 +271,21 @@ function RewardsSettingsForm({ saved }: { saved: RewardsSettings }) {
 
       <Group
         title="Redemption"
-        description="A coin is worth a percentage of the goods it is redeemed on, after the discount code; the delivery fee is never reduced. An empty minimum or cap is off."
+        description="Coins are taken off the goods, after the discount code; the delivery fee is never reduced. An empty minimum or cap is off."
       >
         <SwitchField
           form={form}
           name="redemption.enabled"
           label="Coins can be redeemed at checkout"
         />
-        <SettingRow
-          explanation={
-            example
-              ? `${example.coins} coins = ${example.percent} % of the goods: ${example.onFifty} on €50.00 of goods. The same coins take more off a larger order.`
-              : "Example: at 0.01 % per coin, 100 coins are 1 % of the goods."
-          }
-        >
-          <UnitField
-            form={form}
-            name="redemption.percentPerCoin"
-            label="Percent per coin"
-            unit="%"
-            decimal
-            hint={`${REWARDS_RULES.percentPerCoinMin} to ${REWARDS_RULES.percentPerCoinMax}, up to ${REWARDS_RULES.percentPerCoinDecimals} decimals.`}
-            disabled={!values.redemption.enabled}
-          />
-        </SettingRow>
+        <div className="flex flex-col gap-0.5">
+          <p className="text-sm font-semibold text-ink tabular">
+            {coinValueText()}
+          </p>
+          <p className="text-13 text-ink-muted">
+            Coins of an order can be redeemed 15 days after the payment.
+          </p>
+        </div>
         <SettingRow explanation="A customer below the minimum coins cannot redeem yet; a redemption worth less than the minimum value is refused; the goods of the cart must reach the minimum goods value.">
           <div className="grid gap-4 sm:grid-cols-2">
             <UnitField
@@ -351,18 +342,14 @@ function RewardsSettingsForm({ saved }: { saved: RewardsSettings }) {
 
       <Group
         title="Expiry"
-        description="Off by default. On: the whole balance expires after the months without earning or spending; accounts with coins held by an open checkout wait."
+        description="Off by default. On: coins expire when the validity period has passed since the day they were credited."
       >
-        <SwitchField
-          form={form}
-          name="expiry.enabled"
-          label="Idle balances expire"
-        />
+        <SwitchField form={form} name="expiry.enabled" label="Coins expire" />
         <UnitField
           form={form}
-          name="expiry.inactivityMonths"
-          label="Months without a movement"
-          unit="months"
+          name="expiry.validityDays"
+          label="Validity period (days)"
+          hint={`${REWARDS_RULES.validityDaysMin} to ${REWARDS_RULES.validityDaysMax.toLocaleString("en")}. A change applies to future orders only.`}
           fieldClassName="max-w-xs"
           disabled={!values.expiry.enabled}
         />

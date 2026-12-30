@@ -14,6 +14,7 @@ import type {
   RewardTransaction,
   RewardTransactionQuery,
   RewardsSettings,
+  RewardsSettingsInput,
   RewardsSummary,
 } from "../types";
 
@@ -22,8 +23,8 @@ export function rewardsApi({ request }: SessionTransport) {
   return {
     getSettings: (signal?: AbortSignal) =>
       request<{ settings: RewardsSettings }>(`${base}/settings`, { signal }),
-    /** The whole document, every time. */
-    putSettings: (settings: RewardsSettings) =>
+    /** The whole document, every time, but the two fields that are not read any more. */
+    putSettings: (settings: RewardsSettingsInput) =>
       request<{ settings: RewardsSettings }>(`${base}/settings`, {
         method: "PUT",
         body: settings,

@@ -1,7 +1,9 @@
 // Section 30: points and rewards (loyalty coins). doc/REWARDS.md has the
-// rules: customers collect coins for delivered orders, the sign-up,
-// referrals and published reviews, and redeem them at checkout for a
-// percentage of the goods per coin. The admin sets every rule here.
+// rules, as of 2026-12-30: customers collect coins for paid orders, the
+// sign-up, referrals and published reviews, and redeem them at checkout,
+// 100 coins for one euro. The coins of an order are credited with its
+// payment, can be redeemed 15 days later and expire after a validity
+// period. The admin sets every other rule here.
 
 import type {
   AdminRef,
@@ -15,13 +17,12 @@ import type {
 
 /** The API's ranges for the settings (REWARDS.md, section 4). */
 export const REWARDS_RULES = {
-  /** `coinsPerEuro`: 0 to 1000, up to four decimals. */
-  coinsPerEuroMax: 1000,
-  coinsPerEuroDecimals: 4,
-  /** `percentPerCoin`: 0.000001 to 10, up to six decimals. */
-  percentPerCoinMin: 0.000001,
-  percentPerCoinMax: 10,
-  percentPerCoinDecimals: 6,
+  /** `earning.order.percent`: 0 to 100,000, up to two decimals. */
+  percentMax: 100_000,
+  percentDecimals: 2,
+  /** `expiry.validityDays`: 1 to 3650. */
+  validityDaysMin: 1,
+  validityDaysMax: 3650,
   multiplierMin: 1,
   multiplierMax: 10,
   /** Cents of a minimum or a cap. */
@@ -40,8 +41,12 @@ export interface RewardsSettings {
   /** Off: nothing is earned or redeemed; balances stay and are shown. */
   enabled: boolean;
   earning: {
-    /** Coins per euro of goods paid, given at delivery. */
-    order: { enabled: boolean; coinsPerEuro: number };
+    /**
+     * What a paid order earns, credited with the payment: `percent` of
+     * what the customer paid (100 = one coin per euro). `coinsPerEuro`
+     * is the same number as the API stores it (`percent / 100`).
+     */
+    order: { enabled: boolean; coinsPerEuro: number; percent: number };
     /** Once per email address, after the verified sign-up. */
     welcome: RewardCoinsRule;
     referral: {
@@ -62,7 +67,7 @@ export interface RewardsSettings {
   };
   redemption: {
     enabled: boolean;
-    /** Percent of the goods one coin takes off: 0.01 = 100 coins are 1 %. */
+    /** Not read since 2026-12-30: a coin is one cent, fixed in the API. */
     percentPerCoin: number;
     /** A balance below this cannot redeem; `null` = off. */
     minCoins: number | null;
@@ -77,15 +82,35 @@ export interface RewardsSettings {
   };
   expiry: {
     enabled: boolean;
-    /** The whole balance expires after this many months without a movement. */
+    /** Not read since 2026-12-30. */
     inactivityMonths: number;
+    /** Days from the day coins are credited until they expire, 1 to 3650. */
+    validityDays: number;
   };
 }
+
+/**
+ * The document as the panel sends it (`PUT /rewards/settings`): the
+ * reward as `percent`, and without the two fields the API does not read
+ * any more. What is left out keeps what is stored.
+ */
+export type RewardsSettingsInput = Omit<
+  RewardsSettings,
+  "earning" | "redemption" | "expiry"
+> & {
+  earning: Omit<RewardsSettings["earning"], "order"> & {
+    order: { enabled: boolean; percent: number };
+  };
+  redemption: Omit<RewardsSettings["redemption"], "percentPerCoin">;
+  expiry: { enabled: boolean; validityDays: number };
+};
 
 export interface RewardsSummary {
   accounts: number;
   accountsWithBalance: number;
   coinsOutstanding: number;
+  /** Credited and not redeemable yet, across every account. */
+  coinsPending: number;
   coinsReserved: number;
   last30Days: {
     earned: number;
@@ -98,21 +123,55 @@ export interface RewardsSummary {
   };
 }
 
+export type RewardCoinsState = "pending" | "available";
+
+/**
+ * The coins left of one credit. Coins from before 2026-12-30 are one
+ * entry without `id`, `type` and dates.
+ */
+export interface RewardCoins {
+  id?: Id | null;
+  type?: RewardTransactionType | null;
+  orderNumber?: string | null;
+  /** What is left of the credit. */
+  coins: number;
+  /** Its value in cents. */
+  amount: Cents;
+  creditedAt?: IsoDateTime | null;
+  /** `null`: could be redeemed at once. */
+  availableAt?: IsoDateTime | null;
+  /** `null`: these coins do not expire. */
+  expiresAt?: IsoDateTime | null;
+  state: RewardCoinsState;
+}
+
 /** One per customer, made on first use; the sum of the ledger. */
 export interface RewardAccount {
   id: Id;
   customerId: Id;
   customer?: CustomerRef | null;
-  /** Spendable; never below 0. */
+  /** Redeemable now; never below 0. */
   available: number;
+  /** What the available coins are worth, in cents. */
+  availableAmount: Cents;
   /** Exact; below 0 after coins were taken back. */
   balance: number;
+  /** Credited and not redeemable yet. */
+  pending: number;
+  /** What the pending coins will be worth, in cents. */
+  pendingAmount: Cents;
   /** Held by unpaid orders. */
   reserved: number;
   earnedTotal: number;
   redeemedTotal: number;
   lastActivityAt: IsoDateTime | null;
+  /** The day the next pending coins can be redeemed. */
+  nextAvailableAt: IsoDateTime | null;
+  /** The next day on which coins expire; `expiringCoins` says how many. */
   expiresAt: IsoDateTime | null;
+  expiringCoins: number;
+  /** The coins by credit: pending first, then available by expiry. */
+  coins: RewardCoins[];
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
 }
@@ -175,6 +234,17 @@ export interface RewardTransaction {
   /** The reason of an adjustment. */
   reason: RewardAdjustmentReason | null;
   note: string | null;
+  /** On a row that gave coins: from when they can be redeemed; `null` = at once. */
+  availableAt: IsoDateTime | null;
+  /** On a row that gave coins: until when; `null` = no expiry. */
+  expiresAt: IsoDateTime | null;
+  /** The coins of this credit cannot be redeemed yet. */
+  pending: boolean;
+  /**
+   * Coins of this credit that are still the customer's; `null` on other
+   * rows and on credits from before 2026-12-30.
+   */
+  remaining: number | null;
   customerId: Id;
   customer?: CustomerRef | null;
   adminId: Id | null;
@@ -237,6 +307,9 @@ export interface OrderRewards {
   coins: number;
   /** Cents taken off the goods. */
   amount: Cents;
-  percentPerCoin: number;
+  /** Cents one coin took off: 1 since 2026-12-30, `null` on older orders. */
+  centsPerCoin: number | null;
+  /** Percent of the goods one coin took off, on orders before 2026-12-30. */
+  percentPerCoin: number | null;
   state: OrderRewardsState;
 }

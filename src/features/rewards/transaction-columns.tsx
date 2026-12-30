@@ -10,6 +10,53 @@ import { cn } from "@/lib/cn";
 import { routes } from "@/lib/routes";
 import { REWARD_REASON_LABEL, REWARD_TYPE_LABEL, signedCoins } from "./rules";
 
+/**
+ * Whether a row gave coins that have dates of their own: `remaining` is
+ * `null` on every other row and on credits from before 2026-12-30.
+ */
+const isCredit = (row: RewardTransaction): boolean =>
+  row.coins > 0 && row.remaining !== null;
+
+/** Whether the coins of a credit still wait: pending, with the day they can be redeemed. */
+const waits = (row: RewardTransaction): boolean =>
+  row.pending && row.availableAt !== null;
+
+/** Until when the coins of a credit wait and when they expire. */
+function CreditDates({ row }: { row: RewardTransaction }) {
+  return (
+    <>
+      {waits(row) ? (
+        <>
+          Pending until <DateTime value={row.availableAt} short />
+        </>
+      ) : null}
+      {waits(row) && row.expiresAt ? " · " : null}
+      {row.expiresAt ? (
+        <>
+          Expires <DateTime value={row.expiresAt} short />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** What is left of a credit, with its dates: nothing on a row that gave no coins. */
+function Left({ row }: { row: RewardTransaction }) {
+  if (!isCredit(row)) return <span className="text-ink-subtle">—</span>;
+  return (
+    <span className="flex flex-col items-end">
+      <span className="text-ink tabular">
+        {(row.remaining ?? 0).toLocaleString("en")}
+      </span>
+      {waits(row) || row.expiresAt ? (
+        <span className="text-13 whitespace-nowrap text-ink-subtle">
+          <CreditDates row={row} />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 /** A movement with its sign, green when coins arrive and red when they leave. */
 export function Coins({
   coins,
@@ -91,6 +138,12 @@ export function transactionColumns(
       meta: { align: "right", skeleton: "w-12" },
     },
     {
+      id: "left",
+      header: "Coins left",
+      cell: ({ row }) => <Left row={row.original} />,
+      meta: { align: "right", from: "lg", skeleton: "w-24" },
+    },
+    {
       id: "state",
       header: "State",
       cell: ({ row }) => (
@@ -157,6 +210,13 @@ export function TransactionCard({ row }: { row: RewardTransaction }) {
         ) : null}
         <StatusBadge kind="rewardTransaction" value={row.state} />
       </span>
+      {isCredit(row) ? (
+        <span className="flex flex-wrap items-center gap-x-1 text-13 text-ink-muted">
+          {(row.remaining ?? 0).toLocaleString("en")} left
+          {waits(row) || row.expiresAt ? " · " : null}
+          <CreditDates row={row} />
+        </span>
+      ) : null}
       {row.type === "adjustment" && row.note ? (
         <span className="text-13 text-ink-muted">“{row.note}”</span>
       ) : null}

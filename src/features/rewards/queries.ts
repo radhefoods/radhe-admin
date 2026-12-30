@@ -15,7 +15,7 @@ import type {
   RewardAccountQuery,
   RewardAdjustInput,
   RewardTransactionQuery,
-  RewardsSettings,
+  RewardsSettingsInput,
 } from "@/lib/api/types";
 
 /** How many rows one request brings (the API allows 1 to 100). */
@@ -34,7 +34,7 @@ export function useRewardsSettings(enabled = true) {
 export function useSaveRewardsSettings() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (settings: RewardsSettings) =>
+    mutationFn: async (settings: RewardsSettingsInput) =>
       (await api.rewards.putSettings(settings)).settings,
     onSuccess: (settings) => {
       client.setQueryData(queryKeys.rewards.settings, settings);

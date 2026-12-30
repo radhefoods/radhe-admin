@@ -7,7 +7,7 @@ import { formatMoney } from "@/lib/format/money";
 
 /** What a row of the ledger is, in the admin's words (REWARDS.md, section 4). */
 export const REWARD_TYPE_LABEL: Record<RewardTransactionType, string> = {
-  order: "Order delivered",
+  order: "Order paid",
   welcome: "Welcome",
   referral_inviter: "Friend invited",
   referral_invitee: "Invited by a friend",
@@ -55,23 +55,22 @@ export function decimalText(value: number, maxDecimals: number): string {
 }
 
 /**
- * The live example next to the percent per coin: "100 coins = 1 % of the
- * goods, €0.50 on €50.00 of goods". `null` when the percent is not a
- * number yet.
+ * The live example next to the reward percentage: "50 %: a payment of
+ * €100.00 earns 50 coins". Counted as the API counts: the payment in
+ * euros times the percentage, rounded to the nearest coin.
  */
-export function redemptionExample(percentPerCoin: number): {
-  coins: number;
-  percent: string;
-  onFifty: string;
-} {
-  const coins = 100;
-  const percent = coins * percentPerCoin;
-  const goods = 5000;
-  return {
-    coins,
-    percent: decimalText(percent, 6),
-    onFifty: formatMoney(Math.round((goods * percent) / 100)),
-  };
+export function earningExample(percent: number): string {
+  const paid = 10_000;
+  const coins = Math.round((paid * percent) / 10_000);
+  return `${decimalText(percent, 2)} %: a payment of ${formatMoney(paid)} earns ${coinsText(coins)}`;
+}
+
+/**
+ * What coins are worth, fixed in the API since 2026-12-30: "100 coins =
+ * €1.00" at one cent per coin.
+ */
+export function coinValueText(centsPerCoin = 1): string {
+  return `100 coins = ${formatMoney(100 * centsPerCoin)}`;
 }
 
 /** Whether a campaign runs now, in words for the settings tab. */

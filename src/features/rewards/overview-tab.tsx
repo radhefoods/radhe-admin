@@ -64,7 +64,7 @@ export function OverviewTab() {
         onRetry={() => void summary.refetch()}
       >
         {data ? (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <FigureTile label="Accounts" value={count(data.accounts)} />
             <FigureTile
               label="With a balance"
@@ -79,6 +79,11 @@ export function OverviewTab() {
               label="Coins outstanding"
               value={count(data.coinsOutstanding)}
               detail="Spendable now, across every account"
+            />
+            <FigureTile
+              label="Pending coins"
+              value={count(data.coinsPending)}
+              detail="Credited, not redeemable yet"
             />
             <FigureTile
               label="Coins reserved"

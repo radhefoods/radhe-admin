@@ -3,7 +3,11 @@
 // walks orders through the same steps.
 
 import { settleDiscountUse } from "./modules/discounts.ts";
-import { earnOrderCoins, settleRewards } from "./modules/rewards.ts";
+import {
+  cancelOrderRewards,
+  earnOrderCoins,
+  settleRewards,
+} from "./modules/rewards.ts";
 import type {
   CancellationReason,
   DeliveryMethod,
@@ -50,8 +54,6 @@ export function setOrderStatus(
   }
   if (to === "delivered") {
     order.delivery.deliveredAt = iso(now);
-    // The delivery earns the coins on the goods paid for (30).
-    earnOrderCoins(db, order, now);
   }
   // A step back clears what no longer holds.
   if (to === "processing" || to === "confirmed") {
@@ -210,9 +212,11 @@ export function settleOrder(
     now + 2000,
   );
   order.paymentStatus = "paid";
-  // The payment counts the use of a discount code (26) and spends the coins (30).
+  // The payment counts the use of a discount code (26), spends the coins
+  // and earns the coins of the order on what was paid (30).
   settleDiscountUse(db, order, "used", now + 2000);
   settleRewards(db, order, "spent", now + 2000);
+  earnOrderCoins(db, order, now + 2000);
   const customer = customerOf(db, order);
   if (customer) {
     queueMessage(
@@ -296,6 +300,9 @@ export function cancelOrder(
   if (order.payment.paidAmount === 0) {
     settleDiscountUse(db, order, "released", now);
     settleRewards(db, order, "released", now);
+  } else {
+    // A paid order gets back the coins spent on it and loses those it earned.
+    cancelOrderRewards(db, order, now);
   }
   order.payment.checkoutUrl = null;
   order.payment.checkoutExpiresAt = null;

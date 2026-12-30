@@ -42,6 +42,16 @@ export const accountColumns: Column<RewardAccount>[] = [
     meta: { align: "right", skeleton: "w-12" },
   },
   {
+    id: "pending",
+    header: "Pending",
+    cell: ({ row }) => (
+      <span className={row.original.pending === 0 ? "text-ink-subtle" : ""}>
+        {count(row.original.pending)}
+      </span>
+    ),
+    meta: { align: "right", from: "md", skeleton: "w-12" },
+  },
+  {
     id: "reserved",
     header: "Reserved",
     cell: ({ row }) => (
@@ -90,6 +100,7 @@ export function AccountCard({ account }: { account: RewardAccount }) {
       <span className="text-13 text-ink-muted">
         {count(account.earnedTotal)} earned · {count(account.redeemedTotal)}{" "}
         redeemed
+        {account.pending > 0 ? ` · ${count(account.pending)} pending` : ""}
         {account.reserved > 0 ? ` · ${count(account.reserved)} reserved` : ""}
       </span>
       <span className="text-13 text-ink-subtle">

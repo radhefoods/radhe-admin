@@ -445,7 +445,7 @@ export interface Db {
 const DEFAULT_REWARDS_SETTINGS: RewardsSettings = {
   enabled: false,
   earning: {
-    order: { enabled: true, coinsPerEuro: 1 },
+    order: { enabled: true, coinsPerEuro: 1, percent: 100 },
     welcome: { enabled: false, coins: 0 },
     referral: {
       inviter: { enabled: true, coins: 100 },
@@ -470,7 +470,7 @@ const DEFAULT_REWARDS_SETTINGS: RewardsSettings = {
     maxDiscount: 500,
     combinableWithDiscountCodes: true,
   },
-  expiry: { enabled: false, inactivityMonths: 12 },
+  expiry: { enabled: false, inactivityMonths: 12, validityDays: 365 },
 };
 
 export function emptyDb(config: MockConfig): Db {

@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/domain/status-badge";
 import { AdminName, DateTime, Money, Thumb } from "@/components/domain/values";
 import { ScrollX } from "@/components/ui/scroll-x";
 import { Card, CardBody, CardHeader } from "@/components/ui/surface";
+import { coinValueText } from "@/features/rewards/rules";
 import type { OrderDetail, OrderItem, Totals } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { formatVatRate } from "@/lib/format/money";
@@ -195,8 +196,13 @@ function RewardsBlock({ order }: { order: OrderDetail }) {
         {rewards.coins.toLocaleString("en")}
       </span>
       <span className="tabular">
-        (<Money cents={-rewards.amount} />) · {rewards.percentPerCoin} % per
-        coin
+        (<Money cents={-rewards.amount} />)
+        {/* A fixed value since 2026-12-30, a percentage of the goods before. */}
+        {rewards.centsPerCoin
+          ? ` · ${coinValueText(rewards.centsPerCoin)}`
+          : rewards.percentPerCoin
+            ? ` · ${rewards.percentPerCoin} % per coin`
+            : null}
       </span>
       <StatusBadge kind="rewardUse" value={rewards.state} />
       <span className="text-ink-subtle">

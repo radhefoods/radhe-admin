@@ -1,6 +1,14 @@
 // Section 30: points and rewards (loyalty coins). doc/REWARDS.md has the
-// long version. Every movement is one row of a ledger with a key, written
-// once; the account is the sum of its rows and is rebuilt after every row.
+// long version, with the rules of 2026-12-30: an order earns a percentage
+// of what was paid, with its payment; those coins wait 15 days; a coin is
+// one cent; every credit expires by the validity of its day. Every
+// movement is one row of a ledger with a key, written once; the account
+// is rebuilt from its rows after every row.
+//
+// Where the mock is simpler than the API: it keeps no coins from before
+// 2026-12-30 (every credit has its dates), it takes the rules of an order
+// at its payment, not when it was placed, and coins that come back from
+// an order expire by the validity of that day.
 
 import { z } from "zod";
 import type {
@@ -8,6 +16,7 @@ import type {
   OrderItem,
   RewardAccount,
   RewardAdjustmentReason,
+  RewardCoins,
   RewardTransaction,
   RewardTransactionType,
   RewardsSettings,
@@ -25,7 +34,7 @@ import {
   sortedCursorPage,
 } from "../http.ts";
 import type { Router } from "../router.ts";
-import { DAY, iso } from "../time.ts";
+import { berlinDay, DAY, iso } from "../time.ts";
 
 /** The account as stored: the customer is named on reading (0.9). */
 export type RewardAccountRecord = Omit<RewardAccount, "customer">;
@@ -55,6 +64,10 @@ const EARNING: readonly RewardTransactionType[] = [
   "referral_invitee",
   "review",
 ];
+/** The coins of an order can be redeemed this many days after its payment. */
+const PENDING_DAYS = 15;
+/** What a coin is worth: 100 coins are one euro. */
+const CENTS_PER_COIN = 1;
 
 // --- The settings (4) --------------------------------------------------------
 
@@ -70,14 +83,28 @@ const decimals = (places: number) => (value: number) =>
 export const rewardsSettingsBody = z.strictObject({
   enabled: z.boolean(),
   earning: z.strictObject({
-    order: z.strictObject({
-      enabled: z.boolean(),
-      coinsPerEuro: z
-        .number()
-        .min(0)
-        .max(1000)
-        .refine(decimals(4), "at most four decimals"),
-    }),
+    // Either is taken; `percent` counts when both are sent.
+    order: z
+      .strictObject({
+        enabled: z.boolean(),
+        coinsPerEuro: z
+          .number()
+          .min(0)
+          .max(1000)
+          .refine(decimals(4), "at most four decimals")
+          .optional(),
+        percent: z
+          .number()
+          .min(0)
+          .max(100_000)
+          .refine(decimals(2), "at most two decimals")
+          .optional(),
+      })
+      .refine(
+        (order) =>
+          order.percent !== undefined || order.coinsPerEuro !== undefined,
+        "percent or coinsPerEuro",
+      ),
     welcome: coinsRule,
     referral: z.strictObject({ inviter: coinsRule, invitee: coinsRule }),
     review: coinsRule,
@@ -91,11 +118,13 @@ export const rewardsSettingsBody = z.strictObject({
   }),
   redemption: z.strictObject({
     enabled: z.boolean(),
+    // Not read any more; left out, what is stored stays.
     percentPerCoin: z
       .number()
       .min(0.000001)
       .max(10)
-      .refine(decimals(6), "at most six decimals"),
+      .refine(decimals(6), "at most six decimals")
+      .optional(),
     minCoins: z.number().int().min(0).max(1_000_000).nullable(),
     minRedeemValue: z.number().int().min(0).max(10_000_000).nullable(),
     minOrderValue: z.number().int().min(0).max(10_000_000).nullable(),
@@ -105,7 +134,8 @@ export const rewardsSettingsBody = z.strictObject({
   }),
   expiry: z.strictObject({
     enabled: z.boolean(),
-    inactivityMonths: z.number().int().min(1).max(120),
+    inactivityMonths: z.number().int().min(1).max(120).optional(),
+    validityDays: z.number().int().min(1).max(3650).optional(),
   }),
 });
 
@@ -129,12 +159,18 @@ function accountOf(db: Db, customerId: string, now: number) {
       id: newId(now),
       customerId,
       available: 0,
+      availableAmount: 0,
       balance: 0,
+      pending: 0,
+      pendingAmount: 0,
       reserved: 0,
       earnedTotal: 0,
       redeemedTotal: 0,
       lastActivityAt: null,
+      nextAvailableAt: null,
       expiresAt: null,
+      expiringCoins: 0,
+      coins: [],
       createdAt: iso(now),
       updatedAt: iso(now),
     };
@@ -143,44 +179,208 @@ function accountOf(db: Db, customerId: string, now: number) {
   return account;
 }
 
-/** The account is the sum of its rows: rebuilt after every row (1). */
+/** Credits that expire first come first; coins without an expiry last. */
+const byExpiry = (
+  a: Pick<RewardTransactionRecord, "expiresAt">,
+  b: Pick<RewardTransactionRecord, "expiresAt">,
+): number =>
+  a.expiresAt === b.expiresAt
+    ? 0
+    : a.expiresAt === null
+      ? 1
+      : b.expiresAt === null
+        ? -1
+        : a.expiresAt < b.expiresAt
+          ? -1
+          : 1;
+
+/** Whether the coins of a credit could be redeemed at a moment. */
+const redeemable = (lot: RewardTransactionRecord, moment: string): boolean =>
+  lot.at <= moment &&
+  (lot.availableAt === null || lot.availableAt <= moment) &&
+  (lot.expiresAt === null || lot.expiresAt > moment);
+
+const left = (lots: RewardTransactionRecord[]): number =>
+  lots.reduce((total, lot) => total + (lot.remaining ?? 0), 0);
+
+/**
+ * The ledger of a customer read in the order of time: every credit with
+ * what is left of it (`remaining`), and the coins that were taken and
+ * that no credit could give (the balance below zero). Coins are taken
+ * from the credits that expire first; a reversal and an expiry take from
+ * their own credit.
+ */
+function replay(
+  db: Db,
+  customerId: string,
+): {
+  rows: RewardTransactionRecord[];
+  lots: RewardTransactionRecord[];
+  debt: number;
+} {
+  const rows = db.rewardTransactions
+    .filter((row) => row.customerId === customerId)
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const lots: RewardTransactionRecord[] = [];
+  let debt = 0;
+  for (const row of rows) {
+    if (row.type === "redeem" && row.state === "released") continue;
+    if (row.coins > 0) {
+      // Coins that arrive pay the debt first.
+      const paid = Math.min(debt, row.coins);
+      debt -= paid;
+      row.remaining = row.coins - paid;
+      lots.push(row);
+      continue;
+    }
+    const expiry = row.type === "expiry";
+    const own = lots.filter((lot) =>
+      expiry
+        ? row.key.startsWith(`expiry:${lot.id}:`)
+        : row.type === "reversal" && row.key.startsWith(`reversal:${lot.key}`),
+    );
+    const others = expiry
+      ? []
+      : lots
+          .filter((lot) => !own.includes(lot) && redeemable(lot, row.at))
+          .sort(byExpiry);
+    let missing = -row.coins;
+    for (const lot of [...own, ...others]) {
+      const taken = Math.min(missing, lot.remaining ?? 0);
+      lot.remaining = (lot.remaining ?? 0) - taken;
+      missing -= taken;
+      if (missing === 0) break;
+    }
+    if (!expiry) debt += missing;
+  }
+  return { rows, lots, debt };
+}
+
+/**
+ * The account is what its rows say: rebuilt after every row, and whenever
+ * it is read (1). What is due is settled first (3): coins whose validity
+ * ran out expire with a row per credit, and pending coins whose day has
+ * come can be redeemed.
+ */
 function syncAccount(db: Db, customerId: string, now: number): void {
   const account = accountOf(db, customerId, now);
-  const rows = db.rewardTransactions.filter(
-    (row) => row.customerId === customerId,
+  let state = replay(db, customerId);
+  const due = state.lots.filter(
+    (lot) =>
+      (lot.remaining ?? 0) > 0 &&
+      lot.expiresAt !== null &&
+      Date.parse(lot.expiresAt) <= now,
   );
-  let balance = 0;
+  if (due.length > 0) {
+    for (const lot of due) {
+      const at = Date.parse(lot.expiresAt ?? "");
+      db.rewardTransactions.push({
+        id: newId(at),
+        ...plain(
+          "expiry",
+          customerId,
+          -(lot.remaining ?? 0),
+          `expiry:${lot.id}:${at}`,
+          at,
+          { reference: lot.type },
+        ),
+      });
+    }
+    state = replay(db, customerId);
+  }
+
   let reserved = 0;
   let earned = 0;
   let redeemed = 0;
   let last: string | null = null;
-  for (const row of rows) {
+  for (const row of state.rows) {
     if (row.type === "redeem" && row.state === "released") continue;
-    balance += row.coins;
     if (row.type === "redeem" && row.state === "reserved")
       reserved += -row.coins;
     if (row.type === "redeem" && row.state === "spent") redeemed += -row.coins;
     if (EARNING.includes(row.type) && row.coins > 0) earned += row.coins;
     if (!last || row.at > last) last = row.at;
   }
-  account.balance = balance;
-  account.available = Math.max(0, balance);
+  for (const lot of state.lots) {
+    lot.pending =
+      (lot.remaining ?? 0) > 0 &&
+      lot.availableAt !== null &&
+      Date.parse(lot.availableAt) > now;
+  }
+  const live = state.lots.filter((lot) => (lot.remaining ?? 0) > 0);
+  const waiting = live
+    .filter((lot) => lot.pending)
+    .sort((a, b) => ((a.availableAt ?? "") < (b.availableAt ?? "") ? -1 : 1));
+  const open = live.filter((lot) => !lot.pending).sort(byExpiry);
+  const expiring = live.filter((lot) => lot.expiresAt !== null).sort(byExpiry);
+  const next = expiring[0]?.expiresAt ?? null;
+
+  account.balance = left(open) - state.debt;
+  account.available = Math.max(0, account.balance);
+  account.availableAmount = account.available * CENTS_PER_COIN;
+  account.pending = left(waiting);
+  account.pendingAmount = account.pending * CENTS_PER_COIN;
   account.reserved = reserved;
   account.earnedTotal = earned;
   account.redeemedTotal = redeemed;
   account.lastActivityAt = last;
-  const expiry = db.rewardsSettings.expiry;
-  account.expiresAt =
-    expiry.enabled && last && balance > 0
-      ? iso(addMonths(Date.parse(last), expiry.inactivityMonths))
-      : null;
+  account.nextAvailableAt = waiting[0]?.availableAt ?? null;
+  // The next day on which coins expire, and how many do that day.
+  account.expiresAt = next;
+  account.expiringCoins = next
+    ? left(
+        expiring.filter(
+          (lot) =>
+            berlinDay(Date.parse(lot.expiresAt ?? "")) ===
+            berlinDay(Date.parse(next)),
+        ),
+      )
+    : 0;
+  account.coins = [...waiting, ...open].map((lot): RewardCoins => ({
+    id: lot.id,
+    type: lot.type,
+    orderNumber: lot.orderNumber,
+    coins: lot.remaining ?? 0,
+    amount: (lot.remaining ?? 0) * CENTS_PER_COIN,
+    creditedAt: lot.at,
+    availableAt: lot.availableAt,
+    expiresAt: lot.expiresAt,
+    state: lot.pending ? "pending" : "available",
+  }));
   account.updatedAt = iso(now);
 }
 
-function addMonths(at: number, months: number): number {
-  const date = new Date(at);
-  date.setUTCMonth(date.getUTCMonth() + months);
-  return date.getTime();
+/** Every account brought up to date, as the daily job of the API does. */
+function syncAccounts(db: Db, now: number): void {
+  for (const account of [...db.rewardAccounts])
+    syncAccount(db, account.customerId, now);
+}
+
+/** The coins a customer could redeem at a moment: credited, not pending, not expired. */
+function redeemableAt(db: Db, customerId: string, at: number): number {
+  const { lots, debt } = replay(db, customerId);
+  const moment = iso(at);
+  return Math.max(
+    0,
+    left(lots.filter((lot) => redeemable(lot, moment))) - debt,
+  );
+}
+
+/**
+ * The dates of a credit (3): the coins of an order wait 15 days, the
+ * others can be redeemed at once; all expire by the validity of the day
+ * they are credited, or never while coins do not expire.
+ */
+function creditDates(
+  db: Db,
+  type: RewardTransactionType,
+  at: number,
+): Pick<RewardTransactionRecord, "availableAt" | "expiresAt"> {
+  const expiry = db.rewardsSettings.expiry;
+  return {
+    availableAt: type === "order" ? iso(at + PENDING_DAYS * DAY) : null,
+    expiresAt: expiry.enabled ? iso(at + expiry.validityDays * DAY) : null,
+  };
 }
 
 /** Writes a row once under its key; a second write with the same key does nothing. */
@@ -190,7 +390,11 @@ function writeRow(
   now: number,
 ): RewardTransactionRecord | null {
   if (db.rewardTransactions.some((entry) => entry.key === row.key)) return null;
-  const stored: RewardTransactionRecord = { id: newId(now), ...row };
+  const stored: RewardTransactionRecord = {
+    id: newId(now),
+    ...row,
+    ...(row.coins > 0 ? creditDates(db, row.type, Date.parse(row.at)) : {}),
+  };
   db.rewardTransactions.push(stored);
   syncAccount(db, row.customerId, now);
   return stored;
@@ -213,6 +417,10 @@ const plain = (
   rate: null,
   reason: null,
   note: null,
+  availableAt: null,
+  expiresAt: null,
+  pending: false,
+  remaining: null,
   customerId,
   adminId: null,
   key,
@@ -239,19 +447,24 @@ export function earnWelcomeCoins(db: Db, customer: Customer, at: number): void {
   );
 }
 
-/** The goods paid for, after the code and the coins: what the order coins rest on (3). */
-function goodsPaidOf(order: OrderRecord): number {
-  const totals = order.finalTotals;
-  return Math.max(0, totals.subtotal - totals.discount - totals.rewards);
+/**
+ * What is paid for the order now: its total, the delivery fee included,
+ * after the code and the coins. What the order coins rest on (3).
+ */
+function paidOf(order: OrderRecord): number {
+  return Math.max(0, order.finalTotals.total);
 }
 
-/** A delivered order earns coins on the goods paid for; guests earn nothing. */
+/**
+ * A paid order earns coins on what was paid, with its payment; they can
+ * be redeemed 15 days later. Guests earn nothing.
+ */
 export function earnOrderCoins(db: Db, order: OrderRecord, at: number): void {
   const settings = db.rewardsSettings;
   const rule = settings.earning.order;
   if (!settings.enabled || !rule.enabled || order.isGuest) return;
   const rate = rule.coinsPerEuro * campaignMultiplier(settings, at);
-  const coins = Math.round((goodsPaidOf(order) / 100) * rate);
+  const coins = Math.round((paidOf(order) / 100) * rate);
   if (coins <= 0) return;
   writeRow(
     db,
@@ -345,10 +558,6 @@ export function earnReferralCoins(
 
 // --- Redeeming (3) -----------------------------------------------------------
 
-function discountFor(goods: number, coins: number, percent: number): number {
-  return Math.round((goods * coins * percent) / 100);
-}
-
 /**
  * The coin discount spread over the lines in proportion to their value,
  * as the discount code is: the cents rounding leaves go to the largest
@@ -375,9 +584,10 @@ function rewardShares(
 }
 
 /**
- * Checkout with coins: the most the bill allows, capped at what was asked,
- * lowered to the fewest coins that give the same cents, priced into the
- * lines and reserved on the account. Nothing happens when the rules refuse.
+ * Checkout with coins, each worth one cent: what was asked, capped at the
+ * most the bill allows (the coins that can be redeemed, the caps, the
+ * goods after the code), priced into the lines and reserved on the
+ * account. Nothing happens when the rules refuse.
  */
 export function redeemCoins(
   db: Db,
@@ -390,21 +600,20 @@ export function redeemCoins(
   const rules = settings.redemption;
   if (!settings.enabled || !rules.enabled || order.isGuest) return;
   if (order.discount && !rules.combinableWithDiscountCodes) return;
-  const account = accountOf(db, customer.id, at);
+  // Pending coins do not count.
+  const available = redeemableAt(db, customer.id, at);
   const goods = order.items.reduce((sum, item) => sum + item.lineTotal, 0);
   if (rules.minOrderValue !== null && goods < rules.minOrderValue) return;
-  if (rules.minCoins !== null && account.available < rules.minCoins) return;
-  let coins = Math.min(requested, account.available);
+  if (rules.minCoins !== null && available < rules.minCoins) return;
+  let most = Math.min(available, Math.floor(goods / CENTS_PER_COIN));
   if (rules.maxCoinsPerOrder !== null)
-    coins = Math.min(coins, rules.maxCoinsPerOrder);
-  const percent = rules.percentPerCoin;
-  const cap = Math.min(rules.maxDiscount ?? goods, goods);
-  while (coins > 0 && discountFor(goods, coins, percent) > cap) coins -= 1;
-  const amount = discountFor(goods, coins, percent);
+    most = Math.min(most, rules.maxCoinsPerOrder);
+  if (rules.maxDiscount !== null)
+    most = Math.min(most, Math.floor(rules.maxDiscount / CENTS_PER_COIN));
+  const coins = Math.min(requested, most);
+  const amount = coins * CENTS_PER_COIN;
   if (amount <= 0) return;
   if (rules.minRedeemValue !== null && amount < rules.minRedeemValue) return;
-  while (coins > 1 && discountFor(goods, coins - 1, percent) === amount)
-    coins -= 1;
 
   const shares = rewardShares(order.items, amount);
   order.items.forEach((item, index) => {
@@ -424,7 +633,13 @@ export function redeemCoins(
   );
   order.finalTotals = order.totals;
   order.payment.amount = order.totals.total;
-  order.rewards = { coins, amount, percentPerCoin: percent, state: "reserved" };
+  order.rewards = {
+    coins,
+    amount,
+    centsPerCoin: CENTS_PER_COIN,
+    percentPerCoin: null,
+    state: "reserved",
+  };
   writeRow(
     db,
     plain("redeem", customer.id, -coins, `redeem:${order.id}`, at, {
@@ -453,9 +668,10 @@ export function settleRewards(
 }
 
 /**
- * After a credit of goods (a return, a correction, a report): the coins
- * of the credited goods come back, and what the order earned shrinks to
- * what is paid now. Written once per reference; safe to call again.
+ * After an amount was credited (a return, a correction, a report): the
+ * coins of the credited goods come back, and what the order earned
+ * shrinks to what is still paid, at the reward of its credit. Written
+ * once per reference; safe to call again.
  */
 export function reconcileOrderRewards(
   db: Db,
@@ -501,7 +717,7 @@ export function reconcileOrderRewards(
           row.customerId === customerId,
       )
       .reduce((sum, row) => sum + row.coins, 0);
-    const target = Math.round((goodsPaidOf(order) / 100) * earnedRow.rate);
+    const target = Math.round((paidOf(order) / 100) * earnedRow.rate);
     if (target < earnedSoFar) {
       writeRow(
         db,
@@ -519,6 +735,59 @@ export function reconcileOrderRewards(
   }
 }
 
+/**
+ * A paid order that is cancelled: every coin that was spent on it and is
+ * not back yet comes back, and every coin it earned is taken back (3).
+ */
+export function cancelOrderRewards(
+  db: Db,
+  order: OrderRecord,
+  at: number,
+): void {
+  const customerId = order.customer.id;
+  const about = { orderId: order.id, orderNumber: order.orderNumber };
+  if (order.rewards && order.rewards.state === "used") {
+    const back = db.rewardTransactions
+      .filter((row) => row.type === "redeem_return" && row.orderId === order.id)
+      .reduce((sum, row) => sum + row.coins, 0);
+    if (order.rewards.coins > back) {
+      writeRow(
+        db,
+        plain(
+          "redeem_return",
+          customerId,
+          order.rewards.coins - back,
+          `redeem_return:${order.id}:cancel`,
+          at,
+          { ...about, reference: "cancel" },
+        ),
+        at,
+      );
+    }
+  }
+  const earned = db.rewardTransactions
+    .filter(
+      (row) =>
+        row.key === `order:${order.id}` ||
+        row.key.startsWith(`reversal:order:${order.id}:`),
+    )
+    .reduce((sum, row) => sum + row.coins, 0);
+  if (earned > 0) {
+    writeRow(
+      db,
+      plain(
+        "reversal",
+        customerId,
+        -earned,
+        `reversal:order:${order.id}:cancel`,
+        at,
+        { ...about, reference: "cancel" },
+      ),
+      at,
+    );
+  }
+}
+
 // --- The summary (6) ---------------------------------------------------------
 
 function summaryOf(db: Db, now: number): RewardsSummary {
@@ -533,6 +802,10 @@ function summaryOf(db: Db, now: number): RewardsSummary {
     ).length,
     coinsOutstanding: db.rewardAccounts.reduce(
       (total, account) => total + account.available,
+      0,
+    ),
+    coinsPending: db.rewardAccounts.reduce(
+      (total, account) => total + account.pending,
       0,
     ),
     coinsReserved: db.rewardAccounts.reduce(
@@ -578,18 +851,48 @@ export function registerRewards(router: Router): void {
           "The campaign ends before it starts.",
         );
       }
-      ctx.db.rewardsSettings = input;
-      for (const account of ctx.db.rewardAccounts)
-        syncAccount(ctx.db, account.customerId, ctx.now);
+      // The reward is stored as coins per euro and answered as a percentage
+      // too; the two fields that are not read any more keep what is stored.
+      const stored = ctx.db.rewardsSettings;
+      const { order } = input.earning;
+      const coinsPerEuro =
+        order.percent !== undefined
+          ? Math.round(order.percent * 100) / 10_000
+          : (order.coinsPerEuro ?? stored.earning.order.coinsPerEuro);
+      ctx.db.rewardsSettings = {
+        enabled: input.enabled,
+        earning: {
+          ...input.earning,
+          order: {
+            enabled: order.enabled,
+            coinsPerEuro,
+            percent: Math.round(coinsPerEuro * 10_000) / 100,
+          },
+        },
+        redemption: {
+          ...input.redemption,
+          percentPerCoin:
+            input.redemption.percentPerCoin ?? stored.redemption.percentPerCoin,
+        },
+        expiry: {
+          enabled: input.expiry.enabled,
+          inactivityMonths:
+            input.expiry.inactivityMonths ?? stored.expiry.inactivityMonths,
+          validityDays: input.expiry.validityDays ?? stored.expiry.validityDays,
+        },
+      };
+      // The dates of coins that were credited stay as they are.
       return json({ settings: ctx.db.rewardsSettings });
     },
   );
 
-  router.get(`${base}/summary`, { permission: "rewards.read" }, (ctx) =>
-    json(summaryOf(ctx.db, ctx.now)),
-  );
+  router.get(`${base}/summary`, { permission: "rewards.read" }, (ctx) => {
+    syncAccounts(ctx.db, ctx.now);
+    return json(summaryOf(ctx.db, ctx.now));
+  });
 
   router.get(`${base}/accounts`, { permission: "rewards.read" }, (ctx) => {
+    syncAccounts(ctx.db, ctx.now);
     const customerId = idParam(ctx.query, "customerId");
     const withBalance = boolParam(ctx.query, "withBalance");
     const rows = ctx.db.rewardAccounts.filter(
@@ -622,6 +925,8 @@ export function registerRewards(router: Router): void {
       if (!ctx.db.customers.some((customer) => customer.id === customerId)) {
         throw fail(404, "CUSTOMER_NOT_FOUND", "The customer was not found.");
       }
+      // One account is brought up to date when it is opened.
+      syncAccount(ctx.db, customerId, ctx.now);
       const account = accountOf(ctx.db, customerId, ctx.now);
       return json({
         account,
@@ -693,21 +998,22 @@ export function registerRewards(router: Router): void {
     { permission: "rewards.read" },
     (ctx) => json({ total: filteredTransactions(ctx).length }),
   );
-  router.get(`${base}/transactions`, { permission: "rewards.read" }, (ctx) =>
-    json(
+  router.get(`${base}/transactions`, { permission: "rewards.read" }, (ctx) => {
+    syncAccounts(ctx.db, ctx.now);
+    return json(
       sortedCursorPage(filteredTransactions(ctx), ctx.query, {
         createdAt: (row) => row.at,
         type: (row) => row.type,
       }),
-    ),
-  );
+    );
+  });
 }
 
 // --- Demo data -----------------------------------------------------------------
 
 /**
  * The rules of the demo, set before the orders are placed so that the
- * deliveries earn coins as the seed walks them, and the welcome coins of
+ * payments earn coins as the seed walks them, and the welcome coins of
  * every registered customer, spendable on their orders.
  */
 export function seedRewardsStart(
@@ -718,7 +1024,7 @@ export function seedRewardsStart(
   db.rewardsSettings = {
     enabled: true,
     earning: {
-      order: { enabled: true, coinsPerEuro: 1 },
+      order: { enabled: true, coinsPerEuro: 1, percent: 100 },
       welcome: { enabled: true, coins: 100 },
       referral: {
         inviter: { enabled: true, coins: 100 },
@@ -743,7 +1049,7 @@ export function seedRewardsStart(
       maxDiscount: 500,
       combinableWithDiscountCodes: true,
     },
-    expiry: { enabled: false, inactivityMonths: 12 },
+    expiry: { enabled: true, inactivityMonths: 12, validityDays: 365 },
   };
   for (const customer of customers) {
     earnWelcomeCoins(
@@ -800,4 +1106,6 @@ export function seedRewardsFinish(
       at,
     );
   }
+  // As the daily job leaves them: what is due by now is settled.
+  syncAccounts(db, now);
 }

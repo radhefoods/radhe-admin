@@ -31,6 +31,7 @@ An order is a **snapshot**. Nothing in it changes when a product, a price, an ad
 | `delivery` | Method (`radhe_delivery`, `dhl`, `hermes`), tracking number, `dispatchedAt`, `deliveredAt` |
 | `payment` | Amount, paid, credited and refunded amounts, the Stripe references, the invoice number |
 | `discount`, `rewards`, `shipping`, `costs` | The discount code, the redeemed coins, the boxes, and the cost settings of that moment |
+| `coinTerms` | What the order earns coins by, fixed when it is placed (since 2026-12-30): the coins per euro paid, the days until they can be redeemed and the days they are valid ([rewards](rewards.md#3-the-arithmetic)). Absent on guest orders and on orders from before |
 | `consent` | Which versions of the legal texts were accepted (`terms`, `privacy`), when, from which IP address, and since 2026-12-26 `applicable[]`: the version of every other published legal page that was in force at that moment (`type`, `version`, `documentId`). The customer's order shows them as `acceptedTerms.applicable[{ type, version }]`, the admin's as `consent.applicable[{ type, version, documentId }]`; an order of before that day has an empty list ([legal pages](legal-pages.md)) |
 | `statusHistory[]`, `adjustments[]`, `cancellation` | The record of every change, with who and when |
 
@@ -181,9 +182,9 @@ The orders module knows nothing of invoices, coins or referrals. They register w
 
 | Event | Who listens | What happens |
 | --- | --- | --- |
-| Delivered | rewards, referrals | Coins for the order; the referral of a first order qualifies |
-| The final bill changed (correction or return) | payments, rewards, referrals | Credit note; the coins are corrected; a referral turns void when no goods are left |
-| Cancelled | payments, rewards | An approval that was not captured is let go of; coins come back |
+| Delivered | rewards, referrals | Coins for an order that has none yet (an order placed before 2026-12-30; since then the payment credits them); the referral of a first order qualifies |
+| The final bill changed (correction or return) | payments, rewards, referrals | Credit note; the coins spent on the refunded amount come back and its share of the coins the order earned is taken back; a referral turns void when no goods are left |
+| Cancelled | payments, rewards | An approval that was not captured is let go of; redeemed coins come back, and the coins a paid order earned are taken back |
 
 The first two run inside the transaction of the change: the order, the credit note and the coins are written together or not at all.
 
