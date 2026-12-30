@@ -132,10 +132,10 @@ function DiscountBlock({ order }: { order: OrderDetail }) {
   return (
     <CardBody
       role="region"
-      aria-label="Discount code"
+      aria-label="Discount"
       className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line text-13"
     >
-      <span className="text-ink-muted">Discount code</span>
+      <span className="text-ink-muted">Discount</span>
       <Can
         permission="discounts.read"
         fallback={

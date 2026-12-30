@@ -1,15 +1,17 @@
 # Email testing (temporary)
 
-The owner chooses the design of the shop's emails. To choose, an admin sends any email of the shop to an address of their own, in the design in use or in one of twenty others, and sees it in the mail programs customers read it in. **This feature is temporary:** once a design is chosen it becomes the design in use, and the feature is removed (section 5).
+The owner chooses the colour of the banner the shop's emails have in dark mode. The banner is the head of an email: the top of its sheet, where the logo stands. To choose, an admin sends any email of the shop to an address of their own, in the design in use or with one of twenty banner colours, and sees it in the mail programs customers read it in. **This feature is temporary:** once a design is chosen it becomes the design in use, and the feature is removed (section 5).
+
+Since 2026-12-29 the design in use has a dark head of its own, the deep green of the owner's reference picture (`#183824`, the name of the shop in cream). The twenty colours stay to look at until the owner has the feature removed.
 
 | | |
 | --- | --- |
 | **Status** | Implemented; temporary |
 | **Since** | 2026-12-09 |
-| **Code** | `src/modules/email-testing`; the twenty designs in `src/mail/designs` |
+| **Code** | `src/modules/email-testing`; the twenty banner colours in `src/mail/designs` |
 | **Data** | None: nothing is stored. Reads up to three products of `products` for their names and pictures |
 | **Permissions** | `settings.manage` |
-| **Admin panel** | In progress ([prompt](../integration/prompts/admin-panel-pdfs-notify-me-email-testing.md)) |
+| **Admin panel** | Built |
 | **Retail website** | Not involved |
 | **Tests** | `test/email-testing.e2e-spec.ts`, `src/mail/designs/designs.spec.ts` |
 
@@ -22,9 +24,9 @@ How an email is built, which pictures it carries and what keeps it readable is i
 - **Nothing of the shop is touched.** A test email creates no order, no payment, no invoice, no stock movement and no entry in the list of messages, and no customer gets anything: it goes to the one address the admin typed. A test counts the records of every collection before and after a send and finds them the same.
 - **The sample data is fictional:** Anna Beispiel, Musterstraße 12, 80331 München, the order `RF-TEST-1084`, the invoice `RE-TEST-0318`, the discount code `TEST10`. Every link of a test email leads to the start page of the shop, so that no test opens a page that acts on something.
 - **The products are real where the shop has them.** The sample order shows up to three active products of the catalogue that have a picture, with their names, pack sizes, prices and pictures, so that a test shows product pictures the way a real order does. The catalogue is only read. Where the shop has fewer than three such products, drawn sample products fill up.
-- **A test email is recognisable.** Its subject starts with `[Test <design>]` ("[Test 07] Your order RF-TEST-1084 is confirmed"), and it carries the header `X-Radhe-Email-Test: <type>; design=<id>`.
+- **A test email is recognisable.** Its subject starts with `[Test <design>]` ("[Test 07] Radhe Order RF-TEST-1084 is confirmed"), and it carries the header `X-Radhe-Email-Test: <type>; design=<id>`.
 - **No attachment.** The real `order_confirmed` carries the invoice as a PDF and the real `quotation_sent` the quotation; a test email carries neither, because no such document exists.
-- **Language.** English or German. Four emails exist in English only (`admin_invitation`, and the three quotation emails `quotation_received`, `quotation_request_admin` and `quotation_sent`): asked for in German, they are sent in English, and the answer says so in `locale`.
+- **Language.** English or German. Five emails exist in English only (`admin_invitation`, `withdrawal_received_admin`, and the three quotation emails `quotation_received`, `quotation_request_admin` and `quotation_sent`): asked for in German, they are sent in English, and the answer says so in `locale`.
 - **Who may send one.** An admin with `settings.manage`. No session: `401`; without the permission: `403`.
 - **Limits.** At most 10 sends and 60 previews per minute and address of the caller (`429 RATE_LIMITED` above that).
 - **Every send is logged** on the server: the type, the design, the language, the recipient (masked, `a***@example.com`), the admin, and what the mail service answered.
@@ -34,14 +36,16 @@ How an email is built, which pictures it carries and what keeps it readable is i
 | Id | What it is |
 | --- | --- |
 | `current` | The design every email of the shop is sent in (`PRODUCTION` in `src/mail/templates/theme.ts`) |
-| `01` to `20` | Twenty other designs in the Liquid Glass look of the shop, each with a name and a sentence on what differs (`GET …/options`). They differ in colours and lights, corners, where the logo stands, the alignment, the headline, whether the message is one sheet or several cards, how the products and the steps of an order are shown, and the footer |
+| `01` to `20` | The design in use with another **banner in dark mode**: twenty colours, each with a name and a sentence (`GET …/options`), from "Forest Night" and "Emerald Glass" over "Midnight Navy", "Plum Wine" and "Turmeric Gold" to "Black Pepper". By day all twenty are the design in use, unchanged |
 
 - **No email of the shop is sent in a design `01` to `20`.** They are drawn only when this feature asks for one.
-- Every design says the same as the one in use: the same text, the same links, the same logo and product pictures. Every design keeps the two rules of readability (no text on the canvas, a contrast of at least 4.5 to 1 by day and in dark mode); `src/mail/designs/designs.spec.ts` checks each.
+- **A dark banner shows where the mail program shows the dark head of an email**: with the device in dark mode in Apple Mail on Mac, iPhone and iPad and in others that honour `prefers-color-scheme`, and in the Gmail app on a phone always, by day too ([why](notifications.md#how-an-email-looks)). Gmail in a browser and Outlook for Windows show the white head of the day, the same for all twenty. In the preview of the panel, the browser or the system has to be in dark mode.
+- Every design says the same as the one in use: the same text, the same links, the same logo and product pictures. No text stands on a banner: it holds one picture, the logo with the tagline "Bringing Home Closer." under it (since 2026-12-30), which by night shows the name in cream and the tagline in a light green, so every dark colour leaves it readable; `src/mail/designs/designs.spec.ts` checks that each design differs from the one in use in the head of the night and in nothing else, and the two rules of readability for each.
+- The twenty full designs of 2026-12-09 are gone from the code; they are in the history of the repository.
 
 **The email types**
 
-Every email the shop can send has a sample, in these groups: Account (`signup_code`, `welcome`, `password_reset`, `account_deleted`, `admin_invitation`), Orders (`order_confirmed`, `order_dispatched`, `order_delivered`, `order_cancelled`, `order_cancelled_by_shop`, `order_cancelled_sold_out`), Payments (`payment_failed`, `refund_completed`), Returns (`return_requested`, `return_approved`, `return_rejected`, `return_completed`), Problem reports (`issue_received`, `issue_resolved`, `issue_rejected`), Back in stock (`back_in_stock_confirm`, `back_in_stock`), News (`announcement`), Wholesale (`quotation_received`, `quotation_request_admin`, `quotation_sent`). The three cancellations are one type of email with three texts.
+Every email the shop can send has a sample, in these groups: Account (`signup_code`, `discount_email_code`, `welcome`, `password_reset`, `account_deleted`, `admin_invitation`), Orders (`order_confirmed`, `order_dispatched`, `order_delivered`, `order_cancelled`, `order_cancelled_by_shop`, `order_cancelled_sold_out`), Payments (`payment_failed`, `checkout_not_accepted`, `refund_completed`), Returns (`return_requested`, `return_approved`, `return_rejected`, `return_completed`), Problem reports (`issue_received`, `issue_resolved`, `issue_rejected`), Withdrawals (`withdrawal_received`, `withdrawal_received_admin`), Back in stock (`back_in_stock_confirm`, `back_in_stock`), News (`announcement`), Wholesale (`quotation_received`, `quotation_request_admin`, `quotation_sent`). The three cancellations are one type of email with three texts.
 
 ## 2. API
 
@@ -67,7 +71,7 @@ All three need `settings.manage`.
   ],
   "designs": [
     { "id": "current", "name": "Current design", "summary": "The design in use for every email today." },
-    { "id": "01", "name": "Aurora Glass", "summary": "The design of today, with the status on a pill and a tile for every product." }
+    { "id": "01", "name": "Forest Night", "summary": "The deep green of the shop, from almost black to leaf green." }
   ],
   "locales": ["en", "de"],
   "provider": "ses"
@@ -79,7 +83,7 @@ All three need `settings.manage`.
 **`POST /v1/admin/email-testing/preview`** with `{ type, design, locale }` answers the email as a page, without sending it:
 
 ```json
-{ "type": "order_confirmed", "design": "07", "locale": "de", "subject": "Ihre Bestellung RF-TEST-1084 ist bestätigt", "html": "<!doctype html>…", "text": "…" }
+{ "type": "order_confirmed", "design": "07", "locale": "de", "subject": "Radhe Bestellung RF-TEST-1084 ist bestätigt", "html": "<!doctype html>…", "text": "…" }
 ```
 
 `html` is the whole document with its pictures written into it (`data:` addresses), so a browser shows it as it is. `locale` is the language the email is written in.
@@ -87,7 +91,7 @@ All three need `settings.manage`.
 **`POST /v1/admin/email-testing/send`** with `{ type, design, locale, to }` sends it. **The answer is `200` whether or not the mail service took the email**; `status` says which:
 
 ```json
-{ "status": "sent", "type": "order_confirmed", "design": "07", "locale": "de", "to": "owner@example.com", "subject": "[Test 07] Ihre Bestellung RF-TEST-1084 ist bestätigt", "provider": "ses", "messageId": "test-1", "pictures": 4 }
+{ "status": "sent", "type": "order_confirmed", "design": "07", "locale": "de", "to": "owner@example.com", "subject": "[Test 07] Radhe Bestellung RF-TEST-1084 ist bestätigt", "provider": "ses", "messageId": "test-1", "pictures": 5 }
 ```
 
 ```json
@@ -98,7 +102,7 @@ All three need `settings.manage`.
 | --- | --- |
 | `status` | `sent`: the mail service has taken the email. `failed`: it refused it or could not be reached |
 | `messageId` | The id the mail service gave the email, or `null` when it gives none |
-| `pictures` | How many pictures travel inside the email: the logo and the products |
+| `pictures` | How many pictures travel inside the email: the logo twice (for a light and for a dark head) and the products |
 | `error.message` | What the mail service answered, in its words |
 | `error.retryable` | Whether sending again can help (a timeout, a busy service) or not (a refused address) |
 
@@ -125,7 +129,7 @@ The panel styles nothing of an email: what the preview shows is what the backend
 
 ## 4. Choosing a design
 
-The owner names a number. Its changes are then written into `PRODUCTION` of `src/mail/templates/theme.ts` (a design is a list of changes to `PRODUCTION`, `defineLook` in the same file), every email is sent in it from that release on, and the tests of the look (`src/mail/templates/layout.spec.ts`) keep checking it.
+The owner names a number. Its two values (the colour `palette.banner` and the gradient `images.banner` of that design in `src/mail/designs/index.ts`) are then written into `PRODUCTION` of `src/mail/templates/theme.ts`, every email is sent with it from that release on, and the tests of the look (`src/mail/templates/layout.spec.ts`) keep checking it. Until then the head of the design in use is the deep green of the reference picture in dark mode (`#183824`, since 2026-12-29; a plain dark plate before).
 
 ## 5. Removing the feature
 

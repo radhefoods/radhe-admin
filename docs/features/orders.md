@@ -98,11 +98,11 @@ From the menu, when `order.canCancel`. A reason is required (`customer_request`,
 
 ### Discount and coins (`order-items.tsx`)
 
-- **Discount code** (`DiscountBlock`): the code (a link to the list with `discounts.read`), what it took off or "Free delivery" with what it saved, and the state of the use (`reserved`, `used`, `released`). See [`discount-codes.md`](discount-codes.md).
+- **Discount** (`DiscountBlock`, the strip above the bill; it read "Discount code" until 2026-12-30): the label "Discount", then the code (a link to the list with `discounts.read`), what it took off or "Free delivery" with what it saved, and the state of the use (`reserved`, `used`, `released`). The strip and the row of the bill name the code the same way, "Discount `<CODE>`", never "Discount code `<CODE>`" ([`../reference/backend/discount-codes.md`](../reference/backend/discount-codes.md), section 10, "How a code is shown"). See [`discount-codes.md`](discount-codes.md).
 - **Coins redeemed** (`RewardsBlock`): coins, cents taken off, percent per coin, and the state. See [`rewards.md`](rewards.md).
 - The totals show "Agreed at checkout" next to "Final bill" when the two differ, with the VAT per rate.
 - **The rows of the bill** (`TotalsBlock`, since 2026-12-26; the same for `totals` and `finalTotals`), every figure as the API answers it, nothing subtracted here: **Subtotal** (`regularSubtotal`: the goods at their regular prices), **Product discount** (`−productDiscount`: what reduced products took off; only above zero), **Discount `<CODE>`** (`−discount`: what the code took off, with the code in bold capitals), **Coins redeemed**, **Delivery**, the total, the VAT. An API that answers no `regularSubtotal` starts the bill with `subtotal` and has no "Product discount" row.
-- **No discount tag at a product** (since 2026-12-26, by the owner's instruction): the Items table shows no code and no discount amount under a product's total. The code and what it took off stand in the "Discount code" box and in the bill only. `items[].discountAmount` is still read for the amount of a correction or return ([`../business-logic/discounts-and-rewards.md`](../business-logic/discounts-and-rewards.md)); nothing of the calculation changed.
+- **No discount tag at a product** (since 2026-12-26, by the owner's instruction): the Items table shows no code and no discount amount under a product's total. The code and what it took off stand in the "Discount" strip and in the bill only. `items[].discountAmount` is still read for the amount of a correction or return ([`../business-logic/discounts-and-rewards.md`](../business-logic/discounts-and-rewards.md)); nothing of the calculation changed.
 
 ### Payment and refund (`order-payment.tsx`)
 

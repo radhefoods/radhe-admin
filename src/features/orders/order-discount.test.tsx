@@ -58,17 +58,22 @@ describe("the discount code of an order", () => {
       level: 1,
       name: new RegExp(withCode.orderNumber),
     });
-    const block = within(screen.getByRole("region", { name: "Discount code" }));
+    const block = within(screen.getByRole("region", { name: "Discount" }));
     expect(
       block.getByRole("link", { name: withCode.discount!.code }),
     ).toHaveAttribute(
       "href",
       `/catalogue/discounts?q=${encodeURIComponent(withCode.discount!.code)}`,
     );
-    expect(block.getByText("Paid")).toBeInTheDocument();
+    // The strip reads "Discount" before the code, as the row of the bill does.
+    expect(block.getByText("Discount")).toBeInTheDocument();
     expect(
-      screen.getByRole("region", { name: "Discount code" }),
-    ).toHaveTextContent(`${formatMoney(withCode.discount!.amount)} taken off`);
+      screen.getByRole("region", { name: "Discount" }),
+    ).not.toHaveTextContent("Discount code");
+    expect(block.getByText("Paid")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Discount" })).toHaveTextContent(
+      `${formatMoney(withCode.discount!.amount)} taken off`,
+    );
 
     const bill = screen.getByLabelText("Total");
     // The row names the code, as the invoice does.
@@ -81,7 +86,7 @@ describe("the discount code of an order", () => {
     expect(bill).toHaveTextContent(formatMoney(withCode.totals.total));
 
     // A line the code reduced carries no tag of it: the code and what it
-    // took off stand in the box "Discount code" and in the bill only.
+    // took off stand in the box "Discount" and in the bill only.
     const line = withCode.items.find((item) => item.discountAmount > 0)!;
     const items = within(
       screen.getByRole("table", { name: `Items of ${withCode.orderNumber}` }),
@@ -106,7 +111,7 @@ describe("the discount code of an order", () => {
       name: new RegExp(plain.orderNumber),
     });
     expect(
-      screen.queryByRole("region", { name: "Discount code" }),
+      screen.queryByRole("region", { name: "Discount" }),
     ).not.toBeInTheDocument();
     expect(
       within(screen.getByLabelText("Total")).queryByText(/^Discount/),

@@ -273,7 +273,7 @@ describe("the boxes of an order", () => {
     expect(boxes).toHaveTextContent(
       "Without the code the delivery would have cost €4.99.",
     );
-    const code = screen.getByRole("region", { name: "Discount code" });
+    const code = screen.getByRole("region", { name: "Discount" });
     expect(code).toHaveTextContent("FREESHIP");
     expect(code).toHaveTextContent("Free delivery · €4.99 of delivery saved");
     expect(code).not.toHaveTextContent("off the goods");
@@ -296,7 +296,7 @@ describe("the boxes of an order", () => {
     expect(
       screen.queryByRole("region", { name: "Boxes" }),
     ).not.toBeInTheDocument();
-    const code = screen.getByRole("region", { name: "Discount code" });
+    const code = screen.getByRole("region", { name: "Discount" });
     expect(code).toHaveTextContent("Free delivery");
     expect(code).not.toHaveTextContent("saved");
     const items = screen.getByRole("table", {

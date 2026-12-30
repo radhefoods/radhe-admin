@@ -131,54 +131,94 @@ The admin writes a subject and a message in English (German optional), optionall
 
 ### Pictures in an email
 
-**The logo and the pictures of the products travel inside the email**, as inline parts the HTML names by `cid:`. No mail program has to fetch them from an address: many do not until the reader allows it, and a picture whose address is not reachable would simply be missing. `MailComposer` (`src/mail/mail-composer.service.ts`) builds every email, the queued ones and the direct ones.
+**The logo with the tagline and the pictures of the products travel inside the email**, as inline parts the HTML names by `cid:`. No mail program has to fetch them from an address: many do not until the reader allows it, and a picture whose address is not reachable would simply be missing. `MailComposer` (`src/mail/mail-composer.service.ts`) builds every email, the queued ones and the direct ones.
 
-- **The logo** is the one of the company settings (`logoUrl`), or the one built into the API where none is set or the set one cannot be read. It is drawn on a white plate with round corners that is part of the picture, **with the tagline "Bringing Home Closer." under it**, so that a mail program which darkens an email cannot leave a logo or a tagline made for a light ground on a dark one. The tagline is `BRAND_TAGLINE` in `src/common/brand-tagline.ts`, the same in both languages. `GET /v1/brand/logo.png` still serves the built-in logo for whoever links to it.
+- **The logo** is the one of the company settings (`logoUrl`), or the one built into the API where none is set or the set one cannot be read. It stands centred at the top of the email, without a ground of its own, **with the tagline of the shop, "Bringing Home Closer.", centred directly under it** and nothing else, no address (the tagline is back since 2026-12-30, the owner's decision; on 2026-12-29 the head showed the logo alone). **The logo and the tagline are one picture**: the tagline is drawn in the italics the shop writes it in (`src/common/brand-tagline.ts`) and is never text, because a mail program that turns the colours of an email around could turn text into dark letters on the dark head. The picture says the tagline to who cannot see it (`alt`: "Radhe Foods. Bringing Home Closer."). Every email carries the picture twice, in the same size (388 × 218 pixels, shown at half of that): one for the white head by day (the logo as it is, the tagline in the dark green of the shop) and one for the dark green head (the name in cream, the feather in its colours, the tagline in a light green), and the mail program shows the one that fits. The picture for the day has a thin, soft white edge that is not seen on the white sheet: where a mail program darkens the sheet by itself and still shows the head of the day, the green letters stand out by it. A logo of the company settings, of which nobody knows whether it reads on a dark ground, stands on a small cream plate by night. `GET /v1/brand/logo.png` still serves the built-in logo for whoever links to it.
 - **Product pictures** are in the emails that list products of an order: `order_confirmed`, the four return emails and the three problem report emails. A row shows the small picture its order kept (`items[].imageKey`), made into a 112 px JPEG (the catalogue stores WebP, which several mail programs do not show) and shown at 48 px. A product without a picture, or whose picture is gone, shows an empty frame; a list where no row has a picture shows no frames at all. One email carries at most 40 product pictures (`MAX_PICTURES`).
 - The invoice attached to `order_confirmed` shows the same pictures ([invoices](invoices.md#2-the-pdf)).
 - A preview (of an announcement, of a test email) writes the pictures into the HTML itself as `data:` addresses, because a browser knows no `cid:`.
 
 ### How an email looks
 
-Every email has the same look, the shop's own: a banner with the logo, one frosted white sheet with the whole message, and the address of the company below. **The banner** runs from green to cream, as the shop's website does, has no edge, and holds no text: the logo and the tagline are one picture on a white plate in its middle. In dark mode the banner is a plain dark plate until the owner has chosen its colour ([email testing](email-testing.md)). The label, the headline, the steps of the order and the buttons are centred; the text, the products and the figures are left-aligned. The look was chosen by the owner on 2026-12-07.
+Every email has the same look, the shop's own: **one sheet** with round corners that begins with its head, goes on with the whole message and ends with its foot. Nothing stands between the three: no gap, no box, no frame (since 2026-12-29, after the owner's reference pictures; before, the head and the foot were boxes of their own above and below the sheet). The canvas behind the sheet is one plain colour, and the shadow of the sheet is soft and lies under it. On a phone the sheet is as wide as the screen, without the canvas and without round corners. The label, the headline, the steps of the order and the buttons are centred; the text, the products and the figures are left-aligned. The look was chosen by the owner on 2026-12-07.
+
+**The head** holds the logo and, directly under it, the tagline "Bringing Home Closer.", both centred, and nothing else (the tagline since 2026-12-30). The two are one picture ("Pictures in an email"). The head is drawn twice, and a mail program shows one of the two:
+
+| Head | How it looks | Where it is shown |
+| --- | --- | --- |
+| By day | The top of the sheet itself, white as the sheet, with a thin green line at the very top of the email, the logo in the green of the shop and the tagline in the same dark green | Everywhere by day, and in Outlook for Windows always |
+| By night | The deep green of the shop (`#183824`) with the name in cream and the tagline in a light green, as the reference picture shows it, joined to the dark sheet under it | Where the mail program is in dark mode and follows the dark rules of an email (Apple Mail and others), and **in the Gmail app on a phone always, by day too** |
+
+The Gmail apps darken an email by themselves and do not tell the email, so an email cannot show its dark head there only at night. They turn colours around but leave a picture as it is: the deep green of the night head is therefore written as a colour and as a picture of that one colour, and stays what it is. Without this, Gmail's dark mode showed the old light head in a dark email (the first reference picture). What the choice costs: the Gmail app shows the dark green head over the white message by day. The rule is one line (`u + .body` in `SMALL` of `src/mail/templates/theme.ts`); without it Gmail keeps the white head, and in its dark mode shows the green logo with its light edge on Gmail's dark ground.
+
+**The foot** closes the sheet in a quiet tone of its own, left-aligned. First come three columns of links, **side by side on every screen, on a phone too** (since 2026-12-30, the owner's decision: under each other, as they stood on a phone before, they made the foot a long way to scroll); under a thin line the company. On a phone the columns stand closer, the links are 13 px instead of 14 px and the titles 10 px instead of 11 px, and each column is as wide as what it holds needs instead of a third of the sheet: the legal pages have the longest names and get the widest column, in English and in German. A name of several words that is too long for its column goes on in a second line ("Terms and Conditions" on a narrow phone); every link stays a line of its own to tap. The rules are `fc`, `fe`, `ft` and `fl` in `SMALL` of `src/mail/templates/theme.ts`. A mail program that reads no stylesheet shows the three columns as on a wide screen:
+
+| Column | Link | Where it leads |
+| --- | --- | --- |
+| Help / Hilfe | Contact us / Kontakt | An email to the address of the company settings (the shop has no contact page) |
+| | Delivery / Lieferung | The FAQ of the shop, which holds the answers about delivery (the shop has no delivery page) |
+| | FAQ | `{SHOP_URL}/{en or de}/faq` |
+| Your Order / Ihre Bestellung | Order status / Bestellstatus | The page of the order the email is about (`orderUrl`), else the orders of the account: `{SHOP_URL}/{en or de}/account/orders` |
+| | Invoice / Rechnung | The same page: the invoice is downloaded there |
+| | My account / Mein Konto | `{SHOP_URL}/{en or de}/account` |
+| Legal / Rechtliches | Legal notice / Impressum | `{SHOP_URL}/en/legal/{slug}`, `{SHOP_URL}/de/rechtliches/{slug}` with the slug of the [legal page](legal-pages.md) `imprint` |
+| | Privacy Policy / Datenschutzerklärung | The legal page `privacy` |
+| | Terms and Conditions / AGB | The legal page `terms` |
+| | Cancellation Policy / Widerrufsbelehrung | The legal page `withdrawal` |
+
+| Under the line | What it holds |
+| --- | --- |
+| The name of the company | Bold, a link to the shop |
+| The company | The address, the VAT ID ("USt-IdNr."), and the commercial register entry when the company settings have one (`registration`). Nothing is shown for what the settings do not hold: no placeholder |
+| Unsubscribe | Only in a marketing email, on a line of its own and underlined: "Unsubscribe" / "Abbestellen" |
+
+- **The links follow who reads the email** (`reader` of `EmailContent`). A customer gets all three columns. A company that asked for a quotation (`business`: `quotation_received`, `quotation_sent`) gets "Contact us", "Legal notice" and "Privacy Policy" only: it has no account and no order in the shop. The staff of the shop (`staff`: the invitation of an admin, the quotation request and the withdrawal that go to the shop) gets no columns, the company alone.
+- **The four legal links are always there**, whether the text of a page is published in the panel or not: the website shows a page at each of the four addresses. The slugs are those of `LegalService.pages()`, so a page whose address the admin changed is linked at its new address.
+- The addresses are put together in one place, `src/mail/shop-places.ts`, and are those of the website: **when the website changes the path of its FAQ, its account or its legal pages, that file must follow.** The German paths of the account are not written there; the website sends `/de/account` on to `/de/konto` by itself.
+- The plain-text twin of an email lists the same links as `label: address` and signs with the name of the shop and its tagline, as before.
+
+The line "Questions? Just reply to this email" with the address and the phone number of the shop stays where it was: the last part of the message, above the foot.
 
 **Two rules keep every email readable**, whatever a mail program does to its colours; `src/mail/templates/look-checks.ts` checks them for the look in use and for every other look:
 
-1. **No text stands on the canvas.** The canvas is a gradient, and a mail program that drops or darkens it would leave the text on a ground it was not written for. Every text has a surface with a background colour of its own that is at least 90 % opaque: the sheet, a plate under the tagline, a plate under the address of the company.
+1. **No text stands on a gradient or on the canvas.** A mail program that darkens an email turns colours around and leaves gradients and pictures as they are, which would leave the text on a ground it was not written for. Every text has a surface with a background colour of its own that is at least 90 % opaque: the sheet and its foot. The canvas has no lights of its own any more (since 2026-12-29): where a mail program darkened it, they stayed on it as pale stains. The head holds a picture and no text: the tagline under the logo is part of that picture.
 2. **Every text has a contrast of at least 4.5 to 1 against its ground** (WCAG AA), by day and in dark mode.
 
 The look lives in three files, and no template holds any markup:
 
 | File | What it holds |
 | --- | --- |
-| `src/mail/templates/theme.ts` | A look as data (`Look`): the colours by day and in dark mode, the lights of the canvas, the corners, where the logo stands, how the parts are laid out. `PRODUCTION` is the look every email is sent in |
+| `src/mail/templates/theme.ts` | A look as data (`Look`): the colours by day and in dark mode, the corners, the shadows, where the logo stands, how the parts are laid out. `PRODUCTION` is the look every email is sent in |
 | `src/mail/templates/components.ts` | The parts an email is made of: logo, label, headline, steps of the order, text, code, products, summary, notice, buttons, help, footer |
 | `src/mail/templates/layout.ts` | What an email can hold (`EmailContent`), the order of its parts, and the plain-text twin |
 
 **A new email** is a function that returns an `EmailContent`: it gets the look by itself. **A change of the look** (a colour, a size, a corner) is made once, in `PRODUCTION` of `theme.ts`, and reaches every email. **A new kind of content** gets a part in `components.ts` and a place in `renderEmail`.
 
-**The order confirmation** shows the order without boxes. Every product is a row with its picture, name, quantity, the price of one and the amount of the row (quantity × price); **a product ordered at a reduced price shows its regular price crossed out above the price, which is red** as on the website, and a row that a discount code reduced carries a small green tag with the code and what it took off that row ("WELCOME3 −€0.29"), the same tag as on the invoice. Under the rows stands the bill, labels left and amounts right: Subtotal (the goods at their regular prices), Product discount (only when a product was ordered reduced), Discount with its code (only when one was used), Coins redeemed (only when any were), Shipping, Total excl. Tax, Sales Tax as one amount without a rate, and under a thin line, bold and in the size of the amounts above it: Paid. Every reduction is a row with a minus sign and is taken off once: Subtotal − Product discount − Discount − Coins + Shipping = Paid (since 2026-12-26; before, the product discount was a note "included in prices" and the Sales Tax had a row per rate). Under the amount, small and green, "You saved €1.70": the product discount plus what the discount code took off. An email queued before that day is sent as it was written. Then the order number and the delivery address, without a frame. All amounts are the ones the order stores. The invoice PDF shows the same bill ([invoices](invoices.md#2-the-pdf)).
+**The order confirmation** shows the order without boxes. Every product is a row with its picture, name, quantity, the price of one and the amount of the row (quantity × price); **a product ordered at a reduced price shows its regular price crossed out above the price, which is red** as on the website. **No row carries a tag of a discount code** (since 2026-12-30, the owner's decision; before, a row the code reduced showed a small green tag with the code and what it took off that row): the code is named once, in the bill, with all it took off, in the HTML and in the plain-text twin. An email that was queued with such a tag is sent without it. Under the rows stands the bill, labels left and amounts right: Subtotal (the goods at their regular prices), Product discount (only when a product was ordered reduced), Discount with its code (only when one was used), Coins redeemed (only when any were), Shipping, Total excl. Tax, Sales Tax as one amount without a rate, and under a thin line, bold and in the size of the amounts above it: Paid. Every reduction is a row with a minus sign and is taken off once: Subtotal − Product discount − Discount − Coins + Shipping = Paid (since 2026-12-26; before, the product discount was a note "included in prices" and the Sales Tax had a row per rate). Under the amount, small and green, "You saved €1.70": the product discount plus what the discount code took off. An email queued before that day is sent as it was written. Then the order number and the delivery address, without a frame. All amounts are the ones the order stores. The invoice PDF shows the same bill ([invoices](invoices.md#2-the-pdf)).
 
 **The final amount of a summary is never larger than the amounts beside it** (since 2026-12-25, as on the website): Paid or Total in the bill of an order, and the amount in the summary panel of an email (To pay, Refunded, Credited, the total of a quotation). It is bold and stands under a thin line; "You saved" under it is unchanged. The same holds for every document drawn as PDF: the invoice and the credit note of the shop, the documents of billing (invoice, correction, reminder) and the quotation. The sizes are kept once: `AMOUNT` (the bill) and `FIGURE` (the summary panel) in `src/mail/templates/components.ts` for the emails, `PDF_AMOUNT_SIZE` in `src/common/pdf/pdf-theme.ts` for the PDFs. An email queued before that day is sent as it was written, and a document of billing that was issued before keeps its archived PDF.
 
-**Twenty colours for the banner in dark mode** (`src/mail/designs`, numbered `01` to `20`) exist for choosing one. Each is the look in use with another banner by night and nothing else. They are drawn only by the [email testing](email-testing.md) of the admin panel; no email of the shop is sent in one of them. Both are temporary.
+**Twenty colours for the head in dark mode** (`src/mail/designs`, numbered `01` to `20`) were made for choosing one. Each is the look in use with another head by night and nothing else. They are drawn only by the [email testing](email-testing.md) of the admin panel; no email of the shop is sent in one of them. Since 2026-12-29 the look in use has a night of its own, the deep green of the reference picture; each of the twenty replaces that green by its own colours. Both are temporary and stay until the owner has them removed.
 
 What a mail client shows:
 
 | Client | What it shows |
 | --- | --- |
-| Apple Mail (Mac, iPhone, iPad) | Everything, including the blur behind the sheet and the dark colours in dark mode |
-| Gmail (web and apps) | Everything but the blur. Gmail has no dark design of an email: in dark mode it changes the colours by itself, so the dark banner of the look is not shown there |
-| Outlook for Windows (the classic one, which lays out with Word) | The same layout with solid colours and square corners: no transparency, gradient, round corner or shadow |
+| Apple Mail (Mac, iPhone, iPad) | Everything. In dark mode the dark colours and the dark green head with the cream logo |
+| Gmail in a browser | The email of the day. Gmail in a browser does not darken an email |
+| Gmail app (Android, iPhone) | Always the dark green head with the cream logo. The rest by day as written; in dark mode the app darkens the sheet, the foot and the text by itself, and the head stays the deep green it is |
+| Outlook for Windows (the classic one, which lays out with Word) | The same layout with solid colours and square corners: no transparency, gradient, round corner or shadow. It gets the head of the day only. Where it darkens the email by itself, the logo keeps readable by its light edge |
+| A mail program that reads no stylesheet | The head of the day |
 
-- On a screen narrower than 620 px the padding shrinks, the buttons are as wide as the sheet and the figures of the summary stand under each other.
+- On a screen narrower than 620 px the sheet is as wide as the screen, the padding shrinks, the buttons are as wide as the sheet, and the figures of the summary and the columns of the foot stand under each other.
 - An email loads nothing from the web: no font, no icon, and its pictures are inside it. It uses Inter where it is installed and the system's own font everywhere else.
 - A word that is longer than its line breaks, so an email is never wider than a phone screen. Outlook for Windows does not do this: a very long web address in an announcement makes the email wider there.
-- The plate with the logo and the tagline is shown 96 px high, with both sides stated, so that Outlook for Windows does not stretch it.
+- The picture of the logo is shown 80 px high, with both sides stated, so that Outlook for Windows does not stretch it. It is 160 px high in the email, for sharp screens, and about 11 kB (the one for the night about 9 kB).
+- The two heads change places by rules of the email: `prefers-color-scheme` for dark mode, and `u + .body` at the width of a phone for the Gmail app (Gmail alone puts a `<u>` in front of the email). A mail program that knows no such rule shows the head of the day. The stylesheet of an email has about 3,500 characters; Gmail drops one above 8,192.
 - Every surface has a solid colour first, for Outlook for Windows, and only then the transparency, the gradient, the round corners, the shadow and the blur for the programs that draw them.
 - Text from outside (names, products, the message of an announcement) is always escaped.
 
-`src/mail/templates/layout.spec.ts` renders every template in both languages and checks that all of its content and links are in the HTML and in the plain text, that the markup is what the clients need, and the two rules above. The look was looked at in a browser (light, dark, and forced darkening) and in Word, which lays out as Outlook for Windows does; not in the mail programs themselves.
+`src/mail/templates/layout.spec.ts` renders every template in both languages and checks that all of its content and links are in the HTML and in the plain text, that the markup is what the clients need, and the two rules above. The look was looked at in a browser (light, dark, and at the width of a phone) and in Word, which lays out as Outlook for Windows does; not in the mail programs themselves.
 
 ## 6. API
 
@@ -223,13 +263,14 @@ The unsubscribe route and the consents are listed with [customer accounts](custo
 | File | Kind | What it holds |
 | --- | --- | --- |
 | `src/mail/brand.controller.ts` | Controller | The logo of the shop, served by the API itself so that every email can show it, whatever the company settings say. |
-| `src/mail/mail-composer.service.spec.ts` | Unit tests | 7 tests |
+| `src/mail/mail-composer.service.spec.ts` | Unit tests | 10 tests |
 | `src/mail/mail-composer.service.ts` | Service | Turns what a template wrote into an email that shows its pictures in every mail client. |
 | `src/mail/mail.module.ts` | Module | Wires the module. |
 | `src/mail/mail.provider.ts` | Rules and helpers | An email as it is handed to a mail provider, and what a provider is. |
 | `src/mail/mail.service.ts` | Service |  |
+| `src/mail/shop-places.ts` | Rules and helpers | Where the pages of the shop are that the foot of every email leads to. |
 | `src/mail/designs/designs.spec.ts` | Unit tests | 7 tests |
-| `src/mail/designs/index.ts` | Rules and helpers | Twenty colours for the banner of the emails in dark mode, to choose from (temporary). |
+| `src/mail/designs/index.ts` | Rules and helpers | Twenty colours for the head of the emails in dark mode, to choose from (temporary). |
 | `src/mail/providers/console-mail.provider.ts` | Rules and helpers | Development only. |
 | `src/mail/providers/ses-mail.provider.ts` | Rules and helpers | Amazon SES through its API, with Nodemailer building the message. |
 | `src/mail/providers/smtp-mail.provider.ts` | Rules and helpers | Works with any SMTP service. |
@@ -241,7 +282,7 @@ The unsubscribe route and the consents are listed with [customer accounts](custo
 | `src/mail/templates/discount.templates.ts` | Templates | The email of a discount code that is for some email addresses. |
 | `src/mail/templates/issue.templates.ts` | Templates | The emails about a problem report. |
 | `src/mail/templates/journey.ts` | Rules and helpers | The way of every order, for the progress strip of the emails about it. |
-| `src/mail/templates/layout.spec.ts` | Unit tests | 27 tests |
+| `src/mail/templates/layout.spec.ts` | Unit tests | 32 tests |
 | `src/mail/templates/layout.ts` | Rules and helpers | Every email of Radhe Foods. |
 | `src/mail/templates/look-checks.ts` | Rules and helpers | What a look must keep, whatever it looks like. |
 | `src/mail/templates/marketing.templates.ts` | Templates | News about products and offers, written by the admin. |
