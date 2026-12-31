@@ -71,6 +71,7 @@ export const API_ERROR_CODES = [
   "LEGAL_VERSION_SUPERSEDED",
   "LEGAL_COMPARE_MISMATCH",
   "LEGAL_SLUG_TAKEN",
+  "LEGAL_TEXTS_NOT_READY",
   // categories (7)
   "CATEGORY_NOT_FOUND",
   "CATEGORY_PARENT_INVALID",
@@ -300,6 +301,8 @@ export interface ErrorDetails {
   CHATBOT_TEST_FAILED: { reason: string; message: string } | undefined;
   /** The number of the published version, and of the draft it overtook (6). */
   LEGAL_VERSION_SUPERSEDED: { current: number; version: number };
+  /** One line per file that is missing or unfinished: nothing was published (6). */
+  LEGAL_TEXTS_NOT_READY: { problems: string[] } | undefined;
   CATEGORY_ORDER_INVALID: { expected: Id[] };
   CATEGORY_PRODUCT_ORDER_INVALID: { unknown: Id[]; expected: Id[] };
   /**

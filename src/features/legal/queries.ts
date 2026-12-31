@@ -164,7 +164,7 @@ export function useCreateLegalVersion() {
         given ?? (from ? (await api.legal.get(from.id)).document : null);
       const { document } = await api.legal.create({
         type,
-        title: toTitle(source?.title ?? { en: LEGAL_TYPE[type].defaultTitle }),
+        title: toTitle(source?.title ?? LEGAL_TYPE[type].defaultTitle),
         content: toContent(source?.content ?? {}),
         note: note || undefined,
       });
@@ -193,6 +193,45 @@ export function usePublishLegalDocument(id: Id) {
     onSuccess: (document) => {
       client.setQueryData(queryKeys.legal.detail(id), document);
     },
+    meta: { invalidates: [queryKeys.legal.all], silent: true },
+  });
+}
+
+/**
+ * What publishing the prepared texts would do: the legal texts written for
+ * the shop are files of the API, and the panel keeps none of them.
+ */
+export function usePreparedLegalTexts() {
+  const can = useCan();
+  return useQuery({
+    queryKey: queryKeys.legal.prepared(),
+    queryFn: ({ signal }) => api.legal.prepared(signal),
+    enabled: can("legal.read"),
+  });
+}
+
+/**
+ * One prepared page with its texts. Nothing of it is kept once it is
+ * closed: the text is read from the API each time it is opened.
+ */
+export function usePreparedLegalText(type: LegalType) {
+  const can = useCan();
+  return useQuery({
+    queryKey: queryKeys.legal.preparedText(type),
+    queryFn: async ({ signal }) =>
+      (await api.legal.preparedText(type, signal)).page,
+    enabled: can("legal.read"),
+    gcTime: 0,
+  });
+}
+
+/**
+ * Publishes every prepared page that is not live already, each as a new
+ * version. The cards, the histories and the block itself are read again.
+ */
+export function usePublishPreparedLegalTexts() {
+  return useMutation({
+    mutationFn: () => api.legal.publishPrepared(),
     meta: { invalidates: [queryKeys.legal.all], silent: true },
   });
 }

@@ -28,6 +28,9 @@ import type {
   LegalType,
   Locale,
   PaymentSettings,
+  PreparedLegalText,
+  PreparedLegalTexts,
+  PublishedLegalTexts,
   PaymentsInput,
   ReturnPolicyInput,
   Settings,
@@ -167,5 +170,21 @@ export function legalApi({ request, raw }: SessionTransport) {
         method: "POST",
       }),
     remove: (id: Id) => request<void>(`${base}/${id}`, { method: "DELETE" }),
+    /** What publishing the prepared texts would do. Writes nothing. */
+    prepared: (signal?: AbortSignal) =>
+      request<PreparedLegalTexts>(`${base}/prepared`, { signal }),
+    /** One prepared page with its texts. `404` for a page without one. */
+    preparedText: (type: LegalType, signal?: AbortSignal) =>
+      request<{ page: PreparedLegalText }>(`${base}/prepared/${type}`, {
+        signal,
+      }),
+    /**
+     * Publishes every prepared page that is not live already, each as a new
+     * version. No body. `409 LEGAL_TEXTS_NOT_READY` publishes nothing.
+     */
+    publishPrepared: () =>
+      request<PublishedLegalTexts>(`${base}/prepared/publish`, {
+        method: "POST",
+      }),
   };
 }

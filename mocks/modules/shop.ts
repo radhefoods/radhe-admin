@@ -14,10 +14,16 @@ import type {
   LegalTextDiff,
   LegalType,
   Locale,
+  PreparedLegalPage,
+  PublishedLegalPage,
 } from "../../src/lib/api/types/index.ts";
 import { sendFile } from "../billing/common.ts";
 import type { Db, LegalRecord } from "../db.ts";
 import { companyMissing } from "../domain.ts";
+import {
+  PREPARED_LEGAL_FILES,
+  type PreparedLegalFile,
+} from "../legal-prepared.ts";
 import {
   enumParam,
   fail,
@@ -134,7 +140,7 @@ const deliveryBody = z.strictObject({
   }),
 });
 
-/** The eight legal pages, in the order the API answers them. */
+/** The nine legal pages, in the order the API answers them. */
 const LEGAL_TYPES = [
   "imprint",
   "shipping",
@@ -145,6 +151,8 @@ const LEGAL_TYPES = [
   // Since 2026-12-24. Both start without a version: the admin writes them.
   "guarantee",
   "accessibility",
+  // Since 2026-12-31: the cookie policy, last in every list.
+  "cookies",
 ] as const;
 /** Accepted at checkout; the others inform and never hold an order up. */
 const REQUIRED_LEGAL_TYPES: readonly LegalType[] = ["terms", "privacy"];
@@ -161,6 +169,7 @@ const DEFAULT_LEGAL_SLUGS: Record<LegalType, LegalSlugs> = {
   withdrawal: { en: "withdrawal", de: "widerruf" },
   guarantee: { en: "guarantee", de: "garantie" },
   accessibility: { en: "accessibility", de: "barrierefreiheit" },
+  cookies: { en: "cookies", de: "cookies" },
 };
 const zLegalSlug = z
   .string()
@@ -449,6 +458,46 @@ function legalPage(db: Db, type: LegalType): LegalPage {
       (entry) => legalValidity(db, entry).state === "archived",
     ).length,
     updatedAt: record?.updatedAt ?? null,
+  };
+}
+
+// --- The prepared texts (since 2026-12-31) -----------------------------------
+
+/** The published version of a type that applies now. */
+function liveLegal(db: Db, type: LegalType): LegalRecord | null {
+  return (
+    db.legal
+      .filter((entry) => entry.type === type && entry.status === "published")
+      .sort((a, b) => b.version - a.version)[0] ?? null
+  );
+}
+
+/** Line endings and spaces at the end of a text are no difference. */
+const sameLegalText = (a: string | null | undefined, b: string) =>
+  (a ?? "").replace(/\r\n?/g, "\n").trimEnd() ===
+  b.replace(/\r\n?/g, "\n").trimEnd();
+
+/** The live version has this title and these texts already. */
+function isLiveLegal(live: LegalRecord | null, file: PreparedLegalFile) {
+  return (
+    live !== null &&
+    live.title.en === file.title.en &&
+    live.title.de === file.title.de &&
+    sameLegalText(live.content.en, file.content.en) &&
+    sameLegalText(live.content.de, file.content.de)
+  );
+}
+
+/** What publishing would do to one prepared page. Writes nothing. */
+function preparedLegalPage(db: Db, file: PreparedLegalFile): PreparedLegalPage {
+  const live = liveLegal(db, file.type);
+  return {
+    type: file.type,
+    title: file.title,
+    note: file.note,
+    outcome: isLiveLegal(live, file) ? "unchanged" : "would_publish",
+    currentVersion: live?.version ?? null,
+    characters: { de: file.content.de.length, en: file.content.en.length },
   };
 }
 
@@ -779,6 +828,116 @@ export function registerShop(router: Router): void {
       return json({ page: legalPage(ctx.db, type) });
     },
   );
+
+  // What publishing the prepared texts would do. Writes nothing.
+  router.get(`${legal}/prepared`, { permission: "legal.read" }, (ctx) => {
+    const pages = PREPARED_LEGAL_FILES.map((file) =>
+      preparedLegalPage(ctx.db, file),
+    );
+    const problems = ctx.db.legalPreparedProblems;
+    return json({
+      ready: problems.length === 0,
+      problems,
+      toPublish: pages.filter((page) => page.outcome === "would_publish")
+        .length,
+      pages,
+    });
+  });
+
+  // Every prepared page that is not live already gets a new version, and
+  // that version is published. All or nothing before the first write.
+  router.post(
+    `${legal}/prepared/publish`,
+    { permission: "legal.manage" },
+    (ctx) => {
+      const problems = ctx.db.legalPreparedProblems;
+      if (problems.length > 0) {
+        throw fail(
+          409,
+          "LEGAL_TEXTS_NOT_READY",
+          "The prepared legal texts are not ready to be published. Nothing was published.",
+          { problems },
+        );
+      }
+      const by = { id: ctx.admin.id, name: ctx.admin.name };
+      const at = iso(ctx.now);
+      const pages: PublishedLegalPage[] = PREPARED_LEGAL_FILES.map((file) => {
+        const live = liveLegal(ctx.db, file.type);
+        if (live && isLiveLegal(live, file)) {
+          return {
+            type: file.type,
+            outcome: "unchanged",
+            version: live.version,
+          };
+        }
+        const version =
+          Math.max(
+            0,
+            ...ctx.db.legal
+              .filter((entry) => entry.type === file.type)
+              .map((entry) => entry.version),
+          ) + 1;
+        // The end of what applied before. Nothing else of it is touched.
+        for (const earlier of ctx.db.legal) {
+          if (
+            earlier.type === file.type &&
+            earlier.status === "published" &&
+            earlier.endedAt === undefined
+          ) {
+            earlier.endedAt = at;
+          }
+        }
+        ctx.db.legal.push({
+          id: newId(ctx.now),
+          type: file.type,
+          version,
+          status: "published",
+          title: { ...file.title },
+          content: { ...file.content },
+          note: file.note,
+          publishedAt: at,
+          publishedByAdmin: by,
+          createdByAdmin: by,
+          modifiedByAdmin: by,
+          createdAt: at,
+          updatedAt: at,
+        });
+        return {
+          type: file.type,
+          outcome: "published",
+          version,
+          ...(live && { replaced: live.version }),
+        };
+      });
+      return json({
+        published: pages.filter((page) => page.outcome === "published").length,
+        pages,
+      });
+    },
+  );
+
+  // One prepared page with its two texts, to read before publishing.
+  router.get(`${legal}/prepared/:type`, { permission: "legal.read" }, (ctx) => {
+    const type = LEGAL_TYPES.find((entry) => entry === ctx.params.type);
+    if (!type) {
+      throw fail(
+        400,
+        "BAD_REQUEST",
+        `Validation failed (enum string is expected)`,
+      );
+    }
+    const file = PREPARED_LEGAL_FILES.find((entry) => entry.type === type);
+    if (!file) {
+      throw fail(
+        404,
+        "LEGAL_DOCUMENT_NOT_FOUND",
+        "There is no prepared text for this legal page.",
+      );
+    }
+    return json({
+      page: { ...preparedLegalPage(ctx.db, file), content: file.content },
+    });
+  });
 
   router.post(legal, { permission: "legal.manage" }, async (ctx) => {
     const input = await ctx.body(createLegal);

@@ -32,6 +32,7 @@ import type {
   InvoiceQuery,
   IssueQuery,
   LegalState,
+  LegalType,
   NewsletterSubscriberFilters,
   NewsletterConsentQuery,
   NewsletterSubscriberQuery,
@@ -98,6 +99,10 @@ export const queryKeys = {
     detail: (id: Id) => ["legal", "detail", id] as const,
     /** A comparison of two versions: `from` is the earlier one. */
     compare: (from: Id, to: Id) => ["legal", "compare", from, to] as const,
+    /** What publishing the prepared texts would do. */
+    prepared: () => ["legal", "prepared"] as const,
+    /** One prepared page with its texts. */
+    preparedText: (type: LegalType) => ["legal", "prepared", type] as const,
   },
   categories: {
     all: ["categories"] as const,

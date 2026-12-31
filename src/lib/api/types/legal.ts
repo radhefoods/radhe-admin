@@ -11,7 +11,8 @@ import type {
 
 /**
  * The legal pages, in the order the API answers them (`types`). The
- * guarantee and the accessibility statement were added on 2026-12-24.
+ * guarantee and the accessibility statement were added on 2026-12-24, the
+ * cookie policy on 2026-12-31.
  */
 export type LegalType =
   | "imprint"
@@ -21,7 +22,8 @@ export type LegalType =
   | "privacy"
   | "withdrawal"
   | "guarantee"
-  | "accessibility";
+  | "accessibility"
+  | "cookies";
 export type LegalStatus = "draft" | "published";
 
 /**
@@ -201,4 +203,73 @@ export interface LegalPageInput {
     title?: TranslatedOptional;
     description?: TranslatedOptional;
   } | null;
+}
+
+// --- The prepared texts (since 2026-12-31) -----------------------------------
+// The legal texts written for the shop are files of the API: seven pages,
+// each in German and English. The API says what publishing them would do,
+// answers one of them to read, and publishes them all. The panel keeps
+// none of these texts.
+
+/**
+ * What publishing would do to a page: `would_publish` gives it a new
+ * version, `unchanged` means that the live version has this title and
+ * these texts already.
+ */
+export type PreparedLegalOutcome = "would_publish" | "unchanged";
+
+/** A text in both languages; the prepared pages always have both. */
+export interface BothLanguages<T = string> {
+  de: T;
+  en: T;
+}
+
+/** One prepared page, without its texts. */
+export interface PreparedLegalPage {
+  type: LegalType;
+  title: BothLanguages;
+  /** The summary of changes the new version would carry. */
+  note: string;
+  outcome: PreparedLegalOutcome;
+  /** The number of the live version; `null`: the page has none yet. */
+  currentVersion: number | null;
+  /** How long each text is, in characters. */
+  characters: BothLanguages<number>;
+}
+
+/**
+ * `GET …/prepared`: what publishing would do. `pages` has the seven
+ * pages in the order they are published; `shipping` and `refund` have no
+ * prepared text and never appear.
+ */
+export interface PreparedLegalTexts {
+  /** False: a file is missing on the server or a text is unfinished. */
+  ready: boolean;
+  /** One line per problem, written for a person. Empty when `ready`. */
+  problems: string[];
+  /** How many pages are `would_publish`. */
+  toPublish: number;
+  pages: PreparedLegalPage[];
+}
+
+/** `GET …/prepared/{type}`: one page with its texts (Markdown), to read. */
+export interface PreparedLegalText extends PreparedLegalPage {
+  content: BothLanguages;
+}
+
+/** What `POST …/prepared/publish` did to one page. */
+export interface PublishedLegalPage {
+  type: LegalType;
+  outcome: "published" | "unchanged";
+  /** The version that is live now. */
+  version: number;
+  /** The version that was live before, when there was one. */
+  replaced?: number;
+}
+
+/** `POST …/prepared/publish`: a second call publishes nothing more. */
+export interface PublishedLegalTexts {
+  /** How many pages got a new version. */
+  published: number;
+  pages: PublishedLegalPage[];
 }

@@ -114,7 +114,7 @@ docs/
 | ------- | ------ | -------- |
 | Shop settings: company, orders and returns, payments, the footer of the shop (social media links, contact, opening times) | Implemented | [shop settings](features/shop-settings.md) |
 | Cookie consent: what the banner of the shop asks, asking every visitor again, how visitors decided, the records of a consent ID | Implemented (met only the mock API so far; not seen in a browser) | [cookie consent](features/cookie-consent.md) |
-| Legal texts: eight pages (with the guarantee and the accessibility statement), versions and their history (draft, active, archived), comparing and downloading a version, publishing | Implemented (the history met only the mock API so far) | [legal texts](features/legal-texts.md) |
+| Legal texts: nine pages (with the statutory liability for defects, the accessibility statement and the cookie policy), versions and their history (draft, active, archived), comparing and downloading a version, publishing, and publishing the prepared legal texts with one button | Implemented (the history met only the mock API so far) | [legal texts](features/legal-texts.md) |
 | Team, roles and the permission matrix | Implemented | [team and roles](features/team-and-roles.md) |
 | Sign-in with authenticator, first-time setup, profile | Implemented | [sign-in and profile](features/sign-in-and-profile.md) |
 | A general audit log of admin actions | Not built; histories of single records only | [audit and history](security/audit-and-history.md) |

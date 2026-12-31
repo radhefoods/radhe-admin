@@ -389,6 +389,9 @@ Temporary (section 37): removed once the design of the emails is chosen. See [sh
 | `update` | PATCH | `/v1/admin/legal-documents/:id` |
 | `publish` | POST | `/v1/admin/legal-documents/:id/publish` |
 | `remove` | DELETE | `/v1/admin/legal-documents/:id` |
+| `prepared` | GET | `/v1/admin/legal-documents/prepared` |
+| `preparedText` | GET | `/v1/admin/legal-documents/prepared/:type` |
+| `publishPrepared` | POST | `/v1/admin/legal-documents/prepared/publish` |
 
 ### `api.stockAlerts` (`src/lib/api/endpoints/stock-alerts.ts`)
 

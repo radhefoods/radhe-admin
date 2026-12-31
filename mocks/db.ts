@@ -343,6 +343,11 @@ export interface Db {
   legal: LegalRecord[];
   /** What the admin set for the page of a legal text (6): one record per type, at most. */
   legalPages: Partial<Record<LegalType, LegalPageRecord>>;
+  /**
+   * What is wrong with the prepared legal texts (6), one line each: a file
+   * that is missing or unfinished. Empty: they can be published.
+   */
+  legalPreparedProblems: string[];
   categories: CategoryRecord[];
   products: ProductRecord[];
   /** The price history of each pack size, by its id, newest first. */
@@ -539,6 +544,7 @@ export function emptyDb(config: MockConfig): Db {
     },
     legal: [],
     legalPages: {},
+    legalPreparedProblems: [],
     categories: [],
     products: [],
     priceChanges: new Map(),

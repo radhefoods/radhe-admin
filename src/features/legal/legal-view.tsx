@@ -47,6 +47,7 @@ import {
 } from "./legal";
 import { NewVersionDialog } from "./new-version-dialog";
 import { PageSettingsDialog } from "./page-settings-dialog";
+import { PreparedLegalTexts } from "./prepared-texts";
 import {
   useDownloadLegalVersion,
   useLegalDocuments,
@@ -476,6 +477,9 @@ export function LegalView() {
         description="The legal pages of the shop, each with its version history. Customers accept the terms and the privacy policy at checkout: both must be published before anyone can check out. The other pages inform. Publishing a version archives the one before, which stays readable and never changes: a correction is a new version."
       />
       <PageBody className="gap-8">
+        {/* Gone once every prepared text is live. */}
+        <PreparedLegalTexts />
+
         <FilterBar
           active={Boolean(filters.state)}
           onClear={() => setFilters({ state: undefined })}

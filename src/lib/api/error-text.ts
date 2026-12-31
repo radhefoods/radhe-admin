@@ -71,6 +71,8 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   LEGAL_COMPARE_MISMATCH:
     "Only two versions of the same legal text can be compared.",
   LEGAL_SLUG_TAKEN: "This address belongs to another legal page.",
+  LEGAL_TEXTS_NOT_READY:
+    "The prepared legal texts cannot be published yet: a text is missing or unfinished on the server. Nothing was published.",
   // categories
   CATEGORY_NOT_FOUND: "This category does not exist (any more).",
   CATEGORY_PARENT_INVALID:

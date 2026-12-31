@@ -9,11 +9,12 @@ import type {
   LegalPageInput,
   LegalType,
   Locale,
+  PreparedLegalPage,
   Translated,
   TranslatedOptional,
 } from "@/lib/api/types";
 
-// The legal pages of the shop (documentation, 6; doc/LEGAL_PAGES.md): eight
+// The legal pages of the shop (documentation, 6; doc/LEGAL_PAGES.md): nine
 // types, each in versions. A version is a draft until it is published, and
 // never changes afterwards. Only the terms and the privacy policy are
 // accepted at checkout: both must be published before anyone can check out.
@@ -29,59 +30,81 @@ export const LEGAL_TYPES: readonly LegalType[] = [
   "withdrawal",
   "guarantee",
   "accessibility",
+  "cookies",
 ];
 
 export const LEGAL_TYPE: Record<
   LegalType,
-  { label: string; short: string; description: string; defaultTitle: string }
+  {
+    label: string;
+    short: string;
+    description: string;
+    /** The title a first version starts with: English always, German where it is set. */
+    defaultTitle: Translated;
+  }
 > = {
   imprint: {
     label: "Imprint",
     short: "imprint",
     description: "Who runs the shop (Impressum).",
-    defaultTitle: "Imprint",
+    defaultTitle: { en: "Imprint" },
   },
   shipping: {
     label: "Shipping information",
     short: "shipping information",
     description: "How and where the shop delivers.",
-    defaultTitle: "Shipping Information",
+    defaultTitle: { en: "Shipping Information" },
   },
   refund: {
     label: "Refund policy",
     short: "refund policy",
     description: "How money is given back.",
-    defaultTitle: "Refund Policy",
+    defaultTitle: { en: "Refund Policy" },
   },
   terms: {
     label: "Terms and conditions",
     short: "terms",
     description: "What customers agree to at checkout.",
-    defaultTitle: "Terms and Conditions",
+    defaultTitle: { en: "Terms and Conditions" },
   },
   privacy: {
     label: "Privacy policy",
     short: "privacy policy",
     description: "How the data of customers is handled.",
-    defaultTitle: "Privacy Policy",
+    defaultTitle: { en: "Privacy Policy" },
   },
   withdrawal: {
     label: "Right of withdrawal",
     short: "right of withdrawal",
     description: "How a customer withdraws from a contract.",
-    defaultTitle: "Right of Withdrawal",
+    defaultTitle: { en: "Right of Withdrawal" },
   },
+  // The key is the API's. The page is the customer's statutory rights for
+  // defective goods, not a guarantee given by the shop: the shop gives none.
   guarantee: {
-    label: "Guarantee",
-    short: "guarantee",
-    description: "What the shop guarantees (Garantie).",
-    defaultTitle: "Guarantee",
+    label: "Statutory liability for defects",
+    short: "statutory liability for defects",
+    description:
+      "The customer's legal rights when goods are defective (Gesetzliche Gewährleistung). Not a guarantee of the shop.",
+    defaultTitle: {
+      en: "Statutory liability for defects (legal guarantee)",
+      de: "Gesetzliche Gewährleistung (Mängelhaftung)",
+    },
   },
   accessibility: {
     label: "Accessibility statement",
     short: "accessibility statement",
     description: "How accessible the shop is (Erklärung zur Barrierefreiheit).",
-    defaultTitle: "Accessibility Statement",
+    defaultTitle: { en: "Accessibility Statement" },
+  },
+  // Since 2026-12-31. The policy, not the banner: that one is set in the
+  // shop settings ("Cookie consent").
+  cookies: {
+    label: "Cookie policy",
+    short: "cookie policy",
+    description:
+      "What the shop stores in the browser, and why (Cookie-Richtlinie).",
+    defaultTitle: { en: "Cookie policy", de: "Cookie-Richtlinie" },
   },
 };
 
@@ -129,6 +152,24 @@ export function previousVersion(
     )
     .sort((a, b) => b.version - a.version);
   return earlier[0] ?? null;
+}
+
+/**
+ * What publishing the prepared texts would do to a page, in words: its
+ * first version, a version that replaces the live one, or nothing.
+ */
+export function preparedStatusText(
+  page: Pick<PreparedLegalPage, "outcome" | "currentVersion">,
+): string {
+  const { outcome, currentVersion } = page;
+  if (outcome === "unchanged") {
+    return currentVersion === null
+      ? "Live already"
+      : `Live already (version ${currentVersion})`;
+  }
+  return currentVersion === null
+    ? "New: first version"
+    : `New version (replaces version ${currentVersion})`;
 }
 
 /** What "Valid until" says for the version that applies now. */

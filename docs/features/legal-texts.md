@@ -3,7 +3,9 @@
 **Status:** Implemented
 **API reference:** section 6 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/legal-pages.md`](../reference/backend/legal-pages.md)
 
-The eight legal pages of the shop, each written in versions: imprint, shipping information, refund policy, terms and conditions, privacy policy, right of withdrawal, and since 2026-12-24 the guarantee and the accessibility statement. A version is a draft until it is published and can never change afterwards; a correction is a new version. Customers accept the terms and the privacy policy at checkout, so both must be published before anyone can order. The other six inform.
+The nine legal pages of the shop, each written in versions: imprint, shipping information, refund policy, terms and conditions, privacy policy, right of withdrawal, since 2026-12-24 the statutory liability for defects (type `guarantee`) and the accessibility statement, and since 2026-12-31 the cookie policy. A version is a draft until it is published and can never change afterwards; a correction is a new version. Customers accept the terms and the privacy policy at checkout, so both must be published before anyone can order. The other seven inform.
+
+Since 2026-12-31 the legal texts written for the shop can be published from the panel with one button: see [Prepared legal texts](#prepared-legal-texts).
 
 Since 2026-12-26 every version has a `state` in the history of its text: **Draft**, **Active** (the published version that applies now, one per type at most) or **Archived** (published once and replaced: never changed, never deleted). Publishing a version archives the one before. The panel shows the history, opens every version read-only, compares two versions with the API's comparison, downloads a version as a file, and shows on an order which versions it refers to (brief: `docs/integration/prompts/admin-panel-compliance-2026-12-26.md` in `radhe-api`).
 
@@ -15,16 +17,23 @@ Since 2026-12-26 every version has a `state` in the history of its text: **Draft
 | `terms` | Terms and conditions | yes | `terms` / `agb` |
 | `privacy` | Privacy policy | yes | `privacy` / `datenschutz` |
 | `withdrawal` | Right of withdrawal | no | `withdrawal` / `widerruf` |
-| `guarantee` | Guarantee | no | `guarantee` / `garantie` |
+| `guarantee` | Statutory liability for defects | no | `guarantee` / `garantie` |
 | `accessibility` | Accessibility statement | no | `accessibility` / `barrierefreiheit` |
+| `cookies` | Cookie policy | no | `cookies` / `cookies` |
 
-The guarantee and the accessibility statement (brief: `docs/integration/prompts/admin-panel-youtube-withdrawals-legal-pages.md` in `radhe-api`) behave as every page that informs: versions, drafts, publishing, the address and the search-engine fields. Both start without a version (`current: null`, `draft: null`, `versions: 0`); the API holds no text for them, the admin writes it. The panel draws its cards from what `GET /legal-documents/pages` answers, so the two needed only their names: the type (`LegalType`), `LEGAL_TYPES` and `LEGAL_TYPE` in `legal.ts`. The copy of the backend document in this repository is older and names six.
+The guarantee and the accessibility statement (brief: `docs/integration/prompts/admin-panel-youtube-withdrawals-legal-pages.md` in `radhe-api`) behave as every page that informs: versions, drafts, publishing, the address and the search-engine fields. Both start without a version (`current: null`, `draft: null`, `versions: 0`); the API holds no text for them, the admin writes it. The panel draws its cards from what `GET /legal-documents/pages` answers, so the two needed only their names: the type (`LegalType`), `LEGAL_TYPES` and `LEGAL_TYPE` in `legal.ts`. The copy of the backend document in this repository is older and names eight.
+
+On 2026-12-31 (brief: `docs/integration/prompts/admin-panel-legal-texts-2026-12-31.md` in `radhe-api`, its two points for this screen):
+
+- **`cookies`**, the cookie policy, is the ninth type, last in every list. It informs, is never accepted at checkout and has one address for both languages. It is the policy, not the banner: the banner is set in the box "Cookie consent" of the [shop settings](shop-settings.md).
+- **`guarantee` is named "Statutory liability for defects"** in the panel. The page informs about the customer's statutory rights for defective goods (Gesetzliche Gewährleistung); it is not a guarantee of the shop, which gives none. The key `guarantee` and the address stay the API's.
+- A first version starts with `defaultTitle` of `LEGAL_TYPE`: English only for seven types, English and German for `guarantee` ("Statutory liability for defects (legal guarantee)" / "Gesetzliche Gewährleistung (Mängelhaftung)") and `cookies` ("Cookie policy" / "Cookie-Richtlinie").
 
 ## Pages
 
 | Address | Page file | View | What it shows |
 | ------- | --------- | ---- | ------------- |
-| `/settings/legal` | `src/app/(panel)/settings/legal/page.tsx` | `LegalView` | The eight pages, each with what is published and drafted, its links and its versions |
+| `/settings/legal` | `src/app/(panel)/settings/legal/page.tsx` | `LegalView` | The block "Prepared legal texts" while something is left to publish; the nine pages, each with what is published and drafted, its links and its versions |
 | `/settings/legal/[id]` | `src/app/(panel)/settings/legal/[id]/page.tsx` | `LegalDocumentView` | One version: the editor of a draft, or the published text |
 
 Navigation: "Legal texts" in the Settings group. It is not a tab of the [shop settings](shop-settings.md).
@@ -33,12 +42,32 @@ Navigation: "Legal texts" in the Settings group. It is not a tab of the [shop se
 
 | Permission | Allows |
 | ---------- | ------ |
-| `legal.read` | Both pages and their queries |
-| `legal.manage` | "New version", "Page settings", editing, publishing and deleting a draft |
+| `legal.read` | Both pages and their queries; the block "Prepared legal texts" with its list and "Read" |
+| `legal.manage` | "New version", "Page settings", editing, publishing and deleting a draft; "Publish all" of the prepared texts |
 
-Without `legal.read` the pages show the permission notice and ask nothing. With `legal.read` only: "New version" and "Page settings" stay visible and disabled with a hint, and a draft opens as read-only text instead of the editor. The buttons in the checkout warning are shown only with `legal.manage`. See [`security/permissions.md`](../security/permissions.md).
+Without `legal.read` the pages show the permission notice and ask nothing. With `legal.read` only: "New version" and "Page settings" stay visible and disabled with a hint, and a draft opens as read-only text instead of the editor. The buttons in the checkout warning and "Publish all" of the prepared texts are shown only with `legal.manage`. See [`security/permissions.md`](../security/permissions.md).
 
 ## What an admin can do
+
+### Prepared legal texts
+
+The legal texts written for the shop are files of the API: seven pages (`imprint`, `withdrawal`, `guarantee`, `privacy`, `terms`, `accessibility`, `cookies`), each in German and English, with their titles and summaries of changes. `shipping` and `refund` have no prepared text. The block **Prepared legal texts** (`PreparedLegalTexts`, `prepared-texts.tsx`) stands above the filter and the cards of the pages and is loaded with `GET …/prepared` when the screen opens (brief: `docs/integration/prompts/admin-panel-publish-prepared-legal-texts-2026-12-31.md` in `radhe-api`). The panel holds none of these texts and changes none.
+
+- **Nothing left to publish** (`toPublish: 0` and `ready: true`): the block is not shown at all, and there is no empty state.
+- **Otherwise** the block shows its heading, one sentence on what publishing does, and the seven pages as a table in the order they are published. A row has the panel's name of the type with the German title under it, a status, and **Read**:
+
+  | `outcome` | `currentVersion` | Status |
+  | --------- | ---------------- | ------ |
+  | `would_publish` | `null` | New: first version |
+  | `would_publish` | N | New version (replaces version N) |
+  | `unchanged` | N | Live already (version N), in the muted style |
+
+- **Read** opens a dialog loaded with `GET …/prepared/{type}`: both titles, the summary of changes (`note`), and the text behind a switch German / English (German first), rendered by `MarkdownText` as a version is. Nothing can be edited there. The text is read from the API each time the dialog opens and is not kept after it closes (`gcTime: 0`).
+- **Publish all (N)**, with N = `toPublish`, is shown only with `legal.manage`. It opens a confirmation ("Publish N legal texts?") that says that each page gets a new version customers see at once, that customers accept the new terms and privacy policy at checkout from then on, that a published version cannot be changed or deleted, and that the live versions are archived. "Cancel" sends nothing. **Publish now** sends `POST …/prepared/publish` once, without a body, and cannot be pressed twice while the call runs. The call is never made without this confirmation and never by itself.
+- **After the answer**: the toast "N legal texts published." (N = `published`), and everything of the screen is read again (`queryKeys.legal.all`): the cards show the new versions as active, the histories show the earlier versions as archived, and the block goes away and stays away. When the answer says that nothing was published (somebody else did it meanwhile), the toast says so instead.
+- **Not ready** (`ready: false`): the block shows the warning "The prepared texts cannot be published yet:" with the lines of `problems` as a list, and no button. The sentence that the texts are ready is left out then. The pages can still be read.
+- **`409 LEGAL_TEXTS_NOT_READY`** on publishing: the confirmation closes and the block shows the same warning with `error.details.problems`, without the button, until the block is read again. Nothing was published. Any other error stays in the confirmation with the panel's usual error message.
+- If `GET …/prepared` fails, a notice with "Try again" stands in place of the block; the cards of the pages are not affected.
 
 ### The overview
 
@@ -124,7 +153,7 @@ The API numbers the versions, decides which is active and which are archived (`s
 
 | Call | Used for | Endpoint function |
 | ---- | -------- | ----------------- |
-| `GET /v1/admin/legal-documents/pages` | The eight pages, `requiredTypes` | `api.legal.pages` |
+| `GET /v1/admin/legal-documents/pages` | The nine pages, `requiredTypes` | `api.legal.pages` |
 | `GET /v1/admin/legal-documents` | Every version without its text: the history. With `state` for the filter | `api.legal.list` |
 | `GET /v1/admin/legal-documents/compare?from=&to=` | Two versions of one type, line by line and per language | `api.legal.compare` |
 | `GET …/{id}/download?locale=` | One version in one language as a Markdown file | `api.legal.download` |
@@ -134,8 +163,11 @@ The API numbers the versions, decides which is active and which are archived (`s
 | `POST …/{id}/publish` | Publish | `api.legal.publish` |
 | `DELETE …/{id}` | Delete a draft | `api.legal.remove` |
 | `PUT /v1/admin/legal-documents/pages/{type}` | Address and search-engine texts | `api.legal.setPage` |
+| `GET /v1/admin/legal-documents/prepared` | What publishing the prepared texts would do: `ready`, `problems`, `toPublish`, the seven `pages` | `api.legal.prepared` |
+| `GET /v1/admin/legal-documents/prepared/{type}` | One prepared page with its texts, to read | `api.legal.preparedText` |
+| `POST /v1/admin/legal-documents/prepared/publish` | Publish every prepared page that is not live already; no body | `api.legal.publishPrepared` |
 
-Query keys: `queryKeys.legal.pages()`, `.list(state)`, `.lists` (every list), `.detail(id)`, `.compare(from, to)`. Create, save and publish invalidate `queryKeys.legal.all`; a delete invalidates the lists and the pages only (the open draft must not be asked for again); the page settings invalidate the pages. Errors: `LEGAL_SLUG_TAKEN` is shown at the address field of the language concerned and names the page that has the address; `VALIDATION_FAILED` on publish is explained as the missing text; `LEGAL_VERSION_SUPERSEDED` on publish shows the notice with "Create a new draft from this text"; `LEGAL_DOCUMENT_NOT_FOUND` shows "This legal text does not exist", and on a download that the version has no text in that language; `LEGAL_COMPARE_MISMATCH` and `LEGAL_DOCUMENT_PUBLISHED` have their sentences in `src/lib/api/error-text.ts`.
+Query keys: `queryKeys.legal.pages()`, `.list(state)`, `.lists` (every list), `.detail(id)`, `.compare(from, to)`, `.prepared()`, `.preparedText(type)`. Create, save, publish and publishing the prepared texts invalidate `queryKeys.legal.all`, so the block of the prepared texts also follows a version published by hand; a delete invalidates the lists and the pages only (the open draft must not be asked for again); the page settings invalidate the pages. Errors: `LEGAL_SLUG_TAKEN` is shown at the address field of the language concerned and names the page that has the address; `VALIDATION_FAILED` on publish is explained as the missing text; `LEGAL_VERSION_SUPERSEDED` on publish shows the notice with "Create a new draft from this text"; `LEGAL_DOCUMENT_NOT_FOUND` shows "This legal text does not exist", and on a download that the version has no text in that language; `LEGAL_TEXTS_NOT_READY` closes the confirmation of the prepared texts and shows its `details.problems` in the block; `LEGAL_COMPARE_MISMATCH` and `LEGAL_DOCUMENT_PUBLISHED` have their sentences in `src/lib/api/error-text.ts`.
 
 ## Source files
 
@@ -143,6 +175,7 @@ Query keys: `queryKeys.legal.pages()`, `.list(state)`, `.lists` (every list), `.
 | ---- | ---- |
 | `src/features/legal/legal-view.tsx` | The overview: `TypeSection`, `PageLink`, the checkout warning |
 | `src/features/legal/legal-document-view.tsx` | `DraftEditor`, `ReadOnlyDocument`, `draftSchema`, `toDraftPatch` |
+| `src/features/legal/prepared-texts.tsx` | `PreparedLegalTexts`: the block of the prepared texts, its dialog to read one and its confirmation |
 | `src/features/legal/new-version-dialog.tsx` | Starting a version |
 | `src/features/legal/page-settings-dialog.tsx` | Address and search-engine texts |
 | `src/features/legal/version-changes.tsx` | `VersionChanges`, `VersionCompare`, `CompareDialog`: the comparison the API answers |
@@ -152,8 +185,8 @@ Query keys: `queryKeys.legal.pages()`, `.list(state)`, `.lists` (every list), `.
 | `src/features/legal/legal.ts` | Types and their names, limits, `legalPageUrl`, the page schema and its builders |
 | `src/features/legal/queries.ts` | Queries and mutations |
 | `src/lib/api/endpoints/shop.ts` (`legalApi`), `src/lib/api/types/legal.ts` | Endpoint functions and types |
-| `src/features/legal/legal-flows.test.tsx`, `diff.test.ts` | Component and unit tests |
-| `mocks/modules/shop.ts` | The mock API |
+| `src/features/legal/legal-flows.test.tsx`, `prepared-texts.test.tsx`, `diff.test.ts` | Component and unit tests |
+| `mocks/modules/shop.ts`, `mocks/legal-prepared.ts` | The mock API; the placeholder texts its prepared pages answer |
 
 The decision record is "Six legal pages (11 November 2026)" in [`DECISIONS.md`](../../DECISIONS.md).
 
@@ -165,6 +198,8 @@ The decision record is "Six legal pages (11 November 2026)" in [`DECISIONS.md`](
 - The panel shows no list of which orders refer to a version; an order shows its versions.
 - The accessibility statement of the shop is a draft (version 1, 27 Dec 2026) for the owner to review and publish. The panel treats it as every draft.
 - The preview is the panel's renderer, not the shop's page. The links assume the website's paths `/en/legal/` and `/de/rechtliches/`; if the website changes them, `LEGAL_SECTION` must follow.
-- The cookie page of the website is not one of the eight and is not managed here.
-- The guarantee and the accessibility statement met only the mock API. The website kept both as files until 2026-12-24; whether it reads them from the API is the website's to follow, so a text published here may not show there yet.
+- The mock API answers short placeholder texts for the seven prepared pages (`mocks/legal-prepared.ts`), each marked as a placeholder of the demo: the real texts are files of `radhe-api` and are not copied into this repository. `db.legalPreparedProblems` of the mock makes it answer `ready: false` and refuse to publish, for the tests.
+- The block of the prepared texts met only the mock API. Its status sentences and the two dialogs are English, as the whole panel; the German texts of the brief are not used because the panel is not translated.
+- For a single text the counts read "Publish 1 legal text?" and "1 legal text published.", not "1 legal texts".
+- The cookie policy, the statutory liability for defects and the accessibility statement met only the mock API. The website kept them as files (the cookie policy until 2026-12-31, the other two until 2026-12-24); whether it reads them from the API is the website's to follow, so a text published here may not show there yet.
 - No browser test of its own; the overview is part of `e2e/accessibility.spec.ts` and `e2e/phone.spec.ts`.

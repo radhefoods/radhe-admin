@@ -846,8 +846,9 @@ export function seed(options: SeedOptions): Db {
       de: "# Rückerstattungsrichtlinie\n\nErstattungen erfolgen auf das Zahlungsmittel der Bestellung.\n",
     },
   );
-  // The right of withdrawal, the guarantee and the accessibility statement
-  // have no version yet.
+  // The right of withdrawal, the statutory liability for defects
+  // (`guarantee`), the accessibility statement and the cookie policy have
+  // no version yet.
   legal(
     "terms",
     1,
