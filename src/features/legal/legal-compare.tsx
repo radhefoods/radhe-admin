@@ -24,7 +24,7 @@ import {
   type DiffPart,
   type DiffRow,
 } from "./diff";
-import { LEGAL_TYPE, hasText } from "./legal";
+import { hasText, legalTypeMeta } from "./legal";
 import { useLegalDocument } from "./queries";
 import { Segmented } from "./segmented";
 
@@ -367,8 +367,8 @@ export function LegalCompare({
           icon={<GitCompareArrows />}
           title="Nothing to compare with yet"
         >
-          This is the only version of the {LEGAL_TYPE[current.type].short}. The
-          next version is compared with this one.
+          This is the only version of the {legalTypeMeta(current.type).short}.
+          The next version is compared with this one.
         </EmptyState>
       </div>
     );

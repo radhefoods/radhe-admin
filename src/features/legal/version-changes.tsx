@@ -27,7 +27,7 @@ import type {
 import { cn } from "@/lib/cn";
 import { LOCALE_LABEL, plural } from "@/lib/format/names";
 import { LEGAL_STATE } from "@/lib/status";
-import { LEGAL_TYPE, foldUnchanged, inOrder, validityText } from "./legal";
+import { foldUnchanged, inOrder, legalTypeMeta, validityText } from "./legal";
 import { useLegalComparison } from "./queries";
 import { Segmented } from "./segmented";
 
@@ -368,8 +368,8 @@ export function VersionCompare({
           icon={<GitCompareArrows />}
           title="Nothing to compare with yet"
         >
-          This is the only version of the {LEGAL_TYPE[version.type].short}. The
-          next version is compared with this one.
+          This is the only version of the {legalTypeMeta(version.type).short}.
+          The next version is compared with this one.
         </EmptyState>
       </div>
     );
@@ -431,7 +431,7 @@ export function CompareDialog({
         {pair ? (
           <>
             <DialogHeader
-              title={`${LEGAL_TYPE[pair.type].label}: changes from version ${pair.from.version} to version ${pair.to.version}`}
+              title={`${legalTypeMeta(pair.type).label}: changes from version ${pair.from.version} to version ${pair.to.version}`}
               description="Removed lines are marked “−”, added lines “+”. Line endings and spaces at the end of a line are no change."
             />
             <DialogBody>

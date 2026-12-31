@@ -19,9 +19,9 @@ import type { LegalPage, Locale } from "@/lib/api/types";
 import { LOCALE_LABEL } from "@/lib/format/names";
 import {
   EMPTY_PAGE,
-  LEGAL_TYPE,
   PAGE_RULES,
   legalPageUrl,
+  legalTypeMeta,
   pageDefaults,
   pageSchema,
   samePage,
@@ -40,7 +40,7 @@ function PageSettingsForm({
   page: LegalPage;
   onClose: () => void;
 }) {
-  const meta = LEGAL_TYPE[page.type];
+  const meta = legalTypeMeta(page.type);
   const save = useSetLegalPage(page.type);
   const before = pageDefaults(page);
   const form = useZodForm(pageSchema, { defaultValues: before });
@@ -62,9 +62,7 @@ function PageSettingsForm({
       } catch (error) {
         if (!hasErrorCode(error, "LEGAL_SLUG_TAKEN")) throw error;
         const taken = error.details;
-        const owner = taken?.type
-          ? (LEGAL_TYPE[taken.type]?.label ?? taken.type)
-          : null;
+        const owner = taken?.type ? legalTypeMeta(taken.type).label : null;
         // The address that was refused is the typed one, or the default
         // an empty field stands for.
         const refused = LANGUAGES.filter(
@@ -217,7 +215,7 @@ export function PageSettingsDialog({
         {page ? (
           <>
             <DialogHeader
-              title={`Page settings: ${LEGAL_TYPE[page.type].label}`}
+              title={`Page settings: ${legalTypeMeta(page.type).label}`}
               description="The address of the page in the shop and what search engines read about it. This is no version of the text: it applies at once, to whatever version is shown."
             />
             <PageSettingsForm

@@ -21,7 +21,7 @@ import type { LegalType, Locale, PreparedLegalPage } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/auth-provider";
 import { cn } from "@/lib/cn";
 import { LOCALE_LABEL, plural } from "@/lib/format/names";
-import { LEGAL_TYPE, hasText, preparedStatusText } from "./legal";
+import { hasText, legalTypeMeta, preparedStatusText } from "./legal";
 import { MarkdownText } from "./markdown";
 import {
   usePreparedLegalText,
@@ -42,7 +42,7 @@ const LANGUAGES: readonly Locale[] = ["de", "en"];
 const NOT_READY = "The prepared texts cannot be published yet:";
 
 /** The name of a page as the panel says it; a type it does not know by its key. */
-const labelOf = (type: LegalType) => LEGAL_TYPE[type]?.label ?? type;
+const labelOf = (type: LegalType) => legalTypeMeta(type).label;
 
 /** Opens the text of a page. The name says which, for whoever cannot see the row. */
 function ReadButton({

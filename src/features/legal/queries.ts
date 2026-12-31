@@ -24,8 +24,8 @@ import type {
 import { useCan } from "@/lib/auth/auth-provider";
 import { LOCALE_LABEL } from "@/lib/format/names";
 import {
-  LEGAL_TYPE,
   downloadName,
+  legalTypeMeta,
   toContent,
   toTitle,
   versionName,
@@ -164,7 +164,7 @@ export function useCreateLegalVersion() {
         given ?? (from ? (await api.legal.get(from.id)).document : null);
       const { document } = await api.legal.create({
         type,
-        title: toTitle(source?.title ?? LEGAL_TYPE[type].defaultTitle),
+        title: toTitle(source?.title ?? legalTypeMeta(type).defaultTitle),
         content: toContent(source?.content ?? {}),
         note: note || undefined,
       });

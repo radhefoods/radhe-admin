@@ -63,12 +63,12 @@ import { routes } from "@/lib/routes";
 import { translatedDefaults } from "@/lib/validation";
 import {
   CONTENT_MAX,
-  LEGAL_TYPE,
   NOTE_MAX,
   STILL_IN_FORCE,
   TITLE_MAX,
   hasText,
   languagesText,
+  legalTypeMeta,
   onlyLanguage,
   previousVersion,
   toContent,
@@ -367,7 +367,7 @@ function DraftEditor({
     );
   });
 
-  const type = LEGAL_TYPE[document.type];
+  const type = legalTypeMeta(document.type);
   // One language is enough: the shop shows it to readers of the other.
   const written = onlyLanguage(document.content);
   const noText = !hasText(document.content.en) && !hasText(document.content.de);

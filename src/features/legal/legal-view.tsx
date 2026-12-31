@@ -37,11 +37,11 @@ import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
 import { LEGAL_STATE, statusOptions } from "@/lib/status";
 import {
-  LEGAL_TYPE,
   LEGAL_TYPES,
   STILL_IN_FORCE,
   groupByType,
   legalPageUrl,
+  legalTypeMeta,
   previousVersion,
   unpublishedRequiredTypes,
 } from "./legal";
@@ -287,7 +287,7 @@ function TypeSection({
     () => historyColumns(all, onCompare),
     [all, onCompare],
   );
-  const meta = LEGAL_TYPE[page.type];
+  const meta = legalTypeMeta(page.type);
   const { current, draft } = page;
   const required = page.requiresConsent;
   const ownSeo = Boolean(page.seo.title || page.seo.description);
@@ -468,7 +468,7 @@ export function LegalView() {
   const notice = failed ? describeError(failed.error) : null;
   const pageOf = (entry: LegalType) =>
     pages?.find((page) => page.type === entry) ?? null;
-  const name = (entry: LegalType) => `the ${LEGAL_TYPE[entry]?.short ?? entry}`;
+  const name = (entry: LegalType) => `the ${legalTypeMeta(entry).short}`;
 
   return (
     <RequirePermission permission="legal.read">

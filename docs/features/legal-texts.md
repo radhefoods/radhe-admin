@@ -192,6 +192,7 @@ The decision record is "Six legal pages (11 November 2026)" in [`DECISIONS.md`](
 
 ## Not built, limits and known gaps
 
+- **A page the panel has no name for.** The API decides which pages there are. A page of a newer API, which this version of the panel does not know, is shown by its key (`legalTypeMeta` in `src/features/legal/legal.ts`), with the same card, dialogs and history as every other page. A build from before 2026-12-31 fails as a whole in that case ("This page ran into a problem"): the build that knew eight pages does so as soon as the API answers `cookies`. Test: `src/features/legal/unknown-page.test.tsx`.
 - A new version always starts from the **latest** version of the type. Bringing an earlier version back (workflow 6 of the backend specification) has no button: the admin opens the earlier version, copies its text and pastes it into a new draft.
 - A version cannot be scheduled or withdrawn; the API offers neither.
 - The history rows do not name the **languages** of a version: `GET /legal-documents` answers no `languages` (only one version with its text and the comparison do). The page of a version shows them; the rows offer both downloads.

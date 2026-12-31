@@ -33,16 +33,16 @@ export const LEGAL_TYPES: readonly LegalType[] = [
   "cookies",
 ];
 
-export const LEGAL_TYPE: Record<
-  LegalType,
-  {
-    label: string;
-    short: string;
-    description: string;
-    /** The title a first version starts with: English always, German where it is set. */
-    defaultTitle: Translated;
-  }
-> = {
+/** What the panel says about a legal page. */
+export interface LegalTypeMeta {
+  label: string;
+  short: string;
+  description: string;
+  /** The title a first version starts with: English always, German where it is set. */
+  defaultTitle: Translated;
+}
+
+export const LEGAL_TYPE: Record<LegalType, LegalTypeMeta> = {
   imprint: {
     label: "Imprint",
     short: "imprint",
@@ -265,11 +265,29 @@ export function foldUnchanged(
   return stretches;
 }
 
+/**
+ * The words for a page. The API decides which pages there are: one that
+ * this version of the panel has no words for (a newer API) goes by its key,
+ * so that the screens show it like every other page instead of failing.
+ */
+export function legalTypeMeta(type: LegalType): LegalTypeMeta {
+  const known: LegalTypeMeta | undefined = LEGAL_TYPE[type];
+  return (
+    known ?? {
+      label: type,
+      short: type,
+      description:
+        "This version of the panel has no name for this page yet: it is shown by its key.",
+      defaultTitle: { en: type },
+    }
+  );
+}
+
 /** `Terms and conditions, version 3` */
 export function versionName(
   document: Pick<LegalDocument, "type" | "version">,
 ): string {
-  return `${LEGAL_TYPE[document.type]?.label ?? document.type}, version ${document.version}`;
+  return `${legalTypeMeta(document.type).label}, version ${document.version}`;
 }
 
 function filled(text: string | null | undefined): string | undefined {

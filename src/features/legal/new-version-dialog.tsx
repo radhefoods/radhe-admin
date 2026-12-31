@@ -22,7 +22,7 @@ import { notify } from "@/components/ui/toast";
 import type { LegalDocumentSummary, LegalType } from "@/lib/api/types";
 import { formatDate } from "@/lib/format/dates";
 import { routes } from "@/lib/routes";
-import { LEGAL_TYPE, NOTE_MAX } from "./legal";
+import { NOTE_MAX, legalTypeMeta } from "./legal";
 import { useCreateLegalVersion } from "./queries";
 
 const schema = z.object({
@@ -137,7 +137,7 @@ export function NewVersionDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader
-          title={`New version of the ${LEGAL_TYPE[type].short}`}
+          title={`New version of the ${legalTypeMeta(type).short}`}
           description={
             acceptedAtCheckout
               ? "The published version stays what customers accept until you publish the new one."
