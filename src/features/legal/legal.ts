@@ -14,7 +14,7 @@ import type {
   TranslatedOptional,
 } from "@/lib/api/types";
 
-// The legal pages of the shop (documentation, 6; doc/LEGAL_PAGES.md): nine
+// The legal pages of the shop (documentation, 6; doc/LEGAL_PAGES.md): seven
 // types, each in versions. A version is a draft until it is published, and
 // never changes afterwards. Only the terms and the privacy policy are
 // accepted at checkout: both must be published before anyone can check out.
@@ -23,8 +23,6 @@ import type {
 /** The order the API answers the types in (`types`). */
 export const LEGAL_TYPES: readonly LegalType[] = [
   "imprint",
-  "shipping",
-  "refund",
   "terms",
   "privacy",
   "withdrawal",
@@ -48,18 +46,6 @@ export const LEGAL_TYPE: Record<LegalType, LegalTypeMeta> = {
     short: "imprint",
     description: "Who runs the shop (Impressum).",
     defaultTitle: { en: "Imprint" },
-  },
-  shipping: {
-    label: "Shipping information",
-    short: "shipping information",
-    description: "How and where the shop delivers.",
-    defaultTitle: { en: "Shipping Information" },
-  },
-  refund: {
-    label: "Refund policy",
-    short: "refund policy",
-    description: "How money is given back.",
-    defaultTitle: { en: "Refund Policy" },
   },
   terms: {
     label: "Terms and conditions",
@@ -365,7 +351,7 @@ const zAddress = z
   .max(PAGE_RULES.slugMaxLength, atMost(PAGE_RULES.slugMaxLength))
   .refine(
     (value) => value === "" || SLUG.test(value),
-    "Lower-case letters, digits and single hyphens only: shipping-information",
+    "Lower-case letters, digits and single hyphens only: cookie-policy",
   );
 const zSeoLine = z
   .string()

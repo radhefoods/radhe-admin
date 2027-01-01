@@ -102,7 +102,7 @@ describe("the block of the prepared legal texts", () => {
       ],
       [
         "Accessibility statementErklärung zur Barrierefreiheit",
-        "New: first version",
+        "New version (replaces version 1)",
       ],
       ["Cookie policyCookie-Richtlinie", "New: first version"],
     ]);
@@ -513,7 +513,7 @@ describe("the mock of the prepared texts", () => {
       ["privacy", "would_publish", 1],
       // Version 3 of the terms is a draft: version 2 is the live one.
       ["terms", "would_publish", 2],
-      ["accessibility", "would_publish", null],
+      ["accessibility", "would_publish", 1],
       ["cookies", "would_publish", null],
     ]);
     expect(db().legal).toHaveLength(before);
@@ -537,13 +537,13 @@ describe("the mock of the prepared texts", () => {
     });
     expect(prepared.pages[4]!.characters).toEqual(page.characters);
 
-    // The pages without a prepared text, and a type that does not exist.
-    for (const type of ["shipping", "refund"]) {
+    // Every page the shop has is among the seven. The two pages that were
+    // removed on 2027-01-01 are no types any more, as any other name.
+    for (const type of ["shipping", "refund", "nothing"]) {
       expect(await refusal("GET", `${PREPARED}/${type}`)).toMatch(
-        /answered 404.*LEGAL_DOCUMENT_NOT_FOUND/,
+        /answered 400/,
       );
     }
-    expect(await refusal("GET", `${PREPARED}/nothing`)).toMatch(/answered 400/);
   });
 
   it("publishes every page as a new version, archives what was live, and does nothing the second time", async () => {
@@ -560,7 +560,12 @@ describe("the mock of the prepared texts", () => {
         { type: "privacy", outcome: "published", version: 2, replaced: 1 },
         // The draft was version 3, so the new version is the fourth.
         { type: "terms", outcome: "published", version: 4, replaced: 2 },
-        { type: "accessibility", outcome: "published", version: 1 },
+        {
+          type: "accessibility",
+          outcome: "published",
+          version: 2,
+          replaced: 1,
+        },
         { type: "cookies", outcome: "published", version: 1 },
       ],
     });

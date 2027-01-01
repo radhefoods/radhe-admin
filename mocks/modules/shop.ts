@@ -140,11 +140,13 @@ const deliveryBody = z.strictObject({
   }),
 });
 
-/** The nine legal pages, in the order the API answers them. */
+/**
+ * The seven legal pages, in the order the API answers them. Until
+ * 2027-01-01 there were two more, `shipping` and `refund`: every route
+ * answers `400` for them now, as for any name that is no type.
+ */
 const LEGAL_TYPES = [
   "imprint",
-  "shipping",
-  "refund",
   "terms",
   "privacy",
   "withdrawal",
@@ -162,8 +164,6 @@ const LEGAL_LOCALES: readonly Locale[] = ["en", "de"];
 /** The address of each page until the admin sets another one. */
 const DEFAULT_LEGAL_SLUGS: Record<LegalType, LegalSlugs> = {
   imprint: { en: "imprint", de: "impressum" },
-  shipping: { en: "shipping", de: "versand" },
-  refund: { en: "refund-policy", de: "rueckerstattung" },
   terms: { en: "terms", de: "agb" },
   privacy: { en: "privacy", de: "datenschutz" },
   withdrawal: { en: "withdrawal", de: "widerruf" },

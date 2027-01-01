@@ -3,8 +3,8 @@
 // In the API these are files written for the shop, seven pages in German
 // and English, that the panel publishes with one button. The panel keeps
 // none of them, and neither does this mock: every text below is a
-// placeholder of the demo, short and marked as one. `shipping` and `refund`
-// have no prepared text.
+// placeholder of the demo, short and marked as one. Every page the shop has
+// is among the seven.
 
 import type { LegalType } from "../src/lib/api/types/index.ts";
 

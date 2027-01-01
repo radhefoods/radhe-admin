@@ -173,7 +173,7 @@ export function legalApi({ request, raw }: SessionTransport) {
     /** What publishing the prepared texts would do. Writes nothing. */
     prepared: (signal?: AbortSignal) =>
       request<PreparedLegalTexts>(`${base}/prepared`, { signal }),
-    /** One prepared page with its texts. `404` for a page without one. */
+    /** One prepared page with its texts. `400` for a name that is no page. */
     preparedText: (type: LegalType, signal?: AbortSignal) =>
       request<{ page: PreparedLegalText }>(`${base}/prepared/${type}`, {
         signal,

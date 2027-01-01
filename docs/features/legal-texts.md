@@ -3,7 +3,7 @@
 **Status:** Implemented
 **API reference:** section 6 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/legal-pages.md`](../reference/backend/legal-pages.md)
 
-The nine legal pages of the shop, each written in versions: imprint, shipping information, refund policy, terms and conditions, privacy policy, right of withdrawal, since 2026-12-24 the statutory liability for defects (type `guarantee`) and the accessibility statement, and since 2026-12-31 the cookie policy. A version is a draft until it is published and can never change afterwards; a correction is a new version. Customers accept the terms and the privacy policy at checkout, so both must be published before anyone can order. The other seven inform.
+The seven legal pages of the shop, each written in versions: imprint, terms and conditions, privacy policy, right of withdrawal, since 2026-12-24 the statutory liability for defects (type `guarantee`) and the accessibility statement, and since 2026-12-31 the cookie policy. Until 2027-01-01 there were two more, the shipping information (`shipping`) and the refund policy (`refund`): see "The two pages that were removed" below. A version is a draft until it is published and can never change afterwards; a correction is a new version. Customers accept the terms and the privacy policy at checkout, so both must be published before anyone can order. The other five inform.
 
 Since 2026-12-31 the legal texts written for the shop can be published from the panel with one button: see [Prepared legal texts](#prepared-legal-texts).
 
@@ -12,8 +12,6 @@ Since 2026-12-26 every version has a `state` in the history of its text: **Draft
 | `type` | Name in the panel (`LEGAL_TYPE`) | Accepted at checkout | Default address (en / de) |
 | ------ | -------------------------------- | -------------------- | ------------------------- |
 | `imprint` | Imprint | no | `imprint` / `impressum` |
-| `shipping` | Shipping information | no | `shipping` / `versand` |
-| `refund` | Refund policy | no | `refund-policy` / `rueckerstattung` |
 | `terms` | Terms and conditions | yes | `terms` / `agb` |
 | `privacy` | Privacy policy | yes | `privacy` / `datenschutz` |
 | `withdrawal` | Right of withdrawal | no | `withdrawal` / `widerruf` |
@@ -21,11 +19,13 @@ Since 2026-12-26 every version has a `state` in the history of its text: **Draft
 | `accessibility` | Accessibility statement | no | `accessibility` / `barrierefreiheit` |
 | `cookies` | Cookie policy | no | `cookies` / `cookies` |
 
+**The two pages that were removed (2027-01-01).** The owner had the shipping information and the refund policy removed: German law asks for neither as a page of its own, and no text was ever published for either (brief: `docs/integration/prompts/admin-panel-legal-pages-removed-2027-01-01.md` in `radhe-api`). The API has seven types and answers `400` for `shipping` and `refund` wherever a type is named; a version of one of them that was written before stays in its database, is in no answer and answers `404 LEGAL_DOCUMENT_NOT_FOUND` by its id. The panel names neither page any more (`LEGAL_TYPES`, `LEGAL_TYPE`, `LegalType`), calls nothing to clean up, and shows seven cards because the API answers seven. An order of before that day may still name one of them in `consent.applicable`: its page shows "shipping, version 1", by the key, as for every name the panel has no label for (`legalTypeMeta`). The link of such an entry leads to "This legal text does not exist", because the API answers no version of these pages. No such order exists in the shop.
+
 The guarantee and the accessibility statement (brief: `docs/integration/prompts/admin-panel-youtube-withdrawals-legal-pages.md` in `radhe-api`) behave as every page that informs: versions, drafts, publishing, the address and the search-engine fields. Both start without a version (`current: null`, `draft: null`, `versions: 0`); the API holds no text for them, the admin writes it. The panel draws its cards from what `GET /legal-documents/pages` answers, so the two needed only their names: the type (`LegalType`), `LEGAL_TYPES` and `LEGAL_TYPE` in `legal.ts`. The copy of the backend document in this repository is older and names eight.
 
 On 2026-12-31 (brief: `docs/integration/prompts/admin-panel-legal-texts-2026-12-31.md` in `radhe-api`, its two points for this screen):
 
-- **`cookies`**, the cookie policy, is the ninth type, last in every list. It informs, is never accepted at checkout and has one address for both languages. It is the policy, not the banner: the banner is set in the box "Cookie consent" of the [shop settings](shop-settings.md).
+- **`cookies`**, the cookie policy, is the last type in every list (the ninth when it was added, the seventh since 2027-01-01). It informs, is never accepted at checkout and has one address for both languages. It is the policy, not the banner: the banner is set in the box "Cookie consent" of the [shop settings](shop-settings.md).
 - **`guarantee` is named "Statutory liability for defects"** in the panel. The page informs about the customer's statutory rights for defective goods (Gesetzliche Gewährleistung); it is not a guarantee of the shop, which gives none. The key `guarantee` and the address stay the API's.
 - A first version starts with `defaultTitle` of `LEGAL_TYPE`: English only for seven types, English and German for `guarantee` ("Statutory liability for defects (legal guarantee)" / "Gesetzliche Gewährleistung (Mängelhaftung)") and `cookies` ("Cookie policy" / "Cookie-Richtlinie").
 
@@ -33,7 +33,7 @@ On 2026-12-31 (brief: `docs/integration/prompts/admin-panel-legal-texts-2026-12-
 
 | Address | Page file | View | What it shows |
 | ------- | --------- | ---- | ------------- |
-| `/settings/legal` | `src/app/(panel)/settings/legal/page.tsx` | `LegalView` | The block "Prepared legal texts" while something is left to publish; the nine pages, each with what is published and drafted, its links and its versions |
+| `/settings/legal` | `src/app/(panel)/settings/legal/page.tsx` | `LegalView` | The block "Prepared legal texts" while something is left to publish; the seven pages, each with what is published and drafted, its links and its versions |
 | `/settings/legal/[id]` | `src/app/(panel)/settings/legal/[id]/page.tsx` | `LegalDocumentView` | One version: the editor of a draft, or the published text |
 
 Navigation: "Legal texts" in the Settings group. It is not a tab of the [shop settings](shop-settings.md).
@@ -51,7 +51,7 @@ Without `legal.read` the pages show the permission notice and ask nothing. With 
 
 ### Prepared legal texts
 
-The legal texts written for the shop are files of the API: seven pages (`imprint`, `withdrawal`, `guarantee`, `privacy`, `terms`, `accessibility`, `cookies`), each in German and English, with their titles and summaries of changes. `shipping` and `refund` have no prepared text. The block **Prepared legal texts** (`PreparedLegalTexts`, `prepared-texts.tsx`) stands above the filter and the cards of the pages and is loaded with `GET …/prepared` when the screen opens (brief: `docs/integration/prompts/admin-panel-publish-prepared-legal-texts-2026-12-31.md` in `radhe-api`). The panel holds none of these texts and changes none.
+The legal texts written for the shop are files of the API: seven pages (`imprint`, `withdrawal`, `guarantee`, `privacy`, `terms`, `accessibility`, `cookies`), each in German and English, with their titles and summaries of changes. Every page the shop has is among them. The block **Prepared legal texts** (`PreparedLegalTexts`, `prepared-texts.tsx`) stands above the filter and the cards of the pages and is loaded with `GET …/prepared` when the screen opens (brief: `docs/integration/prompts/admin-panel-publish-prepared-legal-texts-2026-12-31.md` in `radhe-api`). The panel holds none of these texts and changes none.
 
 - **Nothing left to publish** (`toPublish: 0` and `ready: true`): the block is not shown at all, and there is no empty state.
 - **Otherwise** the block shows its heading, one sentence on what publishing does, and the seven pages as a table in the order they are published. A row has the panel's name of the type with the German title under it, a status, and **Read**:
@@ -153,7 +153,7 @@ The API numbers the versions, decides which is active and which are archived (`s
 
 | Call | Used for | Endpoint function |
 | ---- | -------- | ----------------- |
-| `GET /v1/admin/legal-documents/pages` | The nine pages, `requiredTypes` | `api.legal.pages` |
+| `GET /v1/admin/legal-documents/pages` | The seven pages, `requiredTypes` | `api.legal.pages` |
 | `GET /v1/admin/legal-documents` | Every version without its text: the history. With `state` for the filter | `api.legal.list` |
 | `GET /v1/admin/legal-documents/compare?from=&to=` | Two versions of one type, line by line and per language | `api.legal.compare` |
 | `GET …/{id}/download?locale=` | One version in one language as a Markdown file | `api.legal.download` |

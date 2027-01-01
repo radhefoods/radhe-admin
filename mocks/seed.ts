@@ -822,33 +822,23 @@ export function seed(options: SeedOptions): Db {
     en: "# Imprint\n\nRadhe Foods\n\nHanauer Landstraße 120, 60314 Frankfurt am Main\n\nEmail: billing@radhefoods.de\n",
     de: "# Impressum\n\nRadhe Foods\n\nHanauer Landstraße 120, 60314 Frankfurt am Main\n\nE-Mail: billing@radhefoods.de\n",
   });
-  // A first draft, in one language so far: nothing is published.
-  legal(
-    "shipping",
-    1,
-    null,
-    "Shipping Information",
-    "Versandinformationen",
-    "First draft",
-    {
-      en: "# Shipping Information\n\nWe deliver anywhere in Germany. The delivery estimate is shown at checkout.\n",
-    },
-  );
   // Published in German only: readers of English see the German text.
   legal(
-    "refund",
+    "accessibility",
     1,
     now - 30 * DAY,
-    "Refund Policy",
-    "Rückerstattungsrichtlinie",
+    "Accessibility Statement",
+    "Erklärung zur Barrierefreiheit",
     null,
     {
-      de: "# Rückerstattungsrichtlinie\n\nErstattungen erfolgen auf das Zahlungsmittel der Bestellung.\n",
+      de: "# Erklärung zur Barrierefreiheit\n\nDieser Shop soll für alle Menschen nutzbar sein.\n",
     },
   );
   // The right of withdrawal, the statutory liability for defects
-  // (`guarantee`), the accessibility statement and the cookie policy have
-  // no version yet.
+  // (`guarantee`) and the cookie policy have no version yet. (Until
+  // 2027-01-01 there were two pages more, the shipping information with a
+  // first draft and the refund policy in German only: the API has neither
+  // any more.)
   legal(
     "terms",
     1,

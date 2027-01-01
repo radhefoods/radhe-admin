@@ -22,10 +22,14 @@ import { formatDateTime } from "@/lib/format/dates";
 import { API_URL, installTestApi, type TestApi } from "@/test/api";
 import { renderPanel, testNavigation } from "@/test/render";
 import {
+  EMPTY_PAGE,
+  LEGAL_TYPE,
+  LEGAL_TYPES,
   downloadName,
   foldUnchanged,
   inOrder,
   languagesText,
+  pageSchema,
   validityText,
 } from "./legal";
 import { LegalDocumentView } from "./legal-document-view";
@@ -44,6 +48,35 @@ const record = (type: LegalDocument["type"], version: number): LegalRecord => {
     .legal.find((entry) => entry.type === type && entry.version === version);
   if (!found) throw new Error(`No ${type} version ${version} in the demo data`);
   return found;
+};
+/**
+ * A page with a first draft and nothing published: the statutory liability
+ * for defects, written in English only so far. The demo data has no such
+ * page, so a test that needs one adds it.
+ */
+const firstDraft = (): LegalRecord => {
+  const at = new Date().toISOString();
+  const draft: LegalRecord = {
+    id: "bbbbbbbbbbbbbbbbbbbbbbbb",
+    type: "guarantee",
+    version: 1,
+    status: "draft",
+    title: {
+      en: "Statutory Liability for Defects",
+      de: "Gesetzliche Gewährleistung",
+    },
+    content: {
+      en: "# Statutory Liability for Defects\n\nThe statutory rights apply.\n",
+    },
+    note: "First draft",
+    publishedAt: null,
+    publishedByAdmin: null,
+    createdByAdmin: null,
+    createdAt: at,
+    updatedAt: at,
+  };
+  api.mock.db().legal.push(draft);
+  return draft;
 };
 // The language tag of a bilingual field, with its spoken name.
 const EN = "EN English";
@@ -192,20 +225,18 @@ describe("the list of legal texts", () => {
     expect(
       within(terms).getByRole("button", { name: "Page settings" }),
     ).toBeDisabled();
-    // Two writes per page, nine pages.
+    // Two writes per page, seven pages.
     expect(
       screen.getAllByLabelText(
         'Your role does not include "Legal texts: manage".',
       ),
-    ).toHaveLength(18);
+    ).toHaveLength(14);
   });
 });
 
-describe("the nine legal pages", () => {
+describe("the seven legal pages", () => {
   const LABELS = [
     "Imprint",
-    "Shipping information",
-    "Refund policy",
     "Terms and conditions",
     "Privacy policy",
     "Right of withdrawal",
@@ -216,6 +247,7 @@ describe("the nine legal pages", () => {
   const region = (name: string) => screen.findByRole("region", { name });
 
   it("lists them in the order of the API, each with what is published, drafted and its links", async () => {
+    const draft = firstDraft();
     renderPanel(<LegalView />);
     const imprint = await region("Imprint");
     expect(
@@ -243,21 +275,20 @@ describe("the nine legal pages", () => {
     expect(row).toHaveTextContent("by Vrushabh Vasoya");
 
     // A draft only: the address is shown, but there is nothing to open yet.
-    const shipping = await region("Shipping information");
-    const draft = record("shipping", 1);
+    const drafted = await region("Statutory liability for defects");
     // Said on the page and in the row of its only version.
-    expect(within(shipping).getAllByText("Not published")).toHaveLength(2);
+    expect(within(drafted).getAllByText("Not published")).toHaveLength(2);
     expect(
-      within(shipping).getByText("Not shown in the shop yet"),
+      within(drafted).getByText("Not shown in the shop yet"),
     ).toBeInTheDocument();
     expect(
-      within(shipping).getByRole("link", { name: "Version 1 is a draft" }),
+      within(drafted).getByRole("link", { name: "Version 1 is a draft" }),
     ).toHaveAttribute("href", `/settings/legal/${draft.id}`);
     expect(
-      within(shipping).getByText("http://localhost:3001/en/legal/shipping"),
+      within(drafted).getByText("http://localhost:3001/en/legal/guarantee"),
     ).toBeInTheDocument();
     expect(
-      within(shipping).queryByRole("link", { name: /localhost:3001/ }),
+      within(drafted).queryByRole("link", { name: /localhost:3001/ }),
     ).not.toBeInTheDocument();
 
     // Nobody has written it yet: the page is there all the same.
@@ -287,14 +318,14 @@ describe("the nine legal pages", () => {
   });
 
   it("warns about the checkout for the terms and the privacy policy only", async () => {
-    // None of the seven pages that inform is published.
+    // None of the five pages that inform is published.
     const db = api.mock.db();
     db.legal = db.legal.filter(
       (entry) => entry.type === "terms" || entry.type === "privacy",
     );
     const { unmount } = renderPanel(<LegalView />);
     await region("Right of withdrawal");
-    expect(screen.getAllByText("Not shown in the shop yet")).toHaveLength(7);
+    expect(screen.getAllByText("Not shown in the shop yet")).toHaveLength(5);
     expect(screen.queryByText(/Checkout is refused/)).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     unmount();
@@ -312,7 +343,7 @@ describe("the nine legal pages", () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", {
-        name: /Start the (imprint|shipping|refund|right)/,
+        name: /Start the (imprint|right|statutory|accessibility|cookie)/,
       }),
     ).not.toBeInTheDocument();
   });
@@ -460,13 +491,11 @@ describe("the guarantee and the accessibility statement", () => {
   // The key `guarantee` is the API's; the panel names the page by what it is.
   const GUARANTEE = "Statutory liability for defects";
 
-  it("are two more pages that inform, empty until somebody writes them", async () => {
-    // What the API answers: nine pages in its order, the newer ones last.
+  it("are two more pages that inform and never hold an order up", async () => {
+    // What the API answers: seven pages in its order, the newer ones last.
     const pages = await api.request<LegalPageList>("GET", PAGES);
     expect(pages.items.map((page) => page.type)).toEqual([
       "imprint",
-      "shipping",
-      "refund",
       "terms",
       "privacy",
       "withdrawal",
@@ -475,7 +504,8 @@ describe("the guarantee and the accessibility statement", () => {
       "cookies",
     ]);
     expect(pages.requiredTypes).toEqual(["terms", "privacy"]);
-    for (const page of pages.items.slice(-3)) {
+    // Nobody has written the guarantee or the cookie policy yet.
+    for (const page of [pages.items.at(-3)!, pages.items.at(-1)!]) {
       expect(page).toMatchObject({
         requiresConsent: false,
         current: null,
@@ -483,6 +513,13 @@ describe("the guarantee and the accessibility statement", () => {
         versions: 0,
       });
     }
+    // The accessibility statement is published.
+    expect(pages.items.at(-2)).toMatchObject({
+      requiresConsent: false,
+      current: { version: 1, state: "active" },
+      draft: null,
+      versions: 1,
+    });
     expect(pages.items.at(-3)!.defaultSlug).toEqual({
       en: "guarantee",
       de: "garantie",
@@ -495,7 +532,7 @@ describe("the guarantee and the accessibility statement", () => {
       "GET",
       "/v1/admin/legal-documents",
     );
-    expect(list.types).toHaveLength(9);
+    expect(list.types).toEqual(pages.items.map((page) => page.type));
     expect(list.types.slice(-3)).toEqual([
       "guarantee",
       "accessibility",
@@ -522,7 +559,7 @@ describe("the guarantee and the accessibility statement", () => {
     ).not.toBeInTheDocument();
     const accessibility = await region("Accessibility statement");
     expect(
-      within(accessibility).getByText("No accessibility statement yet"),
+      within(accessibility).getByText(/The shop shows version 1\./),
     ).toBeInTheDocument();
     expect(
       within(accessibility).getByText(
@@ -653,15 +690,109 @@ describe("the guarantee and the accessibility statement", () => {
   });
 });
 
+describe("the two pages that were removed on 2027-01-01", () => {
+  // The shipping information and the refund policy: the API has seven
+  // pages, and so has the panel.
+  const ROUTE = "/v1/admin/legal-documents";
+  const REMOVED = ["shipping", "refund"];
+  const refused = async (method: string, path: string, body?: unknown) => {
+    try {
+      await api.request(method, path, body);
+    } catch (error) {
+      return String(error);
+    }
+    throw new Error("The call was not refused");
+  };
+
+  it("names the seven types of the API, in its order, and no other", async () => {
+    const list = await api.request<LegalDocumentList>("GET", ROUTE);
+    expect(list.types).toEqual([
+      "imprint",
+      "terms",
+      "privacy",
+      "withdrawal",
+      "guarantee",
+      "accessibility",
+      "cookies",
+    ]);
+    expect(LEGAL_TYPES).toEqual(list.types);
+    expect(Object.keys(LEGAL_TYPE)).toEqual(list.types);
+    // Nothing the panel says of a page names one of the two.
+    expect(JSON.stringify(LEGAL_TYPE)).not.toMatch(/shipping|refund/i);
+  });
+
+  it("shows seven cards, and offers a new version and the page settings for these only", async () => {
+    renderPanel(<LegalView />);
+    await screen.findByRole("region", { name: "Cookie policy" });
+    for (const name of ["Shipping information", "Refund policy"]) {
+      expect(screen.queryByRole("region", { name })).not.toBeInTheDocument();
+      expect(screen.queryByText(name)).not.toBeInTheDocument();
+    }
+    const offered = (button: string) =>
+      screen
+        .getAllByRole("button", { name: button })
+        .map((entry) => entry.closest("section")?.getAttribute("aria-label"));
+    const cards = [
+      "Imprint",
+      "Terms and conditions",
+      "Privacy policy",
+      "Right of withdrawal",
+      "Statutory liability for defects",
+      "Accessibility statement",
+      "Cookie policy",
+    ];
+    expect(offered("New version")).toEqual(cards);
+    expect(offered("Page settings")).toEqual(cards);
+  });
+
+  it("is refused by the API for the two names, as for any name that is no page", async () => {
+    for (const type of REMOVED) {
+      expect(
+        await refused("POST", ROUTE, {
+          type,
+          title: { en: "Title" },
+          content: {},
+        }),
+      ).toMatch(/answered 400/);
+      expect(await refused("GET", `${ROUTE}?type=${type}`)).toMatch(
+        /answered 400/,
+      );
+      expect(
+        await refused("PUT", `${ROUTE}/pages/${type}`, {
+          slug: { en: "delivery" },
+        }),
+      ).toMatch(/answered 400/);
+    }
+    // Their addresses are free: another page may take one.
+    await api.request("PUT", `${ROUTE}/pages/cookies`, {
+      slug: { en: "refund-policy", de: "versand" },
+    });
+    expect(
+      api.mock.db().legal.some((entry) => REMOVED.includes(entry.type)),
+    ).toBe(false);
+  });
+
+  it("uses an address of a page that exists as the example under the address field", () => {
+    const result = pageSchema.safeParse({
+      ...EMPTY_PAGE,
+      slug: { en: "Not An Address", de: "" },
+    });
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result.error?.issues)).toContain(
+      "Lower-case letters, digits and single hyphens only: cookie-policy",
+    );
+  });
+});
+
 describe("the cookie policy and the name of the guarantee page", () => {
   const region = (name: string) => screen.findByRole("region", { name });
 
-  it("has the cookie policy as the ninth page, informing and with one address for both languages", async () => {
+  it("has the cookie policy as the last page, informing and with one address for both languages", async () => {
     const pages = await api.request<LegalPageList>(
       "GET",
       "/v1/admin/legal-documents/pages",
     );
-    expect(pages.items).toHaveLength(9);
+    expect(pages.items).toHaveLength(7);
     expect(pages.items.at(-1)).toMatchObject({
       type: "cookies",
       requiresConsent: false,
@@ -781,38 +912,42 @@ describe("the page settings", () => {
   };
 
   it("saves the address and the search-engine texts as the whole page, without a new version", async () => {
+    // A page with a first draft: its titles are what search engines read.
+    firstDraft();
     const versions = api.mock.db().legal.length;
-    const { user, dialog } = await openSettings("Shipping information");
+    const { user, dialog } = await openSettings(
+      "Statutory liability for defects",
+    );
     expect(
       within(dialog).getByRole("heading", {
-        name: "Page settings: Shipping information",
+        name: "Page settings: Statutory liability for defects",
       }),
     ).toBeInTheDocument();
     const field = fields(dialog);
     // An empty field means the default, which is what it shows.
     expect(field.addressEn).toHaveValue("");
-    expect(field.addressEn).toHaveAttribute("placeholder", "shipping");
-    expect(field.addressDe).toHaveAttribute("placeholder", "versand");
+    expect(field.addressEn).toHaveAttribute("placeholder", "guarantee");
+    expect(field.addressDe).toHaveAttribute("placeholder", "garantie");
     expect(field.titleEn).toHaveAttribute(
       "placeholder",
-      "Shipping Information",
+      "Statutory Liability for Defects",
     );
     expect(field.titleDe).toHaveAttribute(
       "placeholder",
-      "Versandinformationen",
+      "Gesetzliche Gewährleistung",
     );
     expect(dialog).toHaveTextContent(
       "Changing the address changes the link of the page at once. Links to the old address stop working.",
     );
 
-    await user.type(field.addressDe, "versandinformationen");
+    await user.type(field.addressDe, "gewaehrleistung");
     expect(
       within(dialog).getByText(
-        "http://localhost:3001/de/rechtliches/versandinformationen",
+        "http://localhost:3001/de/rechtliches/gewaehrleistung",
       ),
     ).toBeInTheDocument();
-    await user.type(field.titleEn, "Shipping | Radhe Foods");
-    await user.type(field.descriptionDe, "So liefern wir.");
+    await user.type(field.titleEn, "Defects | Radhe Foods");
+    await user.type(field.descriptionDe, "Ihre Rechte bei Mängeln.");
     await user.click(
       within(dialog).getByRole("button", { name: "Save the page" }),
     );
@@ -820,12 +955,12 @@ describe("the page settings", () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]).toEqual({
       method: "PUT",
-      path: "/v1/admin/legal-documents/pages/shipping",
+      path: "/v1/admin/legal-documents/pages/guarantee",
       body: {
-        slug: { de: "versandinformationen" },
+        slug: { de: "gewaehrleistung" },
         seo: {
-          title: { en: "Shipping | Radhe Foods" },
-          description: { de: "So liefern wir." },
+          title: { en: "Defects | Radhe Foods" },
+          description: { de: "Ihre Rechte bei Mängeln." },
         },
       },
     });
@@ -833,11 +968,11 @@ describe("the page settings", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     const section = screen.getByRole("region", {
-      name: "Shipping information",
+      name: "Statutory liability for defects",
     });
     expect(
       await within(section).findByText(
-        "http://localhost:3001/de/rechtliches/versandinformationen",
+        "http://localhost:3001/de/rechtliches/gewaehrleistung",
       ),
     ).toBeInTheDocument();
     expect(
@@ -914,9 +1049,9 @@ describe("the page settings", () => {
   });
 
   it("checks the address before anything is sent", async () => {
-    const { user, dialog } = await openSettings("Refund policy");
+    const { user, dialog } = await openSettings("Accessibility statement");
     const field = fields(dialog);
-    await user.type(field.addressEn, "Refund Policy");
+    await user.type(field.addressEn, "Accessibility Statement");
     await user.click(
       within(dialog).getByRole("button", { name: "Save the page" }),
     );
@@ -1590,16 +1725,20 @@ describe("the version history", () => {
       `${LEGAL}/${record("terms", 2).id}/download?locale=de`,
     );
 
-    // The refund policy is written in German only: the list does not say
-    // so, the API does when the English file is asked for.
-    const refund = screen.getByRole("region", { name: "Refund policy" });
+    // The accessibility statement is written in German only: the list does
+    // not say so, the API does when the English file is asked for.
+    const german = screen.getByRole("region", {
+      name: "Accessibility statement",
+    });
     await user.click(
-      within(refund).getByRole("button", {
+      within(german).getByRole("button", {
         name: "Download version 1 in English",
       }),
     );
     expect(
-      await screen.findByText("Refund policy, version 1 has no English text"),
+      await screen.findByText(
+        "Accessibility statement, version 1 has no English text",
+      ),
     ).toBeInTheDocument();
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
     expect(writes()).toHaveLength(0);
@@ -1648,8 +1787,10 @@ describe("the version history", () => {
   });
 
   it("offers the file only in the languages a version is written in", async () => {
-    openDocument(record("refund", 1));
-    await screen.findByRole("heading", { name: "Refund policy, version 1" });
+    openDocument(record("accessibility", 1));
+    await screen.findByRole("heading", {
+      name: "Accessibility statement, version 1",
+    });
     expect(fact("Languages")).toHaveTextContent("German only");
     expect(fact("Valid until")).toHaveTextContent("Still in force");
     expect(
@@ -1811,7 +1952,10 @@ describe("the legal texts of an order", () => {
         .map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
       ["Imprint, version 1", `/settings/legal/${record("imprint", 1).id}`],
-      ["Refund policy, version 1", `/settings/legal/${record("refund", 1).id}`],
+      [
+        "Accessibility statement, version 1",
+        `/settings/legal/${record("accessibility", 1).id}`,
+      ],
     ]);
   });
 
@@ -1980,7 +2124,7 @@ describe("the mock of the legal history", () => {
     ).toEqual([archived!.id]);
     expect(
       (await history("?state=draft")).items.map((item) => item.type),
-    ).toEqual(["shipping", "terms"]);
+    ).toEqual(["terms"]);
     expect(await refusal("GET", `${LEGAL}?state=old`)).toMatch(
       /answered 400.*VALIDATION_FAILED/,
     );
@@ -1996,7 +2140,7 @@ describe("the mock of the legal history", () => {
 
     const one = await api.request<{ document: LegalDocument }>(
       "GET",
-      `${LEGAL}/${record("refund", 1).id}`,
+      `${LEGAL}/${record("accessibility", 1).id}`,
     );
     expect(one.document.languages).toEqual(["de"]);
     expect(one.document.state).toBe("active");
@@ -2162,7 +2306,7 @@ describe("the mock of the legal history", () => {
     expect(
       await refusal(
         "GET",
-        `${LEGAL}/${record("refund", 1).id}/download?locale=en`,
+        `${LEGAL}/${record("accessibility", 1).id}/download?locale=en`,
       ),
     ).toMatch(/answered 404.*LEGAL_DOCUMENT_NOT_FOUND/);
   });

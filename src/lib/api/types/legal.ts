@@ -12,12 +12,13 @@ import type {
 /**
  * The legal pages, in the order the API answers them (`types`). The
  * guarantee and the accessibility statement were added on 2026-12-24, the
- * cookie policy on 2026-12-31.
+ * cookie policy on 2026-12-31. The shipping information (`shipping`) and
+ * the refund policy (`refund`) were removed on 2027-01-01: the API answers
+ * `400` for them, and no answer lists a version of either. An order of
+ * before that day may still name one in `consent.applicable`.
  */
 export type LegalType =
   | "imprint"
-  | "shipping"
-  | "refund"
   | "terms"
   | "privacy"
   | "withdrawal"
@@ -239,8 +240,8 @@ export interface PreparedLegalPage {
 
 /**
  * `GET …/prepared`: what publishing would do. `pages` has the seven
- * pages in the order they are published; `shipping` and `refund` have no
- * prepared text and never appear.
+ * pages in the order they are published: every page the shop has is among
+ * them.
  */
 export interface PreparedLegalTexts {
   /** False: a file is missing on the server or a text is unfinished. */
