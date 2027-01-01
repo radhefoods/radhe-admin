@@ -32,7 +32,7 @@ Without `notifications.read` both pages show the permission notice. Without `not
 2. **The state of WhatsApp** (`WhatsappState`, from `whatsappEnabled` of the summary): "WhatsApp is on" or "WhatsApp is not set up", with a link "Show the skipped WhatsApp messages" while it is off.
 3. **Filters**, all in the address: Status, Type, Channel, a sort (Newest first, Oldest first, By status, By type, By channel), and chips for `customerId`, `orderId`, `orderNumber`, `announcementId` and `quotationId` that arrive through links from other pages.
 4. **The table**: Message (type; the last error in red for a failed one, else the subject), Channel, Recipient, About (the order, or the announcement), Status, Attempts ("1 of 6"), Created. 50 messages per request, "Load more", with the total from `GET …/count`. Next to the status stands a second small badge for the **delivery** of an email when the provider reported one (`DeliveryBadge`); nothing while `delivery` is `null`.
-5. **"Run the queue now"** works the queue at once and shows what the run did ("3 sent, 1 retried, 0 failed, 0 skipped, 0 recovered"). The queue also runs by itself every minute.
+5. **"Run the queue now"** works the queue at once and shows what the run did ("3 sent, 1 retried, 0 failed, 0 skipped, 0 recovered"). The queue also runs by itself every five minutes.
 
 ### One message
 

@@ -64,7 +64,7 @@ function RulesForm({ saved }: { saved: StockAlertSettings }) {
         />
       </SettingRow>
 
-      <SettingRow explanation="Every five minutes the shop looks for pack sizes that are back, whatever brought the stock back. Off: nothing goes out by itself; tell the customers of a pack size with “Notify now”.">
+      <SettingRow explanation="Every 15 minutes the shop looks for pack sizes that are back, whatever brought the stock back. Off: nothing goes out by itself; tell the customers of a pack size with “Notify now”.">
         <SwitchField
           form={form}
           name="automatic"

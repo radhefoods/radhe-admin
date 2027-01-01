@@ -114,10 +114,10 @@ function Outcome({ message }: { message: NotificationDetail }) {
               {formatDeadline(message.nextAttemptAt)}
             </span>{" "}
             ({formatRelative(message.nextAttemptAt, now)}). The queue is worked
-            every minute.
+            every five minutes.
           </p>
         ) : (
-          <p>The queue is worked every minute.</p>
+          <p>The queue is worked every five minutes.</p>
         )}
         {message.lastError ? (
           <p className="mt-1">

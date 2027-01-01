@@ -432,7 +432,7 @@ export function NotificationsView() {
               Queue worked at {formatTime(lastRun.at)}:
             </span>{" "}
             <span className="tabular">{runResultText(lastRun.result)}</span>. It
-            also runs by itself every minute.
+            also runs by itself every five minutes.
           </p>
         ) : null}
 

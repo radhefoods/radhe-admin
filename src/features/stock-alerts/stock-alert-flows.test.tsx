@@ -687,7 +687,7 @@ describe("check now", () => {
   const figure = (section: HTMLElement, label: string) =>
     within(section).getByText(label).nextElementSibling;
 
-  it("runs what the shop does every five minutes and shows its numbers", async () => {
+  it("runs what the shop does every 15 minutes and shows its numbers", async () => {
     // A request that ended before 26 Dec 2026 and is still on record.
     const old = db().stockAlerts.find((alert) => alert.status === "active");
     if (!old) throw new Error("Nobody waits in the demo data");

@@ -503,7 +503,7 @@ function close(
 }
 
 /**
- * What the scheduled run does every five minutes. With the feature or the
+ * What the scheduled run does every 15 minutes. With the feature or the
  * rule "automatic" off it looks at no pack size and says why (`skipped`);
  * requests that waited too long are deleted all the same, and so are the
  * requests that had ended before 2026-12-26 (`purged`).

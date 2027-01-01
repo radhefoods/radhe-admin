@@ -36,7 +36,7 @@ Above the tabs, from `GET /stock-alerts/summary`:
 - the notice **"Switched off: customers cannot ask"** while `enabled` is `false`, with a button to the Rules tab;
 - the notice **"Automatic sending is off"** while `enabled` is `true` and `automatic` is `false`: "Customers are told only when you press “Notify now”.", with the button "Open the rules". It stands there without anything being pressed.
 
-**"Check now"** in the page header calls `POST /stock-alerts/run`, which does at once what the API does by itself: a few seconds after stock comes in, and for the whole catalogue every five minutes. The numbers of the answer are shown under the tiles ("Pack sizes checked", "Back", "Emails queued", "Deleted: waited too long", "Deleted: pack size gone", "Old finished requests deleted" for `purged`) with the time.
+**"Check now"** in the page header calls `POST /stock-alerts/run`, which does at once what the API does by itself: a few seconds after stock comes in, and for the whole catalogue every 15 minutes. The numbers of the answer are shown under the tiles ("Pack sizes checked", "Back", "Emails queued", "Deleted: waited too long", "Deleted: pack size gone", "Old finished requests deleted" for `purged`) with the time.
 
 When the run looked at nothing, the answer says why (`skipped`), and that sentence stands **in place of the numbers** under "Nothing was checked at …" (`RUN_SKIPPED`, `runSkipped`), and in the toast:
 

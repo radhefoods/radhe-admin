@@ -57,7 +57,7 @@ export function stockAlertsApi({ request }: SessionTransport) {
         method: "POST",
         body: { reason },
       }),
-    /** What the scheduled run does every five minutes, at once. */
+    /** What the scheduled run does every 15 minutes, at once. */
     run: () =>
       request<{ run: StockAlertRun }>(`${base}/run`, { method: "POST" }),
     /**

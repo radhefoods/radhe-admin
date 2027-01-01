@@ -189,7 +189,7 @@ function LastRun({
       </dl>
       <p className="text-13 text-ink-muted">
         The shop also checks by itself: a few seconds after stock comes in, and
-        the whole catalogue every five minutes.
+        the whole catalogue every 15 minutes.
       </p>
     </section>
   );
