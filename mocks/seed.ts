@@ -62,6 +62,7 @@ import { seedWithdrawals } from "./modules/withdrawals.ts";
 import { seedCookieConsent } from "./modules/cookie-consent.ts";
 import { seedShoppingCarts } from "./modules/shopping-carts.ts";
 import { seedChatbot } from "./modules/chatbot.ts";
+import { seedSupply } from "./modules/supply-import.ts";
 import { seedEmails } from "./modules/emails.ts";
 import { seedHomepage } from "./modules/homepage.ts";
 import { seedStockAlerts } from "./modules/stock-alerts.ts";
@@ -2361,6 +2362,10 @@ export function seed(options: SeedOptions): Db {
   // --- The discount codes at Stripe (26): after the orders, which count the
   // uses a code has left -----------------------------------------------------
   seedStripeCodes(db, now);
+  // --- The supplier's file (51): the lines behind the first pack sizes, a
+  // few that wait, three uploads and the supplier price changes. Last: it
+  // reads the stock as it stands ----------------------------------------------
+  seedSupply(db, now);
 
   return db;
 }

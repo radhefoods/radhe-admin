@@ -34,7 +34,7 @@ The list state lives in the address (`useUrlState`): `q`, `status`, `categoryId`
 
 | Control | Sent as | Notes |
 | ------- | ------- | ----- |
-| Search "Name, article number, brand, tag" | `q` | Only sent with 2 or more characters (the API takes 2 to 80). |
+| Search "Name, article number, brand, tag or supplier SKU" | `q` | Only sent with 2 or more characters (the API takes 2 to 80). |
 | Status | `status` | `draft`, `active`, `archived`. |
 | Category | `categoryId` | The tree, indented; the API includes sub-categories, and the page says so when the category has any. |
 | Available | `isAvailable` | Yes or No. |

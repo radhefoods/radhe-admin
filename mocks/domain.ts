@@ -275,6 +275,7 @@ export function variantView(
   return {
     id: variant.id,
     sku: variant.sku,
+    supplierSku: variant.supplierSku ?? null,
     gtin: variant.gtin,
     packSize: variant.packSize,
     slug: variantSlug(product.slug, variant.packSize),

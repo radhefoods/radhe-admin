@@ -111,6 +111,10 @@ export const routes = {
   discount: (id: Id) => `/catalogue/discounts/${id}` as Route,
   /** Automatic discounts of the retail shop (39): rules that reduce prices without a code. */
   automaticDiscounts: "/catalogue/automatic-discounts" as Route,
+  /** The upload of the supplier's file, its history and the review list (51). */
+  supplierImport: "/catalogue/supplier-import" as Route,
+  /** The products whose supplier price changed in an upload (51). */
+  supplierPriceChanges: "/catalogue/supplier-price-changes" as Route,
   automaticDiscountNew: "/catalogue/automatic-discounts/new" as Route,
   automaticDiscount: (id: Id) =>
     `/catalogue/automatic-discounts/${id}` as Route,

@@ -85,6 +85,9 @@ describe("the navigation follows the permissions", () => {
       "Products",
       "Categories",
       "Search synonyms",
+      // The supplier's file and the price changes it finds (51).
+      "Supplier CSV Import",
+      "Supplier Price Changes",
       "Banners",
       // The homepage sections (42) stand next to the banners.
       "Homepage",

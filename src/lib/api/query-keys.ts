@@ -50,6 +50,8 @@ import type {
   RewardTransactionQuery,
   ShippingPreviewInput,
   StockAlertDemandQuery,
+  SupplierItemQuery,
+  SupplierPriceChangeQuery,
   StockAlertQuery,
   WholesaleProductQuery,
   WithdrawalFilters,
@@ -238,6 +240,17 @@ export const queryKeys = {
    */
   supply: {
     settings: ["supply", "settings"] as const,
+    /** The uploads of the supplier's file, newest first (51). */
+    imports: ["supply", "imports"] as const,
+    /** The supplier price changes (51): every list with its totals. */
+    priceChangesAll: ["supply", "price-changes"] as const,
+    priceChanges: (query: Omit<SupplierPriceChangeQuery, "cursor">) =>
+      ["supply", "price-changes", query] as const,
+    /** The lines that wait for a decision (31): their counts and every list. */
+    itemsAll: ["supply", "items"] as const,
+    itemCounts: ["supply", "items", "counts"] as const,
+    items: (query: Omit<SupplierItemQuery, "cursor">) =>
+      ["supply", "items", "list", query] as const,
   },
   /** The Fulfilment & Returns tracker (33): the report, its brands, the orders of a pack size, the adjustments. */
   fulfilment: {
@@ -540,6 +553,31 @@ export const invalidation = {
     queryKeys.attention,
     // What a rule gives the price of, its preview and the brands follow the products (39).
     queryKeys.automaticDiscounts.all,
+  ],
+  /**
+   * The supplier's file uploaded or taken back (51): the history, the
+   * supplier price changes, the lines that wait, and everything a changed
+   * stock, buying price or new draft shows up in.
+   */
+  supplyImport: [
+    queryKeys.supply.imports,
+    queryKeys.supply.priceChangesAll,
+    queryKeys.supply.itemsAll,
+    queryKeys.products.all,
+    queryKeys.categories.all,
+    queryKeys.attention,
+    queryKeys.automaticDiscounts.all,
+  ],
+  /**
+   * A waiting line filled in or decided (31): the lines and their counts,
+   * the products (a new draft, a stock, a buying price), and the supplier
+   * price changes a decision may add to.
+   */
+  supplyItem: [
+    queryKeys.supply.itemsAll,
+    queryKeys.supply.priceChangesAll,
+    queryKeys.products.all,
+    queryKeys.attention,
   ],
   /** A stock change: the product, its ledger, and the low-stock group of the start page. */
   stock: [queryKeys.products.all, queryKeys.attention],

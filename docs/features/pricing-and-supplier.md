@@ -3,7 +3,7 @@
 **Status:** Partial
 **API reference:** section 31 of [`api/admin-api-reference.md`](../api/admin-api-reference.md) · backend rules: [`reference/backend/supplier-import.md`](../reference/backend/supplier-import.md)
 
-The retail catalogue comes from the supplier's daily file, and selling prices are calculated from buying prices by a price rule the admin sets. The panel has the pricing half: the price rule of the shop with the safety buffer, the brand list and the switch "Check before activation"; the buying price, the price mode and an own price rule on every pack size; own values of the rule on a product and on a category; and a block "Pricing" on the product page that shows how each price comes about and what it earns. Since 7 December 2026 the rule is a **margin**: two values, fulfilment and margin, each a share of the result ([`DECISIONS.md`](../../DECISIONS.md), "From markup to margin"). The supplier half (uploading the file, the review list, merging products, the readiness checklist) is **not built**; see the last section for the exact list.
+The retail catalogue comes from the supplier's daily file, and selling prices are calculated from buying prices by a price rule the admin sets. The panel has the pricing half: the price rule of the shop with the safety buffer, the brand list and the switch "Check before activation"; the buying price, the price mode and an own price rule on every pack size; own values of the rule on a product and on a category; and a block "Pricing" on the product page that shows how each price comes about and what it earns. Since 7 December 2026 the rule is a **margin**: two values, fulfilment and margin, each a share of the result ([`DECISIONS.md`](../../DECISIONS.md), "From markup to margin"). Uploading the supplier's file, the review list and the supplier price changes have pages of their own: see [`supplier-import.md`](supplier-import.md). Merging products and the readiness checklist are **not built**; see the last section for the exact list.
 
 ## Pages
 
@@ -44,7 +44,7 @@ Card "Price rule" on `/settings/pricing`.
 
 - The card says how the two values work: "Fulfilment and margin are shares of the result: price without VAT = buying price ÷ (1 − fulfilment) ÷ (1 − margin)." A value of 100 and more is refused with "A margin must be below 100 %.": a share of 100 % has no price.
 - An example under the fields follows the typing: a pack bought for €100.00 at 7 % VAT, row by row: buying price, fulfilment, buying cost without VAT, VAT of the supplier, paid to the supplier, margin, price without VAT, VAT, selling price, VAT to pay. With 10 % and 40 % it reads 100.00 → 111.11 → 185.18 → 198.14, the owner's example. It is the panel's own calculation (`priceFromCost`), shown as an illustration.
-- **A changed value of the rule is confirmed first**: "Change the price rule of the shop?" lists each changed value as before → after and says that every price that follows a buying price is calculated again at once. A change of the buffer or the switch alone is saved without asking.
+- **A changed value of the rule is confirmed first**: "Change the price rule of the shop?" lists each changed value as before → after and says that every price that follows a buying price is calculated again at once. A change of the buffer or the switch alone is saved without asking and calculates no price again: the API recalculates only when the price rule itself changed, and `repriced` is 0 otherwise.
 - The card sends `safetyUnits`, `pricing` and `publishCheck` and leaves `brands` out, so the list stays. The message afterwards says how many calculated prices changed (`repriced`).
 - **Safety buffer**: units of the supplier's stock that are never offered. It applies from the next upload of the supplier's file; the page says so.
 - **Check before activation**: on, the API lets a product be activated only when it is complete (a category, and for food the German name, ingredients, allergens and the responsible business). The panel only switches it; see the gaps below.
@@ -113,7 +113,7 @@ The block "Pricing" asks `GET /supply/products/{id}/pricing` and shows the pack 
 - the calculation, in this order: buying price, fulfilment (with its percentage and who sets it: the shop, the category, this product, this pack size), buying cost without VAT, VAT of the supplier (with its rate, or "the rate of the product" when the pack size has none), paid to the supplier, margin (percentage and source), price without VAT, VAT, calculated price;
 - what customers pay now, and what that earns: the price without VAT, the costs of the pack, the profit per pack, the margin really made, and the VAT to pay;
 - a warning "This price is below what the pack costs" when the profit is negative, or a note when a price set by hand differs from what the rule would give;
-- the supplier's line the pack size follows: its name, the quantity at the supplier, when it was last in the file, "Not in the supplier's file since …", and hints as badges.
+- the supplier's line the pack size follows: its name, its supplier SKU, the quantity at the supplier, when it was last in the file, "Not in the supplier's file since …", and hints as badges.
 
 Without a buying price the block says that nothing can be calculated. Every figure is the API's.
 
@@ -166,15 +166,13 @@ The brief [`archive/prompts/2026-11-supply-pricing-images.md`](../archive/prompt
 | 2 | Pricing settings (rule, buffer, brands, switch) | Built. |
 | 3 | Buying price, price mode, the block "Pricing", overrides on product and category; plus a rule per pack size (brief [`2026-11-sku-price-rule.md`](../archive/prompts/2026-11-sku-price-rule.md)) | Built. |
 | 4 | The check before activation on the product page | **Not built.** |
-| 5 | Uploading the supplier's file | **Not built.** |
-| 6 | The review list of supplier lines | **Not built.** |
+| 5 | Uploading the supplier's file | Built since January 2027, in the format with the `sku` column. See [`supplier-import.md`](supplier-import.md). |
+| 6 | The review list of supplier lines | Built, as a tab of the import page. See [`supplier-import.md`](supplier-import.md). |
 | 7 | Merging two products | **Not built.** |
 
-What that means in the code: `src/lib/api/endpoints/supply.ts` has three functions only, and the mock has the same three calls.
+What is still missing in the code:
 
-- **No page "Supplier file"**: no call of `POST /supply/import/preview`, `POST /supply/import` or `GET /supply/imports`, and no handling of `SUPPLY_FILE_INCOMPLETE`. The report of an upload therefore has no screen either, `changes.costVatRate` (the VAT rate of the supplier an upload set) included. Until it exists the file is uploaded from the terminal of the API (`npm run supply:import`, see the backend document).
-- **No page "Supplier lines"**: no call of `GET /supply/items/counts`, `GET /supply/items`, `PATCH /supply/items/{id}` or `POST /supply/items/{id}/resolve`.
 - **No merge**: no call of `POST /supply/products/{id}/merge`.
 - **No readiness checklist**: `GET /products/{id}/readiness` is not called, `publishWaivers` is not in the product types or the form, and `PRODUCT_NOT_READY` is not among the codes the panel knows (`src/lib/api/errors.ts`, `error-text.ts`). With the switch on, activating an incomplete product is refused by the API, and the panel reports the unknown code as an internal error: a general sentence, without the list of what is missing and without a way to waive a check.
-- The safety buffer and the brand list are therefore settings for an upload the panel cannot start yet.
+- `changes.costVatRate` of an upload (the VAT rate of the supplier it set) is in the types and has no column in the preview.
 - The source of a value under an empty field is resolved in the panel from the settings and the category list (`inheritedRule`); the block "Pricing" shows the API's own `sources`.

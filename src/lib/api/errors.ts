@@ -200,6 +200,15 @@ export const API_ERROR_CODES = [
   "REWARDS_SETTINGS_INVALID",
   // fulfilment and returns tracker (33)
   "FULFILMENT_ADJUSTMENT_INVALID",
+  // the supplier's file (31, 51)
+  "SUPPLY_FILE_FORMAT",
+  "SUPPLY_MISSING_STOCK_REQUIRED",
+  "SUPPLY_IMPORT_NOT_FOUND",
+  "SUPPLY_IMPORT_NOT_REVERTIBLE",
+  "SUPPLY_PRICE_CHANGE_NOT_FOUND",
+  "SUPPLIER_ITEM_NOT_FOUND",
+  "SUPPLIER_ITEM_INCOMPLETE",
+  "SUPPLIER_ITEM_LINKED",
   // back-in-stock emails (35)
   "STOCK_ALERTS_DISABLED",
   "STOCK_ALERT_NOT_IN_STOCK",
@@ -303,6 +312,17 @@ export interface ErrorDetails {
   LEGAL_VERSION_SUPERSEDED: { current: number; version: number };
   /** One line per file that is missing or unfinished: nothing was published (6). */
   LEGAL_TEXTS_NOT_READY: { problems: string[] } | undefined;
+  /** The columns the supplier's file lacks, and the ones it must have (51). */
+  SUPPLY_FILE_FORMAT:
+    { missingColumns?: string[]; requiredColumns?: string[] } | undefined;
+  /**
+   * How many pack sizes the file lacks, how many of them have no stock
+   * typed, and the first 100 of those lines (51). Nothing was written.
+   */
+  SUPPLY_MISSING_STOCK_REQUIRED:
+    { missing?: number; unanswered?: number; itemIds?: Id[] } | undefined;
+  /** What a waiting line still lacks before it can become a product (31). */
+  SUPPLIER_ITEM_INCOMPLETE: { problems?: string[] } | undefined;
   CATEGORY_ORDER_INVALID: { expected: Id[] };
   CATEGORY_PRODUCT_ORDER_INVALID: { unknown: Id[]; expected: Id[] };
   /**

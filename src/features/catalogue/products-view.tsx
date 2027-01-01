@@ -491,7 +491,7 @@ export function ProductsView() {
           <FilterBar active={filtered} onClear={clear}>
             <SearchField
               label="Search products"
-              placeholder="Name, article number, brand, tag"
+              placeholder="Name, article number, brand, tag or supplier SKU"
               value={state.q}
               minLength={2}
               hint="At least two characters."

@@ -237,6 +237,14 @@ function VariantBreakdown({
         <div className="flex flex-col gap-1 text-13 text-ink-muted">
           <p className="font-semibold text-ink">Supplier&apos;s line</p>
           <p className="break-words text-ink">{variant.supplier.name}</p>
+          {variant.supplier.supplierSku ? (
+            <p>
+              Supplier SKU{" "}
+              <span className="text-ink tabular">
+                {variant.supplier.supplierSku}
+              </span>
+            </p>
+          ) : null}
           <p>
             {variant.supplier.quantity.toLocaleString("en")} at the supplier ·
             last in the file <DateTime value={variant.supplier.lastSeenAt} />

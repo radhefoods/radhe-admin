@@ -918,6 +918,10 @@ export function matchesSearch(product: ProductRecord, q: string): boolean {
     .split(/[\s-]+/);
   return (
     skus.some((sku) => sku.toLowerCase().startsWith(q.toLowerCase())) ||
+    // The whole supplier SKU finds its product (51).
+    product.variants.some(
+      (variant) => variant.supplierSku?.toLowerCase() === q.toLowerCase(),
+    ) ||
     words.every((word) => haystack.some((token) => token.startsWith(word)))
   );
 }

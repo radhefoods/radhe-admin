@@ -263,7 +263,11 @@ function Row({
           {savedOwnRule ? <Badge tone="neutral">Own price rule</Badge> : null}
           {variant ? (
             <span className="text-13 text-ink-subtle tabular">
-              {variant.sku} · /{variant.slug.en}
+              {variant.sku}
+              {variant.supplierSku
+                ? ` · Supplier SKU ${variant.supplierSku}`
+                : ""}{" "}
+              · /{variant.slug.en}
             </span>
           ) : (
             <Badge tone="planned">Not saved yet</Badge>

@@ -51,6 +51,11 @@ import type {
 } from "./modules/discounts.ts";
 import type { FaqGroupRecord, FaqRecord } from "./modules/faq.ts";
 import type { SearchSynonymRecord } from "./modules/search.ts";
+import type {
+  SupplierImportRecord,
+  SupplierItemRecord,
+  SupplierPriceChangeRecord,
+} from "./modules/supply-import.ts";
 import type { FulfilmentAdjustmentRecord } from "./modules/fulfilment.ts";
 import type { QuotationRecord } from "./modules/quotations.ts";
 import type {
@@ -152,6 +157,8 @@ export interface StockRecord {
 export interface VariantRecord {
   id: string;
   sku: string;
+  /** The supplier's SKU the pack size follows (51); absent or `null`: none. */
+  supplierSku?: string | null;
   gtin: string | null;
   packSize: { value: number; unit: PackUnit; label: string };
   regularPrice: number;
@@ -396,6 +403,13 @@ export interface Db {
   issues: IssueRecord[];
   /** The price rule of the shop, the safety buffer, the brand list (31). */
   supplySettings: SupplySettings;
+  /**
+   * The supplier's file (51): the lines it is remembered by, the uploads,
+   * and the changes of the supplier's prices they found.
+   */
+  supplierItems: SupplierItemRecord[];
+  supplierImports: SupplierImportRecord[];
+  supplierPriceChanges: SupplierPriceChangeRecord[];
   /** Costs and profit (32): what one order costs besides its goods. */
   orderCosts: OrderCostSettings;
   /** The Fulfilment & Returns tracker (33): what admins adjusted by hand. Everything else is counted from the orders and the returns. */
@@ -591,6 +605,9 @@ export function emptyDb(config: MockConfig): Db {
       ],
       publishCheck: true,
     },
+    supplierItems: [],
+    supplierImports: [],
+    supplierPriceChanges: [],
     // Until an admin saves something: no costs, no VAT rate of the delivery
     // service, and Stripe's price for a standard European card in Germany
     // as the estimate of the fee (32).

@@ -12,6 +12,7 @@ import {
   Coins,
   CreditCard,
   FileText,
+  FileUp,
   FileX,
   FolderTree,
   Boxes,
@@ -37,6 +38,7 @@ import {
   Sun,
   Tags,
   TextSearch,
+  TrendingUp,
   Undo2,
   UserCog,
   UserPlus,
@@ -332,6 +334,22 @@ export const NAVIGATION: NavGroup[] = [
         requires: "catalog.read",
         keywords:
           "search names groups other words spelling chana chickpeas kichererbsen",
+      },
+      {
+        label: "Supplier CSV Import",
+        href: routes.supplierImport,
+        icon: FileUp,
+        requires: "catalog.read",
+        keywords:
+          "supplier file stock upload namaste csv buying price missing sku review list history take back",
+      },
+      {
+        label: "Supplier Price Changes",
+        href: routes.supplierPriceChanges,
+        icon: TrendingUp,
+        requires: "catalog.read",
+        keywords:
+          "supplier price changed buying price cost pending completed import",
       },
       {
         label: "Banners",

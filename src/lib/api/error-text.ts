@@ -263,6 +263,23 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
     "This adjustment would leave figures that cannot be true: nothing goes below zero, and no more units come back than left.",
   QUOTATION_STATUS_INVALID:
     "The quotation is not in a status that allows this. The page was loaded again.",
+  // the supplier's file
+  SUPPLY_FILE_FORMAT:
+    "This is not the supplier file in the new format. Only the file with the sku column is accepted.",
+  SUPPLY_MISSING_STOCK_REQUIRED:
+    "A product that is not in the uploaded file has no stock entered yet. Nothing was imported.",
+  SUPPLY_IMPORT_NOT_FOUND:
+    "This upload does not exist (any more). The history was loaded again.",
+  SUPPLY_IMPORT_NOT_REVERTIBLE:
+    "This upload cannot be taken back: only the newest upload can, and only once. The history was loaded again.",
+  SUPPLY_PRICE_CHANGE_NOT_FOUND:
+    "This supplier price change does not exist (any more). The list was loaded again.",
+  SUPPLIER_ITEM_NOT_FOUND:
+    "This line of the supplier's file does not exist (any more). The list was loaded again.",
+  SUPPLIER_ITEM_INCOMPLETE:
+    "This line still lacks something before it can become a product. Fill it in first.",
+  SUPPLIER_ITEM_LINKED:
+    "This line belongs to a pack size of the shop already. The list was loaded again.",
   // back-in-stock emails
   STOCK_ALERTS_DISABLED:
     "Back-in-stock emails are switched off: customers cannot ask, and nothing is sent.",
@@ -372,6 +389,19 @@ export const EMAIL_PROBLEM_TEXT: Record<EmailProblemCode, string> = {
 const megabytes = (bytes: number): string =>
   (bytes / (1024 * 1024)).toLocaleString("en-GB", { maximumFractionDigits: 1 });
 
+/**
+ * What a file of the old format is answered with (51): by the API
+ * (`SUPPLY_FILE_FORMAT`) and by the panel, which checks the columns before
+ * it calls anything.
+ */
+export function supplyFileFormatText(
+  missingColumns: readonly string[],
+): string {
+  return `This is not the supplier file in the new format. Missing ${
+    missingColumns.length === 1 ? "column" : "columns"
+  }: ${missingColumns.join(", ")}. Only the file with the sku column is accepted.`;
+}
+
 /** The sentence for an error, with the numbers of its `details` where they help. */
 export function errorMessage(error: unknown): string {
   if (!isApiError(error)) {
@@ -386,6 +416,22 @@ export function errorMessage(error: unknown): string {
   // 100): the API names the one that was broken (34).
   if (hasErrorCode(error, "DISCOUNT_VALUE_INVALID") && error.message) {
     return error.message;
+  }
+  if (hasErrorCode(error, "SUPPLY_FILE_FORMAT")) {
+    const missing = error.details?.missingColumns;
+    if (Array.isArray(missing) && missing.length > 0) {
+      return supplyFileFormatText(missing);
+    }
+  }
+  if (hasErrorCode(error, "SUPPLY_MISSING_STOCK_REQUIRED")) {
+    const unanswered = error.details?.unanswered;
+    if (typeof unanswered === "number" && unanswered > 0) {
+      return `${unanswered.toLocaleString("en")} ${
+        unanswered === 1 ? "product" : "products"
+      } that ${unanswered === 1 ? "is" : "are"} not in the uploaded file ${
+        unanswered === 1 ? "has" : "have"
+      } no stock entered yet. Nothing was imported.`;
+    }
   }
   if (hasErrorCode(error, "ADMIN_ACCOUNT_LOCKED")) {
     const seconds = error.details?.retryAfterSeconds;

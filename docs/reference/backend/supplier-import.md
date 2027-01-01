@@ -1,22 +1,27 @@
 # Supplier import and pricing
 
-The buying centre's daily CSV is the source of the retail catalogue: an upload creates products as drafts, keeps their stock in step and calculates their prices from the buying prices. Everything here is admin-only; no customer endpoint answers a buying price, a margin or a supplier's line.
+The buying centre's daily CSV is the source of the retail catalogue: an upload creates products as drafts, keeps their stock and their buying prices in step, and lists where the supplier's price changed. It never changes a selling price of a product the shop has: the price rule calculates a price when the admin asks for it. Everything here is admin-only; no customer endpoint answers a buying price, a margin or a supplier's line.
 
 | | |
 | --- | --- |
 | **Status** | Implemented |
-| **Since** | 2026-11-10; a price rule per pack size since 2026-11-11 |
+| **Since** | 2026-11-10; a price rule per pack size since 2026-11-11; the supplier's article number as the key of a line, no selling price written by an upload, and the list of the supplier's price changes since 2027-01-01 |
 | **Code** | `src/modules/supply`; prices in `src/modules/catalog/products/cost-pricing.ts` and `src/modules/catalog/products/product-bulk.service.ts`; the check before a product is sold in `src/modules/catalog/products/product-readiness.ts` |
-| **Collections** | `supplierItems`, `supplierImports`; the setting `supply`; `cost`, `priceMode` and `priceRule` on pack sizes, `pricing` on products and categories |
+| **Collections** | `supplierItems`, `supplierImports`, `supplierImportBackups`, `supplierPriceChanges`; the setting `supply`; `cost`, `priceMode`, `priceRule` and `supplierSku` on pack sizes, `pricing` on products and categories |
 | **Permissions** | `catalog.read`, `catalog.manage` |
-| **Admin panel** | Built |
-| **Tests** | `test/supply.e2e-spec.ts`, `test/supply-merge.e2e-spec.ts`, `test/sku-price-rule.e2e-spec.ts`, `test/price-rule-migration.e2e-spec.ts`, `test/product-readiness.e2e-spec.ts`, `src/modules/supply/supplier-name.spec.ts`, `src/modules/supply/supply-stock.spec.ts`, `src/modules/catalog/products/cost-pricing.spec.ts`, `src/modules/catalog/products/price-rule-migration.spec.ts` |
+| **Admin panel** | In progress: settings, pricing and merge are built; the section "Supplier CSV Import" (upload, preview, stock of missing pack sizes, review list, taking an upload back) and the screen "Supplier Price Changes" are not started ([the brief](../integration/prompts/admin-panel-supplier-csv-import-2027-01-01.md)) |
+| **Tests** | `test/supply.e2e-spec.ts`, `test/supply-merge.e2e-spec.ts`, `test/sku-price-rule.e2e-spec.ts`, `test/price-rule-migration.e2e-spec.ts`, `test/product-readiness.e2e-spec.ts`, `src/modules/supply/supplier-name.spec.ts`, `src/modules/supply/supplier-row.spec.ts`, `src/modules/supply/supplier-price-change.spec.ts`, `src/modules/supply/supply-stock.spec.ts`, `src/modules/catalog/products/cost-pricing.spec.ts`, `src/modules/catalog/products/price-rule-migration.spec.ts` |
 
 - [What an upload does](#what-an-upload-does)
 - [Stock](#stock)
+- [Pack sizes the file lacks](#pack-sizes-the-file-lacks)
+- [Barcodes](#barcodes)
+- [Supplier price changes](#supplier-price-changes)
 - [Prices](#prices)
 - [Lines that wait for a person](#lines-that-wait-for-a-person)
 - [API](#api)
+- [Taking an upload back](#taking-an-upload-back)
+- [The first upload with article numbers](#the-first-upload-with-article-numbers)
 - [The same article twice](#the-same-article-twice)
 - [Before a product is sold](#before-a-product-is-sold)
 - [Prices and costs on other endpoints](#prices-and-costs-on-other-endpoints)
@@ -27,18 +32,39 @@ The buying centre's daily CSV is the source of the retail catalogue: an upload c
 
 ## What an upload does
 
-The file has five columns: `Cost`, `Name`, `Quantity On Hand`, `Sales Taxes`, `Unit of Measure`. It has no article number, barcode or category, so a line is recognised by its **name**. Upper and lower case, spaces and punctuation do not matter; any other change of the name makes it a different line.
+The file (`namaste_stock_<date>.csv`) has thirteen columns. The import reads seven of them, whatever the case of their names:
 
-| The line … | … does this |
+| Column | What it is |
 | --- | --- |
-| has the name of a pack size the shop has | sets its stock and buying price; sets its price too if the price is calculated |
-| is new and complete (brand and pack size readable, buying price, VAT) | becomes a pack size of a **draft** product; lines with the same brand and title are one product |
-| is new and incomplete | is kept in the review list with the reason |
-| is new but resembles a line that just disappeared from the file | is kept in the review list as a possible rename, so that no second product appears |
-| was in earlier files and is not in this one | its pack size goes to stock 0; nothing is deleted |
-| cannot be read (no name, quantity not a number) | is reported as an error and skipped |
+| `sku` | the supplier's article number (`ID7547`): **the key of a line**. Required in every row |
+| `product` | the name of the article. Required. A leading `[sku]` is taken off |
+| `on_hand` | the quantity the supplier has. Required |
+| `unit` | `Units`, `kg` or a pack description |
+| `cost_eur` | the buying price without VAT |
+| `vat_rate_pct` | the VAT rate of the supplier (`7.0`, `19.0`) |
+| `barcode` | optional ([Barcodes](#barcodes)) |
 
-An upload never publishes anything: new products are drafts in the hidden category **Unsorted** (`unsorted`), created on the first upload. It never changes what the admin wrote on a product: name, texts, images, category, URLs, VAT rate, status.
+**Not read, not validated and not stored:** `category` (the categories of the shop are the admin's alone), `next_expiry` (expiry dates have no effect on stock, availability or sale), `unit_price_eur` (the shop calculates its own prices), `product_id`, `vat_on_cost_eur` and `cost_incl_vat_eur`.
+
+**Only this format is taken.** A file without the column `sku`, `product` or `on_hand` (the file of before 2027-01-01, which had `Cost`, `Name`, `Quantity On Hand`, `Sales Taxes` and `Unit of Measure`) is refused as a whole with `400 SUPPLY_FILE_FORMAT` and `details: { missingColumns, requiredColumns }`, by the preview and by the import.
+
+**A line is recognised by its SKU**, and by nothing else. Upper and lower case and spaces around it do not matter (`id7547` is `ID7547`); at most 64 characters. The supplier may rename an article as often as it likes: under the same SKU it stays the same pack size of the same product. The article number of the shop (`RF-00001`, `sku` of a pack size) is not touched by any of this: it stays the number on orders, invoices, URLs and in the spreadsheet. The supplier's number is kept beside it, as `supplierSku` on the pack size and on the line.
+
+| The row … | … does this |
+| --- | --- |
+| has the SKU of a pack size the shop has | sets its stock and buying price; gives it the barcode of the row if it has none; **never changes its selling price or its sale price**, whatever its price mode. Where the supplier's price differs from the file before, the pack size is added to the list of [supplier price changes](#supplier-price-changes). The line remembers the new name; the product keeps its own |
+| has a new SKU and is complete (brand and pack size readable, buying price, VAT) | becomes a pack size of a **draft** product; rows with the same brand and title are one product |
+| has a new SKU and is incomplete | is kept in the review list with the reason |
+| has a new SKU but resembles a line that just disappeared from the file | is kept in the review list as a possible rename, so that no second product appears |
+| has a new SKU and the name of a line from the files of before, which had no SKU | takes that line over, with its pack size ([the first upload](#the-first-upload-with-article-numbers)) |
+| has the SKU of another row of the same file | **none** of these rows is read (`skipped`, `duplicate_sku`); the other rows are imported as always |
+| has no SKU, no name, or a quantity that is not a number | is reported as an error and skipped |
+
+And one case that is not a row: **a pack size of the shop whose SKU is not in the file** gets the stock the admin types for it, and nothing is written before every one of them has an answer ([Pack sizes the file lacks](#pack-sizes-the-file-lacks)).
+
+**Rows with the same SKU.** The report names every such SKU with its row numbers (`duplicates: [{ supplierSku, rows }]`, and each of the rows with `action: "skipped"` and `duplicateRows`). Neither the first nor the last of them is used, and the pack size of that SKU keeps its stock, buying price and price: it is not asked about as missing either, because the file says something about it that cannot be read. The admin corrects the file and uploads it again.
+
+An upload never publishes anything: new products are drafts in the hidden category **Unsorted** (`unsorted`), created on the first upload. It never changes what the admin wrote on a product: name, texts, images, category, URLs, VAT rate, status, and no price customers pay: regular price, sale price and discounts are the admin's decisions alone. It deletes nothing, and it touches no order and no invoice.
 
 How a name is read, with `AB: 100g Black Pepper Powder` as the example:
 
@@ -63,6 +89,50 @@ On every upload, for every line that belongs to a pack size:
 Between two uploads the shop counts down by itself as orders are paid, and never below zero. The next upload sets the stock again from the supplier's quantity; it does not look at open orders. Every change is in the stock history of the pack size with the reason `import`.
 
 A new safety buffer applies from the next upload.
+
+## Pack sizes the file lacks
+
+A pack size whose SKU is not in the file is never set to zero and never left as it is without a word: the admin says, for each of them, what its stock is from now on.
+
+- **Who is asked about.** Every line that belongs to a pack size of the shop and is not in the file: by its SKU, or, for a line of the files of before that no row took over, at all. Every upload asks again, also for pack sizes that were missing the day before: nothing is remembered between uploads.
+- **The preview** lists them as rows with `action: "missing"`, each with `itemId`, `supplierSku`, `name`, `sku`, `currentStock` (what the pack size has now) and `enteredStock` (what was typed, or null). `summary.missing` counts them, `summary.missingUnanswered` those without an answer.
+- **The answers** travel with the rows: `missingStock: [{ itemId, quantity }]`, `quantity` a whole number from 0 to 1,000,000. Sent to the preview, they show what would change (`changes.stock` as before → after); sent to the import, they are written.
+- **The import refuses** with `409 SUPPLY_MISSING_STOCK_REQUIRED` and `details: { missing, unanswered, itemIds }` (the first 100 lines without an answer) as long as one is unanswered. Nothing of the file is written then: no stock, no price, no new product.
+- **What is written** is exactly the number typed: 5 gives 5, 0 gives 0. The safety buffer is not taken off, because this is the admin's own count. The same number as the current stock changes nothing. The stock history says `import` with the note "Not in the supplier's file: stock set by the admin".
+- **Nothing else changes** on such a pack size: it is not deleted and not switched off, and its buying price, price, barcode, pictures, category and history stay. The line records since when it is missing (`missingSince`); when its SKU is in a file again, the file sets its stock as for any other.
+
+`summary.manyMissing` is true when the shop has 20 or more pack sizes from the supplier and more than half of them are missing: that is more likely the wrong file than the truth, and worth a warning before the admin types hundreds of numbers. It refuses nothing.
+
+## Barcodes
+
+The barcode of a pack size is `gtin` (8, 12, 13 or 14 digits, unique in the shop). It is optional everywhere: a row without a barcode, or with one that cannot be used, creates and updates its pack size like any other.
+
+| The pack size … | The row states … | Result |
+| --- | --- | --- |
+| has a barcode | anything | **the barcode of the shop stays**, also when the supplier states another one (note `barcode_differs`) |
+| has none | a valid barcode that no other pack size has | the pack size takes it (`changes.gtin`) |
+| has none | nothing | stays empty |
+| has none | something that is not a barcode (`No Barcode`, a wrong length, a wrong check digit) | stays empty (note `barcode_invalid`) |
+| has none | a barcode that two rows of the file state | stays empty for both (note `barcode_shared`) |
+| has none | a barcode another pack size of the shop has | stays empty (note `barcode_taken`) |
+
+Valid means: 8, 12, 13 or 14 digits with the right check digit (GS1). The line keeps the cell as the supplier wrote it (`barcode` of a line), so that the admin sees what was stated. `summary.barcodeChanges` counts the pack sizes that take a barcode.
+
+## Supplier price changes
+
+Since 2027-01-01 the supplier's file changes what a pack size **costs** and nothing of what it **sells for**. Where the supplier's price moved, the upload says so in a list, and the admin goes through it: open the product, decide about regular price, sale price, discount and rule, save, come back, mark the entry as completed.
+
+- **What is compared.** The supplier's price of a row (`cost_eur`, without VAT) with the price the same SKU had in the file before. "The file before" is the last file in which that SKU stood, as it is kept on the line; for a line of the files of before 2027-01-01, the first upload compares by the name it takes the line over with. A line that stated no price before is compared with the buying price its pack size has.
+- **What counts as a change.** A difference in whole cents. The file states two decimals; the files of before stated averages with many (`0.6622580645161291`), and a file that only rounds those is no change. A price that appears for the first time is no change either: a new pack size, or one that had no buying price.
+- **Which pack sizes.** Only pack sizes of the shop: a row that waits in the review list has no product to open. Rows that are skipped or in error are not compared.
+- **What an entry holds** (`supplierPriceChanges`): the upload that found it, the supplier's SKU and name at that time, product and pack size, the old and the new supplier's price in cents, and `status`.
+- **Status.** `pending` from the start; the admin sets `completed`, and `pending` again if needed. Setting a status writes the status, the time and the admin, and nothing else: no price of any product is read or written. The shop never sets a status by itself, also not when the admin changes a price of the product.
+- **History.** Every change is an entry of its own and stays: a price that goes from 1.38 to 1.50 and a week later to 1.40 is two entries, each with its own status. Entries are never merged, changed or removed, with one exception: when the upload that found them is [taken back](#taking-an-upload-back), its entries go with it, because the supplier's prices are then what they were, and the next upload finds the changes again.
+- **A decision in the review list** ("same product", `resolve` with `same`) writes the buying price of the line to the pack size it is linked to; when that differs to the cent, it is listed too, with `importId: null`.
+
+The preview shows what an upload would add: a row carries `supplierPriceChange: [before, after]`, and `summary.supplierPriceChanges` counts them.
+
+**The first upload with SKUs** compares with the last file of the old format, whatever its date. With the two files of the owner (the old one and `namaste_stock_2027-01-01.csv`) that was 479 pack sizes in a test shop built from the old file; every one of them starts as `pending`.
 
 ## Prices
 
@@ -94,9 +164,9 @@ The owner's example, bought for 100.00 at 7 % VAT on both sides, with 10 % fulfi
 
 Both values go from 0 to 99.99 with two decimals. 100 % and more is refused (`400 VALIDATION_FAILED`): a margin of 100 % has no price.
 
-The buying price is the `Cost` cell exactly as the file states it, with all its decimals. The buying cost is never below it: with a fulfilment of 0 a buying price of 0.662258 € stays 0.662258 €.
+The buying price is the `cost_eur` cell exactly as the file states it, with all its decimals. The buying cost is never below it: with a fulfilment of 0 a buying price of 0.662258 € stays 0.662258 €.
 
-**The VAT of the supplier** is a rate of its own (`costVatRate` on the pack size, hundredths of a percent). An upload sets it from the `Sales Taxes` cell of the line; the admin can set it on a pack size; without it the rate the product is sold with is used. It changes no price: it says what the supplier is paid and what VAT is left to pay.
+**The VAT of the supplier** is a rate of its own (`costVatRate` on the pack size, hundredths of a percent). An upload sets it from the `vat_rate_pct` cell of the line; the admin can set it on a pack size; without it the rate the product is sold with is used. It changes no price: it says what the supplier is paid and what VAT is left to pay.
 
 **Four levels set the rule**, value by value:
 
@@ -111,17 +181,17 @@ An example with one rice at 7 % VAT, the shop at 10 % and 40 %. The 5 kg bag set
 
 **Each pack size has a price mode:**
 
-- `auto`: the regular price is calculated, and calculated again whenever the buying price, the rule (of the shop, a category, the product or the pack size), the category or the VAT rate of the product changes. Pack sizes created by an upload start in `auto`. An upload calculates each pack size by its own rule.
+- `auto`: the regular price is calculated by the rule. It is calculated **again** when the admin changes something the calculation rests on: the rule of the shop, of a category, of the product or of the pack size; the category or the VAT rate of the product; the buying price or the price mode of the pack size, set by hand. Such a change calculates every `auto` pack size it reaches, each by its own rule and **from the buying price it has at that moment**: for a product, all its `auto` pack sizes, also when one pack size was edited. **An upload of the supplier's file is not among these** (since 2027-01-01): it writes the buying price and leaves the price, so a calculated price can stand behind its buying price until the admin brings it up to date. `calculated` in `GET /products/{id}/pricing` says what the rule would give now. Pack sizes created by an upload start in `auto`, with the price their buying price gives.
 - `manual`: the price is the admin's. Nothing changes it, a rule of its own included: that rule then only says what the price earns. A pack size becomes `manual` when a regular price is sent without a price mode; sending `priceMode: "auto"` hands it back to the calculation.
 
 **A regular price typed while the price follows the buying price (2026-12-28).** Margin and regular price are the two ends of one calculation, and on a pack size in `auto` the admin may set either:
 
 - a margin (`priceRule.marginPercent`) gives the regular price, as before;
-- a regular price sent together with `priceMode: "auto"` gives the margin: the one whose calculation ends at that price, with two decimals. It is stored as the margin of the pack size itself (`priceRule.marginPercent`), and the pack size stays in `auto`: the next buying price is priced with it.
+- a regular price sent together with `priceMode: "auto"` gives the margin: the one whose calculation ends at that price, with two decimals. It is stored as the margin of the pack size itself (`priceRule.marginPercent`), and the pack size stays in `auto`: the next calculation uses it.
 
 Only the margin changes. The buying price, the fulfilment charge (its percentage and the buying cost it leads to), the VAT rate of the supplier, the VAT of the product, the rule of the product, the category and the shop, and the other pack sizes of the product stay as they are. The formula is the one above, read backwards (`marginOfPrice` in `cost-pricing.ts`): the VAT is taken out of the price, and the profit is what the net price has more than the buying cost.
 
-An example, the 5 kg bag at a buying price of 9.00 with 10 % fulfilment and 7 % VAT, so a buying cost of 10.00. The admin types 16.05: 1.05 of it is VAT, 15.00 is the net price, and 5.00 of 15.00 is 33.33 %. The pack size now holds `priceRule: { "marginPercent": 33.33 }` and costs 16.05. When the supplier raises the buying price to 12.00, it costs 21.39.
+An example, the 5 kg bag at a buying price of 9.00 with 10 % fulfilment and 7 % VAT, so a buying cost of 10.00. The admin types 16.05: 1.05 of it is VAT, 15.00 is the net price, and 5.00 of 15.00 is 33.33 %. The pack size now holds `priceRule: { "marginPercent": 33.33 }` and costs 16.05. With a buying price of 12.00 the same margin gives 21.39, the next time the price is calculated.
 
 Three limits:
 
@@ -157,7 +227,7 @@ Until 2026-12-07 the rule added its percentages on top (buying price + 10 % + 40
 | `uom_unknown` | a unit of measure the import does not know | types the pack size |
 | `no_cost` | the file states no buying price (0 or empty) | types a buying price, or waits for the file to have one |
 | `no_vat` | the file states no VAT rate | types the VAT rate |
-| `duplicate_name` | the same name is in the file twice | nothing can be done here; the supplier's file is ambiguous |
+| `duplicate_name` | the same name is in the file under several SKUs, and none of them belongs to a pack size yet (one article listed twice, or two articles under one name) | decides for each of the lines: a new product (`new`) or the pack size it is (`same` with `variantId`) |
 | `possible_rename` | a similar line disappeared from the file as this one appeared | decides: the same pack size, or a new product |
 | `product_removed` | the admin deleted the product this line belonged to | decides: create it again, or leave it |
 | `conflict` | the product of this brand and title has this pack size already | says which pack size the line is |
@@ -176,6 +246,9 @@ Until 2026-12-07 the rule added its percentages on top (buying price + 10 % + 40
 | POST | `/v1/admin/supply/import/preview` | Admin: `catalog.manage` | What an upload of the supplier's file would do |
 | POST | `/v1/admin/supply/import` | Admin: `catalog.manage` | Upload the supplier's file |
 | GET | `/v1/admin/supply/imports` | Admin: `catalog.read` | The uploads, newest first |
+| POST | `/v1/admin/supply/imports/{id}/revert` | Admin: `catalog.manage` | Take the last upload back |
+| GET | `/v1/admin/supply/price-changes` | Admin: `catalog.read` | The changes of the supplier's prices |
+| PATCH | `/v1/admin/supply/price-changes/{id}` | Admin: `catalog.manage` | Mark a change of the supplier's price as completed or pending |
 | GET | `/v1/admin/supply/items/counts` | Admin: `catalog.read` | How many lines of the supplier's file wait, and why |
 | GET | `/v1/admin/supply/items` | Admin: `catalog.read` | The lines of the supplier's file |
 | PATCH | `/v1/admin/supply/items/{id}` | Admin: `catalog.manage` | Fill in what a line of the supplier's file does not say |
@@ -195,71 +268,189 @@ What an upload would do. Nothing is written.
 {
   "rows": [
     {
-      "Cost": "1.38",
-      "Name": "AB: 100g Black Pepper Powder",
-      "Quantity On Hand": "13.0",
-      "Sales Taxes": "7% Umsatzsteuer",
-      "Unit of Measure": "Units"
+      "product_id": "7547",
+      "sku": "ID7547",
+      "product": "AB: 100g Black Pepper Powder",
+      "barcode": "4014361560260",
+      "category": "…",
+      "unit": "Units",
+      "on_hand": "13.0",
+      "cost_eur": "1.38",
+      "vat_rate_pct": "7.0",
+      "vat_on_cost_eur": "0.1",
+      "cost_incl_vat_eur": "1.48",
+      "unit_price_eur": "2.49",
+      "next_expiry": ""
     }
   ],
-  "fileName": "Product (product.template).csv"
+  "fileName": "namaste_stock_2027-01-01.csv",
+  "missingStock": [{ "itemId": "6650f1c2a4b3c2d1e0f9a8d9", "quantity": 5 }]
 }
 ```
 
-The panel reads the CSV and sends every row as an object with the column names of the file as keys and the cells as text. At most 20,000 rows.
+The panel reads the CSV and sends every row as an object with the column names of the file as keys and the cells as text. All columns may be sent; the ones the import does not read are ignored. At most 20,000 rows. `missingStock` is optional: the stock the admin typed for the pack sizes the file lacks, at most 20,000 entries; an entry for a line that is not missing is ignored.
+
+`400 SUPPLY_FILE_FORMAT` (`details: { missingColumns, requiredColumns }`) for a file without the column `sku`, `product` or `on_hand`.
 
 ```json
 {
   "summary": {
-    "rows": 5461,
-    "create": 4792,
-    "newProducts": 4190,
-    "update": 0,
-    "unchanged": 0,
-    "review": 668,
-    "missing": 0,
-    "error": 0,
-    "stockChanges": 0,
-    "costChanges": 0,
-    "priceChanges": 0,
+    "rows": 5591,
+    "create": 120,
+    "newProducts": 95,
+    "update": 410,
+    "unchanged": 4370,
+    "review": 681,
+    "missing": 84,
+    "missingUnanswered": 84,
+    "skipped": 2,
+    "duplicateSkus": 1,
+    "error": 1,
+    "adopted": 5376,
+    "stockChanges": 390,
+    "costChanges": 35,
+    "supplierPriceChanges": 31,
+    "barcodeChanges": 3900,
     "manyMissing": false
   },
   "rows": [
     {
       "row": 1,
+      "supplierSku": "ID7547",
       "name": "AB: 100g Black Pepper Powder",
-      "action": "create",
-      "itemId": null,
-      "productId": null,
-      "variantId": null,
-      "sku": null,
-      "changes": { "stock": [0, 8], "price": [0, 219] },
+      "action": "update",
+      "itemId": "6650f1c2a4b3c2d1e0f9a8d1",
+      "productId": "6650f1c2a4b3c2d1e0f9a8b1",
+      "variantId": "6650f1c2a4b3c2d1e0f9a8c1",
+      "sku": "RF-00001",
+      "changes": { "stock": [20, 8], "cost": [138, 150], "gtin": [null, "4014361560260"] },
+      "problems": [],
+      "notes": ["sku_assigned"],
+      "hints": [],
+      "renameOf": null,
+      "supplierPriceChange": [138, 150]
+    },
+    {
+      "row": null,
+      "supplierSku": "ID3807",
+      "name": "TRS: 100g Hot Madras Curry Pwd",
+      "action": "missing",
+      "itemId": "6650f1c2a4b3c2d1e0f9a8d9",
+      "productId": "6650f1c2a4b3c2d1e0f9a8b2",
+      "variantId": "6650f1c2a4b3c2d1e0f9a8c2",
+      "sku": "RF-00002",
+      "changes": { "stock": [34, 5] },
       "problems": [],
       "notes": [],
       "hints": [],
-      "renameOf": null
+      "renameOf": null,
+      "currentStock": 34,
+      "enteredStock": 5
     }
   ],
+  "duplicates": [{ "supplierSku": "ID9001", "rows": [17, 902] }],
   "applied": false,
   "importId": null
 }
 ```
 
-- `action`: `create`, `update`, `review`, `missing`, `error`. Unchanged lines are only counted.
-- `changes`: `[before, after]` for `stock`, `cost` and `price`.
-- `notes`: `vat_differs` (the VAT of the file is not the VAT of the product; the product is not changed), `no_cost` (the file states no buying price; the last one stays).
-- `row` is null for a `missing` line: it is not in the file.
-- `summary.create` counts pack sizes, `summary.newProducts` the products they form.
+The numbers of this example are made up.
+
+- `action`: `create`, `update`, `unchanged`, `review`, `missing`, `skipped`, `error`. An unchanged row is listed only when it has a note; the others are only counted.
+- `supplierSku`: the SKU of the row; null for a row without one, and for a missing line of the files of before.
+- `sku`: the article number of the shop of the pack size the row belongs to, or null.
+- `changes`: what the upload writes to the pack size, as `[before, after]`: `stock`, `cost` (the buying price), `costVatRate` and `gtin`. `price` only on a `create` row, as `[0, price]`: the price a new pack size starts with. The selling price of a pack size the shop has is never among them.
+- `supplierPriceChange`: `[before, after]` in whole cents, on a row whose supplier's price differs from the file before ([Supplier price changes](#supplier-price-changes)); such a row is listed also when nothing else changes. `summary.supplierPriceChanges` counts them.
+- `problems`: for `review` the reasons of the [review list](#lines-that-wait-for-a-person); for `skipped` `["duplicate_sku"]`, with `duplicateRows` naming all rows of that SKU; for `error` one sentence: `sku: is required`, `product: is required`, `on_hand: is not a number`, `sku: is longer than 64 characters`.
+- `notes` never hold a row up:
+
+| Note | Meaning |
+| --- | --- |
+| `vat_differs` | the VAT of the file is not the VAT of the product; the product is not changed |
+| `no_cost` | the file states no buying price; the last one stays |
+| `sku_assigned` | a line of the files of before took this SKU ([the first upload](#the-first-upload-with-article-numbers)) |
+| `barcode_differs`, `barcode_invalid`, `barcode_shared`, `barcode_taken` | why the barcode of the row was not used ([Barcodes](#barcodes)) |
+| `size_differs` | the name under this SKU now states another pack size than the pack size it belongs to. Stock and buying price are set as always; the pack size is not changed. Worth a look: the supplier may have put another article under the number |
+
+- `row` is null for a `missing` line: it is not in the file. Only these rows have `currentStock` and `enteredStock`.
+- `duplicates`: every SKU that is in the file more than once, with its row numbers (the first row of the data is 1).
+- `summary.create` counts pack sizes, `summary.newProducts` the products they form; `adopted` the lines of before that took a SKU; `skipped` rows, `duplicateSkus` the SKUs they share.
 
 ### `POST /import`
 
 The same body; writes. Answers the same report with `applied: true` and the `importId`.
 
-`409 SUPPLY_FILE_INCOMPLETE` (`details: { known, missing }`) when more than half of the supplier's products of the shop are not in the file: that is more likely the wrong file than the truth. Show the numbers and send the body again with `"allowMissing": true` if the admin confirms.
+`409 SUPPLY_MISSING_STOCK_REQUIRED` (`details: { missing, unanswered, itemIds }`) while a pack size the file lacks has no stock typed for it ([Pack sizes the file lacks](#pack-sizes-the-file-lacks)). `400 SUPPLY_FILE_FORMAT` as in the preview. Rows with errors and skipped rows do not hold the import up: the other rows are written. After the rows, the upload adds the pack sizes whose supplier's price changed to the list of [supplier price changes](#supplier-price-changes), each as `pending`.
+
+The switch `allowMissing` and the error `SUPPLY_FILE_INCOMPLETE` of before no longer exist; a request that sends `allowMissing` is refused with `400 VALIDATION_FAILED`.
 
 ### `GET /imports`
 
-The last 60 uploads: `{ items: [{ id, fileName, rows, summary, durationMs, admin, createdAt }] }`.
+The last 60 uploads: `{ items: [{ id, fileName, rows, summary, durationMs, admin, createdAt, revertedAt, revertible }] }`. `revertedAt` is when the upload was taken back, or null; `revertible` is true for the newest upload while it can be taken back.
+
+### `POST /imports/{id}/revert`
+
+Takes the last upload back ([Taking an upload back](#taking-an-upload-back)). No body. Needs `catalog.manage`.
+
+```json
+{
+  "importId": "6650f1c2a4b3c2d1e0f9a8e1",
+  "stock": 390,
+  "costs": 35,
+  "priceChangesRemoved": 31,
+  "lines": 5507,
+  "linesKept": 0,
+  "linesRemoved": 681
+}
+```
+
+`stock` and `costs` count the pack sizes whose stock and buying price went back; `priceChangesRemoved` the entries of the list of supplier price changes that the upload had added; `lines` the lines of the supplier's file that are as before; `linesKept` the lines left alone because they follow another pack size than before the upload (a draft the upload created from them, or a pack size the admin chose since); `linesRemoved` the waiting lines the upload had met for the first time.
+
+`404 SUPPLY_IMPORT_NOT_FOUND`; `409 SUPPLY_IMPORT_NOT_REVERTIBLE` for an upload that is not the newest, was taken back already, or has nothing kept to go back to.
+
+### `GET /price-changes`
+
+The [supplier price changes](#supplier-price-changes), newest first. Needs `catalog.read`. Query: `status` (`pending` or `completed`; left out: all), `q` (part of the supplier's SKU, of the supplier's name or of the article number of the shop), `importId` (the changes one upload found), `limit` (1 to 100, default 25), `cursor`.
+
+```json
+{
+  "items": [
+    {
+      "id": "6650f1c2a4b3c2d1e0f9a8f1",
+      "detectedAt": "2027-01-02T06:12:40.000Z",
+      "importId": "6650f1c2a4b3c2d1e0f9a8e1",
+      "fileName": "namaste_stock_2027-01-02.csv",
+      "supplierSku": "ID7547",
+      "supplierName": "AB: 100g Black Pepper Powder",
+      "productId": "6650f1c2a4b3c2d1e0f9a8b1",
+      "variantId": "6650f1c2a4b3c2d1e0f9a8c1",
+      "productExists": true,
+      "productName": { "en": "AliBaba Black Pepper Powder", "de": "AliBaba Schwarzer Pfeffer gemahlen" },
+      "productStatus": "active",
+      "sku": "RF-00001",
+      "packSize": { "value": 100, "unit": "g", "label": "100 g" },
+      "oldCost": 138,
+      "newCost": 150,
+      "difference": 12,
+      "status": "pending",
+      "statusChangedAt": null,
+      "statusChangedBy": null
+    }
+  ],
+  "nextCursor": null,
+  "counts": { "pending": 31, "completed": 412 }
+}
+```
+
+- `oldCost`, `newCost`: the supplier's price before and after, without VAT, in whole cents; `difference` is the second less the first.
+- `productId` and `variantId` say where the admin edits the prices; `productName`, `productStatus`, `sku` and `packSize` are those of the product **now**. `productExists` is false, and `productName`, `productStatus` and `packSize` are null, when the product or the pack size was deleted since; `supplierName` and `sku` are then what was kept with the entry.
+- `importId` and `fileName`: the upload that found the change; both null for a decision in the review list.
+- `statusChangedAt`, `statusChangedBy` (`{ id, name }`): when and by whom the status was last set; null for an entry nobody has touched.
+- `counts`: how many entries are pending and completed in all, whatever the filter.
+
+### `PATCH /price-changes/{id}`
+
+`{ "status": "completed" }` or `{ "status": "pending" }`. Needs `catalog.manage`. Answers the entry. Only the status changes; no other field is taken (`400 VALIDATION_FAILED`), and no price of any product is read or written. `404 SUPPLY_PRICE_CHANGE_NOT_FOUND`.
 
 ### `GET /items/counts`
 
@@ -275,11 +466,13 @@ The last 60 uploads: `{ items: [{ id, fileName, rows, summary, durationMs, admin
 
 ### `GET /items`
 
-Query: `state` (`review`, `linked`, `missing`), `problem` (a problem or a hint), `q` (part of the supplier's name), `limit` (1 to 100, default 25), `cursor`. Newest first. Answers `{ items, nextCursor }`.
+Query: `state` (`review`, `linked`, `missing`), `problem` (a problem or a hint), `q` (part of the supplier's name or of the supplier's SKU), `limit` (1 to 100, default 25), `cursor`. Newest first. Answers `{ items, nextCursor }`.
 
 ```json
 {
   "id": "…",
+  "supplierSku": "ID1007",
+  "barcode": null,
   "name": "Bakul: Topi",
   "brand": "Bakul",
   "title": "Topi",
@@ -304,7 +497,7 @@ Query: `state` (`review`, `linked`, `missing`), `problem` (a problem or a hint),
 }
 ```
 
-`brand`, `title`, `packSize`, `cost` and `vatRate` are what the line says with the admin's additions laid over it. `ready` is true when "new product" would work now. For a possible rename, `renameOf` is `{ id, name, productId, variantId, sku }` of the line it resembles.
+`brand`, `title`, `packSize`, `cost` and `vatRate` are what the line says with the admin's additions laid over it. `ready` is true when "new product" would work now. `supplierSku` is the SKU of the line, null for a line of the files of before that no row has taken over; `barcode` is the barcode cell as the supplier wrote it, valid or not, or null. For a possible rename, `renameOf` is `{ id, name, supplierSku, productId, variantId, sku }` of the line it resembles.
 
 ### `PATCH /items/{id}`
 
@@ -324,8 +517,8 @@ Fills in what the line does not say. Every field is optional; null removes a val
 
 ### `POST /items/{id}/resolve`
 
-- `{ "as": "new" }`: the line becomes a draft product, or a further pack size of the product with the same brand and title. `409 SUPPLIER_ITEM_INCOMPLETE` with `details.problems` while something is missing.
-- `{ "as": "same" }`: the line is a pack size the shop has already, renamed by the supplier. Without `variantId`, the pack size of `renameOf`; with it, any pack size. Stock and buying price of the line are written at once. The product keeps its name, URL and everything else. The name the pack size had before is forgotten if the supplier's file no longer has it; if the file still has it, that line waits as `duplicate_listing` from then on.
+- `{ "as": "new" }`: the line becomes a draft product, or a further pack size of the product with the same brand and title. The pack size carries the SKU of the line, and its barcode if it is valid and free. `409 SUPPLIER_ITEM_INCOMPLETE` with `details.problems` while something is missing. A line with `duplicate_name` can be created like this: it is the admin saying that the name under this SKU is an article of its own.
+- `{ "as": "same" }`: the line is a pack size the shop has already, renamed by the supplier. Without `variantId`, the pack size of `renameOf`; with it, any pack size. Stock and buying price of the line are written at once (never the selling price; a buying price that changes to the cent is added to the [supplier price changes](#supplier-price-changes)), the pack size carries the SKU of the line from then on, and takes its barcode if it has none and the one of the line is valid and free. The product keeps its name, URL and everything else. The name the pack size had before is forgotten if the supplier's file no longer has it; if the file still has it, that line waits as `duplicate_listing` from then on.
 
 `409 SUPPLIER_ITEM_LINKED` for a line that belongs to a pack size already. Answers the line.
 
@@ -349,7 +542,7 @@ Fills in what the line does not say. Every field is optional; null removes a val
 
 `brands` maps the prefixes of the supplier's names to brand names; upper and lower case and punctuation of a prefix do not matter. An **empty name** says the prefix is not a brand: `NW Pooja: 100g Kumkum` becomes the product "Kumkum" without a brand. The shop starts with a list of the prefixes that are known for certain (`src/modules/settings/supplier-brands.ts`); a prefix that is not in the list is used as written. `purchaseCheck` says whether customers can buy only complete products ([before a product is sold](#before-a-product-is-sold)); left out, it stays as it is. `publishCheck` is out of use: still taken and answered, without effect.
 
-`PUT` takes this body (`brands` may be left out to keep the list) and answers `{ settings, repriced }`: every calculated price is calculated again at once, and `repriced` is how many changed. Both values of `pricing` are required, from 0 to 99.99 with two decimals.
+`PUT` takes this body (`brands` may be left out to keep the list) and answers `{ settings, repriced }`: when one of the two values of `pricing` changed, every calculated price is calculated again at once, from the buying prices as they are now, and `repriced` is how many changed. Saved with the rule as it was (another safety buffer, other brands, the switch), no price is calculated and `repriced` is 0. Both values of `pricing` are required, from 0 to 99.99 with two decimals.
 
 ### `GET /products/{id}/pricing`
 
@@ -413,6 +606,7 @@ How the price of each pack size of a product comes about. This is the breakdown 
       "stock": 8,
       "supplier": {
         "itemId": "…",
+        "supplierSku": "ID7547",
         "name": "AB: 100g Black Pepper Powder",
         "quantity": 13,
         "cost": 138,
@@ -470,6 +664,31 @@ The same article twice: see the next section.
 ```
 
 `409 PRODUCT_IS_ACTIVE` when the other product is shown in the shop, `409 PRODUCT_IN_USE` when an order holds it, `400 PRODUCT_VARIANT_INVALID` when one is sold by weight and the other by volume or pieces, or when the pack sizes together are more than a product can have, `404 PRODUCT_NOT_FOUND`.
+
+## Taking an upload back
+
+Every upload keeps what it changed, as it was before: stock, buying price, its VAT rate, barcode and supplier SKU of every pack size it wrote to, and the lines of the supplier's file it touched (`supplierImportBackups`). Only the newest upload is kept this way; the next upload replaces it.
+
+`POST /imports/{id}/revert` puts it back:
+
+- **Stock** goes back by what the upload changed, not to the old number: what was sold since stays sold. An upload that took a pack size from 20 to 75 and is taken back after two sales leaves 18. Never below 0. The stock history says `adjustment` with the note "Supplier's file taken back".
+- **Selling prices** were not changed by the upload and are not touched now.
+- **The entries of the list of supplier price changes** that this upload added are removed, whatever their status: the supplier's prices are what they were before, and the next upload finds the changes again.
+- **Buying price, its VAT rate, barcode and supplier SKU** go back to what they were, each only if it is still what the upload made it: a value the admin changed since is the admin's and stays.
+- **The lines** are as before the upload, with the names, quantities and missing marks they had. A line that follows another pack size than before the upload is left alone: one the upload made a draft of, or one the admin linked since.
+- **Products the upload created** stay as drafts, with their lines: removing them is the admin's decision, and the next file finds them by their SKUs without creating anything twice. Waiting lines the upload met for the first time are removed, unless the admin has filled something in on them; the next file brings them back.
+- **Once, and only the newest upload.** `revertedAt` marks it in the list; it cannot be taken back a second time, and an older upload cannot be taken back at all. For more than that there is the backup of the database.
+
+## The first upload with article numbers
+
+Until 2027-01-01 the file had no SKU and a line was recognised by its name. No conversion runs for this and nothing has to be prepared: the first upload of the new file does it, row by row, and the preview shows it before anything is written.
+
+- **A row whose SKU the shop does not know** looks for a line of before with the same name (upper and lower case, spaces and punctuation aside). If there is one, the row takes it over: the line gets the SKU, its pack size gets `supplierSku`, and the row is handled as the update it is. The row has the note `sku_assigned`, and `summary.adopted` counts them. Product, article number of the shop, URL, texts, pictures, category, price mode and histories are untouched.
+- **A name that several such rows carry** is taken over by none of them: each waits in the review list with `duplicate_name`, and the line of before is asked about as missing. The admin says which SKU the pack size follows (`resolve` with `same` and its `variantId`) and what the other one is.
+- **A line of before that no row has the name of** (an article the supplier renamed or dropped since the last file of the old format) is asked about as missing, like every pack size the file lacks. If a row with a new SKU resembles it, that row waits as `possible_rename`, and "same product" joins the two.
+- **From the second upload on** names no longer matter: a renamed article is followed by its SKU.
+
+Before this first upload, make a backup of the database. It is the one upload that writes to nearly every line.
 
 ## The same article twice
 
@@ -545,22 +764,27 @@ The error code `PRODUCT_NOT_READY` no longer exists.
 
 ## Admin panel
 
-1. **Upload**: choose the CSV, parse it in the browser, call the preview. Show the summary as tiles and the rows in tabs by `action`. For `update` rows show `changes` as before → after. A button "Import" sends the same rows to `POST /import`. On `SUPPLY_FILE_INCOMPLETE`, a confirmation with the two numbers. Below, the history from `GET /imports`.
-2. **Review list**: tabs from `GET /items/counts` (by problem, plus "missing" and one per hint), rows from `GET /items`. A row opens a small form: pack size (value and unit), brand, title, buying price, VAT, saved with `PATCH`. When `ready`, the button "Create as draft" (`resolve` with `new`). For `possible_rename`, two buttons: "Same product as `renameOf.name`" (`same`) and "New product" (`new`). For `duplicate_listing`, show "Second listing of `renameOf.name`; the shop follows that line" and one button "Follow this line instead" (`same`); these rows need nothing done and belong in a tab of their own.
-3. **Pricing settings**: safety buffer, the two values of the rule (fulfilment and margin, each below 100 %), the brand list (a row with an empty brand name means "not a brand"), and the switch "Sell only complete products" (`purchaseCheck`), with the number of active products it would stop (`GET /v1/admin/products?incomplete=true&status=active`, `total`) and a confirmation before it is switched on. The switch for the check before activation (`publishCheck`) is gone. Saving shows "`repriced` prices changed". Say next to the buffer that it applies from the next upload.
-4. **On the product page**: a block from `GET /products/{id}/pricing`. Per pack size: buying price, fulfilment, buying cost, VAT of the supplier, paid to the supplier, margin, price without VAT, VAT, calculated price; the price customers pay; profit with the margin really made and the VAT left to pay; a switch auto/manual; the supplier's line with its quantity and hints. A small form for the product's own `pricing`, with the source of each value shown (`shop` / `category` / `product`). The same small form per pack size for its `priceRule` (`ADMIN_PANEL_SKU_PRICE_RULE_AGENT_PROMPT.md`). With the switch on auto the regular price of a pack size stays a field the admin can type in: typing the price shows and saves the margin, typing the margin shows and saves the price ([the brief for the panel](../integration/prompts/admin-panel-regular-price-and-margin.md)).
-5. **On the category page**: the same small form for the category's `pricing`, and a switch "goods that are not food".
-6. **Merge on the product page**: an action "Merge another product into this one". The admin searches the other product; a confirmation shows both side by side with their pack sizes and says what happens: the pack sizes of the other move here with their pictures, a pack size both have stays as this product has it, the other product is removed with its texts, and it cannot be undone. Then `POST /products/{id}/merge`, and the page is loaded again. Show `duplicates` and `waiting` of the answer in the success message.
-7. **What a product lacks**: a warning on the product page from `readiness` of the product answer, never a refusal: the form saves and activates whatever is missing. Each entry of `missing` links to the field that fills it and can be waived with a confirmation ("does not apply to this product"); `waived` entries are shown as such and can be taken back; `warnings` are listed more quietly. When `held` is true, say that customers cannot buy the product until it is complete. In the product list, a mark on incomplete products and a filter (`incomplete=true`). The prompt for the panel is in `docs/integration/prompts/admin-panel-product-readiness.md`.
+1. **Supplier CSV Import** (2027-01-01, [the brief](../integration/prompts/admin-panel-supplier-csv-import-2027-01-01.md)): a section of its own, so that the owner never needs the terminal. Choose the CSV, check and parse it in the browser, call the preview. Show the summary as tiles and the rows in tabs by `action`; for `update` rows show `changes` as before → after; skipped rows with their row numbers and errors with their sentence. A step **"Missing SKUs – Action Required"** lists every `missing` row with its current stock and a required number field; nothing is prefilled, and the import button stays disabled until every field has a number. Then a confirmation with the counts, and `POST /import` with the same rows and `missingStock`. A file of the old format shows the message of `SUPPLY_FILE_FORMAT`. Below, the history from `GET /imports`, with "Take back" on the newest upload while `revertible` is true. The preview and the confirmation say how many supplier price changes the upload will list, and that no selling price changes.
+2. **Supplier Price Changes** (2027-01-01, the same brief): a page with the list from `GET /price-changes`: product name with pack size (a link to the product page, where the prices are edited), old supplier price, new supplier price, status. Tabs "Pending", "Completed" and "All" with the numbers of `counts`; a control per row that sets `completed` or `pending` (`PATCH /price-changes/{id}`). Nothing on this page changes a price.
+3. **Review list**: tabs from `GET /items/counts` (by problem, plus "missing" and one per hint), rows from `GET /items`. A row opens a small form: pack size (value and unit), brand, title, buying price, VAT, saved with `PATCH`. When `ready`, the button "Create as draft" (`resolve` with `new`). For `possible_rename`, two buttons: "Same product as `renameOf.name`" (`same`) and "New product" (`new`). For `duplicate_listing`, show "Second listing of `renameOf.name`; the shop follows that line" and one button "Follow this line instead" (`same`); these rows need nothing done and belong in a tab of their own.
+4. **Pricing settings**: safety buffer, the two values of the rule (fulfilment and margin, each below 100 %), the brand list (a row with an empty brand name means "not a brand"), and the switch "Sell only complete products" (`purchaseCheck`), with the number of active products it would stop (`GET /v1/admin/products?incomplete=true&status=active`, `total`) and a confirmation before it is switched on. The switch for the check before activation (`publishCheck`) is gone. Saving shows "`repriced` prices changed". Say next to the buffer that it applies from the next upload.
+5. **On the product page**: a block from `GET /products/{id}/pricing`. Per pack size: buying price, fulfilment, buying cost, VAT of the supplier, paid to the supplier, margin, price without VAT, VAT, calculated price; the price customers pay; profit with the margin really made and the VAT left to pay; a switch auto/manual; the supplier's line with its quantity and hints. A small form for the product's own `pricing`, with the source of each value shown (`shop` / `category` / `product`). The same small form per pack size for its `priceRule` (`ADMIN_PANEL_SKU_PRICE_RULE_AGENT_PROMPT.md`). The supplier's SKU of a pack size (`supplierSku`) is shown beside its article number, read-only. With the switch on auto the regular price of a pack size stays a field the admin can type in: typing the price shows and saves the margin, typing the margin shows and saves the price ([the brief for the panel](../integration/prompts/admin-panel-regular-price-and-margin.md)).
+6. **On the category page**: the same small form for the category's `pricing`, and a switch "goods that are not food".
+7. **Merge on the product page**: an action "Merge another product into this one". The admin searches the other product; a confirmation shows both side by side with their pack sizes and says what happens: the pack sizes of the other move here with their pictures, a pack size both have stays as this product has it, the other product is removed with its texts, and it cannot be undone. Then `POST /products/{id}/merge`, and the page is loaded again. Show `duplicates` and `waiting` of the answer in the success message.
+8. **What a product lacks**: a warning on the product page from `readiness` of the product answer, never a refusal: the form saves and activates whatever is missing. Each entry of `missing` links to the field that fills it and can be waived with a confirmation ("does not apply to this product"); `waived` entries are shown as such and can be taken back; `warnings` are listed more quietly. When `held` is true, say that customers cannot buy the product until it is complete. In the product list, a mark on incomplete products and a filter (`incomplete=true`). The prompt for the panel is in `docs/integration/prompts/admin-panel-product-readiness.md`.
 
 Buying prices, margins and supplier lines must not be shown to roles without `catalog.read`.
 
 ## Limits
 
-- **The name is the key.** A renamed product is offered for confirmation when it resembles a line that disappeared in the same file; otherwise it becomes a new draft and the old pack size goes to stock 0. The admin then deletes the draft and uses "same product" on the review list, or keeps both.
-- **Categories.** The file has none. New drafts go to "Unsorted"; the admin sorts them in the panel or with the [catalogue import](catalogue-import-export.md).
+- **The SKU is the key.** An article the supplier renames stays the same pack size. An article the supplier gives a **new SKU** is a new line: it is offered for confirmation when it resembles a line that disappeared in the same file; otherwise it becomes a new draft, and the pack size of before is asked about as missing. The admin then deletes the draft and uses "same product" on the review list, or keeps both.
+- **One SKU, one pack size.** If the supplier puts another article under a SKU the shop knows, the shop goes on treating it as the pack size it has; the note `size_differs` is the only sign. Two SKUs for one pack size cannot both be followed: the second waits as `duplicate_listing`.
+- **Every missing pack size is asked about at every upload**, also articles the supplier dropped long ago. The panel offers to fill all fields with the current stock in one click; the answer itself stays the admin's.
+- **Categories.** The category column of the file is not read and not stored, and never changes the category of a product. New drafts go to "Unsorted"; the admin sorts them in the panel or with the [catalogue import](catalogue-import-export.md).
+- **Expiry dates and the supplier's selling price.** `next_expiry` and `unit_price_eur` are not read, stored, shown or checked.
 - **Goods sold by weight** are 1 kg packs with whole kilograms in stock. Packs of 250 g or 500 g cut from them cannot be kept in step by the file: they are separate rows without price and quantity.
-- **Prices move with the supplier's average.** A buying price that changes by a fraction of a cent can move a calculated price by a cent from one day to the next.
+- **Selling prices do not follow the supplier by themselves.** An upload changes buying prices only. A calculated (`auto`) price is brought up to date when the admin changes what it rests on ([Prices](#prices)), and such a change reaches every `auto` pack size of the product or of the scope of the rule, not only the one the admin looked at: changing the rule of the shop calculates every `auto` price of the shop from the buying prices of that moment. A price that must not move is a price in `manual`.
+- **The list of supplier price changes is not a task list the shop checks.** `completed` is what the admin says; the shop does not compare it with the prices of the product.
 - **A product has one VAT rate.** If the pack sizes of one product come with different rates in the file, the first decides and the others get the note `vat_differs`.
 - **Profit per order** (delivery, packaging and payment fees against the buying prices) is in [order-profit.md](order-profit.md).
 
@@ -577,7 +801,7 @@ The upload also works without the panel:
 - `npm run supply:import -- "path/to/file.csv"` shows what the upload would do and writes nothing.
 - `npm run supply:import -- "path/to/file.csv" --apply` does it.
 
-`--admin=<email>` names the admin the upload is recorded for, which is needed only when there is more than one admin account. `--allow-missing` confirms a file that lacks more than half of the supplier's products of the shop. The rules are those of the upload in the panel.
+`--admin=<email>` names the admin the upload is recorded for, which is needed only when there is more than one admin account. `--missing-stock="path/to/stock.csv"` answers for the pack sizes the file lacks: a CSV with the column `sku` (the supplier's SKU) or `name` (the supplier's name, for lines of before without a SKU) and the column `stock`. Without `--apply` the command lists the missing lines with their current stock; with `--apply` it refuses while one of them has no answer. The rules are those of the upload in the panel; the option `--allow-missing` of before is gone.
 
 Products that are the same article can be merged from a list:
 
@@ -596,10 +820,16 @@ The CSV has the columns `keep` and `remove`: the URL names (`slug_en`) of the pr
 | `src/modules/supply/supplier-item.schema.ts` | Schema | review. |
 | `src/modules/supply/supplier-name.spec.ts` | Unit tests | 14 tests |
 | `src/modules/supply/supplier-name.ts` | Rules and helpers | The buying centre describes a product in one line, "AB. |
+| `src/modules/supply/supplier-price-change.schema.ts` | Schema | One change of what the supplier charges for a pack size of the shop, found by an upload of the supplier's file. |
+| `src/modules/supply/supplier-price-change.service.ts` | Service | The list of the supplier's price changes. |
+| `src/modules/supply/supplier-price-change.spec.ts` | Unit tests | 3 tests |
+| `src/modules/supply/supplier-price-change.ts` | Rules and helpers | When the supplier's price of an article counts as changed. |
+| `src/modules/supply/supplier-row.spec.ts` | Unit tests | 6 tests |
+| `src/modules/supply/supplier-row.ts` | Rules and helpers | The supplier's file of 2027-01-01 names every article by a number of its own, the supplier SKU ("ID9094"). |
 | `src/modules/supply/supply-stock.spec.ts` | Unit tests | 6 tests |
 | `src/modules/supply/supply-stock.ts` | Rules and helpers | How many units the shop offers of what the supplier reports. |
 | `src/modules/supply/supply.module.ts` | Module | The buying centre's file as the source of the retail catalogue. |
 | `src/modules/supply/supply.service.ts` | Service | The buying centre's file is the source of the retail catalogue. |
-| `src/modules/supply/dto/supply.dto.ts` | Requests | The rows of the supplier's CSV, as the panel read them. |
+| `src/modules/supply/dto/supply.dto.ts` | Requests | The stock the admin typed for a pack size whose line the file lacks. |
 
 <!-- docs:end -->

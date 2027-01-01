@@ -43,6 +43,7 @@ import { registerShop } from "./modules/shop.ts";
 import { registerStock } from "./modules/stock.ts";
 import { registerStockAlerts } from "./modules/stock-alerts.ts";
 import { registerSupply } from "./modules/supply.ts";
+import { registerSupplyImport } from "./modules/supply-import.ts";
 import { registerTeam } from "./modules/team.ts";
 import { registerWholesale } from "./modules/wholesale.ts";
 import { registerWholesaleSheets } from "./modules/wholesale-sheets.ts";
@@ -134,6 +135,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
   registerFulfilment(router);
   registerShipping(router);
   registerSupply(router);
+  registerSupplyImport(router);
   registerStockAlerts(router);
   registerNewsletter(router);
   registerWithdrawals(router);

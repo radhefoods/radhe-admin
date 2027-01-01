@@ -29,9 +29,10 @@ export function useSupplySettings() {
 }
 
 /**
- * Saves the settings. Every calculated price is calculated again in the
- * same request, so the products are loaded again; the answer says how many
- * prices changed.
+ * Saves the settings. The calculated prices are calculated again in the
+ * same request only when the price rule itself changed; the answer says how
+ * many prices changed (0 when the rule stayed). The products are loaded
+ * again either way.
  */
 export function useSaveSupplySettings() {
   const client = useQueryClient();

@@ -639,7 +639,7 @@ What is optional and left out keeps its value. The weight of a pack is its pack 
 
 ### `PUT /v1/admin/settings/return-policy`
 
-**Permission:** `settings.manage`. **Request Body:** `{ "windowDays": 14, "issueWindowDays"?: 14 }` (each 0–365; 0 switches return requests, or problem reports, off; `issueWindowDays` defaults to `windowDays`). **Success Response (200):** `{ "returnPolicy": { "windowDays", "issueWindowDays" } }`.
+**Permission:** `settings.manage`. **Request Body:** `{ "windowDays": 14, "issueWindowDays"?: 14, "returnAddress"?: "Radhe Foods, Andreaestraße 4, 30159 Hannover, Deutschland" }` (the days each 0–365; 0 switches return requests, or problem reports, off; `issueWindowDays` defaults to `windowDays`). `returnAddress` (since 2026-12-31) is where returned goods are sent to, on one line of 5 to 200 characters: the email that accepts a withdrawal names it. Left out, the address stays as it is; never set, it is the address of the withdrawal instruction, "Radhe Foods, Andreaestraße 4, 30159 Hannover, Deutschland". **Success Response (200):** `{ "returnPolicy": { "windowDays", "issueWindowDays", "returnAddress" } }`; `GET /v1/admin/settings` carries the same three.
 
 ### `PUT /v1/admin/settings/company`
 
@@ -714,18 +714,17 @@ Added on 2026-12-20 ([footer.md](../features/footer.md) has the long version, wi
 
 ## 6. Legal texts
 
-The eight legal pages of the shop, each in versions. Extended on 2026-11-11 from the two there were (`terms`, `privacy`), and on 2026-12-24 by `guarantee` and `accessibility`: the versions and the history of the others are untouched. [legal-pages.md](../features/legal-pages.md) has the long version, with the workflows and the public endpoints.
+The seven legal pages of the shop, each in versions. Extended on 2026-11-11 from the two there were (`terms`, `privacy`), on 2026-12-24 by `guarantee` and `accessibility`, and on 2026-12-31 by `cookies` (the cookie policy): the versions and the history of the others are untouched. **On 2027-01-01 the types `shipping` and `refund` were removed** (section 50): there were nine until then. [legal-pages.md](../features/legal-pages.md) has the long version, with the workflows and the public endpoints.
 
 | `type` | Page |
 | ------ | ---- |
 | `imprint` | Imprint (Impressum) |
-| `shipping` | Shipping information (Versandinformationen) |
-| `refund` | Refund policy (Rückerstattungsrichtlinie) |
 | `terms` | Terms and conditions (AGB) |
 | `privacy` | Privacy policy (Datenschutzerklärung) |
 | `withdrawal` | Right of withdrawal (Widerrufsbelehrung) |
 | `guarantee` | Guarantee (Garantie) |
 | `accessibility` | Accessibility statement (Erklärung zur Barrierefreiheit) |
+| `cookies` | Cookie policy (Cookie-Richtlinie), since 2026-12-31 |
 
 - A version is a **draft** until it is published. A **published** version can never change or be deleted: a correction is a new version. The published version with the highest number is the one that applies.
 - **Only `terms` and `privacy` are accepted at checkout** (`requiredTypes`): the order records their versions, and **orders are refused until both are published**. The other six inform. Nobody is asked to accept them, and they never hold an order up, published or not.
@@ -785,20 +784,20 @@ A page object also has `archivedVersions`. An archived version can be read, comp
 
 `slug` is the address that applies now (what the admin set, else `defaultSlug`). `current` is the published version that applies, `draft` the newest draft, both without `content`, `null` when there is none. `versions` counts all versions. `updatedAt` is `null` until the page was changed once.
 
-Default addresses (English / German): `imprint` / `impressum`, `shipping` / `versand`, `refund-policy` / `rueckerstattung`, `terms` / `agb`, `privacy` / `datenschutz`, `withdrawal` / `widerruf`, `guarantee` / `garantie`, `accessibility` / `barrierefreiheit`.
+Default addresses (English / German): `imprint` / `impressum`, `terms` / `agb`, `privacy` / `datenschutz`, `withdrawal` / `widerruf`, `guarantee` / `garantie`, `accessibility` / `barrierefreiheit`, `cookies` / `cookies`.
 
 ### `GET /v1/admin/legal-documents`
 
 **Purpose:** All versions, newest first per type, **without** `content`: the version history.
 
-**Permission:** `legal.read`. **Parameters:** `type` (query, optional, one of the eight), `status` (query, optional, `draft` or `published`), `state` (query, optional, `draft`, `active` or `archived`; since 2026-12-26).
+**Permission:** `legal.read`. **Parameters:** `type` (query, optional, one of the seven), `status` (query, optional, `draft` or `published`), `state` (query, optional, `draft`, `active` or `archived`; since 2026-12-26).
 
 **Success Response (200):**
 
 ```json
 {
   "items": [ { "…document without content…": "", "isCurrent": true } ],
-  "types": ["imprint", "shipping", "refund", "terms", "privacy", "withdrawal", "guarantee", "accessibility"],
+  "types": ["imprint", "shipping", "refund", "terms", "privacy", "withdrawal", "guarantee", "accessibility", "cookies"],
   "requiredTypes": ["terms", "privacy"]
 }
 ```
@@ -1119,6 +1118,7 @@ An image of a **pack size** has one field more, `framing`: `"normalised"` (the m
   "id": "66f2…",
   "sku": "RF-00041",
   "gtin": "8901234567890",
+  "supplierSku": "ID7547",
   "packSize": { "value": 1, "unit": "kg", "label": "1 kg" },
   "slug": { "en": "basmati-rice-1kg", "de": "basmati-reis-1kg" },
   "displayName": { "en": "Basmati Rice (1 kg)", "de": "Basmati Reis (1 kg)" },
@@ -1132,7 +1132,7 @@ An image of a **pack size** has one field more, `framing`: `"normalised"` (the m
 }
 ```
 
-`slug` is the URL of this pack size in each language; `displayName` the name customers see for it. `images` are the pictures of this pack size, in the admin's order, at most 8; a pack size without any is shown in the shop with the placeholder, never with the picture of another pack size (see [product-images.md](../features/product-images.md)). `isDefault` marks the pack size that stands for the product. `stock.isLow` is true when a threshold is set and the quantity is at or below it; `lowStockThreshold` is `null` when none is set, and a pack size without a threshold is never low. `shipsSeparately` says that every pack travels as a parcel of its own; the weight of a pack is its pack size, and no weight is kept per pack size (`shippingWeight` is no longer answered). Both matter for delivery by the box (section 34).
+`supplierSku` is the article number of the supplier for this pack size, or `null`: written by the supplier import only (section 51), read-only here, and never in a store answer. `slug` is the URL of this pack size in each language; `displayName` the name customers see for it. `images` are the pictures of this pack size, in the admin's order, at most 8; a pack size without any is shown in the shop with the placeholder, never with the picture of another pack size (see [product-images.md](../features/product-images.md)). `isDefault` marks the pack size that stands for the product. `stock.isLow` is true when a threshold is set and the quantity is at or below it; `lowStockThreshold` is `null` when none is set, and a pack size without a threshold is never low. `shipsSeparately` says that every pack travels as a parcel of its own; the weight of a pack is its pack size, and no weight is kept per pack size (`shippingWeight` is no longer answered). Both matter for delivery by the box (section 34).
 
 **Product summary** (list entries):
 
@@ -1204,7 +1204,7 @@ The product itself has no images: they belong to the pack sizes (`variants[].ima
 | ----- | ---- | ----------- |
 | `status` | `draft` \| `active` \| `archived` | |
 | `categoryId` | ObjectId | Sub-categories included. |
-| `q` | string 2–80 | Search words (name, subtitle, brand, keywords, tags and every article number of the product; prefix match per word), or the beginning of an article number. |
+| `q` | string 2–80 | Search words (name, subtitle, brand, keywords, tags and every article number of the product; prefix match per word), or the beginning of an article number, or the whole SKU of the supplier of one of its pack sizes (`ID7547`, upper and lower case aside). |
 | `isAvailable` | boolean | |
 | `onSale` | boolean | `true`: products with a reduced enabled pack size; `false`: products without one. |
 | `lowStock` | boolean | `true`: only products with a pack size at or below its low-stock threshold. |
@@ -2134,6 +2134,7 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
   "lastError": null,
   "reason": null,
   "history": [ { "at": "2026-09-28T10:15:03.000Z", "ok": true } ],
+  "scrubbedAt": null,
   "createdAt": "…", "updatedAt": "…"
 }
 ```
@@ -2178,7 +2179,7 @@ Every message to a customer (email, and WhatsApp when configured and opted in) i
 
 ### `POST /v1/admin/notifications/run`
 
-**Purpose:** Work the queue now (it runs by itself every minute; this is for a look at it). **Permission:** `notifications.manage`. **Success Response (200):** `{ "sent": 3, "retried": 1, "failed": 0, "skipped": 0, "recovered": 0 }`.
+**Purpose:** Work the queue now (it runs by itself every five minutes; this is for a look at it). **Permission:** `notifications.manage`. **Success Response (200):** `{ "sent": 3, "retried": 1, "failed": 0, "skipped": 0, "recovered": 0 }`.
 
 ---
 
@@ -2325,16 +2326,18 @@ Documented so the whole surface is known.
 
 ### `POST /v1/jobs/run`
 
-**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the prices of the automatic discounts (section 39; the answer carries `automaticDiscounts { products, variants }`, the prices this run changed), then the checkout cleanup, then the back-in-stock emails (section 35), the notification queue, the expiry of coins, the deletion of picture files that were replaced or removed a day ago, and the reminders of the advance VAT return (section 40; `billing { vatReminders }` is the number of reminder emails this run sent). The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every minute, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
+**Purpose:** Runs every scheduled job in one call, for an external timer (a cron job every few minutes on the hosting, which also keeps a sleeping process awake): first the prices of the automatic discounts (section 39; the answer carries `automaticDiscounts { products, variants }`, the prices this run changed), then the checkout cleanup, then the back-in-stock emails (section 35), the notification queue, the expiry of coins, the deletion of picture files that were replaced or removed a day ago, and the reminders of the advance VAT return (section 40; `billing { vatReminders }` is the number of reminder emails this run sent). The API runs them by itself while the process is up: the cleanup 15 seconds after the start and then at every full `PAYMENT_JOB_INTERVAL_MINUTES` on the clock (default 60), the queue every five minutes, the expiry of coins once a day, the deletion of picture files every hour. **Authentication:** header `X-Jobs-Token: <JOBS_TOKEN>` (server secret; the endpoint is off when no token is configured). Not rate limited.
 
 The checkout cleanup gives up orders whose payment page expired and whose grace time passed (`cancelled`, reason `payment_not_completed`, no email; an open Stripe page is expired) and finishes orders whose payment was approved but never settled (a crash in between): they are settled late or, when sold out meanwhile, cancelled with `sold_out`.
 
 The files of a picture that was replaced or removed stay in the storage for 24 hours (a cached page of the shop may still show them) and are deleted by this job; `storage.deleted` is the number of files deleted in this run.
 
+`shoppingCarts` (section 47): `deleted` is the number of cart records that were older than the shop keeps them; `reminders` is the automatic reminder of abandoned carts: `automatic` (whether it is switched on and carts are recorded), `afterHours` (the hours of the panel, as read at this run), `due` carts, `queued` emails, `refused`, the due carts that got none, counted by the reason (the reasons of `reminder.reason`, and `not_queued`), and since 2026-12-30 `waiting`: the other carts of a known person with something in them, counted by why their reminder is not due: `not_yet` (changed within `afterHours`), `reminded` (one went since the last change, by itself or by hand), `too_late` (left longer ago than a reminder still goes). `automatic: false` and the rest zero and empty while the automatic reminder is switched off.
+
 **Success Response (200):**
 
 ```json
-{ "startedAt": "…", "finishedAt": "…", "checkout": { "expired": 1, "settled": 0, "purged": 0, "released": 0 }, "notifications": { "sent": 5, "retried": 0, "failed": 0, "skipped": 0, "recovered": 0 }, "rewards": { "expired": 0, "released": 2 }, "storage": { "deleted": 3 }, "stockAlerts": { "checked": 4, "back": 1, "queued": 12, "expired": 0, "removed": 0 }, "billing": { "vatReminders": 0 } }
+{ "startedAt": "…", "finishedAt": "…", "checkout": { "expired": 1, "settled": 0, "purged": 0, "released": 0 }, "notifications": { "sent": 5, "retried": 0, "failed": 0, "skipped": 0, "recovered": 0 }, "rewards": { "expired": 0, "released": 2 }, "storage": { "deleted": 3 }, "stockAlerts": { "checked": 4, "back": 1, "queued": 12, "expired": 0, "removed": 0 }, "billing": { "vatReminders": 0 }, "shoppingCarts": { "deleted": 0, "reminders": { "automatic": true, "afterHours": 1, "due": 3, "queued": 1, "refused": { "no_marketing_consent": 2 }, "waiting": { "not_yet": 4, "reminded": 1 } } } }
 ```
 
 **Possible Errors:** `403 JOBS_TOKEN_INVALID`.
@@ -2405,7 +2408,7 @@ Auth endpoints (`me`, `change-password`, `logout-all`) need any signed-in admin.
 | Return status | `requested`, `approved`, `rejected`, `completed`, `cancelled`; reasons `damaged`, `wrong_item`, `quality`, `not_as_described`, `changed_mind`, `other` |
 | Refund status | `pending`, `processing`, `completed`, `failed`, `cancelled`; reason `return`, `adjustment`, `goodwill`, `duplicate_payment`, `other`; method `stripe`, `manual`; manual way `bank_transfer`, `cash`, `other` |
 | Invoice type | `invoice`, `credit_note`; credit reason `return`, `adjustment` |
-| Legal type | `imprint`, `shipping`, `refund`, `terms`, `privacy`, `withdrawal`, `guarantee`, `accessibility` (accepted at checkout: `terms`, `privacy`); status `draft`, `published` |
+| Legal type | `imprint`, `terms`, `privacy`, `withdrawal`, `guarantee`, `accessibility`, `cookies` (accepted at checkout: `terms`, `privacy`); status `draft`, `published` |
 | Notification type / channel / status | see 13.1 |
 | Locale | `en`, `de` |
 
@@ -2642,7 +2645,7 @@ Promotional codes for the retail shop: percentage, fixed-amount or free delivery
 | `GET /v1/admin/discounts/{id}` | | `{ discount }` |
 | `PATCH /v1/admin/discounts/{id}` | any field; a field that is left out stays as it is; `null` removes `note`, `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (an empty `note` removes it too); `isActive` switches the code; `categoryIds` and `brands` replace the list that was there, `null` or `[]` opens the code to every category or brand; `eligibleEmails` replaces the list of addresses | `{ discount }` |
 | `DELETE /v1/admin/discounts/{id}` | | `204`; `409 DISCOUNT_IN_USE` once an order used or reserved it |
-| `GET /v1/admin/discounts/{id}/uses?page=&limit=` | | page of `{ id, orderId, orderNumber, customer { id, email }, amount, state: "reserved" \| "used" \| "released", at, settledAt }` |
+| `GET /v1/admin/discounts/{id}/uses?page=&limit=` | | page of `{ id, orderId, orderNumber, customer { id, email }, amount, state: "reserved" \| "used" \| "released" \| "returned", at, settledAt, returnedAt }` (`returned` and `returnedAt` since 2026-12-31: the paid order was cancelled or refunded in full and the code was given back, section 49) |
 
 The code: `id`, `code` (upper case), `note`, `type`, `value` (whole percent, or cents), `appliesToSaleItems`, `scope` (below), `customerEligibility` and `eligibleEmails` (below), `minOrderValue`, `startsAt`, `expiresAt`, `maxUses` (`null` = unlimited), `oncePerCustomer`, `isActive`, `usedCount` (paid orders: the only thing that uses a code), `reservedCount` (uses held right now by orders at the payment page; a hold is released when the page closes unpaid, the order is cancelled or the customer checks out again, and is never a redemption), `remainingUses` (`null` when unlimited), `state`, `createdBy`, `createdAt`, `updatedAt`.
 
@@ -2758,23 +2761,26 @@ Added on 2026-11-02; **the rules changed on 2026-12-30** ([rewards.md](../featur
 
 ## 31. Supplier file: import, stock and calculated prices
 
-Added on 2026-11-10 ([supplier-import-and-pricing.md](../features/supplier-import-and-pricing.md) has the long version, with the bodies and answers of every endpoint and the screens the panel needs). The buying centre's daily CSV (`Cost`, `Name`, `Quantity On Hand`, `Sales Taxes`, `Unit of Measure`) is the source of the retail catalogue. A line is recognised by its name. An upload sets stock (quantity rounded down, never below 0, less the safety buffer) and buying price of the pack sizes the shop has, creates complete new lines as **draft** products in the hidden category `unsorted`, keeps incomplete lines in a review list, and sets pack sizes whose line is gone to stock 0. It never publishes a product and never changes names, texts, images, categories or URLs.
+Added on 2026-11-10; the file format and the key of a line changed on 2027-01-01 (section 51). [supplier-import-and-pricing.md](../features/supplier-import-and-pricing.md) has the long version, with the bodies and answers of every endpoint and the screens the panel needs. The buying centre's daily CSV is the source of the retail catalogue. Its columns `sku`, `product` and `on_hand` are required; `unit`, `cost_eur`, `vat_rate_pct` and `barcode` are read; every other column (`category`, `next_expiry`, `unit_price_eur`, `product_id`, `vat_on_cost_eur`, `cost_incl_vat_eur`) is ignored and not stored. A line is recognised by the supplier's SKU, never by its name. An upload sets stock (quantity rounded down, never below 0, less the safety buffer) and buying price of the pack sizes the shop has, **never their selling price or sale price** (whatever the price mode; where the supplier's price differs from the file before, the pack size is added to the list of supplier price changes), fills an empty barcode, creates complete new lines as **draft** products in the hidden category `unsorted`, and keeps incomplete lines in a review list. A pack size whose SKU is not in the file gets the stock the admin types for it; none is set to zero or left as it is unasked. It never publishes a product and never changes names, texts, images, categories or URLs.
 
 | Endpoint | Body / query | Answer |
 |---|---|---|
-| `POST /v1/admin/supply/import/preview` | `{ rows: [{ Cost, Name, "Quantity On Hand", "Sales Taxes", "Unit of Measure" }], fileName? }`, at most 20,000 rows | `{ summary, rows, applied: false, importId: null }`; nothing is written |
-| `POST /v1/admin/supply/import` | the same, plus `allowMissing?` | the same report with `applied: true`; `409 SUPPLY_FILE_INCOMPLETE` (`details: { known, missing }`) when more than half of the supplier's products of the shop are not in the file |
-| `GET /v1/admin/supply/imports` | | `{ items }`: the last 60 uploads |
+| `POST /v1/admin/supply/import/preview` | `{ rows: [{ sku, product, on_hand, unit?, cost_eur?, vat_rate_pct?, barcode?, … }], fileName?, missingStock?: [{ itemId, quantity }] }`, at most 20,000 rows; `quantity` a whole number from 0 to 1,000,000 | `{ summary, rows, duplicates, applied: false, importId: null }`; nothing is written. `400 SUPPLY_FILE_FORMAT` (`details: { missingColumns, requiredColumns }`) for a file without the column `sku`, `product` or `on_hand` |
+| `POST /v1/admin/supply/import` | the same | the same report with `applied: true` and `importId`; `409 SUPPLY_MISSING_STOCK_REQUIRED` (`details: { missing, unanswered, itemIds }`) while a pack size the file lacks has no entry in `missingStock`, and nothing is written then; `400 SUPPLY_FILE_FORMAT` |
+| `GET /v1/admin/supply/imports` | | `{ items }`: the last 60 uploads, each with `revertedAt` and `revertible` |
+| `POST /v1/admin/supply/imports/{id}/revert` | none | `{ importId, stock, costs, priceChangesRemoved, lines, linesKept, linesRemoved }`: the newest upload is taken back, once; `404 SUPPLY_IMPORT_NOT_FOUND`, `409 SUPPLY_IMPORT_NOT_REVERTIBLE` |
+| `GET /v1/admin/supply/price-changes` | `status` (`pending`, `completed`), `q`, `importId`, `limit`, `cursor` | `{ items, nextCursor, counts: { pending, completed } }`; an item: `id`, `detectedAt`, `importId`, `fileName`, `supplierSku`, `supplierName`, `productId`, `variantId`, `productExists`, `productName`, `productStatus`, `sku`, `packSize`, `oldCost`, `newCost`, `difference` (cents, without VAT), `status`, `statusChangedAt`, `statusChangedBy` |
+| `PATCH /v1/admin/supply/price-changes/{id}` | `{ status: "pending" \| "completed" }` | the item; only the status changes, no price; `404 SUPPLY_PRICE_CHANGE_NOT_FOUND` |
 | `GET /v1/admin/supply/items/counts` | | `{ review, linked, missing, problems: { … }, hints: { … } }` |
-| `GET /v1/admin/supply/items` | `state` (`review`, `linked`, `missing`), `problem`, `q`, `limit`, `cursor` | `{ items, nextCursor }` |
+| `GET /v1/admin/supply/items` | `state` (`review`, `linked`, `missing`), `problem`, `q` (name or supplier SKU), `limit`, `cursor` | `{ items, nextCursor }`; a line has `supplierSku` and `barcode` |
 | `PATCH /v1/admin/supply/items/{id}` | `{ packSize?, brand?, title?, cost?, vatRate? }`, null removes | the line |
 | `POST /v1/admin/supply/items/{id}/resolve` | `{ as: "new" }` or `{ as: "same", variantId? }` | the line; `409 SUPPLIER_ITEM_INCOMPLETE` (`details.problems`), `409 SUPPLIER_ITEM_LINKED`, `404 SUPPLIER_ITEM_NOT_FOUND` |
 | `GET /v1/admin/supply/settings` | | `{ settings: { safetyUnits, pricing: { fulfilmentPercent, marginPercent }, brands: [{ prefix, name }], publishCheck, purchaseCheck } }` |
-| `PUT /v1/admin/supply/settings` | the same document (`brands` optional) | `{ settings, repriced }` |
+| `PUT /v1/admin/supply/settings` | the same document (`brands` optional) | `{ settings, repriced }`; the calculated prices are calculated again only when a value of `pricing` changed (`repriced` is 0 otherwise) |
 | `GET /v1/admin/supply/products/{id}/pricing` | | the rule of the product with the source of each value, and per pack size its own rule (`rule`, `sources`, `override`), buying price, the VAT rate of the supplier (`costVatRate`), calculation step by step, current price and profit |
 | `POST /v1/admin/supply/products/{id}/merge` | `{ fromProductId }` | `{ productId, removedProductId, moved: [{ variantId, sku, packSize }], duplicates: [{ packSize, variantId, sku, removedSku }], waiting: [{ itemId, name, sku }] }`; `409 PRODUCT_IS_ACTIVE`, `409 PRODUCT_IN_USE`, `400 PRODUCT_VARIANT_INVALID`, `404 PRODUCT_NOT_FOUND` |
 
-**Report rows:** `row` (null for `missing`), `name`, `action` (`create`, `update`, `review`, `missing`, `error`; unchanged lines are only counted), `itemId`, `productId`, `variantId`, `sku`, `changes { stock?, cost?, costVatRate?, price? }` as `[before, after]`, `problems`, `notes` (`vat_differs`, `no_cost`), `hints` (`alcohol`, `tobacco`, `deposit`, `frozen`, `per_kilogram`), `renameOf { id, name }`.
+**Report rows:** `row` (null for `missing`), `supplierSku`, `name`, `action` (`create`, `update`, `unchanged`, `review`, `missing`, `skipped`, `error`; an unchanged row is listed only when it has a note), `itemId`, `productId`, `variantId`, `sku` (the article number of the shop), `changes { stock?, cost?, costVatRate?, gtin?, price? }` as `[before, after]` (`price` only on a `create` row: the selling price of a pack size the shop has is never written), `supplierPriceChange` as `[before, after]` in whole cents where the supplier's price differs from the file before, `problems` (`duplicate_sku` for a skipped row, with `duplicateRows`; a sentence for an error), `notes` (`vat_differs`, `no_cost`, `sku_assigned`, `barcode_differs`, `barcode_invalid`, `barcode_shared`, `barcode_taken`, `size_differs`), `hints` (`alcohol`, `tobacco`, `deposit`, `frozen`, `per_kilogram`), `renameOf { id, name }`, and for `missing` rows `currentStock` and `enteredStock`. `duplicates` of the report: `[{ supplierSku, rows }]`. **Summary:** `rows`, `create`, `newProducts`, `update`, `unchanged`, `review`, `missing`, `missingUnanswered`, `skipped`, `duplicateSkus`, `error`, `adopted`, `stockChanges`, `costChanges`, `supplierPriceChanges`, `barcodeChanges`, `manyMissing`.
 
 **Problems of a waiting line:** `no_size`, `size_guessed`, `multipack`, `size_unit_unsupported`, `weight_mismatch`, `uom_unknown`, `no_cost`, `no_vat`, `duplicate_name`, `possible_rename`, `product_removed`, `conflict`, `duplicate_listing`.
 
@@ -2899,7 +2905,7 @@ Added on 2026-11-25 ([stock-alerts.md](../features/stock-alerts.md) has the long
 
 **Deletion rules (2026-12-26).** A request is kept only while it waits. It is **deleted**: at once when its email was sent (the provider took it); at once when the customer unsubscribes or takes it back, or the admin cancels it; and when it is older than `expireAfterDays` (365 at most) without an email. For a visitor the email address goes with the request; for a customer only the request, the account stays. The list therefore shows `unconfirmed` and `active` requests only; **how many customers were told is `summary.emails.sent`**, and the emails themselves stay in the notifications (section 13). Requests that had ended before the release are deleted by the first run (`run.purged`).
 
-**The rules.** `enabled`: whether customers can ask and anything is sent. `automatic`: whether the emails go out by themselves (a few seconds after units of a pack size come in, and with a run over the whole catalogue every five minutes) or only by "notify now". `guestConfirmation`: always `true` since 2026-12-26 (a visitor confirms the address by a link first); the panel shows it as a fixed fact, not as a switch. `minStock` (1 to 10,000): units a pack size must have before anybody is told. `perUnit` (0 to 1000): emails per unit in stock and run, 0 for everybody at once. `expireAfterDays` (1 to 365 since 2026-12-26; a stored `0` or more than 365 is read as 365): days after which a request that got no email is deleted.
+**The rules.** `enabled`: whether customers can ask and anything is sent. `automatic`: whether the emails go out by themselves (a few seconds after units of a pack size come in, and with a run over the whole catalogue every 15 minutes) or only by "notify now". `guestConfirmation`: always `true` since 2026-12-26 (a visitor confirms the address by a link first); the panel shows it as a fixed fact, not as a switch. `minStock` (1 to 10,000): units a pack size must have before anybody is told. `perUnit` (0 to 1000): emails per unit in stock and run, 0 for everybody at once. `expireAfterDays` (1 to 365 since 2026-12-26; a stored `0` or more than 365 is read as 365): days after which a request that got no email is deleted.
 
 **The summary.** `alerts { unconfirmed, active, notified, cancelled, expired }`: the requests by status; `waiting` repeats `alerts.active`. `emails` and `confirmations`: `{ queued, sending, sent, failed, skipped, cancelled }` for the two kinds of email.
 
@@ -3528,7 +3534,7 @@ Added on 2026-12-26 ([shopping-carts.md](../features/shopping-carts.md) has the 
 | `GET /v1/admin/shopping-carts/analytics` | The ranges of section 21, `customerType`, `limit` | `{ range, periods, counts, value, conversionRate, abandonmentRate, averageCartValue, recoveredRevenue, customerTypes: { registered, guest }, products: { added, removed, abandoned, purchased }, insights }`. `insights` (since 2026-12-27): `funnel[] { step, carts, share, fromPrevious }`; rows `{ key, carts, converted, abandoned, value, conversionRate, abandonmentRate }` in `devices`, `operatingSystems`, `browsers`, `languages`, `sources`, `campaigns`, `customers`, `valueBands` (with `from`, `to`), `freeDelivery`, `stockIssue`, `discounts`; `discountCodes[] { code, carts, accepted, refused, converted }`; `weekdays[] { weekday, carts, converted }`; `hours[] { hour, carts, converted }`; `timeToBuy { carts, averageMinutes, bands[] { key, from, to, carts } }` |
 | `GET /v1/admin/shopping-carts/settings` | | `{ shoppingCarts: { enabled, inactiveAfterMinutes, abandonedAfterHours, retentionDays } }` |
 | `PUT /v1/admin/shopping-carts/settings` | Any part of it | The same, as stored. 5 to 1440 minutes, 1 to 720 hours, 7 to 730 days; inactive must come before abandoned, and a record be kept longer than that |
-| `GET /v1/admin/shopping-carts/reminders/settings` | | `{ reminders: { automatic, afterHours, subject { en, de }, message { en, de }, rules { automaticWindowHours, manualGapHours, linkDays, attributionDays }, consent { version, coversFromVersion, label { en, de }, text { en, de } } } }`. Since 2026-12-28 `version` is 3 and `coversFromVersion` is 1: a yes to any version allows a reminder |
+| `GET /v1/admin/shopping-carts/reminders/settings` | | `{ reminders: { automatic, afterHours, subject { en, de }, message { en, de }, lastRun, rules { automaticWindowHours, manualGapHours, linkDays, attributionDays }, consent { version, coversFromVersion, label { en, de }, text { en, de } } } }`. `lastRun` (since 2026-12-30) is the last look for carts that are due: `{ at, automatic, afterHours, due, queued, refused }`, or null before the first look after a start of the process. Since 2026-12-28 `version` is 3 and `coversFromVersion` is 1: a yes to any version allows a reminder |
 | `PUT /v1/admin/shopping-carts/reminders/settings` | Any part of `automatic`, `afterHours` (1 to 720, shorter than the retention), `subject { en?, de? }` (1 to 150 characters), `message { en?, de? }` (1 to 2000, plain text, line breaks kept) | The same, as stored. `rules` and `consent` are fixed |
 | `POST /v1/admin/shopping-carts/reminders/preview` | `locale` (`en`, `de`), and optionally the unsaved `subject` and `message` of the form | `200 { preview: { subject, html, text } }`: the email with products of the shop in the place of a cart, the pictures inside the HTML |
 | `POST /v1/admin/shopping-carts/reminders/test` | The same, and `to` (left out: the address of the admin) | `200 { test: { to, messageId } }`; `503 EMAIL_TEST_FAILED` |
@@ -3542,6 +3548,8 @@ Added on 2026-12-26 ([shopping-carts.md](../features/shopping-carts.md) has the 
 - **Reminder emails (since 2026-12-27,** [shopping-carts.md](../features/shopping-carts.md), section 8**).** Every row and the cart in full carry `reminders { count, last { at, kind, status, sentAt } | null, recovered }` and `reminder { allowed, reason }`; the cart in full also `reminders.items[]` (`id`, `at`, `kind` `automatic` or `manual`, `status` `queued`, `sent`, `failed` or `skipped`, `sentAt`, `reason`, `language`, `adminId`).
 - `reminder.allowed` says whether the button "Send reminder" works: only for an abandoned cart of a known address with a yes to marketing emails in force. Else `reason`: `recording_off`, `not_abandoned`, `no_email`, `email_not_verified`, `no_marketing_consent`, `reminded_recently` (within 24 hours). Sending can also answer `nothing_to_order`. **Changed on 2026-12-28:** the reason `consent_without_reminders` is gone: every yes in force allows a reminder, also one given to older words. **Changed:** until 2026-12-27 `allowed` was true for any abandoned cart whose owner had the news on, and the API sent nothing.
 - A reminder is marketing and is checked twice: when it is queued and at the moment it leaves. One that was held back then is `skipped` with its `reason` (the cart was paid for or changed, the yes was withdrawn).
+- **Since 2026-12-30** a `failed` reminder says in `reason` what happened: "The mail provider did not take the email: …" with the words of the provider, or "The email could not be queued.". After the second the cart is not counted as reminded: `reminder.allowed` stays true and the button works again at once. `POST …/{id}/reminder` answers `201` in both cases, with `status: "failed"`; on the server the usual answer is `status: "queued"`, because the email leaves a moment after the answer: read the cart again to see `sent`, `failed` or `skipped`.
+- The cart of a visitor who left on Stripe's payment page has no address (`customer: null`, `reminder.reason: "no_email"`): the shop learns the address with the payment.
 - The automatic reminder is **off** until `automatic` is switched on. It goes once per stretch without a change of the cart, `afterHours` after the last change, and never to a cart that became due more than `rules.automaticWindowHours` (48) hours ago.
 - `analytics.reminders`: `sent`, `queued`, `failed`, `skipped`, `cartsReminded`, `recoveredCarts`, `recoveredRevenue` (cents), `recoveryRate` (percent of the carts reminded), `byKind { automatic, manual }` each with `sent`, `recoveredCarts`, `recoveredRevenue`, and `attributionDays`. It counts the reminders queued in the period. A payment counts once, after it was confirmed, for the last reminder sent within 7 days before it.
 - `GET …/settings` answers `reminders` inside `shoppingCarts` too; its `PUT` leaves them alone.
@@ -3571,8 +3579,8 @@ Added on 2026-12-28 ([chatbot.md](../features/chatbot.md) has the long version, 
 | Field | Range | Default | Meaning |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `false` | Whether the shop shows the chat. Without AWS keys on the server it stays off whatever this says (`status.configured`) |
-| `name.en`, `name.de` | 1 to 40 characters | Radhe Assistant / Radhe Assistent | The name in the header of the chat window |
-| `welcome.en`, `welcome.de` | 1 to 600 characters | "Hello! I am the AI assistant of Radhe Foods. …" | The first message. Keep the words "AI assistant" / "KI-Assistent" in it: customers must be told that an AI answers |
+| `name.en`, `name.de` | 1 to 40 characters | Radhe AI in both languages (until 2027-01-01: Radhe Assistant / Radhe Assistent; a name that was saved stays as it is) | The name in the header of the chat window |
+| `welcome.en`, `welcome.de` | 1 to 600 characters | "Hello! I am the AI assistant of Radhe. …" | The first message. Keep the words "AI assistant" / "KI-Assistent" in it: customers must be told that an AI answers |
 | `suggestions[]` | at most 6, `en` and `de` 1 to 120 characters each | four questions | The question buttons of the window, in order |
 | `instructions` | up to 4000 characters | empty | Added to the fixed rules: tone, what to stress. It cannot override a rule |
 | `model.id` | a model id or inference profile id of Amazon Bedrock | `eu.amazon.nova-micro-v1:0` | The model. Another one needs its own IAM rights ([setup](../setup/aws-bedrock.md#another-model)) |
@@ -3593,3 +3601,55 @@ Amounts with `Usd` are US dollars with up to six decimals, not cents: the bill o
 **Permissions:** `chatbot.read` for every `GET`; `chatbot.manage` for `PUT …/settings`, `POST …/test` and `DELETE …/conversations/{id}`. Both are new: give them to the roles that may see and manage the chatbot (`GET /v1/admin/roles/permissions` lists them). A conversation can hold the name of a customer and what they typed: give `chatbot.read` only to those who may read customer messages.
 
 **In the panel:** a section "AI Chatbot" with Settings, Try it, Conversations and Figures ([chatbot.md](../features/chatbot.md), section 3).
+
+## 49. Legal changes of 2026-12-31
+
+What changed for the panel with the legal work of 2026-12-31.
+
+| Change | What the panel does |
+| --- | --- |
+| **Return address** (section on the return policy): `PUT /v1/admin/settings/return-policy` takes `returnAddress` (5 to 200 characters, optional; left out, the stored one is kept), and `GET /v1/admin/settings` answers `returnPolicy.returnAddress`. It is printed in the email that accepts a withdrawal with a return ("Ware zurücksenden an") | A text field "Return address" in the settings of the return policy |
+| **Uses of a discount code**: `state` can be `returned`, with `returnedAt` (section 26). The paid order was cancelled or refunded in full, and the code was given back | A label "Given back" (German "Zurückgegeben") for the state, with the day |
+| **Emails**: every message carries `scrubbedAt` (ISO date or `null`). A message with a date has lost its recipient and its content because its time was over ([data-retention.md](../features/data-retention.md)): `to` is `""`, `data` is `{}`, `history` is `[]`. `POST …/retry` answers `409 NOTIFICATION_TRANSITION_NOT_ALLOWED` for it | Show "Recipient and content removed on <date> (retention period over)" in place of the recipient and the content, and no "Send again" |
+| **Emails**: the attachments of `order_confirmed` include `{ kind: "legal_text_pdf", id: "<documentId>:<language>" }` next to the invoice ([legal-pages.md](../features/legal-pages.md)) | A label for the kind: "Legal text (PDF)" |
+| **Photos of a problem report**: `images[].url` and `images[].sizes.*.url` are signed addresses of the API that work for about an hour ([problem-reports.md](../features/problem-reports.md)) | Use them as they come; allow the host of the API as a source of images; a page open for more than an hour reads the report again |
+| **Prices**: `pricing.lowestPriorPrice` is now also set for a sale price typed on a pack size (section 8; section 39 of the store API) | Nothing to build |
+| **`POST /v1/jobs/run`** answers one more key: `retention { emails, proofs, photos, orders, invoices, records, guests }`, or `null` when the retention rules ran within the last day | Nothing |
+| **An order or invoice older than ten years** has an empty customer name and address, and `anonymisedAt` in the database (not in the answers) | Nothing to build: empty values are shown as empty |
+| **The prepared legal texts, published from the panel**: `GET /v1/admin/legal-documents/prepared` (`legal.read`; `ready`, `problems`, `toPublish`, `pages[]` with `type`, `title`, `note`, `outcome` `would_publish` or `unchanged`, `currentVersion`, `characters`), `GET /v1/admin/legal-documents/prepared/{type}` (`legal.read`; the page with `content { de, en }`) and `POST /v1/admin/legal-documents/prepared/publish` (`legal.manage`; no body; `published` and `pages[]` with `outcome` `published` or `unchanged`, `version`, `replaced`; `409 LEGAL_TEXTS_NOT_READY` with `details.problems`). Full description: [legal-pages.md](../features/legal-pages.md#the-same-from-the-admin-panel-since-2026-12-31) | A block "Prepared legal texts" on the legal texts screen: the seven pages with their status, "Read", and "Publish all" behind a confirmation ([brief](../integration/prompts/admin-panel-publish-prepared-legal-texts-2026-12-31.md)) |
+
+
+## 50. Two legal pages removed (2027-01-01)
+
+The shop has seven legal pages: `shipping` (shipping information) and `refund` (refund policy) are gone, by the owner's decision of 2027-01-01 ([legal-pages.md](../features/legal-pages.md#the-two-pages-that-were-removed-on-2027-01-01) has the reasons).
+
+| Change | What the panel does |
+| --- | --- |
+| `GET /v1/admin/legal-documents` answers `types` with seven names: `imprint`, `terms`, `privacy`, `withdrawal`, `guarantee`, `accessibility`, `cookies` | Follow the answer; remove the two types from the panel's own list |
+| `GET /v1/admin/legal-documents/pages` answers seven entries | Seven cards |
+| `POST /v1/admin/legal-documents`, the `type` filter of the list, `PUT /v1/admin/legal-documents/pages/{type}` and `GET /v1/admin/legal-documents/prepared/{type}` answer `400` for `shipping` and `refund` | Do not offer them |
+| A version of one of the two pages that was stored before is kept in the database, untouched, and is in no answer; by id it answers `404 LEGAL_DOCUMENT_NOT_FOUND` | Nothing to build |
+| An order that was placed while one of the two was in force still names it in `consent.applicable` (`type: "shipping"` or `"refund"`) | Show a neutral label for a type the panel does not know; never fail |
+
+Brief: [admin-panel-legal-pages-removed-2027-01-01.md](../integration/prompts/admin-panel-legal-pages-removed-2027-01-01.md).
+
+## 51. Supplier CSV import by SKU (2027-01-01)
+
+The supplier's file has a SKU per article now, and the import follows it ([supplier-import-and-pricing.md](../features/supplier-import-and-pricing.md)). The article numbers of the shop (`RF-00001`) are unchanged.
+
+| Change | What the panel does |
+| --- | --- |
+| `POST /v1/admin/supply/import/preview` and `POST /v1/admin/supply/import` take the rows of the new file: `sku`, `product`, `on_hand` required, `unit`, `cost_eur`, `vat_rate_pct`, `barcode` read, all other columns ignored. A file without the three required columns answers `400 SUPPLY_FILE_FORMAT` with `details: { missingColumns, requiredColumns }` | A section "Supplier CSV Import": choose the file, send its rows as they are; show the message for a file of the old format |
+| Rows with the same SKU are not read: `action: "skipped"`, `problems: ["duplicate_sku"]`, `duplicateRows`; the report has `duplicates: [{ supplierSku, rows }]`. The other rows are imported | List them with their row numbers and the reason |
+| A row without a SKU is an error (`sku: is required`) | List it with its row number |
+| Every pack size whose SKU is not in the file is a row with `action: "missing"`, `currentStock` and `enteredStock`. The body takes `missingStock: [{ itemId, quantity }]`; `POST /v1/admin/supply/import` answers `409 SUPPLY_MISSING_STOCK_REQUIRED` while one is unanswered. `allowMissing` and `SUPPLY_FILE_INCOMPLETE` are gone | The step "Missing SKUs – Action Required": one required number per row, nothing prefilled, import only when all are filled |
+| A barcode of the file fills a pack size without one, and never replaces one: `changes.gtin`, notes `barcode_differs`, `barcode_invalid`, `barcode_shared`, `barcode_taken` | Show the change and the notes |
+| Notes `sku_assigned` (a line of the files of before took its SKU; `summary.adopted`) and `size_differs` | Show the notes |
+| `GET /v1/admin/supply/imports` answers `revertedAt` and `revertible`; `POST /v1/admin/supply/imports/{id}/revert` takes the newest upload back | A button on the newest upload, with a confirmation |
+| **An upload changes no selling price.** The buying price of a pack size is written; its regular price, sale price and discounts are not, also in price mode `auto`. `changes.price` is only on `create` rows, and `summary.priceChanges` is gone | Do not show a selling price change for an update; say in the preview that selling prices stay |
+| **Supplier price changes.** A pack size whose supplier's price differs from the file before, in whole cents, matched by the supplier SKU, is kept as an entry with `status: "pending"`: `GET /v1/admin/supply/price-changes`, `PATCH /v1/admin/supply/price-changes/{id}` with `{ status }`. A row of the report has `supplierPriceChange`, the summary `supplierPriceChanges`. Every change is an entry of its own and stays; taking an upload back removes the entries it added (`priceChangesRemoved`) | The page "Supplier Price Changes": product name linked to the product page, old and new supplier price, status Pending / Completed, changeable by hand |
+| `PUT /v1/admin/supply/settings` calculates the `auto` prices again only when the rule changed | Nothing to build; `repriced` may be 0 |
+| A pack size answers `supplierSku` (admin only); `GET /v1/admin/products` finds a product by the whole supplier SKU in `q`; a line of `GET /v1/admin/supply/items` has `supplierSku` and `barcode`, and `q` matches the SKU; `supplier.supplierSku` in `GET /v1/admin/supply/products/{id}/pricing` | Show the supplier SKU beside the article number, read-only |
+| A line with `duplicate_name` can be resolved (`new`, or `same` with `variantId`) | Offer both buttons for it |
+
+Brief: [admin-panel-supplier-csv-import-2027-01-01.md](../integration/prompts/admin-panel-supplier-csv-import-2027-01-01.md). Nothing changes for the retail website: no store answer has a supplier SKU.

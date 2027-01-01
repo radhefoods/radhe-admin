@@ -1,6 +1,7 @@
 // Section 31: the price rule of the shop and the pricing of a product
-// (docs/reference/backend/supplier-import.md). The upload of the supplier's file and the
-// review list are not part of the mock yet.
+// (docs/reference/backend/supplier-import.md). The upload of the supplier's
+// file, the review list and the supplier price changes are in
+// `supply-import.ts`.
 
 import { z } from "zod";
 import type {
@@ -64,6 +65,10 @@ const prefixKey = (prefix: string) =>
 export function pricingOf(db: Db, product: ProductRecord): ProductPricing {
   const { rule, sources } = ruleOf(db, product);
   const variants: VariantPricing[] = sortedVariants(product).map((variant) => {
+    // The line of the supplier's file the pack size follows, if any (51).
+    const line = db.supplierItems.find(
+      (item) => item.state === "linked" && item.variantId === variant.id,
+    );
     const cost = variant.cost && variant.cost > 0 ? variant.cost : null;
     const price = variant.salePrice ?? variant.regularPrice;
     // Its own values, and those of the product where it has none.
@@ -96,8 +101,19 @@ export function pricingOf(db: Db, product: ProductRecord): ProductPricing {
           ? null
           : profitOf(price, product.vatRate, cost, own.rule, supplierVatRate),
       stock: variant.stock.quantity,
-      // The mock has no supplier's file yet: no pack size follows a line.
-      supplier: null,
+      supplier: line
+        ? {
+            itemId: line.id,
+            supplierSku: line.supplierSku,
+            name: line.name,
+            quantity: line.quantity,
+            cost: line.cost,
+            vatRate: line.vatRate,
+            hints: line.hints,
+            lastSeenAt: line.lastSeenAt,
+            missingSince: line.missingSince,
+          }
+        : null,
     };
   });
   return {
@@ -138,13 +154,14 @@ export function registerSupply(router: Router): void {
         brands,
         publishCheck: input.publishCheck ?? current.publishCheck,
       };
-      // Every calculated price is calculated again at once.
-      const repriced = repriceProducts(
-        ctx.db,
-        ctx.db.products,
-        ctx.admin.id,
-        ctx.now,
-      );
+      // The calculated prices are calculated again only when the rule
+      // itself changed (51): another buffer or other brands change no price.
+      const ruleChanged =
+        input.pricing.fulfilmentPercent !== current.pricing.fulfilmentPercent ||
+        input.pricing.marginPercent !== current.pricing.marginPercent;
+      const repriced = ruleChanged
+        ? repriceProducts(ctx.db, ctx.db.products, ctx.admin.id, ctx.now)
+        : 0;
       return json({ settings: ctx.db.supplySettings, repriced });
     },
   );

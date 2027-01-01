@@ -297,6 +297,12 @@ export interface ProductStockOverview {
 export interface ProductVariant {
   id: Id;
   sku: string;
+  /**
+   * The supplier's SKU of the pack size ("ID7547"), a second, internal
+   * number beside the article number (51); `null`: none. Answered to the
+   * admin only and never sent: the API refuses it in a request.
+   */
+  supplierSku?: string | null;
   gtin: string | null;
   packSize: PackSize;
   /** The URL of this pack size in each language: the base slug plus the pack. */
