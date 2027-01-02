@@ -3,64 +3,34 @@
 import { ArrowRight, TrendingUp } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { createContext, useContext, useEffect } from "react";
-import { DataTable, type Column } from "@/components/data/data-table";
-import { FilterBar, SearchField } from "@/components/data/filter-bar";
-import { LoadMore } from "@/components/data/pagination";
-import { Can, RequirePermission } from "@/components/domain/permission";
+import { useEffect, useState } from "react";
+import type { Column } from "@/components/data/data-table";
+import { RequirePermission } from "@/components/domain/permission";
 import { PageBody, PageHeader } from "@/components/shell/page";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/controls";
-import { EmptyState } from "@/components/ui/surface";
-import { notify } from "@/components/ui/toast";
 import { hasErrorCode } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/api/query-keys";
-import {
-  SUPPLIER_PRICE_CHANGE_STATUSES,
-  type Id,
-  type SupplierPriceChange,
-  type SupplierPriceChangeStatus,
-} from "@/lib/api/types";
-import { formatDate, formatDateTime } from "@/lib/format/dates";
+import type { Id, SupplierPriceChange } from "@/lib/api/types";
+import { formatDate } from "@/lib/format/dates";
 import { formatMoney } from "@/lib/format/money";
 import { translated } from "@/lib/format/names";
 import { param, useUrlState } from "@/lib/hooks/use-url-state";
 import { routes } from "@/lib/routes";
 import { usePriceChanges, useSetPriceChangeStatus } from "./import-queries";
+import {
+  STATUS_TABS,
+  STATUS_TAB_LABEL,
+  StatusCell,
+  StatusList,
+  statusOf,
+  useStatusActions,
+  type StatusTab,
+} from "./status-list";
 
 // Supplier Price Changes (51): the products whose supplier price changed in
 // an upload. The page has no price field and no way to apply anything: a
 // price is edited on the product page, and an entry is marked as completed
-// by hand, one at a time.
-
-const TABS = [...SUPPLIER_PRICE_CHANGE_STATUSES, "all"] as const;
-type Tab = (typeof TABS)[number];
-
-const TAB_LABEL: Record<Tab, string> = {
-  pending: "Pending",
-  completed: "Completed",
-  all: "All",
-};
-
-const STATUS_LABEL: Record<SupplierPriceChangeStatus, string> = {
-  pending: "Pending",
-  completed: "Completed",
-};
-
-/** What a row can do: set its status. `busy` is the entry on its way. */
-const RowActions = createContext<{
-  busy: Id | null;
-  setStatus: (
-    change: SupplierPriceChange,
-    status: SupplierPriceChangeStatus,
-  ) => void;
-}>({ busy: null, setStatus: () => undefined });
+// by hand, one at a time. The same list, of one upload, is the fifth list
+// of that upload (52).
 
 /** The name of the product with its pack size, or what the supplier called it. */
 function productLabel(change: SupplierPriceChange): string {
@@ -99,35 +69,6 @@ function ProductCell({ change }: { change: SupplierPriceChange }) {
   );
 }
 
-function StatusCell({ change }: { change: SupplierPriceChange }) {
-  const { busy, setStatus } = useContext(RowActions);
-  const next = change.status === "pending" ? "completed" : "pending";
-  return (
-    <span className="flex flex-col items-start gap-1">
-      <Badge tone={change.status === "pending" ? "attention" : "success"}>
-        {STATUS_LABEL[change.status]}
-      </Badge>
-      {change.statusChangedAt ? (
-        <span className="text-13 whitespace-normal text-ink-subtle">
-          {change.statusChangedBy ? `by ${change.statusChangedBy.name} ` : ""}
-          on {formatDateTime(change.statusChangedAt)}
-        </span>
-      ) : null}
-      <Can permission="catalog.manage">
-        <Button
-          size="sm"
-          loading={busy === change.id}
-          disabled={busy !== null && busy !== change.id}
-          aria-label={`${next === "completed" ? "Mark as completed" : "Mark as pending"}: ${productLabel(change)}`}
-          onClick={() => setStatus(change, next)}
-        >
-          {next === "completed" ? "Mark as completed" : "Mark as pending"}
-        </Button>
-      </Can>
-    </span>
-  );
-}
-
 /** One entry on a phone: the product, both prices, the status with its control. */
 function ChangeCard({ change }: { change: SupplierPriceChange }) {
   return (
@@ -140,7 +81,7 @@ function ChangeCard({ change }: { change: SupplierPriceChange }) {
           {formatMoney(change.newCost)}
         </span>
       </span>
-      <StatusCell change={change} />
+      <StatusCell entry={change} label={productLabel(change)} />
     </div>
   );
 }
@@ -176,16 +117,101 @@ const columns: Column<SupplierPriceChange>[] = [
   {
     id: "status",
     header: "Status",
-    cell: ({ row }) => <StatusCell change={row.original} />,
+    cell: ({ row }) => (
+      <StatusCell entry={row.original} label={productLabel(row.original)} />
+    ),
     meta: { skeleton: "w-28" },
   },
 ];
 
-const EMPTY: Record<Tab, string> = {
+const EMPTY: Record<StatusTab, string> = {
   pending: "No pending supplier price changes.",
   completed: "No completed supplier price changes yet.",
   all: "No supplier price changes yet.",
 };
+
+type Changes = ReturnType<typeof usePriceChanges>;
+
+/**
+ * The list itself: the tabs with their counts, the search, the table and
+ * the control of a row. The page shows all changes; an upload shows the
+ * ones it found.
+ */
+function PriceChangesList({
+  tab,
+  onTab,
+  q,
+  onSearch,
+  changes,
+  counted,
+  onLoadMore,
+}: {
+  tab: StatusTab;
+  onTab: (tab: StatusTab) => void;
+  q: string;
+  onSearch: (q: string) => void;
+  changes: Changes;
+  /** Whether the counts of the API are those of this list. */
+  counted: boolean;
+  onLoadMore?: () => void;
+}) {
+  const setStatus = useSetPriceChangeStatus();
+  const queryClient = useQueryClient();
+  const actions = useStatusActions({
+    mutation: setStatus,
+    gone: (error) => hasErrorCode(error, "SUPPLY_PRICE_CHANGE_NOT_FOUND"),
+    onGone: () =>
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.supply.priceChangesAll,
+      }),
+  });
+  return (
+    <StatusList
+      tab={tab}
+      onTab={onTab}
+      q={q}
+      onSearch={onSearch}
+      counts={counted ? changes.data?.pages[0]?.counts : undefined}
+      list={changes}
+      columns={columns}
+      card={(change) => <ChangeCard change={change} />}
+      actions={actions}
+      tabsLabel="Supplier price changes by status"
+      caption={(entry) =>
+        `Supplier price changes, ${STATUS_TAB_LABEL[entry].toLowerCase()}, newest first`
+      }
+      searchLabel="Search the supplier price changes"
+      searchPlaceholder="Supplier SKU, supplier's name or article number"
+      noun="supplier price change"
+      icon={<TrendingUp />}
+      emptyTitle={EMPTY}
+      matchTitle="No supplier price change matches"
+      emptyText="An import lists a product here when the supplier's price of the file differs from the one before."
+      onLoadMore={onLoadMore}
+    />
+  );
+}
+
+/**
+ * The supplier price changes one upload found: the fifth list of an
+ * upload. The API counts the entries of all uploads together, so the tabs
+ * carry no number here.
+ */
+export function UploadPriceChanges({ importId }: { importId: Id }) {
+  const [tab, setTab] = useState<StatusTab>("pending");
+  const [q, setQ] = useState("");
+  const changes = usePriceChanges({ status: statusOf(tab), q, importId });
+  return (
+    <PriceChangesList
+      tab={tab}
+      onTab={setTab}
+      q={q}
+      onSearch={setQ}
+      changes={changes}
+      counted={false}
+    />
+  );
+}
 
 export function PriceChangesView() {
   // Nothing is asked of the API for a role the page is closed to.
@@ -198,28 +224,16 @@ export function PriceChangesView() {
 
 function PriceChangesPage() {
   const [state, setState] = useUrlState({
-    tab: param.oneOfOr(TABS, "pending"),
+    tab: param.oneOfOr(STATUS_TABS, "pending"),
     q: param.text(100),
     // How far the list was loaded: the position comes back with the address.
     page: param.page(),
   });
-  const status = state.tab === "all" ? undefined : state.tab;
-  const changes = usePriceChanges({ status, q: state.q });
-  const setStatus = useSetPriceChangeStatus();
-  const queryClient = useQueryClient();
-
-  const pages = changes.data?.pages;
-  const rows = pages?.flatMap((page) => page.items);
-  const counts = pages?.[0]?.counts;
-  const total = counts
-    ? state.tab === "all"
-      ? counts.pending + counts.completed
-      : counts[state.tab]
-    : undefined;
+  const changes = usePriceChanges({ status: statusOf(state.tab), q: state.q });
 
   // The address says how many pages were shown: they are loaded again, one
   // after the other, when the page is opened on it.
-  const loaded = pages?.length ?? 0;
+  const loaded = changes.data?.pages.length ?? 0;
   const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } =
     changes;
   useEffect(() => {
@@ -241,36 +255,6 @@ function PriceChangesPage() {
     fetchNextPage,
   ]);
 
-  const actions = {
-    busy: setStatus.isPending ? (setStatus.variables?.id ?? null) : null,
-    setStatus: (
-      change: SupplierPriceChange,
-      next: SupplierPriceChangeStatus,
-    ) => {
-      setStatus.mutate(
-        { id: change.id, status: next },
-        {
-          onSuccess: () =>
-            notify.success(
-              next === "completed"
-                ? "Marked as completed"
-                : "Marked as pending",
-              productLabel(change),
-            ),
-          onError: (error) => {
-            notify.error(error, "The status was not changed");
-            // The entry is gone: the list says what is there now.
-            if (hasErrorCode(error, "SUPPLY_PRICE_CHANGE_NOT_FOUND")) {
-              void queryClient.invalidateQueries({
-                queryKey: queryKeys.supply.priceChangesAll,
-              });
-            }
-          },
-        },
-      );
-    },
-  };
-
   return (
     <>
       <PageHeader
@@ -278,91 +262,15 @@ function PriceChangesPage() {
         description="Products whose supplier price changed in an import. Selling prices are not changed automatically: open the product, adjust what you want, then mark the entry as Completed."
       />
       <PageBody>
-        <RowActions.Provider value={actions}>
-          <Tabs
-            value={state.tab}
-            onValueChange={(tab) =>
-              setState({
-                tab: TABS.find((entry) => entry === tab) ?? "pending",
-              })
-            }
-            className="flex flex-col gap-3"
-          >
-            <TabsList aria-label="Supplier price changes by status">
-              {TABS.map((tab) => {
-                const figure = counts
-                  ? tab === "all"
-                    ? counts.pending + counts.completed
-                    : counts[tab]
-                  : undefined;
-                return (
-                  <TabsTrigger key={tab} value={tab}>
-                    {TAB_LABEL[tab]}
-                    {figure !== undefined ? (
-                      <span className="text-ink-subtle tabular">
-                        {figure.toLocaleString("en")}
-                      </span>
-                    ) : null}
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-            <TabsContent value={state.tab} className="flex flex-col gap-3">
-              <FilterBar
-                active={Boolean(state.q)}
-                onClear={() => setState({ q: "" })}
-              >
-                <SearchField
-                  label="Search the supplier price changes"
-                  placeholder="Supplier SKU, supplier's name or article number"
-                  value={state.q}
-                  onChange={(q) => setState({ q })}
-                  className="sm:w-96"
-                />
-              </FilterBar>
-              <DataTable
-                caption={`Supplier price changes, ${TAB_LABEL[state.tab].toLowerCase()}, newest first`}
-                columns={columns}
-                data={rows}
-                getRowId={(change) => change.id}
-                card={(change) => <ChangeCard change={change} />}
-                refreshing={changes.isPlaceholderData}
-                error={changes.isFetchNextPageError ? undefined : changes.error}
-                onRetry={() => void changes.refetch()}
-                empty={
-                  <EmptyState
-                    icon={<TrendingUp />}
-                    title={
-                      state.q
-                        ? "No supplier price change matches"
-                        : EMPTY[state.tab]
-                    }
-                  >
-                    {state.q
-                      ? "Change the search or empty it."
-                      : "An import lists a product here when the supplier's price of the file differs from the one before."}
-                  </EmptyState>
-                }
-                footer={
-                  <LoadMore
-                    shown={rows?.length ?? 0}
-                    total={state.q ? undefined : total}
-                    noun="supplier price change"
-                    hasMore={changes.hasNextPage}
-                    loading={changes.isFetchingNextPage}
-                    onLoadMore={() => {
-                      setState({ page: loaded + 1 });
-                      void changes.fetchNextPage();
-                    }}
-                    error={
-                      changes.isFetchNextPageError ? changes.error : undefined
-                    }
-                  />
-                }
-              />
-            </TabsContent>
-          </Tabs>
-        </RowActions.Provider>
+        <PriceChangesList
+          tab={state.tab}
+          onTab={(tab) => setState({ tab })}
+          q={state.q}
+          onSearch={(q) => setState({ q })}
+          changes={changes}
+          counted
+          onLoadMore={() => setState({ page: loaded + 1 })}
+        />
       </PageBody>
     </>
   );

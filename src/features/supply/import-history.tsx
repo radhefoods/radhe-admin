@@ -12,18 +12,44 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Alert, EmptyState } from "@/components/ui/surface";
 import { hasErrorCode } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/api/query-keys";
-import type { SupplyImport, SupplyRevertResult } from "@/lib/api/types";
+import type { Id, SupplyImport, SupplyRevertResult } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format/dates";
 import { plural } from "@/lib/format/names";
 import { useRevertImport, useSupplyImports } from "./import-queries";
+import { UploadLists } from "./upload-lists";
 
-// The uploads of the supplier's file, newest first (51), and the one way
-// back: the newest upload can be taken back, once.
+// The uploads of the supplier's file, newest first (51), the lists each of
+// them keeps (52), and the one way back: the newest upload can be taken
+// back, once.
 
 const TAKE_BACK_TEXT =
-  "Stock, buying prices and barcodes go back to what they were before this upload; what was sold since stays sold. Selling prices were not changed and are not touched. The supplier price changes this upload listed are removed. Products this upload created stay as drafts. This can be done once and only for the newest upload.";
+  "Stock, buying prices and barcodes go back to what they were before this upload; what was sold since stays sold. Selling prices were not changed and are not touched. The supplier price changes this upload listed are removed. Its lists of new products, back-in-stock products, missing products and missing buying prices are removed as well. Products this upload created stay as drafts. This can be done once and only for the newest upload.";
 
 const TakeBack = createContext<(upload: SupplyImport) => void>(() => undefined);
+
+/** The upload whose lists are open, and the way to open another. */
+const OpenLists = createContext<{
+  openId: Id | undefined;
+  open: (upload: SupplyImport) => void;
+}>({ openId: undefined, open: () => undefined });
+
+const uploadName = (upload: SupplyImport) =>
+  upload.fileName ?? "without a name";
+
+/** Opens the lists of an upload under the history, or closes them again. */
+function OpenListsButton({ upload }: { upload: SupplyImport }) {
+  const { openId, open } = useContext(OpenLists);
+  return (
+    <Button
+      size="sm"
+      aria-label={`Open the lists of the upload ${uploadName(upload)}`}
+      aria-pressed={openId === upload.id}
+      onClick={() => open(upload)}
+    >
+      Open lists
+    </Button>
+  );
+}
 
 /** A figure of the summary; a dash where the upload recorded none. */
 function Figure({ value }: { value: number | undefined }) {
@@ -42,7 +68,7 @@ function TakeBackButton({ upload }: { upload: SupplyImport }) {
       <Button
         size="sm"
         variant="danger-outline"
-        aria-label={`Take back the upload ${upload.fileName ?? "without a name"}`}
+        aria-label={`Take back the upload ${uploadName(upload)}`}
         onClick={() => takeBack(upload)}
       >
         Take back
@@ -83,6 +109,13 @@ const columns: Column<SupplyImport>[] = [
             Taken back on {formatDateTime(row.original.revertedAt)}
           </span>
         ) : null}
+        {/* How far its lists are worked through, as the API counts them. */}
+        {row.original.tasks ? (
+          <span className="text-13 text-ink-muted tabular">
+            Pending {row.original.tasks.pending.toLocaleString("en")} ·
+            Completed {row.original.tasks.completed.toLocaleString("en")}
+          </span>
+        ) : null}
       </span>
     ),
     meta: { skeleton: "w-44" },
@@ -107,22 +140,36 @@ const columns: Column<SupplyImport>[] = [
   {
     id: "actions",
     header: () => <span className="sr-only">Actions</span>,
-    cell: ({ row }) => <TakeBackButton upload={row.original} />,
+    cell: ({ row }) => (
+      <span className="flex flex-col items-end gap-1.5">
+        <OpenListsButton upload={row.original} />
+        <TakeBackButton upload={row.original} />
+      </span>
+    ),
     meta: { align: "right", skeleton: "w-16" },
   },
 ];
 
 /** What went back, in the words of the answer. */
 function revertText(result: SupplyRevertResult): string {
-  return `The stock of ${plural(result.stock, "pack size")} and the buying price of ${plural(result.costs, "pack size")} went back. ${plural(result.priceChangesRemoved, "supplier price change")} ${result.priceChangesRemoved === 1 ? "was" : "were"} removed from the list.`;
+  const sizes = result.sizes ?? 0;
+  return `The stock of ${plural(result.stock, "pack size")} and the buying price of ${plural(result.costs, "pack size")} went back. ${plural(result.priceChangesRemoved, "supplier price change")} ${result.priceChangesRemoved === 1 ? "was" : "were"} removed from the list.${sizes > 0 ? ` ${plural(sizes, "pack size")} ${sizes === 1 ? "has its" : "have their"} previous size again.` : ""}`;
 }
 
-export function ImportHistory() {
+export function ImportHistory({
+  openId,
+  onOpen,
+}: {
+  /** The upload whose lists are shown under the history. */
+  openId: Id | undefined;
+  onOpen: (id: Id | undefined) => void;
+}) {
   const uploads = useSupplyImports();
   const revert = useRevertImport();
   const queryClient = useQueryClient();
   const [taking, setTaking] = useState<SupplyImport | null>(null);
   const [taken, setTaken] = useState<SupplyRevertResult | null>(null);
+  const opened = uploads.data?.find((upload) => upload.id === openId);
 
   return (
     <TakeBack.Provider
@@ -131,29 +178,60 @@ export function ImportHistory() {
         setTaking(upload);
       }}
     >
-      <section aria-label="History" className="flex flex-col gap-3">
-        <SectionTitle description="The last 60 uploads of the supplier's file, newest first.">
-          History
-        </SectionTitle>
-        {taken ? (
-          <Alert tone="success" title="The upload was taken back">
-            {revertText(taken)}
-          </Alert>
+      <OpenLists.Provider
+        value={{
+          openId,
+          // The button of the open upload closes its lists again.
+          open: (upload) =>
+            onOpen(upload.id === openId ? undefined : upload.id),
+        }}
+      >
+        <section aria-label="History" className="flex flex-col gap-3">
+          <SectionTitle description="The last 60 uploads of the supplier's file, newest first.">
+            History
+          </SectionTitle>
+          {taken ? (
+            <Alert tone="success" title="The upload was taken back">
+              {revertText(taken)}
+            </Alert>
+          ) : null}
+          <DataTable
+            caption="Uploads of the supplier's file, newest first"
+            columns={columns}
+            data={uploads.data}
+            getRowId={(upload) => upload.id}
+            error={uploads.error}
+            onRetry={() => void uploads.refetch()}
+            empty={
+              <EmptyState icon={<History />} title="No file was uploaded yet.">
+                An upload appears here with what it did.
+              </EmptyState>
+            }
+          />
+        </section>
+        {openId ? (
+          <section
+            aria-label="The lists of the upload"
+            className="flex flex-col gap-3"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <SectionTitle
+                description={
+                  opened
+                    ? `${uploadName(opened)}, uploaded on ${formatDateTime(opened.createdAt)}. Work through them and mark each product as completed; marking changes the status only.`
+                    : "Work through them and mark each product as completed; marking changes the status only."
+                }
+              >
+                The lists of the upload
+              </SectionTitle>
+              <Button size="sm" onClick={() => onOpen(undefined)}>
+                Close the lists
+              </Button>
+            </div>
+            <UploadLists key={openId} importId={openId} />
+          </section>
         ) : null}
-        <DataTable
-          caption="Uploads of the supplier's file, newest first"
-          columns={columns}
-          data={uploads.data}
-          getRowId={(upload) => upload.id}
-          error={uploads.error}
-          onRetry={() => void uploads.refetch()}
-          empty={
-            <EmptyState icon={<History />} title="No file was uploaded yet.">
-              An upload appears here with what it did.
-            </EmptyState>
-          }
-        />
-      </section>
+      </OpenLists.Provider>
 
       <ConfirmDialog
         open={taking !== null}

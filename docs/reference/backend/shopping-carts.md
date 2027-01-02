@@ -5,7 +5,7 @@ The Shopping Carts module of the admin panel shows every cart of the shop: of cu
 | | |
 | --- | --- |
 | **Status** | Implemented in the API. On from the start (`enabled`). Reminder emails for abandoned carts (section 8): by hand at once, the automatic one off until the owner switches it on |
-| **Since** | 2026-12-26; the analysis of the visit (section 1, "What is known of the visit") and the reminder emails (section 8) since 2026-12-27; since 2026-12-28 every yes to marketing emails in force allows a reminder (8.1) |
+| **Since** | 2026-12-26; the analysis of the visit (section 1, "What is known of the visit") and the reminder emails (section 8) since 2026-12-27; since 2026-12-28 every yes to marketing emails in force allows a reminder (8.1); since 2026-12-30 a reminder that failed says why, one that could not be queued does not use up the stretch of its cart, and a run says why carts got none (8.3, 8.7); since the evening of 2026-12-30 the carts that are due are looked for every minute, and a run says whether the reminders are on, after how many hours, and why the other carts wait (8.3); since 2027-01-01 the carts that are due are looked for every 15 minutes (8.3) |
 | **Code** | `src/modules/shopping-carts`; the email in `src/mail/templates/cart-reminder.templates.ts`; the words of the consent in `src/modules/marketing-consent/marketing-consent.ts`; the hooks in `src/modules/cart/cart.controller.ts`, `src/modules/cart/checkout-discount.controller.ts`, `src/modules/cart/cart.service.ts` and `src/modules/payments/payments.service.ts` |
 | **Collection** | `shoppingCarts`; the periods are the key `shopping_carts` of `settings` |
 | **Permissions** | `carts.read` (lists, one cart, figures, reading the periods and the reminder settings, the preview), `settings.manage` (changing the periods and the reminder settings, the test email), `carts.manage` (sending a reminder) |
@@ -25,12 +25,23 @@ The cart a customer orders from is described in [cart and checkout](cart-and-che
 - Every record has a **Cart ID** for people, `CRT-` and eight letters and digits without 0, O, 1, I and L (`CRT-7K3M9QX2`).
 - **Nothing about a person is copied into a record.** A customer is named by the id of the account, a guest by the order once there is one; name and email are read from there when a list is shown. A visitor who never reaches the checkout stays unnamed. The key of a browser is kept as its SHA-256 hash only. Of the visit, kinds are kept and never what they were read from: no `User-Agent` text, no IP address, no address of a page.
 
+**The cart of a signed-in customer and the cookie choice (since 2026-12-31).** Before, the cart of a signed-in customer was recorded whatever the visitor had chosen in the cookie banner. Now the four calls that change the cart (`PUT /v1/store/cart/items/{variantId}`, `DELETE` of an item, `DELETE /v1/store/cart`, `POST /v1/store/cart/merge`) take the query parameter `consentId` (the id of the cookie choice, a UUID), and the record follows it:
+
+| The website sends | The customer | The record |
+| --- | --- | --- |
+| a `consentId` whose choice allows analytics | anyone | recorded |
+| a `consentId` whose choice does not allow analytics (or is unknown, or too old) | has said yes to marketing emails | recorded: the cart reminder the customer asked for needs it |
+| the same | has not | **not recorded, and the open record of the account is deleted** |
+| no `consentId` | anyone | recorded, as before 2026-12-31 |
+
+The last row is there so that nothing changes before the website is updated. **A website that has a cookie banner has to send `consentId` with these four calls**; until it does, the privacy policy of 2026-12-31 (section 4.8) says more than the shop does. Finished records (converted, abandoned and closed) are not touched by a no; they go after their 90 days.
+
 **What is recorded when**
 
 | Event | What the record does | Entry of the history |
 | --- | --- | --- |
 | A signed-in customer changes the cart (`PUT`, `DELETE` of an item, `DELETE` of the cart, `POST …/merge`) | Takes the lines, their prices and the bill as they are now; `lastActivityAt` is now. The first product creates the record | `created`, then per pack size `added`, `removed`, `quantity_changed` (with the quantity before and after) |
-| A visitor's cart is sent with `POST /v1/store/cart/track` | The same, under the browser key. Only with a yes to analytics | the same |
+| A visitor's cart is sent with `POST /v1/store/cart/track` | The same, under the browser key. Only with a yes to analytics. With a no (since 2026-12-31) the open record under that key is **deleted** and the answer is `{ tracked: false }` | the same |
 | Looking at the cart, or sending it again unchanged | Nothing: no activity | none |
 | A visitor signs in and the browser cart is taken over (`cartKey` with `POST /v1/store/cart/merge`) | The visitor's record becomes the customer's; when the customer has an open record already, the visitor's is deleted and the customer's goes on | `linked`, or `merged` |
 | The checkout starts (an order waits for its payment) | Takes the lines and the bill of the order, and its number | `checkout_started` |
@@ -403,12 +414,12 @@ Since 2026-12-27 the module sends a reminder email for a cart that was left behi
 
 - **Every yes to marketing emails that is in force allows a reminder** (the owner's decision of 2026-12-28): the switch of an account that is on, or an address that is subscribed to the newsletter. It makes no difference which words the yes was given to, when it was given, or whether it was taken over from before 2026-12-26.
 - **It does not depend on the cookie choice.** A reminder needs the yes to marketing emails and nothing of the cookie banner. (Whether the cart of a *visitor* is recorded at all depends on the yes to analytics; that is a rule of the recording, section 1.)
-- The words beside the box are version **3** since 2026-12-28, the owner's words, word for word (`MARKETING_CONSENT_WORDING`, shown by the shop from `marketingConsent` of `GET /v1/store/settings`):
-  - English: "I agree to receive exclusive deals and special promotions. I can unsubscribe at any time."
-  - German: „Ich stimme zu, exklusive Angebote und Sonderaktionen zu erhalten. Ich kann mich jederzeit abmelden.“
+- The words beside the box are version **4** since 2027-01-02 (version 3 from 2026-12-28 until then), the owner's words, word for word (`MARKETING_CONSENT_WORDING`, shown by the shop from `marketingConsent` of `GET /v1/store/settings`):
+  - English: "I agree to receive exclusive deals, special promotions and delicious recipes. I can unsubscribe at any time."
+  - German: „Ich stimme zu, exklusive Angebote, Sonderaktionen und leckere Rezepte per E-Mail zu erhalten. Ich kann mich jederzeit abmelden.“
 - **These words do not name reminders of a cart.** The owner decided that the yes to them covers the reminders; whether it does is for their legal adviser to confirm (8.9).
 - **What was different from 2026-12-27 to 2026-12-28:** the words (version 2) named the reminders, and only a yes to them allowed one; a yes to version 1 ("news and offers") did not, and the cart then answered the reason `consent_without_reminders`. That reason no longer exists.
-- **A record keeps the words its person saw.** A signed-in customer can still agree to the words of today in the account: `PATCH /v1/store/me/communication` with `{ "marketingOptIn": true, "marketingWordingVersion": 3 }`. The record takes the new words, time and place, and keeps what it said before under `earlier`. Without `marketingWordingVersion`, or with another number than the version in force, nothing changes. Nothing depends on it any more.
+- **A record keeps the words its person saw.** A signed-in customer can still agree to the words of today in the account: `PATCH /v1/store/me/communication` with `{ "marketingOptIn": true, "marketingWordingVersion": 4 }`. The record takes the new words, time and place, and keeps what it said before under `earlier`. Without `marketingWordingVersion`, or with another number than the version in force, nothing changes. Nothing depends on it any more.
 - `GET /v1/store/me` and the answer of `PATCH /v1/store/me/communication` still carry `communication.marketingCoversCartReminders`, for websites that read it; it now equals `marketingOptIn`.
 - The panel still gets `coversCartReminders` (true for every record in force) and `earlier` per record in `GET /v1/admin/newsletter/consents`.
 
@@ -420,8 +431,11 @@ Since 2026-12-27 the module sends a reminder email for a cart that was left behi
 | A guest whose cart went to the checkout | The email of the order | Not confirmed by a link since 2026-12-28: the address was typed at the checkout or into the newsletter form, and got the notice of its subscription | The address is subscribed to the newsletter |
 | A guest who ordered with the address of an account | The email of the account | As for an account | As for an account |
 | A visitor who never reached the checkout | none | | No reminder: nobody is known |
+| A visitor who left on Stripe's payment page | none | | No reminder: nobody is known (`no_email`) |
 
 No address is copied into the record of a cart: it is read from the account or the order at the moment of sending.
+
+**A visitor and Stripe's page (in the API since 2026-12-28).** The second row needs an order that waits for its payment, which only the checkout of the shop itself makes (`POST /v1/store/guest/checkout`). With [Stripe's page](stripe-checkout.md) the address is typed on that page and the order is made when the payment is approved: until then the shop knows no address, and the box for marketing emails of the cart counts from the payment too. So the cart of a visitor who leaves there cannot be reminded, by hand or by itself, whatever was ticked. A customer who is signed in can: the cart is the one of the account. Whether a visitor who left on Stripe's page is to be reminded is a decision of the owner; nothing is built for it.
 
 ### 8.3 When a reminder goes
 
@@ -430,10 +444,15 @@ No address is copied into the record of a cart: it is read from the account or t
 - The cart is not paid for, holds something, and was not changed for `afterHours` (default 24). It need not count as abandoned in the lists: the two periods are separate settings.
 - **One per stretch without a change.** A cart gets no second reminder, automatic or by hand, until it is changed again (`remindedAt` is later than `lastActivityAt`). A change begins the next stretch, which gets one reminder again after `afterHours`.
 - **Never to a cart left long ago.** The reminder goes within 48 hours after it became due (`AUTOMATIC_WINDOW_HOURS`) and not later. So switching the reminders on, a server that was down, or a yes given days later mails no old cart.
-- A job looks for the carts that are due every 15 minutes while the process is up, and with `POST /v1/jobs/run` (`shoppingCarts.reminders`: `due`, `queued`). While the process is not running, nothing is looked for: a reminder then goes at the next run, as long as that is inside the 48 hours.
+- **The hours are the ones of the panel, read at every look**: `afterHours` of the reminder settings ("Send after"), nothing else. With 1 a reminder goes one hour after the last change of the cart. `abandonedAfterHours` of the periods is a different setting: it decides what the lists call abandoned, and with it when the button **Send reminder** works.
+- A job looks for the carts that are due ten seconds after the start of the process and then **every 15 minutes** while it is up (the owner's decision of 2027-01-01: a reminder can leave up to a quarter of an hour after its hour; from 2026-12-30 until then the look came every minute), and with `POST /v1/jobs/run`. A look is one read of the settings and one query on an index. **While the process is not running, nothing is looked for**: a reminder then goes at the next run, as long as that is inside the 48 hours. On a host that stops an idle process this is what the cron job of [deployment](../architecture/deployment.md#4-scheduled-jobs) is for; without it a reminder leaves only when the next visitor starts the process.
+- **Why the automatic reminder of a cart does not go while the button works for it**, the first that holds: the automatic reminder is switched off; `afterHours` is longer than the cart was left; a reminder went since the cart last changed, the one sent by hand included (one per stretch); the cart was left more than `afterHours` + 48 hours ago; nothing ran the look. The answer of a run names each of them.
+- **What a run says** (`shoppingCarts.reminders` of `POST /v1/jobs/run`): `automatic` (true when the reminders are switched on and carts are recorded), `afterHours` (the hours it used), `due` (carts of a known person that were left for `afterHours` and have no reminder in this stretch), `queued` (emails handed to the queue), `refused`: the carts that were due and got none, counted by the reason, for example `{ "no_marketing_consent": 2 }`, and `waiting`: the other carts of a known person with something in them, counted by why their reminder is not due now: `not_yet` (changed within `afterHours`), `reminded` (a reminder went since the last change), `too_late` (left before the 48 hours). `waiting` is counted for this call only, not by the timer. The last look of the process is also in the reminder settings (`lastRun`, 8.6). The reasons are the ones of `reminder.reason` (8.7), and `not_queued` when the email could not be put into the queue. A cart without a yes stays due, and is counted again by every run, until the 48 hours are over. A run that had something due writes one line to the log ("Cart reminders: 3 due, 1 queued, none for no_marketing_consent: 2"), and not again while the next runs find the same.
 - Nothing goes while the module records no carts (`enabled: false`): a record could be out of date.
 
 **By hand:** `POST /v1/admin/shopping-carts/{id}/reminder` for a cart that is `abandoned` now. Not again within 24 hours after the last reminder of the cart (`MANUAL_GAP_HOURS`). It needs the permission `carts.manage`.
+
+**A reminder that could not be queued** (the database refused the message, or the yes was withdrawn at that very moment) is kept as `failed` with the reason "The email could not be queued.", is not counted as queued, and gives the cart its stretch back: the next run, or the button, tries again. No email left, so none can leave twice. Until 2026-12-30 such a cart counted as reminded and as queued.
 
 **Checked twice.** The address and its yes are read when the reminder is queued, and again by the queue at the moment the email leaves (`NotificationGateRegistry`). At that moment the email is held back for good (`skipped`, with the reason on the reminder) when the cart was paid for, was emptied, was changed since (shopping went on), or the yes is not in force any more. Unsubscribing also withdraws every reminder that still waits in the queue for the address (`cancelMarketingTo`).
 
@@ -482,9 +501,10 @@ The answer holds no name, no address and, for an account, no product: whoever ho
     "automatic": false,
     "afterHours": 24,
     "subject": { "en": "You left something in your cart", "de": "Sie haben etwas in Ihrem Warenkorb gelassen" },
-    "message": { "en": "The products below are still in your cart at Radhe Foods. …", "de": "Die folgenden Produkte liegen noch in Ihrem Warenkorb bei Radhe Foods. …" },
+    "message": { "en": "The products below are still in your cart at Radhe. …", "de": "Die folgenden Produkte liegen noch in Ihrem Warenkorb bei Radhe. …" },
+    "lastRun": { "at": "2026-12-30T17:05:10.000Z", "automatic": false, "afterHours": 24, "due": 0, "queued": 0, "refused": {} },
     "rules": { "automaticWindowHours": 48, "manualGapHours": 24, "linkDays": 30, "attributionDays": 7 },
-    "consent": { "version": 3, "coversFromVersion": 1, "label": { "en": "Marketing emails", "de": "Marketing-E-Mails" }, "text": { "en": "I agree to receive exclusive deals and special promotions. …", "de": "Ich stimme zu, exklusive Angebote und Sonderaktionen zu erhalten. …" } }
+    "consent": { "version": 4, "coversFromVersion": 1, "label": { "en": "Marketing emails", "de": "Marketing-E-Mails" }, "text": { "en": "I agree to receive exclusive deals, special promotions and delicious recipes. …", "de": "Ich stimme zu, exklusive Angebote, Sonderaktionen und leckere Rezepte per E-Mail zu erhalten. …" } }
   }
 }
 ```
@@ -496,7 +516,7 @@ The answer holds no name, no address and, for an account, no product: whoever ho
 | `subject.en`, `subject.de` | see above | 1 to 150 characters | The subject and heading |
 | `message.en`, `message.de` | see above | 1 to 2000 characters | The text above the products |
 
-`PUT` takes any part, a single language included; what is left out stays. `rules` and `consent` are fixed and only read; `coversFromVersion: 1` says that a yes to any version allows a reminder, and `label` is the heading above the box. The settings are part of the key `shopping_carts` of `settings` (`reminders`); `GET /v1/admin/shopping-carts/settings` shows them too, and its `PUT` leaves them alone.
+`PUT` takes any part, a single language included; what is left out stays. `lastRun` (since 2026-12-30) is only read: the last time this process looked for carts that are due, and what it found (`at`, and `automatic`, `afterHours`, `due`, `queued`, `refused` as in 8.3); null before the first look after a start. While the automatic reminder is on, an `at` that is more than a few minutes old says that nothing runs the look. **The message the shop starts with** names the shop "Radhe" since 2026-12-30; a stored message that is still the first text of before ("… in your cart at Radhe Foods. …"), word for word, reads as the text of today, and a message somebody wrote stays as written. `rules` and `consent` are fixed and only read; `coversFromVersion: 1` says that a yes to any version allows a reminder, and `label` is the heading above the box. The settings are part of the key `shopping_carts` of `settings` (`reminders`); `GET /v1/admin/shopping-carts/settings` shows them too, and its `PUT` leaves them alone.
 
 `POST …/reminders/preview` with `{ "locale": "de", "subject": "…", "message": "…" }` answers `{ preview: { subject, html, text } }`: the email as a reader gets it, with up to three products of the shop in the place of a cart and the pictures inside the HTML (for an iframe). `subject` and `message` are optional: the texts of the form when sent, else the saved ones, so a change is seen before it is saved.
 
@@ -519,8 +539,10 @@ and the cart in full also `reminders.items`, the oldest first: `id`, `at`, `kind
 | --- | --- |
 | `queued` | Waits for the mail provider |
 | `sent` | The provider took it |
-| `failed` | It could not be sent after every attempt |
+| `failed` | The mail provider refused it for good, or did not take it at any of the attempts of the queue: `reason` is "The mail provider did not take the email: …" with what the provider said (up to 300 characters; since 2026-12-30). Or the email could not be queued: `reason` is "The email could not be queued." |
 | `skipped` | Held back at the last moment; `reason` says why |
+
+While the provider fails and the queue tries again (after 1, 5 and 30 minutes, 2 and 12 hours), the reminder stays `queued`; the message itself shows each attempt (`GET /v1/admin/notifications?type=cart_reminder`). A reminder that is `failed` or `skipped` after it was queued has used the stretch of its cart: none goes again until the cart changes.
 
 | `reminder.reason` | Means |
 | --- | --- |
@@ -569,7 +591,7 @@ Not legal advice; for the owner to check with their adviser.
 - **Sentences for the privacy policy**, for the owner to check and place under the newsletter:
   - English: "If you have agreed to receive our emails, we may also remind you by email of products you left in your cart. For this we use your email address and the contents of your cart. The legal basis is your consent (Art. 6 (1) (a) GDPR, § 7 (2) Nr. 2 UWG). You can withdraw it at any time with the unsubscribe link in every email or in your account; we then send no further reminders."
   - German: "Wenn Sie dem Erhalt unserer E-Mails zugestimmt haben, erinnern wir Sie gegebenenfalls auch per E-Mail an Produkte, die Sie in Ihrem Warenkorb gelassen haben. Dafür verwenden wir Ihre E-Mail-Adresse und den Inhalt Ihres Warenkorbs. Rechtsgrundlage ist Ihre Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO, § 7 Abs. 2 Nr. 2 UWG). Sie können die Einwilligung jederzeit über den Abmeldelink in jeder E-Mail oder in Ihrem Kundenkonto widerrufen; wir senden Ihnen dann keine weiteren Erinnerungen."
-- **Going live:** the texts of the box on the website must be the ones of the API (version 3) before the automatic reminder is switched on. Everybody whose yes is in force can be reminded, the customers who agreed before 2026-12-28 included.
+- **Going live:** the texts of the box on the website must be the ones of the API (version 4 since 2027-01-02) before the automatic reminder is switched on. Everybody whose yes is in force can be reminded, the customers who agreed before 2026-12-28 included.
 
 ### 8.10 Admin panel
 
@@ -596,8 +618,9 @@ Not legal advice; for the owner to check with their adviser.
 | `src/modules/shopping-carts/admin-shopping-carts.controller.ts` | Controller | The Shopping Carts module of the panel. |
 | `src/modules/shopping-carts/shopping-cart-insights.spec.ts` | Unit tests | 10 tests |
 | `src/modules/shopping-carts/shopping-cart-insights.ts` | Rules and helpers | What a cart record knows about the visit it came from, free of the database. |
-| `src/modules/shopping-carts/shopping-cart-jobs.service.ts` | Service | Deletes the records of carts that are older than the shop keeps them, once a day, and sends the reminders of abandoned carts that are due, every quarter of an hour, while the process is up; both whenever `POST /v1/jobs/run` is called. |
-| `src/modules/shopping-carts/shopping-cart-reminder-rules.spec.ts` | Unit tests | 13 tests |
+| `src/modules/shopping-carts/shopping-cart-jobs.service.ts` | Service | Deletes the records of carts that are older than the shop keeps them, once a day, and sends the reminders of abandoned carts that are due, every 15 minutes, while the process is up; both whenever `POST /v1/jobs/run` is called. |
+| `src/modules/shopping-carts/shopping-cart-jobs.spec.ts` | Unit tests | 4 tests |
+| `src/modules/shopping-carts/shopping-cart-reminder-rules.spec.ts` | Unit tests | 15 tests |
 | `src/modules/shopping-carts/shopping-cart-reminder-rules.ts` | Rules and helpers | The rules of the reminder email of a cart, free of the database. |
 | `src/modules/shopping-carts/shopping-cart-reminders.service.ts` | Service | The reminder emails of abandoned carts. |
 | `src/modules/shopping-carts/shopping-cart-rules.spec.ts` | Unit tests | 9 tests |

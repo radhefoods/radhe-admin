@@ -17,11 +17,13 @@ import { ImportWizard } from "./import-wizard";
 import { REVIEW_SEARCH_MAX, ReviewList } from "./review-list";
 
 const TABS = ["import", "review"] as const;
+/** The review list shows what the supplier has in stock, or every line. */
+const STOCK = ["in", "all"] as const;
 
 /**
- * Supplier CSV Import (51): the upload of the supplier's daily stock file
- * as a stepper, the history of the uploads under it, and the review list
- * beside it. Reading needs `catalog.read`; the upload, "take back" and
+ * Supplier CSV Import (51, 52): the upload of the supplier's daily stock
+ * file as a stepper, the history of the uploads with their lists under it,
+ * and the review list beside it. Reading needs `catalog.read`; the upload, "take back" and
  * every decision of the review list need `catalog.manage`.
  */
 export function SupplierImportView() {
@@ -38,6 +40,9 @@ function ImportPage() {
     tab: param.oneOfOr(TABS, "import"),
     list: param.text(60),
     q: param.text(REVIEW_SEARCH_MAX),
+    stock: param.oneOfOr(STOCK, "in"),
+    // The upload whose lists are open: a refresh shows them again.
+    lists: param.id(),
   });
   const can = useCan();
   const counts = useSupplierItemCounts();
@@ -67,6 +72,9 @@ function ImportPage() {
               {counts.data ? (
                 <span className="text-ink-subtle tabular">
                   {counts.data.review.toLocaleString("en")}
+                  {counts.data.reviewInStock !== undefined
+                    ? ` · ${counts.data.reviewInStock.toLocaleString("en")} in stock`
+                    : ""}
                 </span>
               ) : null}
             </TabsTrigger>
@@ -81,12 +89,19 @@ function ImportPage() {
                 to you as they are.
               </Alert>
             )}
-            <ImportHistory />
+            <ImportHistory
+              openId={state.lists}
+              onOpen={(lists) => setState({ lists })}
+            />
           </TabsContent>
           <TabsContent value="review">
             <ReviewList
               filter={state.list || "all"}
               q={state.q}
+              inStock={state.stock === "in"}
+              onInStock={(inStock) =>
+                setState({ stock: inStock ? "in" : "all" })
+              }
               onFilter={(list) =>
                 setState({ list: list === "all" ? "" : list })
               }

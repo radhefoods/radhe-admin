@@ -1,12 +1,12 @@
 "use client";
 
 import { ListChecks } from "lucide-react";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { DataTable, type Column } from "@/components/data/data-table";
 import { FilterBar, SearchField } from "@/components/data/filter-bar";
 import { LoadMore } from "@/components/data/pagination";
 import { Badge } from "@/components/ui/badge";
-import { tabClass, tabListClass } from "@/components/ui/controls";
+import { Checkbox, tabClass, tabListClass } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/surface";
 import {
   SUPPLIER_ITEM_LIMITS,
@@ -34,19 +34,38 @@ import { ReviewItemDialog } from "./review-item-dialog";
 /** `all`, `problem:<reason>`, `missing` or `hint:<hint>`. */
 export type ReviewFilter = string;
 
-const filtersOf = (filter: ReviewFilter, q: string): SupplierItemFilters => {
-  if (filter === "missing") return { state: "missing", q };
+const filtersOf = (
+  filter: ReviewFilter,
+  q: string,
+  inStock: boolean,
+): SupplierItemFilters => {
+  // Only the lines the supplier has in stock, while the filter is on.
+  const stock = inStock ? { inStock: true as const } : {};
+  if (filter === "missing") return { state: "missing", q, ...stock };
   if (filter.startsWith("problem:")) {
-    return { state: "review", problem: filter.slice(8), q };
+    return { state: "review", problem: filter.slice(8), q, ...stock };
   }
-  if (filter.startsWith("hint:")) return { problem: filter.slice(5), q };
-  return { state: "review", q };
+  if (filter.startsWith("hint:")) {
+    return { problem: filter.slice(5), q, ...stock };
+  }
+  return { state: "review", q, ...stock };
 };
 
 /** The tabs the counts give: every waiting line, one per reason, the missing ones, one per hint. */
 function tabsOf(counts: SupplierItemCounts | undefined) {
-  const tabs: { value: ReviewFilter; label: string; count?: number }[] = [
-    { value: "all", label: "Waiting", count: counts?.review },
+  const tabs: {
+    value: ReviewFilter;
+    label: string;
+    count?: number;
+    /** How many of them the supplier has in stock. */
+    inStock?: number;
+  }[] = [
+    {
+      value: "all",
+      label: "Waiting",
+      count: counts?.review,
+      inStock: counts?.reviewInStock,
+    },
   ];
   for (const [problem, total] of Object.entries(counts?.problems ?? {})) {
     if (total > 0) {
@@ -148,7 +167,13 @@ const columns: Column<SupplierItem>[] = [
       return (
         <span className="flex min-w-36 flex-wrap gap-1">
           {item.problems.map((problem) => (
-            <Badge key={problem} tone="attention" dot={false}>
+            // A long reason breaks into lines and does not widen the table.
+            <Badge
+              key={problem}
+              tone="attention"
+              dot={false}
+              className="whitespace-normal"
+            >
               {problemLabel(problem)}
             </Badge>
           ))}
@@ -175,22 +200,30 @@ const columns: Column<SupplierItem>[] = [
 export function ReviewList({
   filter,
   q,
+  inStock,
   onFilter,
   onSearch,
+  onInStock,
 }: {
   filter: ReviewFilter;
   q: string;
+  /** Only the lines the supplier has in stock. */
+  inStock: boolean;
   onFilter: (filter: ReviewFilter) => void;
   onSearch: (q: string) => void;
+  onInStock: (inStock: boolean) => void;
 }) {
   const counts = useSupplierItemCounts();
-  const lines = useSupplierItems(filtersOf(filter, q));
+  const lines = useSupplierItems(filtersOf(filter, q, inStock));
   const [openId, setOpenId] = useState<string | null>(null);
+  const stockId = useId();
   const rows = lines.data?.pages.flatMap((page) => page.items);
   const tabs = tabsOf(counts.data);
   // The line as the list has it now, so that a save shows at once.
   const open = rows?.find((row) => row.id === openId) ?? null;
-  const total = tabs.find((tab) => tab.value === filter)?.count;
+  // How many lines the list has in all: known where the API counts them.
+  const tab = tabs.find((entry) => entry.value === filter);
+  const total = inStock ? tab?.inStock : tab?.count;
 
   return (
     <OpenLine.Provider value={(item) => setOpenId(item.id)}>
@@ -213,6 +246,9 @@ export function ReviewList({
               {tab.count !== undefined ? (
                 <span className="text-ink-subtle tabular">
                   {tab.count.toLocaleString("en")}
+                  {tab.inStock !== undefined
+                    ? ` · ${tab.inStock.toLocaleString("en")} in stock`
+                    : ""}
                 </span>
               ) : null}
             </button>
@@ -225,6 +261,14 @@ export function ReviewList({
             value={q}
             onChange={onSearch}
           />
+          <span className="flex items-center gap-2 text-13 text-ink">
+            <Checkbox
+              id={stockId}
+              checked={inStock}
+              onCheckedChange={(next) => onInStock(next === true)}
+            />
+            <label htmlFor={stockId}>In stock at supplier</label>
+          </span>
         </FilterBar>
         <DataTable
           caption="Lines of the supplier's file"
@@ -241,7 +285,9 @@ export function ReviewList({
             >
               {q
                 ? "Change the search or empty it."
-                : "A row of the supplier's file that needs a person appears here after an upload."}
+                : inStock
+                  ? 'Lines the supplier has no stock of are hidden. Switch off "In stock at supplier" to see every line.'
+                  : "A row of the supplier's file that needs a person appears here after an upload."}
             </EmptyState>
           }
           footer={

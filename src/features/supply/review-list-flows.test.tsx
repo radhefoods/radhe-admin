@@ -5,11 +5,15 @@ import { installTestApi, type TestApi } from "@/test/api";
 import { renderPanel, testNavigation } from "@/test/render";
 import { SupplierImportView } from "./supplier-import-view";
 
-// Catalogue → Supplier CSV Import → Review list (31), against the mock
-// API: the tabs the counts give, the form of a line, and the decisions.
+// Catalogue → Supplier CSV Import → Review list (31, 52), against the mock
+// API: the tabs the counts give, the filter for what the supplier has in
+// stock, the form of a line, and the decisions.
 
 const PAGE = "/catalogue/supplier-import?tab=review";
 const LINES = "Lines of the supplier's file";
+/** The line whose name states two sizes, and the one without any. */
+const AMBIGUOUS = "Prestige: Idli Stand For 3 ltr Cooker (12 piece)";
+const BY_THE_PIECE = "Bakul: Topi";
 
 let api: TestApi;
 const db = () => api.mock.db();
@@ -60,21 +64,28 @@ describe("the list", () => {
       "Barcode",
     ]);
     const row = within(table).getByText("ID1007").closest("tr")!;
-    expect(row).toHaveTextContent("Bakul: Topi");
-    expect(row).toHaveTextContent("Bakul · Topi · —");
+    expect(row).toHaveTextContent(AMBIGUOUS);
+    expect(row).toHaveTextContent(
+      "Prestige · Idli Stand For 3 ltr Cooker (12 piece) · —",
+    );
     expect(row).toHaveTextContent("€0.99");
     expect(row).toHaveTextContent("7 %");
-    expect(row).toHaveTextContent("No pack size in the name");
+    expect(row).toHaveTextContent("Several pack sizes in the name");
+    // An article without a size is one piece: the list says what it will be.
+    expect(within(table).getByText("ID1038").closest("tr")!).toHaveTextContent(
+      "Bakul · Topi · 1 pcs",
+    );
 
     const tabs = within(
       screen.getByRole("navigation", { name: "The lines by reason" }),
     );
     for (const name of [
-      /^Waiting\s*8$/,
-      /^No pack size in the name\s*1$/,
-      /^Multipack\s*1$/,
+      // Nine lines wait; the supplier has eight of them in stock.
+      /^Waiting\s*9 · 8 in stock$/,
+      /^Several pack sizes in the name\s*1$/,
+      /^Multipack: content of the packs is not clear\s*1$/,
       /^No buying price\s*1$/,
-      /^No VAT rate\s*1$/,
+      /^No VAT rate\s*2$/,
       /^Name under more than one SKU\s*2$/,
       /^May be a new name\s*1$/,
       /^Second listing\s*1$/,
@@ -83,6 +94,53 @@ describe("the list", () => {
     ]) {
       expect(tabs.getByRole("button", { name })).toBeInTheDocument();
     }
+    // The reasons the API no longer gives have no tab.
+    for (const name of [
+      /No pack size in the name/,
+      /Pack size not at the start/,
+      /Unit of the pack size not supported/,
+      /^Multipack\s*\d+$/,
+    ]) {
+      expect(tabs.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(
+      screen.getByRole("tab", { name: /^Review list\s*9 · 8 in stock$/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows what the supplier has in stock until the filter is switched off", async () => {
+    const { user } = renderPanel(<SupplierImportView />, { path: PAGE });
+    const table = await screen.findByRole("table", { name: LINES });
+    await waitFor(() => expect(dataRows(table)).toHaveLength(8));
+    const filter = screen.getByRole("checkbox", {
+      name: "In stock at supplier",
+    });
+    expect(filter).toBeChecked();
+    const lists = () =>
+      api.calls.filter((call) =>
+        call.path.startsWith("/v1/admin/supply/items?"),
+      );
+    expect(lists().every((call) => call.path.includes("inStock=true"))).toBe(
+      true,
+    );
+    // The supplier has none of this one at the moment.
+    expect(within(table).queryByText("ID1031")).not.toBeInTheDocument();
+
+    await user.click(filter);
+    await waitFor(() => expect(dataRows(table)).toHaveLength(9));
+    expect(within(table).getByText("ID1031")).toBeInTheDocument();
+    expect(lists().at(-1)?.path).not.toContain("inStock");
+    expect(testNavigation.location).toBe(
+      "/catalogue/supplier-import?tab=review&stock=all",
+    );
+    // Nothing is written by a filter.
+    expect(writes()).toEqual([]);
+
+    await user.click(filter);
+    await waitFor(() => expect(dataRows(table)).toHaveLength(8));
+    expect(testNavigation.location).toBe(
+      "/catalogue/supplier-import?tab=review",
+    );
   });
 
   it("filters by a reason and keeps it in the address", async () => {
@@ -111,7 +169,7 @@ describe("one line", () => {
   it("saves what the name does not say, and only that", async () => {
     const item = lineOf("ID1007");
     const { user } = renderPanel(<SupplierImportView />, { path: PAGE });
-    const dialog = await openLine(user, "Bakul: Topi");
+    const dialog = await openLine(user, AMBIGUOUS);
     // No pack size yet: the line cannot become a draft.
     expect(
       within(dialog).queryByRole("button", { name: "Create as draft" }),
@@ -157,6 +215,31 @@ describe("one line", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+  });
+
+  it("says that an article without a pack size will be sold by the piece", async () => {
+    const item = lineOf("ID1038");
+    const { user } = renderPanel(<SupplierImportView />, { path: PAGE });
+    const dialog = await openLine(user, BY_THE_PIECE);
+    expect(dialog).toHaveTextContent(
+      "Bakul · Topi · No pack size stated; will be sold by the piece (1 pc)",
+    );
+    // The piece is the API's reading: nothing is saved for it by the panel.
+    expect(item.overrides).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it("shows the supplier's wording of a size beside the pack size it gave", async () => {
+    // Five bottles of 70 ml: the pack size is their content together.
+    Object.assign(lineOf("ID1020"), {
+      name: "Heera: 5x70ml Rose Water",
+      title: "Rose Water",
+      packSize: { value: 350, unit: "ml" },
+    });
+    const { user } = renderPanel(<SupplierImportView />, { path: PAGE });
+    const dialog = await openLine(user, "Heera: 5x70ml Rose Water");
+    expect(dialog).toHaveTextContent("350 ml · supplier: 5x70ml");
+    expect(dialog).not.toHaveTextContent("sold by the piece");
   });
 
   it("offers both decisions for a line that may be a new name", async () => {
@@ -279,8 +362,8 @@ describe("one line", () => {
       path: PAGE,
       permissions: ["catalog.read"],
     });
-    const dialog = await openLine(user, "Bakul: Topi");
-    expect(dialog).toHaveTextContent("No pack size in the name");
+    const dialog = await openLine(user, BY_THE_PIECE);
+    expect(dialog).toHaveTextContent("No VAT rate");
     expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
     expect(
       within(dialog)

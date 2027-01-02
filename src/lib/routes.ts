@@ -113,6 +113,12 @@ export const routes = {
   automaticDiscounts: "/catalogue/automatic-discounts" as Route,
   /** The upload of the supplier's file, its history and the review list (51). */
   supplierImport: "/catalogue/supplier-import" as Route,
+  /**
+   * The review list, on the line of one supplier SKU, whether the supplier
+   * has the article in stock or not (52).
+   */
+  supplierReviewLine: (supplierSku: string) =>
+    `/catalogue/supplier-import?tab=review&stock=all&q=${encodeURIComponent(supplierSku)}` as Route,
   /** The products whose supplier price changed in an upload (51). */
   supplierPriceChanges: "/catalogue/supplier-price-changes" as Route,
   automaticDiscountNew: "/catalogue/automatic-discounts/new" as Route,

@@ -1,4 +1,4 @@
-// Section 31: the supplier's file, stock and calculated prices
+// Sections 31, 51 and 52: the supplier's file, stock and calculated prices
 // (docs/reference/backend/supplier-import.md). Admin only: no customer
 // endpoint answers a buying price, a margin or a supplier's line.
 //
@@ -246,6 +246,8 @@ export const SUPPLY_IMPORT_LIMITS = {
   /** What the panel reads: the file of a day is well below one megabyte. */
   fileBytes: 7 * 1024 * 1024,
   fileName: 200,
+  /** A buying price typed for a row: above 0, up to 10,000,000 cents. */
+  buyingPrice: 10_000_000,
 } as const;
 
 /** The columns a file must have, whatever the case of their names. */
@@ -259,11 +261,26 @@ export interface SupplyMissingStock {
   quantity: number;
 }
 
+/** The buying price the admin typed for a row whose file states none (52). */
+export interface SupplyBuyingPrice {
+  /** `supplierSku` of the row of the preview. */
+  supplierSku: string;
+  /** Cents without VAT: above 0, up to four decimals. */
+  cost: FineCents;
+}
+
 /** The body of the preview and of the import. Unknown fields are refused. */
 export interface SupplyImportInput {
   rows: SupplyFileRow[];
   fileName?: string;
   missingStock?: SupplyMissingStock[];
+  /** Only the prices the admin typed; one for a row whose file states a price is ignored. */
+  buyingPrices?: SupplyBuyingPrice[];
+  /**
+   * `true` lists the rows of articles the supplier has no stock of too.
+   * The panel never sends it: only what is in stock is listed.
+   */
+  includeOutOfStock?: boolean;
 }
 
 export const SUPPLY_ROW_ACTIONS = [
@@ -280,6 +297,12 @@ export type SupplyRowAction = (typeof SUPPLY_ROW_ACTIONS)[number];
 /** What never holds a row up and is worth knowing. */
 export const SUPPLY_ROW_NOTES = [
   "sku_assigned",
+  "name_changed",
+  "size_replaced",
+  "sold_by_piece",
+  "multipack_total",
+  "size_converted",
+  "cost_entered",
   "barcode_differs",
   "barcode_invalid",
   "barcode_shared",
@@ -290,12 +313,15 @@ export const SUPPLY_ROW_NOTES = [
 ] as const;
 export type SupplyRowNote = (typeof SUPPLY_ROW_NOTES)[number];
 
-/** Why a line waits for a person (31, "Problems of a waiting line"). */
+/**
+ * Why a line waits for a person (31, "Problems of a waiting line").
+ * `no_size`, `size_guessed` and `size_unit_unsupported` are gone since
+ * 2027-01-02: an article without a size is sold by the piece, a size is
+ * read anywhere in a name, and ounces and pounds are converted.
+ */
 export const SUPPLIER_ITEM_PROBLEMS = [
-  "no_size",
-  "size_guessed",
   "multipack",
-  "size_unit_unsupported",
+  "size_ambiguous",
   "weight_mismatch",
   "uom_unknown",
   "no_cost",
@@ -334,6 +360,12 @@ export interface SupplyRowChanges {
   costVatRate?: Change<VatRate | null, VatRate>;
   /** A barcode for a pack size that had none. */
   gtin?: Change<null, string>;
+  /**
+   * Two ready-made labels ("50 g", "45 g"): the supplier changed the size
+   * of the article under its SKU, and the pack size of the shop takes it.
+   * Its id, article number and prices stay.
+   */
+  packSize?: Change<string>;
   price?: Change<Cents>;
 }
 
@@ -350,6 +382,27 @@ export interface SupplyReportRow {
   variantId: Id | null;
   /** The article number of the shop, or `null`. */
   sku: string | null;
+  /** The supplier's quantity as the file states it; `null` on a `missing` row. */
+  supplierStock: number | null;
+  /** The quantity is above 0. */
+  inStock: boolean;
+  /** The buying price of the row in cents: the file's, or the one typed. */
+  cost: FineCents | null;
+  /** The size as the supplier wrote it ("5x70ml", "12 oz"); `null` when the name states none. */
+  statedSize: string | null;
+  /** An article in stock that the shop meets for the first time. Never with `backInStock`. */
+  isNew?: true;
+  /**
+   * An article the shop knows that the supplier had none of in the file
+   * before and has again; `previousSupplierStock` says what it had.
+   */
+  backInStock?: true;
+  /** A row in stock for which the file states no buying price. */
+  missingCost?: true;
+  /** `missingCost`: the price typed, now or with an earlier upload; `null` without. */
+  enteredCost?: FineCents | null;
+  /** `missingCost`: the buying price the product has now; `null` without. */
+  currentCost?: FineCents | null;
   changes: SupplyRowChanges;
   /**
    * `review`: the reasons of the review list. `skipped`: `duplicate_sku`.
@@ -372,10 +425,34 @@ export interface SupplyReportRow {
   currentStock?: number;
   /** `missing`: the stock typed for it; `null` while there is none. */
   enteredStock?: number | null;
+  /**
+   * `missing`: the supplier's quantity in the last file that had the line.
+   * `backInStock`: its quantity in the file before, 0 or below.
+   */
+  previousSupplierStock?: number;
 }
 
+/**
+ * The numbers of a report. `create`, `update`, `review` and the like
+ * count all rows of the file; `rows` of the report lists only what the
+ * supplier has in stock, and what is missing, skipped or in error.
+ */
 export interface SupplySummary {
   rows: number;
+  /** Rows of articles the supplier has in stock. */
+  inStock: number;
+  /** Rows that are imported as usual and not listed: the supplier has no stock. */
+  hidden: number;
+  /** Products of the shop whose stock goes to 0 because the supplier has none. */
+  soldOut: number;
+  /** Articles in stock that the shop meets for the first time. */
+  newArticles: number;
+  /** Articles the shop knows that the supplier has again. */
+  backInStock: number;
+  /** Rows in stock without a buying price in the file. */
+  missingCost: number;
+  /** Of those, the ones nobody typed a price for. */
+  missingCostUnanswered: number;
   /** New pack sizes. */
   create: number;
   /** The products those pack sizes form. */
@@ -398,6 +475,8 @@ export interface SupplySummary {
   costChanges: number;
   supplierPriceChanges: number;
   barcodeChanges: number;
+  /** Pack sizes that take the supplier's new size. */
+  sizeChanges: number;
   /** More than half of the shop's supplier products are not in the file. */
   manyMissing: boolean;
 }
@@ -433,6 +512,11 @@ export interface SupplyImport {
   revertedAt: IsoDateTime | null;
   /** True for the newest upload while it can be taken back. */
   revertible: boolean;
+  /**
+   * The entries of its four lists together (52): how many wait and how
+   * many are done. An upload of before 2027-01-02 has none.
+   */
+  tasks?: Record<SupplierPriceChangeStatus, number>;
 }
 
 /** The answer of `POST /supply/imports/{id}/revert`. */
@@ -442,8 +526,12 @@ export interface SupplyRevertResult {
   stock: number;
   /** Pack sizes whose buying price went back. */
   costs: number;
+  /** Pack sizes that have their previous size again. */
+  sizes?: number;
   /** Entries the upload had added to the supplier price changes. */
   priceChangesRemoved: number;
+  /** Entries of its lists of new, back-in-stock and missing products and missing buying prices. */
+  tasksRemoved?: number;
   lines: number;
   linesKept: number;
   linesRemoved: number;
@@ -506,6 +594,92 @@ export interface SupplierPriceChangePage {
   counts: Record<SupplierPriceChangeStatus, number>;
 }
 
+// --- The lists of an upload (52) ----------------------------------------------------------
+
+/**
+ * What an upload found for a person to look at afterwards. They work as
+ * the supplier price changes do: `pending` until the admin says
+ * `completed`, by hand, one entry at a time.
+ */
+export const SUPPLY_TASK_KINDS = [
+  "new_product",
+  "back_in_stock",
+  "missing_product",
+  "missing_buying_price",
+] as const;
+export type SupplyTaskKind = (typeof SUPPLY_TASK_KINDS)[number];
+
+/** Pending and completed entries. */
+export type SupplyTaskCounts = Record<SupplierPriceChangeStatus, number>;
+
+/** One entry of a list of an upload. Only its status ever changes. */
+export interface SupplyTask {
+  id: Id;
+  kind: SupplyTaskKind;
+  detectedAt: IsoDateTime;
+  importId: Id;
+  fileName: string | null;
+  itemId: Id;
+  supplierSku: string | null;
+  /** The name of the article in the supplier's file, at that time. */
+  supplierName: string;
+  /** `review`: the line waits in the review list. `null`: the line is gone. */
+  lineState: SupplierItemState | null;
+  /** The pack size the line belongs to now; all `null` while it is no product. */
+  productId: Id | null;
+  variantId: Id | null;
+  productExists: boolean;
+  productName: Translated | null;
+  productStatus: ProductStatus | null;
+  /** The article number of the shop: now, or as it was when found. */
+  sku: string | null;
+  packSize: PackSize | null;
+  /**
+   * The supplier's quantity, as stated: of this file, or for
+   * `missing_product` of the last file that had the line.
+   */
+  supplierStock: number | null;
+  /** `back_in_stock`: the quantity of the file before, 0 or below. */
+  previousSupplierStock: number | null;
+  /**
+   * Cents without VAT. The buying price of the file; for
+   * `missing_buying_price` the price typed with the upload. `null`: none.
+   */
+  cost: FineCents | null;
+  /** `missing_product`: the stock before the upload, and the stock typed. */
+  shopStock: number | null;
+  enteredStock: number | null;
+  /** The stock and the buying price of the product now. */
+  currentStock: number | null;
+  currentCost: FineCents | null;
+  status: SupplierPriceChangeStatus;
+  statusChangedAt: IsoDateTime | null;
+  statusChangedBy: { id: Id; name: string } | null;
+}
+
+export interface SupplyTaskQuery {
+  /** Left out: all kinds. */
+  kind?: SupplyTaskKind;
+  /** Left out: of all uploads. */
+  importId?: Id;
+  /** Left out: all. */
+  status?: SupplierPriceChangeStatus;
+  /** Part of the supplier SKU, of the supplier's name or of the article number of the shop. */
+  q?: string;
+  /** 1 to 100, default 25. */
+  limit?: number;
+  cursor?: string;
+}
+
+export interface SupplyTaskPage {
+  items: SupplyTask[];
+  nextCursor: string | null;
+  /** Of the kind and the upload asked for, whatever `status` and `q` say. */
+  counts: SupplyTaskCounts;
+  /** The same for each kind. */
+  byKind: Record<SupplyTaskKind, SupplyTaskCounts>;
+}
+
 // --- The lines that wait for a decision (31) ----------------------------------------------
 
 /** `review`: a person has to look at the line. `linked`: it belongs to a pack size of the shop. */
@@ -543,6 +717,12 @@ export interface SupplierItem {
   brand: string | null;
   title: string;
   packSize: { value: number; unit: PackUnit } | null;
+  /** The size as the supplier wrote it ("5x70ml", "12 oz"); `null` for none. */
+  statedSize?: string | null;
+  /** The name states no size: the product it becomes is sold by the piece. */
+  soldByPiece?: boolean;
+  /** Whether the supplier had the article in the last file that had the line. */
+  inStock?: boolean;
   unitOfMeasure: string;
   perKilogram: boolean;
   /** Cents; `null`: the file states none and the admin typed none. */
@@ -574,6 +754,8 @@ export interface SupplierItemQuery {
   problem?: string;
   /** Part of the supplier's name or of the supplier's SKU. */
   q?: string;
+  /** `true`: only lines the supplier had in stock in the last file that had them. */
+  inStock?: true;
   limit?: number;
   cursor?: string;
 }
@@ -581,6 +763,8 @@ export interface SupplierItemQuery {
 /** `GET /supply/items/counts`: the numbers on the tabs of the review list. */
 export interface SupplierItemCounts {
   review: number;
+  /** Of those, the lines the supplier had in stock in the last file. */
+  reviewInStock?: number;
   linked: number;
   missing: number;
   problems: Record<string, number>;

@@ -274,6 +274,8 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
     "This upload cannot be taken back: only the newest upload can, and only once. The history was loaded again.",
   SUPPLY_PRICE_CHANGE_NOT_FOUND:
     "This supplier price change does not exist (any more). The list was loaded again.",
+  SUPPLY_TASK_NOT_FOUND:
+    "This entry does not exist (any more). The list was loaded again.",
   SUPPLIER_ITEM_NOT_FOUND:
     "This line of the supplier's file does not exist (any more). The list was loaded again.",
   SUPPLIER_ITEM_INCOMPLETE:

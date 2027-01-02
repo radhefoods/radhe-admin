@@ -5,7 +5,7 @@ The yes to news by email, wherever it is given: the field in the footer, the box
 | | |
 | --- | --- |
 | **Status** | Implemented. On from the start (`enabled`); the admin can switch the sign-up off |
-| **Since** | 2026-12-18 (footer sign-up); 2026-12-20 (subscription source, customers in the admin's list); 2026-12-26: the box at sign-up and at checkout, the consent records, queued news stopped by a no; **2026-12-28: no confirmation link any more (subscribed at once, with a notice), the owner's words beside the box (version 3), every yes in force allows a reminder of a cart** |
+| **Since** | 2026-12-18 (footer sign-up); 2026-12-20 (subscription source, customers in the admin's list); 2026-12-26: the box at sign-up and at checkout, the consent records, queued news stopped by a no; **2026-12-28: no confirmation link any more (subscribed at once, with a notice), the owner's words beside the box (version 3), every yes in force allows a reminder of a cart**; 2027-01-02: version 4 of the words (deals, promotions and recipes) |
 | **Code** | `src/modules/newsletter`, `src/modules/marketing-consent`; the sending in `src/modules/announcements/announcements.service.ts` and `src/modules/email-composer` |
 | **Collections** | `newsletterSubscribers`, `marketingConsents`; the switch of an account is on `customers`; the emails are records of `notifications` |
 | **Setting** | `newsletter` |
@@ -40,9 +40,9 @@ Read on 2026-12-26 at gesetze-im-internet.de (UWG, BGB) and in the text of the G
 **The box and its words**
 
 - The words beside the box are the same in every place and come from the API: `GET /v1/store/settings` → `marketingConsent { version, label { en, de }, text { en, de } }`; the website shows the ones of the page's language.
-- **Version 3, since 2026-12-28, the owner's words, word for word:** "I agree to receive exclusive deals and special promotions. I can unsubscribe at any time." / „Ich stimme zu, exklusive Angebote und Sonderaktionen zu erhalten. Ich kann mich jederzeit abmelden.“ Nothing is added to them and nothing is left out.
-- **`label` is the heading above the box**, not part of the words: "Marketing emails" / „Marketing-E-Mails“. It says what the box is about, since the words themselves do not name emails.
-- Version 2, 2026-12-27 to 2026-12-28: "Send me news, offers and reminders of products left in my cart from Radhe Foods by email. I can unsubscribe at any time." / „Ich möchte Neuigkeiten, Angebote und Erinnerungen an Produkte in meinem Warenkorb von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich.“ Version 1, until then: "Send me news and offers from Radhe Foods by email. I can unsubscribe at any time." / „Ich möchte Neuigkeiten und Angebote von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich.“
+- **Version 4, since 2027-01-02, the owner's words, word for word:** "I agree to receive exclusive deals, special promotions and delicious recipes. I can unsubscribe at any time." / „Ich stimme zu, exklusive Angebote, Sonderaktionen und leckere Rezepte per E-Mail zu erhalten. Ich kann mich jederzeit abmelden.“ Nothing is added to them and nothing is left out.
+- **`label` is the heading above the box**, not part of the words: "Marketing emails" / „Marketing-E-Mails“. It says what the box is about, since the English words do not name emails (the German ones say „per E-Mail“ since version 4).
+- Version 3, 2026-12-28 to 2027-01-02, the owner's words too: "I agree to receive exclusive deals and special promotions. I can unsubscribe at any time." / „Ich stimme zu, exklusive Angebote und Sonderaktionen zu erhalten. Ich kann mich jederzeit abmelden.“ Version 2, 2026-12-27 to 2026-12-28: "Send me news, offers and reminders of products left in my cart from Radhe Foods by email. I can unsubscribe at any time." / „Ich möchte Neuigkeiten, Angebote und Erinnerungen an Produkte in meinem Warenkorb von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich.“ Version 1, until then: "Send me news and offers from Radhe Foods by email. I can unsubscribe at any time." / „Ich möchte Neuigkeiten und Angebote von Radhe Foods per E-Mail erhalten. Die Abmeldung ist jederzeit möglich.“
 - **Every yes in force allows every marketing email of the shop, the reminder of a cart included** (the owner's decision of 2026-12-28), whichever version it was given to. Until then a yes to version 1 allowed no reminder. A record keeps the words its person saw; it takes the words of today only when the person agrees again in the account (`marketingWordingVersion` of `PATCH /v1/store/me/communication`), and then keeps what it said before under `earlier` ([shopping carts](shopping-carts.md#81-who-may-be-reminded)).
 - The box is **never ticked for the customer** and is **never required**. The API has no way to require it.
 - It is separate from the acceptance of the terms, from the privacy notice and from the cookie consent: its own field in every request (`marketingOptIn`, or `consent` of the newsletter calls).
@@ -57,6 +57,7 @@ Read on 2026-12-26 at gesetze-im-internet.de (UWG, BGB) and in the text of the G
 | Creating an account | `marketingOptIn: true` in `POST /v1/store/auth/signup` | When the account is created, which needs the code sent to the address: the address is proven by then |
 | Checkout, signed in | `marketingOptIn: true` in `POST /v1/store/checkout` | At once, for the account |
 | Checkout, guest | `marketingOptIn: true` in `POST /v1/store/guest/checkout`, or in the start of the [checkout on Stripe's page](stripe-checkout.md) | At once, when the order is made, for the address of the order; the address gets the notice |
+| [Checkout on Stripe's page](stripe-checkout.md#3-what-stripes-page-asks-for) (since 2026-12-29) | The first entry of the optional list "Marketing emails" on Stripe's page: the consent sentence itself | At once, when the order is paid: for the account of a signed-in customer, else for the address of the order, which gets the notice. No answer and "No, thank you" change nothing |
 | My Account | `PATCH /v1/store/me/communication` `{ marketingOptIn }` | At once; `false` is the no. With `marketingWordingVersion` (since 2026-12-27) a yes that is on already is renewed with the words of today |
 
 - **Signed in to the account of the address** is the one case without an email: the address was confirmed by a code when the account was made, and the session shows who asks.
@@ -66,7 +67,7 @@ Read on 2026-12-26 at gesetze-im-internet.de (UWG, BGB) and in the text of the G
 
 **The notice of a subscription**
 
-- Type `newsletter_subscribed`, subject "Your subscription to emails from Radhe Foods" / „Ihre Anmeldung für E-Mails von Radhe Foods“. It says that the address was subscribed, on which date and at which time, quotes the words that were agreed to, and has one button, "Unsubscribe" / „Abmelden“, to `<SHOP_URL>/unsubscribe/<token>`; the same link is its `List-Unsubscribe` header.
+- Type `newsletter_subscribed`, subject "Your subscription to emails from Radhe" / „Ihre Anmeldung für E-Mails von Radhe“. It says that the address was subscribed, on which date and at which time, quotes the words that were agreed to, and has one button, "Unsubscribe" / „Abmelden“, to `<SHOP_URL>/unsubscribe/<token>`; the same link is its `List-Unsubscribe` header.
 - **It advertises nothing** and asks for nothing: there is no link to confirm. It is what tells a person whose address somebody else typed, and gets them out with one click.
 - It goes **only when the sign-up switched the news on**: an address that gets the news already receives nothing, however often it is typed.
 - It goes to an address that was signed up **without a sign-in to its account**. A signed-in customer gets none: they see the result on the page and in My Account.
@@ -268,7 +269,7 @@ A page "Newsletter" under Communication, for `notifications.read`; the actions n
 - **Checkout**: the box below the acknowledgement of the terms and above the button that buys; unticked, optional; send `marketingOptIn: true` with the checkout call when ticked. Hide the box for a signed-in customer whose news are on already, and while `newsletter.enabled` is `false`. A guest who ticked it is subscribed with the order and gets the notice; the website shows nothing more for it.
 - **My Account**: the switch shows `communication.marketingOptIn` of `GET /v1/store/me` and writes it with `PATCH /v1/store/me/communication`. It is the truth for every place: a yes in the footer, at checkout or by a link, and a no by an unsubscribe link, show here.
 - **The page `/unsubscribe/<token>`** exists and needs no change.
-- **Since 2026-12-28:** the words are version 3. `communication.marketingCoversCartReminders` equals `communication.marketingOptIn`, so the box "agree to the words of today" of 2026-12-27 has nothing to ask for and is not shown ([shopping carts](shopping-carts.md#811-retail-website)).
+- **Since 2026-12-28:** the words are the owner's (version 3; version 4 since 2027-01-02). `communication.marketingCoversCartReminders` equals `communication.marketingOptIn`, so the box "agree to the words of today" of 2026-12-27 has nothing to ask for and is not shown ([shopping carts](shopping-carts.md#811-retail-website)).
 
 ## 7. Data and connections
 

@@ -16,12 +16,14 @@ import type {
   SupplierPriceChangeQuery,
   SupplierPriceChangeStatus,
   SupplyImportInput,
+  SupplyTaskQuery,
 } from "@/lib/api/types";
 
-// The supplier's file (51): the preview and the upload, the history, the
-// supplier price changes and the lines that wait for a decision.
+// The supplier's file (51, 52): the preview and the upload, the history,
+// the supplier price changes, the lists of an upload and the lines that
+// wait for a decision.
 
-/** How many supplier price changes and waiting lines one request brings. */
+/** How many supplier price changes, entries of a list and waiting lines one request brings. */
 const PAGE_SIZE = 25;
 
 /**
@@ -64,13 +66,20 @@ export function useRevertImport() {
   });
 }
 
-export type PriceChangeFilters = Pick<SupplierPriceChangeQuery, "status" | "q">;
+export type PriceChangeFilters = Pick<
+  SupplierPriceChangeQuery,
+  "status" | "q" | "importId"
+>;
 
-/** The supplier price changes, newest first, by cursor: "load more". */
+/**
+ * The supplier price changes, newest first, by cursor: "load more". With
+ * `importId`, the ones one upload found.
+ */
 export function usePriceChanges(filters: PriceChangeFilters) {
   const query: SupplierPriceChangeQuery = {
     status: filters.status,
     q: filters.q || undefined,
+    importId: filters.importId,
     limit: PAGE_SIZE,
   };
   return useInfiniteQuery({
@@ -93,6 +102,49 @@ export function useSetPriceChangeStatus() {
   });
 }
 
+export type SupplyTaskFilters = Pick<
+  SupplyTaskQuery,
+  "kind" | "importId" | "status" | "q"
+>;
+
+/**
+ * One list of an upload (52), newest first, by cursor. Every page carries
+ * the counts of its kind and of all four kinds of the upload.
+ */
+export function useSupplyTasks(filters: SupplyTaskFilters) {
+  const query: SupplyTaskQuery = {
+    kind: filters.kind,
+    importId: filters.importId,
+    status: filters.status,
+    q: filters.q || undefined,
+    limit: PAGE_SIZE,
+  };
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.supply.tasks(query), "pages"] as const,
+    queryFn: ({ pageParam, signal }) =>
+      api.supply.tasks({ ...query, cursor: pageParam }, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Sets the status of one entry by hand. Nothing else is sent or changed;
+ * the history is read again, because it counts the entries of an upload.
+ */
+export function useSetTaskStatus() {
+  return useMutation({
+    mutationFn: (input: { id: Id; status: SupplierPriceChangeStatus }) =>
+      api.supply.setTaskStatus(input.id, input.status),
+    retry: false,
+    meta: {
+      invalidates: [queryKeys.supply.tasksAll, queryKeys.supply.imports],
+      silent: true,
+    },
+  });
+}
+
 /** How many lines wait, and why: the numbers on the tabs of the review list. */
 export function useSupplierItemCounts() {
   return useQuery({
@@ -103,7 +155,7 @@ export function useSupplierItemCounts() {
 
 export type SupplierItemFilters = Pick<
   SupplierItemQuery,
-  "state" | "problem" | "q"
+  "state" | "problem" | "q" | "inStock"
 >;
 
 /** The lines of the supplier's file, by cursor. */
@@ -112,6 +164,7 @@ export function useSupplierItems(filters: SupplierItemFilters) {
     state: filters.state,
     problem: filters.problem,
     q: filters.q || undefined,
+    inStock: filters.inStock,
     limit: PAGE_SIZE,
   };
   return useInfiniteQuery({

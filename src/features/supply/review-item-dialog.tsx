@@ -301,7 +301,12 @@ function ItemForm({
               value: [
                 item.brand ?? "No brand",
                 item.title,
-                formatPack(item.packSize),
+                // An article without a size is sold by the piece; the
+                // supplier's wording of a size stands beside what it gave.
+                item.soldByPiece
+                  ? "No pack size stated; will be sold by the piece (1 pc)"
+                  : formatPack(item.packSize),
+                ...(item.statedSize ? [`supplier: ${item.statedSize}`] : []),
               ].join(" · "),
             },
             { label: "Buying price", value: formatCost(item.cost) },

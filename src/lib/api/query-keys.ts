@@ -52,6 +52,7 @@ import type {
   StockAlertDemandQuery,
   SupplierItemQuery,
   SupplierPriceChangeQuery,
+  SupplyTaskQuery,
   StockAlertQuery,
   WholesaleProductQuery,
   WithdrawalFilters,
@@ -246,6 +247,10 @@ export const queryKeys = {
     priceChangesAll: ["supply", "price-changes"] as const,
     priceChanges: (query: Omit<SupplierPriceChangeQuery, "cursor">) =>
       ["supply", "price-changes", query] as const,
+    /** The lists of an upload (52): every list with its counts. */
+    tasksAll: ["supply", "tasks"] as const,
+    tasks: (query: Omit<SupplyTaskQuery, "cursor">) =>
+      ["supply", "tasks", query] as const,
     /** The lines that wait for a decision (31): their counts and every list. */
     itemsAll: ["supply", "items"] as const,
     itemCounts: ["supply", "items", "counts"] as const,
@@ -562,6 +567,7 @@ export const invalidation = {
   supplyImport: [
     queryKeys.supply.imports,
     queryKeys.supply.priceChangesAll,
+    queryKeys.supply.tasksAll,
     queryKeys.supply.itemsAll,
     queryKeys.products.all,
     queryKeys.categories.all,
@@ -576,6 +582,8 @@ export const invalidation = {
   supplyItem: [
     queryKeys.supply.itemsAll,
     queryKeys.supply.priceChangesAll,
+    // An entry of a list names the product its line became.
+    queryKeys.supply.tasksAll,
     queryKeys.products.all,
     queryKeys.attention,
   ],

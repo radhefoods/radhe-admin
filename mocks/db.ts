@@ -53,6 +53,7 @@ import type { FaqGroupRecord, FaqRecord } from "./modules/faq.ts";
 import type { SearchSynonymRecord } from "./modules/search.ts";
 import type {
   SupplierImportRecord,
+  SupplierImportTaskRecord,
   SupplierItemRecord,
   SupplierPriceChangeRecord,
 } from "./modules/supply-import.ts";
@@ -404,12 +405,14 @@ export interface Db {
   /** The price rule of the shop, the safety buffer, the brand list (31). */
   supplySettings: SupplySettings;
   /**
-   * The supplier's file (51): the lines it is remembered by, the uploads,
-   * and the changes of the supplier's prices they found.
+   * The supplier's file (51, 52): the lines it is remembered by, the
+   * uploads, the changes of the supplier's prices they found, and the
+   * entries of their lists (new, back in stock, missing, no buying price).
    */
   supplierItems: SupplierItemRecord[];
   supplierImports: SupplierImportRecord[];
   supplierPriceChanges: SupplierPriceChangeRecord[];
+  supplierImportTasks: SupplierImportTaskRecord[];
   /** Costs and profit (32): what one order costs besides its goods. */
   orderCosts: OrderCostSettings;
   /** The Fulfilment & Returns tracker (33): what admins adjusted by hand. Everything else is counted from the orders and the returns. */
@@ -608,6 +611,7 @@ export function emptyDb(config: MockConfig): Db {
     supplierItems: [],
     supplierImports: [],
     supplierPriceChanges: [],
+    supplierImportTasks: [],
     // Until an admin saves something: no costs, no VAT rate of the delivery
     // service, and Stripe's price for a standard European card in Germany
     // as the estimate of the fee (32).

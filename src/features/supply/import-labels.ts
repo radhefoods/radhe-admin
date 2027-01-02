@@ -7,27 +7,31 @@ import type {
 } from "@/lib/api/types";
 import { formatMoney } from "@/lib/format/money";
 
-// The words of the supplier's file (51): what a note, a reason of the
+// The words of the supplier's file (51, 52): what a note, a reason of the
 // review list and a hint are called, and how a buying price is written.
 
 /** What never holds a row up and is worth knowing. */
 export const NOTE_LABEL: Record<string, string> = {
   sku_assigned: "Matched by name, SKU saved",
+  name_changed: "Supplier renamed this article; linked to the existing product",
+  size_replaced: "Supplier changed the pack size; ours is updated",
+  sold_by_piece: "No pack size stated; sold by the piece",
+  multipack_total: "Multipack; pack size is the total content",
+  size_converted: "Pack size converted from oz / lb / fl oz",
+  cost_entered: "Buying price entered by hand",
   barcode_differs: "Supplier's barcode differs; ours is kept",
   barcode_invalid: "Supplier's barcode is not valid; left empty",
   barcode_shared: "Barcode is used for two rows of the file; left empty",
   barcode_taken: "Barcode belongs to another product; left empty",
-  size_differs: "The name now states another pack size; please check",
+  size_differs: "The name states another pack size; ours is kept, please check",
   vat_differs: "VAT of the file differs from the product's VAT; not changed",
   no_cost: "No buying price in the file; the last one is kept",
 };
 
 /** Why a line waits for a person. */
 export const PROBLEM_LABEL: Record<string, string> = {
-  no_size: "No pack size in the name",
-  size_guessed: "Pack size not at the start of the name",
-  multipack: "Multipack",
-  size_unit_unsupported: "Unit of the pack size not supported",
+  multipack: "Multipack: content of the packs is not clear",
+  size_ambiguous: "Several pack sizes in the name",
   weight_mismatch: "Weight does not match the unit",
   uom_unknown: "Unknown unit of measure",
   no_cost: "No buying price",
@@ -114,3 +118,15 @@ export function readOf(item: SupplierItem): string {
     " · ",
   );
 }
+
+/** A quantity as the supplier stated it: 0, or a negative number where it wrote one. */
+export function formatQuantity(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "–";
+  }
+  return value.toLocaleString("en", { maximumFractionDigits: 3 });
+}
+
+/** A buying price of a list: the amount, or a dash where there is none. */
+export const costOrDash = (cents: FineCents | null | undefined) =>
+  cents === null || cents === undefined ? "–" : formatCost(cents);

@@ -25,6 +25,7 @@ import { hasErrorCode } from "@/lib/api/errors";
 import {
   SUPPLY_IMPORT_LIMITS,
   type Id,
+  type SupplyBuyingPrice,
   type SupplyImportInput,
   type SupplyMissingStock,
   type SupplyReport,
@@ -33,15 +34,25 @@ import {
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format/names";
 import { routes } from "@/lib/routes";
-import { matchesRow } from "./import-labels";
+import { formatQuantity, matchesRow } from "./import-labels";
 import { usePreviewImport, useRunImport } from "./import-queries";
-import { ReportTabs, SELLING_PRICES_NOTE, SummaryTiles } from "./import-report";
+import {
+  buyingPricesOf,
+  invalidPrices,
+  ReportTabs,
+  SELLING_PRICES_NOTE,
+  SummaryTiles,
+  SupplierSkuCell,
+  type PriceEntries,
+} from "./import-report";
 import { readSupplierFile, type SupplierFile } from "./supplier-file";
+import { UploadLists } from "./upload-lists";
 
-// The upload of the supplier's file, step by step (51): choose the file,
-// look at what it would do, type the stock of the pack sizes it lacks,
+// The upload of the supplier's file, step by step (51, 52): choose the
+// file, look at what it would do, type the stock of the products it lacks
+// and, where the admin wants, a buying price the file does not state,
 // confirm. The preview is the only call before "Import now"; nothing is
-// written before that button.
+// written before that button, and nothing is sent that was not typed.
 
 const count = (value: number) => value.toLocaleString("en");
 
@@ -50,7 +61,7 @@ type Step = "file" | "preview" | "missing" | "confirm" | "done";
 const STEP_LABEL: Record<Exclude<Step, "done">, string> = {
   file: "Choose the file",
   preview: "Preview",
-  missing: "Missing SKUs",
+  missing: "Missing Products",
   confirm: "Confirm",
 };
 
@@ -66,6 +77,12 @@ export function stockOf(text: string | undefined): number | null {
 }
 
 const isEmpty = (text: string | undefined) => (text ?? "").trim() === "";
+
+/** The typed buying prices as one text: two sets are the same when it is. */
+const priceKey = (prices: SupplyBuyingPrice[]) =>
+  JSON.stringify(
+    [...prices].sort((a, b) => a.supplierSku.localeCompare(b.supplierSku)),
+  );
 
 const missingRows = (report: SupplyReport | null) =>
   (report?.rows ?? []).filter(
@@ -320,40 +337,46 @@ function StockField({ row }: { row: MissingRow }) {
 
 const missingColumns: Column<MissingRow>[] = [
   {
-    id: "supplierSku",
-    header: "Supplier SKU",
+    id: "product",
+    header: "Product Name",
     cell: ({ row }) => (
-      <span className="tabular">{row.original.supplierSku ?? "–"}</span>
-    ),
-  },
-  {
-    id: "name",
-    header: "Name",
-    cell: ({ row }) => (
-      <span className="block max-w-80 min-w-44 whitespace-normal text-ink">
-        {row.original.name}
+      <span className="flex max-w-80 min-w-44 flex-col whitespace-normal">
+        <span className="text-ink">{row.original.name}</span>
+        {row.original.productId && row.original.sku ? (
+          <Link
+            href={routes.product(row.original.productId)}
+            target="_blank"
+            className="self-start text-13 font-medium text-link tabular hover:underline"
+          >
+            {row.original.sku}
+          </Link>
+        ) : row.original.sku ? (
+          <span className="text-13 text-ink-subtle tabular">
+            {row.original.sku}
+          </span>
+        ) : null}
       </span>
     ),
   },
   {
-    id: "sku",
-    header: "Article number",
-    cell: ({ row }) =>
-      row.original.productId && row.original.sku ? (
-        <Link
-          href={routes.product(row.original.productId)}
-          target="_blank"
-          className="font-medium text-link tabular hover:underline"
-        >
-          {row.original.sku}
-        </Link>
-      ) : (
-        <span className="tabular">{row.original.sku ?? "–"}</span>
-      ),
+    id: "supplierSku",
+    header: "Supplier SKU",
+    cell: ({ row }) => <SupplierSkuCell row={row.original} />,
+  },
+  {
+    // What the last file that had the product stated, as the number it is.
+    id: "previousStock",
+    header: "Previous supplier stock",
+    cell: ({ row }) => (
+      <span className="tabular">
+        {formatQuantity(row.original.previousSupplierStock)}
+      </span>
+    ),
+    meta: { align: "right" },
   },
   {
     id: "currentStock",
-    header: "Current stock",
+    header: "Current Radhe Foods stock",
     cell: ({ row }) => (
       <span className="tabular">{row.original.currentStock ?? "–"}</span>
     ),
@@ -413,13 +436,17 @@ function MissingStep({
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-display text-lg text-ink">
-        Missing SKUs – Action Required
+        Missing Products – Action Required
       </h2>
       <p className="max-w-3xl text-13 text-ink-muted">
         These products of the shop are not in the uploaded file. Enter the stock
         each of them should have from now on. Nothing is set to zero and nothing
         is kept without your entry. The products are not deleted, and their
         prices, pictures and other data do not change.
+      </p>
+      <p className="max-w-3xl text-13 text-ink-muted">
+        These products are not deleted, unpublished or set to zero. They get the
+        stock you enter.
       </p>
       {problem}
       <FilterBar>
@@ -578,10 +605,25 @@ function ConfirmStep({
       `${plural(summary.missing, "missing pack size")}: the stock of ${count(stockChanges)} changes to the number you entered, ${count(summary.missing - stockChanges)} keep their stock.`,
     );
   }
+  if (summary.sizeChanges > 0) {
+    written.push(
+      `${plural(summary.sizeChanges, "pack size")} ${summary.sizeChanges === 1 ? "takes" : "take"} the supplier's new size. Their selling prices stay as they are.`,
+    );
+  }
   written.push(
     `${plural(summary.supplierPriceChanges, "supplier price change")} will be listed as Pending.`,
     "No selling price, sale price or discount is changed.",
   );
+  // The lists the upload keeps, as the API counts them.
+  const lists: [string, string][] = [
+    ["New products", count(summary.newArticles)],
+    ["Back in stock", count(summary.backInStock)],
+    ["Missing products", count(summary.missing)],
+    [
+      `Missing buying prices (${count(summary.missingCost - summary.missingCostUnanswered)} entered)`,
+      count(summary.missingCost),
+    ],
+  ];
   const left: string[] = [];
   if (summary.review > 0) {
     left.push(`${plural(summary.review, "row")} that wait in the review list`);
@@ -627,6 +669,28 @@ function ConfirmStep({
           </p>
         )}
       </section>
+      <section
+        aria-label="The lists of this import"
+        className="glass-card flex flex-col gap-2 rounded-xl px-4 py-3.5"
+      >
+        <h3 className="text-13 font-semibold text-ink">
+          The lists of this import
+        </h3>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+          {lists.map(([label, value]) => (
+            <div key={label} className="flex min-w-0 flex-col gap-0.5">
+              <dt className="text-xs font-medium text-ink-subtle">{label}</dt>
+              <dd className="font-display text-lg leading-none text-ink tabular">
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-13 text-ink-muted">
+          After the import these lists are saved with status Pending, so you can
+          work through them and mark each product as completed.
+        </p>
+      </section>
       {problem}
       <span className="flex items-center gap-2 text-sm text-ink">
         <Checkbox
@@ -664,8 +728,9 @@ function ConfirmStep({
 
 /**
  * The import as a stepper. What is typed for a missing pack size is kept
- * by the id of its line for as long as the page is open, also when another
- * file is chosen; only what the admin typed is ever sent.
+ * by the id of its line, and a buying price by its Supplier SKU, for as
+ * long as the page is open, also when another file is chosen; only what
+ * the admin typed is ever sent.
  */
 export function ImportWizard({ onReviewList }: { onReviewList: () => void }) {
   const [step, setStep] = useState<Step>("file");
@@ -674,6 +739,10 @@ export function ImportWizard({ onReviewList }: { onReviewList: () => void }) {
   const [report, setReport] = useState<SupplyReport | null>(null);
   const [result, setResult] = useState<SupplyReport | null>(null);
   const [entries, setEntries] = useState<Entries>({});
+  // The buying prices typed, in euros as typed, by Supplier SKU; and the
+  // ones the preview in view was asked with.
+  const [prices, setPrices] = useState<PriceEntries>({});
+  const [previewed, setPreviewed] = useState("[]");
   const [marked, setMarked] = useState<ReadonlySet<Id>>(new Set());
   const [problem, setProblem] = useState<unknown>(null);
   const preview = usePreviewImport();
@@ -684,14 +753,42 @@ export function ImportWizard({ onReviewList }: { onReviewList: () => void }) {
 
   const missing = useMemo(() => missingRows(report), [report]);
   const busy = preview.isPending || run.isPending;
+  const typedPrices = useMemo(() => buyingPricesOf(prices), [prices]);
+  const pricesKey = priceKey(typedPrices);
+  /** A price was typed, changed or emptied since the preview in view. */
+  const pricesPending = pricesKey !== previewed;
+  // A field of this file that holds something that is not a price.
+  const wrongPrices = useMemo(() => {
+    const invalid = new Set(invalidPrices(prices));
+    return (report?.rows ?? []).filter(
+      (row) =>
+        row.missingCost &&
+        row.supplierSku !== null &&
+        invalid.has(row.supplierSku),
+    ).length;
+  }, [prices, report]);
 
+  // The typed stock and the typed buying prices go with every call; a call
+  // without any of them carries neither field.
   const inputOf = (chosen: SupplierFile, stock: SupplyMissingStock[]) => {
     const input: SupplyImportInput = {
       rows: chosen.rows,
       fileName: chosen.name,
     };
     if (stock.length > 0) input.missingStock = stock;
+    if (typedPrices.length > 0) input.buyingPrices = typedPrices;
     return input;
+  };
+
+  /** The preview in view is the one of these prices; empty fields show the API's again. */
+  const shown = (answer: SupplyReport) => {
+    setReport(answer);
+    setPreviewed(pricesKey);
+    setPrices((before) =>
+      Object.fromEntries(
+        Object.entries(before).filter(([, text]) => text.trim() !== ""),
+      ),
+    );
   };
 
   /** A file the API does not take leads back to the first step. */
@@ -719,11 +816,34 @@ export function ImportWizard({ onReviewList }: { onReviewList: () => void }) {
     try {
       // The first look at a file: no stock is sent with it.
       const answer = await preview.mutateAsync(inputOf(file, []));
-      setReport(answer);
+      shown(answer);
       setMarked(new Set());
       setStep("preview");
     } catch (error) {
       setFileProblem(errorMessage(error));
+    } finally {
+      sending.current = false;
+    }
+  }
+
+  /**
+   * The preview again with the buying prices typed, so that a row shows
+   * what it does with its price. The step stays, or moves on with `then`.
+   */
+  async function previewWithPrices(then?: Step) {
+    if (!file || sending.current) return;
+    sending.current = true;
+    setProblem(null);
+    try {
+      shown(
+        await preview.mutateAsync(
+          inputOf(file, missingStockOf(report, entries)),
+        ),
+      );
+      if (then) setStep(then);
+    } catch (error) {
+      if (hasErrorCode(error, "SUPPLY_FILE_FORMAT")) toFileStep(error);
+      else setProblem(error);
     } finally {
       sending.current = false;
     }
@@ -738,7 +858,7 @@ export function ImportWizard({ onReviewList }: { onReviewList: () => void }) {
       const answer = await preview.mutateAsync(
         inputOf(file, missingStockOf(report, entries)),
       );
-      setReport(answer);
+      shown(answer);
       if (answer.summary.missingUnanswered > 0) {
         // The shop has a pack size more than the preview before knew.
         setMarked(
@@ -775,7 +895,7 @@ export function ImportWizard({ onReviewList }: { onReviewList: () => void }) {
         const ids = error.details?.itemIds;
         // What the shop has changed since the preview: look again, then ask.
         try {
-          setReport(await preview.mutateAsync(input));
+          shown(await preview.mutateAsync(input));
         } catch {
           // The rows of the preview before stay; the fields are marked.
         }
@@ -801,7 +921,11 @@ export function ImportWizard({ onReviewList }: { onReviewList: () => void }) {
     setResult(null);
     setProblem(null);
     setMarked(new Set());
-    if (!keepEntries) setEntries({});
+    setPreviewed("[]");
+    if (!keepEntries) {
+      setEntries({});
+      setPrices({});
+    }
   }
 
   const problemNotice = problem ? (
@@ -857,18 +981,41 @@ export function ImportWizard({ onReviewList }: { onReviewList: () => void }) {
               setProblem(null);
               setStep("missing");
             }}
+            prices={{
+              entries: prices,
+              busy,
+              onEntry: (supplierSku, text) =>
+                setPrices((before) => ({ ...before, [supplierSku]: text })),
+              pending: pricesPending && wrongPrices === 0,
+              onRefresh: () => void previewWithPrices(),
+            }}
           />
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => startOver(true)}>Choose another file</Button>
+          {problemNotice}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button disabled={busy} onClick={() => startOver(true)}>
+              Choose another file
+            </Button>
             <Button
               variant="primary"
+              disabled={wrongPrices > 0}
+              loading={busy}
               onClick={() => {
                 setProblem(null);
-                setStep(missing.length > 0 ? "missing" : "confirm");
+                const next = missing.length > 0 ? "missing" : "confirm";
+                // The step that follows counts what the typed prices do.
+                if (pricesPending) void previewWithPrices(next);
+                else setStep(next);
               }}
             >
               Continue
             </Button>
+            {wrongPrices > 0 ? (
+              <span className="text-13 text-danger-fg">
+                {plural(wrongPrices, "buying price")} under Missing Buying Price{" "}
+                {wrongPrices === 1 ? "is" : "are"} not a price above 0. Correct
+                or empty {wrongPrices === 1 ? "it" : "them"}.
+              </span>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -933,6 +1080,21 @@ export function ImportWizard({ onReviewList }: { onReviewList: () => void }) {
               Import another file
             </Button>
           </div>
+          {result.importId ? (
+            <section
+              aria-label="The lists of this import"
+              className="flex flex-col gap-2"
+            >
+              <h2 className="font-display text-lg text-ink">
+                The lists of this import
+              </h2>
+              <p className="text-13 text-ink-muted">
+                Work through them and mark each product as completed. Marking
+                changes the status only.
+              </p>
+              <UploadLists importId={result.importId} />
+            </section>
+          ) : null}
         </div>
       ) : null}
     </section>

@@ -1,6 +1,7 @@
-// Sections 31 and 51: the supplier's file (upload, preview, history, the
-// lines that wait, the supplier price changes), the price rule and the
-// pricing of a product (docs/reference/backend/supplier-import.md).
+// Sections 31, 51 and 52: the supplier's file (upload, preview, history,
+// the lines that wait, the supplier price changes, the lists of an upload),
+// the price rule and the pricing of a product
+// (docs/reference/backend/supplier-import.md).
 // Reading needs `catalog.read`, writing `catalog.manage`.
 
 import type { SessionTransport } from "../session";
@@ -21,6 +22,9 @@ import type {
   SupplyReport,
   SupplyRevertResult,
   SupplySettings,
+  SupplyTask,
+  SupplyTaskPage,
+  SupplyTaskQuery,
   SupplySettingsInput,
   SupplySettingsResult,
 } from "../types";
@@ -83,6 +87,23 @@ export function supplyApi({ request }: SessionTransport) {
     /** Sets the status of one entry and nothing else; answers the entry. */
     setPriceChangeStatus: (id: Id, status: SupplierPriceChangeStatus) =>
       request<SupplierPriceChange>(`${base}/price-changes/${id}`, {
+        method: "PATCH",
+        body: { status },
+      }),
+
+    /**
+     * The lists of an upload (52): its new products, the products back in
+     * stock, the missing products and the missing buying prices, newest
+     * first, with the counts of the kind and the upload asked for.
+     */
+    tasks: (query: SupplyTaskQuery = {}, signal?: AbortSignal) =>
+      request<SupplyTaskPage>(`${base}/tasks`, {
+        query: { ...query },
+        signal,
+      }),
+    /** Sets the status of one entry and nothing else; answers the entry. */
+    setTaskStatus: (id: Id, status: SupplierPriceChangeStatus) =>
+      request<SupplyTask>(`${base}/tasks/${id}`, {
         method: "PATCH",
         body: { status },
       }),
